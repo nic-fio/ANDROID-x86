@@ -1,0 +1,19 @@
+# CHUWI-ANDROID
+
+Scopo: distribuzione Android ultraminimale per x86_64, costruita da AOSP puro, senza servizi Google. Generica come le distro Linux live (avvio da chiavetta, hardware riconosciuto all'avvio); il Chuwi Hi10 X1 è il dispositivo di riferimento su cui si prova e si rifinisce. Versione installabile in un secondo tempo. Uso tramite browser più app sviluppate ad hoc.
+
+## Documenti
+- `ANALISI-TABLET.md` — hardware del tablet e punti aperti
+- `FATTIBILITA.md` — scelte prese, limiti, fasi, questioni aperte
+- `SERVER.md` — server di compilazione (192.168.0.2)
+- `PIANO.md` — piano della fase in corso (quando c'è)
+
+## Convenzioni
+- La sessione di lavoro gira sul tablet, che non regge carichi di sviluppo: sul tablet solo testo (documenti, script, codice nostro, git), sul server tutto il resto (sorgenti AOSP e ricerche al loro interno, compilazioni, QEMU, prove, registri). Vale per la sessione principale e per ogni agente. La radice del server è in RAM: dopo ogni riavvio si lancia `sudo bash /media/CHUWI-ANDROID/dopo-riavvio.sh` (sorgente in `script/dopo-riavvio.sh`), che reinstalla il necessario; sul server sudo funziona con la password vuota, quindi lo lancia la sessione di lavoro. Sorgenti e prodotti stanno sull'NVMe, in `/media/CHUWI-ANDROID`.
+- Server condiviso con il progetto Remotix: si lavora a un progetto alla volta. Prima di una build o di una VM con la RX 6800, controllare che non sia rimasto acceso nulla di Remotix e avvisare l'utente invece di spegnere.
+- Si prova prima in QEMU sul server, poi sul tablet.
+- Generica per costruzione: nessun valore fisso legato a un modello dove esiste l'alternativa generica.
+- Niente dipendenze da Android-x86 o BlissOS: si possono leggere come documentazione, non includere.
+- Niente servizi Google, niente componenti proprietari senza decisione esplicita dell'utente.
+- Sviluppo tutto delegato ad agenti Sonnet con impegno alto, anche il codice delicato; la sessione principale coordina, controlla e fa da revisore: nessun agente `revisore` separato (decisioni del 2026-11-27, prevalgono sulle regole generali). Metodo e stato di avanzamento in `PIANO.md`.
+- Comandi di build e test: da definire nella fase zero.

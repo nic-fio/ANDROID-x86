@@ -1,0 +1,124 @@
+# Studio di fattibilità
+
+Scritto il 2026-11-25, a partire dalla discussione preliminare. Scopo allargato la sera stessa: da "su misura per il Chuwi" a "generica, in versione live".
+
+## L'idea
+
+Una distribuzione Android per PC e tablet x86_64, costruita direttamente dai sorgenti AOSP, senza passare da distribuzioni x86 di terze parti (Android-x86, BlissOS). Funziona come le distro Linux live: si avvia da chiavetta e riconosce l'hardware che trova, senza essere legata a un dispositivo. Il Chuwi Hi10 X1 è il dispositivo di riferimento, su cui viene provata e rifinita.
+
+## Scelte già prese
+
+- **Base**: AOSP puro (Android 17), con una descrizione del dispositivo ("device tree") scritta da noi.
+- **Generica per costruzione**: nessun valore fisso dove esiste l'alternativa generica. L'hardware si riconosce all'avvio.
+- **Versione live** per prima: avvio da chiavetta, senza toccare il disco. I dati dell'utente stanno in RAM e si perdono allo spegnimento. La live è il banco di prova di tutto il sistema.
+- **Versione installabile** in una versione successiva: a sistema già provato con la live, resta da sviluppare l'installer e ciò che la live non esercita (dati permanenti su disco, avvio dal disco, aggiornamenti).
+- **Dispositivo di riferimento**: Chuwi Hi10 X1. È l'unico su cui garantiamo anche le parti che dipendono dal modello (sospensione, rotazione, fotocamere integrate). Sugli altri si arriva fin dove arrivano i componenti generici.
+- **Ultraminimale**: solo ciò che serve.
+- **Niente servizi Google.**
+- **Niente Android zoppo**: tutto l'hardware del dispositivo di riferimento deve funzionare, fotocamere comprese. Le fasi sono passi di sviluppo, non un ordine di importanza.
+- **Uso pratico tramite browser**: quasi ogni app ha una controparte web. Il browser è **Chromium** in una versione già pronta (per esempio Cromite o Brave: quale, si decide nella fase 0); la compilazione nostra si valuta più avanti. Ai servizi Google (Gmail, YouTube) si accede dal sito, come a qualunque servizio web. Nessun componente proprietario.
+- **App di base**: Chromium, file manager e installer di APK (quelli di AOSP), tastiera a schermo, Impostazioni, terminale, accesso remoto con adb attivo in partenza. Nient'altro: lettori multimediali e simili li sceglie e li installa l'utente da APK.
+- **App ad hoc**: quello che manca lo sviluppiamo noi.
+- **Progetto personale e privato** (2026-11-25): nessuna pubblicazione prevista per ora.
+- **Lingua**: l'immagine parte in inglese; al primo schermo della live una maschera chiede lingua, tastiera e fuso orario. È una piccola app nostra (la procedura guidata di Android è di Google e non la usiamo).
+- **Due modalità, scelte al menu di avvio**: tablet (tutto schermo, tocco) oppure desktop (finestre, mouse e tastiera). Stessa immagine, cambia solo un parametro di avvio.
+- **Requisiti minimi**: x86_64, UEFI (Secure Boot spento), 4 GB di RAM, scheda grafica con un driver Vulkan in Mesa.
+- **Grafica basata su Vulkan**: driver Vulkan di Mesa per Intel, AMD e Nvidia (quest'ultima con il driver libero NVK), e sopra ANGLE, il componente di AOSP che fornisce OpenGL ES appoggiandosi a Vulkan. Da verificare nella fase 0; ripiego: driver OpenGL di Mesa per Intel e AMD.
+- **Scelte tecniche di partenza**: solo 64 bit; build "da sviluppo" con accesso completo via adb; SELinux prima in modalità che registra senza bloccare, poi bloccante; sistema caricato in RAM all'avvio se la memoria basta.
+- **Compilazione sul server**, non sul tablet.
+
+## Giudizio
+
+Fattibile. I motivi:
+
+- AOSP si compila ufficialmente per x86_64.
+- Il legame di Android con un hardware preciso è una convenzione dei produttori, non una necessità tecnica: quasi tutti i componenti generici che servono esistono già dentro AOSP o accanto.
+- Il kernel è il punto di forza: lo conosciamo già, lo compiliamo noi, e la configurazione di partenza copre gran parte dell'hardware x86.
+- L'hardware del Chuwi è Intel comune, già funzionante con driver mainline (vedi `ANALISI-TABLET.md`).
+- La scelta ultraminimale toglie le parti più problematiche (servizi Google, traduttore ARM).
+
+## Da cosa si dipende comunque
+
+"Senza dipendere da scelte altrui" vale per gli intermediari, non per le fondamenta:
+
+- AOSP (Google), che dal 2025 sviluppa in privato e dal 2026 pubblica i sorgenti due volte l'anno;
+- kernel Linux e Mesa;
+- il motore Chromium, per il browser e per il WebView di sistema.
+
+## Cosa va costruito
+
+1. **Device tree generico**: partizioni, kernel, elenco degli HAL, senza valori legati a un modello.
+2. **Kernel**: mainline con la configurazione richiesta da Android.
+   - Base di partenza: `config-7.3-custom` (derivata da Debian, generica, copre gran parte dell'hardware x86; Binder già acceso). Da fondere con l'elenco di opzioni che AOSP richiede per la versione scelta; i pezzi vitali per l'avvio (file system, device-mapper, dischi, USB) vanno resi fissi invece che moduli; SELinux va reso il sistema di sicurezza attivo.
+   - Tutti gli altri driver restano moduli, caricati automaticamente in base all'hardware trovato (Android lo prevede come opzione: da verificare su Android 17).
+   - Firmware: il pacchetto completo dei firmware Linux.
+   - Fotocamere del Chuwi: patch dal progetto locale `../INTEL-CAMERA` (IPU6, GC5035, GC8034).
+   - Progetto locale collegato: `../CHUWI-KERNEL`.
+3. **HAL** (i ponti fra Android e l'hardware), tutti nella variante generica:
+   - grafica: driver Vulkan di Mesa (Intel, AMD, Nvidia) + ANGLE + drm_hwcomposer, con ripiego software;
+   - tocco, tastiere, mouse, batteria: già generici in Android;
+   - Wi-Fi e Bluetooth: HAL basati sulle interfacce standard del kernel;
+   - sensori e rotazione: HAL basato su IIO che elenca ciò che trova;
+   - densità e orientamento dello schermo: rilevati all'avvio;
+   - audio: HAL che sceglie la scheda da solo — il punto più debole (bene le schede HDA semplici, lavoro modello per modello sui portatili con DSP);
+   - sospensione: generica, rifinita sul Chuwi;
+   - fotocamere: webcam USB con l'HAL di AOSP; quelle integrate del Chuwi con libcamera e ISP software.
+4. **Avvio live**: bootloader UEFI, immagine avviabile da chiavetta, dati in RAM o su file.
+5. **Browser e app ad hoc.**
+6. **Installazione su disco**: versione successiva.
+
+## Limiti noti
+
+| Limite | Conseguenza | Possibile rimedio |
+|---|---|---|
+| Hardware non provato | funziona "di sicuro" solo ciò che proviamo; sul resto vale "dovrebbe" | prove su altri dispositivi quando capitano |
+| Parti legate al modello | sospensione, sensori particolari, fotocamere integrate, audio con DSP variano da un dispositivo all'altro | garantite solo sul Chuwi |
+| Schede Nvidia | il driver proprietario di Nvidia per Android x86 non esiste; con il driver libero NVK sono coperte bene solo le schede recenti (indicativamente dalla serie GTX 16 / RTX 20), le più vecchie in parte o per niente | nessuno oltre NVK; non abbiamo una scheda Nvidia e non se ne compra una per le prove: il supporto resta incluso ma non provato |
+| Schede grafiche senza Vulkan | Intel più vecchie di circa dieci anni e simili restano fuori | ripiego software, lento |
+| App solo ARM | non girano senza traduttore | si parte senza; si valuta solo se serve davvero |
+| Notifiche push dei siti | passano dai servizi Google: senza, un sito avvisa solo finché è aperto | piccola app nostra collegata al VPS |
+| App web "installate" | senza servizi Google restano collegamenti a tutto schermo | accettabile |
+| Video protetti (Widevine) | Netflix e simili non funzionano dal browser | nessuno previsto |
+| Chromium senza account Google nel browser | preferiti, password e cronologia non si sincronizzano | accettato |
+| Nessuno store | le app installate da APK le aggiorna l'utente a mano; browser e WebView, che stanno nell'immagine, li aggiorniamo noi pubblicando un'immagine nuova | per la versione installata si valuterà uno strumento libero di aggiornamento (F-Droid, Obtainium) |
+| App installate dall'utente nella live | spariscono allo spegnimento (dati in RAM) | accettato; si risolve con la versione installata |
+| Accesso remoto attivo in partenza | chi è sulla stessa rete può entrare nel sistema | accettabile per il banco di prova; da rivedere prima di distribuire |
+| Aggiornamenti | patch e nuove versioni da riportare a mano | browser e WebView vanno tenuti aggiornati per primi |
+
+## Risorse
+
+- Compilazione sul server (vedi `SERVER.md`): prima build completa stimata in 2-4 ore, 300-400 GB di disco.
+- Prove in macchina virtuale (QEMU) sul server prima di toccare il tablet.
+- Hardware grafico disponibile per le prove: Intel (Chuwi; grafica integrata del server) e AMD (RX 6800 del server, data in passthrough a una macchina virtuale, come già si fa per Remotix). Nvidia: nessuna.
+- Tempi stimati: sistema che si avvia con grafica e touch in qualche settimana; tablet usabile tutti i giorni in mesi.
+
+## Fasi proposte
+
+0. Analisi e fondamenta: ambiente di build sul server, AOSP x86_64 generico avviato nell'emulatore, scelta definitiva fra Android 17 e 16, verifica sui sorgenti dei componenti generici su cui contiamo (caricamento dei moduli, HAL, libcamera, Chromium). Piano in `PIANO.md`.
+1. Il nostro sistema generico: device tree, kernel da `config-7.3-custom`, caricamento automatico dei moduli, grafica con Mesa. Avvio in QEMU con UEFI.
+2. Immagine live su chiavetta. Primo avvio sul Chuwi: grafica e touch.
+3. Wi-Fi, Bluetooth, audio, sensori e rotazione, batteria, sospensione.
+4. Browser e prime app ad hoc.
+5. Fotocamere.
+6. Versione installabile su disco.
+
+## Rimandato alla versione installata
+
+Decisione del 2026-11-25: di questi temi ci si occupa solo quando si svilupperà l'installazione su disco (fase 6). Fino ad allora non si progettano e non si discutono.
+
+- Installer.
+- Dati permanenti su disco (partizione dei dati, eventuale cifratura).
+- Avvio dal disco e convivenza con altri sistemi.
+- Aggiornamento del sistema installato.
+- Aggiornamento delle app dell'utente (store o strumento libero come F-Droid o Obtainium, oppure scelta lasciata all'utente).
+- Accesso remoto attivo in partenza: da rivedere prima di distribuire.
+
+## Questioni aperte
+
+- Il touchscreen del Chuwi: non rilevato nella scansione (vedi `ANALISI-TABLET.md`).
+- Android 17 è alla versione base di giugno 2026: gli aggiornamenti successivi non sono ancora pubblicati in AOSP (attesi entro dicembre). Se la fase zero inciampa, ripiego su Android 16.
+- Android 17 è provato da Google con kernel fino alla serie 6.18; il nostro 7.3 è più recente.
+- Voce non confermata (Wikipedia, senza fonte): Android 17 a sorgente chiuso da gennaio 2027. Da ricontrollare alla ripresa.
+- Chromium: quale versione già pronta scegliere per x86_64, come tenerla aggiornata, quale WebView di sistema affiancarle.
+- Quanto è rodata l'integrazione di libcamera dentro AOSP puro: da verificare nella fase 0, perché le fotocamere sono un requisito.
+- Alternativa scartata per ora: Debian con shell touch e Chromium, oppure Waydroid. Android è preferito per l'interfaccia nata per il touch, la gestione dell'energia e l'isolamento delle app.

@@ -1,0 +1,722 @@
+# Piano di sviluppo
+
+Versione dettagliata del 2026-11-27, approvata dall'utente. Riguarda solo la versione live.
+Rielaborata lo stesso giorno per lo sviluppo in parallelo con agenti Sonnet; rielaborazione approvata dall'utente, con tre precisazioni: capitoli in sequenza; lavori anticipabili autorizzati; tutto lo sviluppo a Sonnet.
+Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola fase zero del 2026-11-25.
+
+## Punto di ripresa
+
+- Fatto: `script/dopo-riavvio.sh` scritto, approvato dal revisore, copiato sul server. **Mai eseguito.**
+- Prossimo passo: fase 0.1. Sul server `sudo` funziona con la password vuota (verificato il 2026-11-27): lo script lo lancia la sessione principale.
+- In sospeso dall'utente: prova del touchscreen del Chuwi su Debian (fase 0.7).
+
+## Stato di avanzamento
+
+Tre caselle per ogni fase, da leggere da sinistra a destra:
+
+- **Sviluppato**: il lavoro è stato scritto e consegnato dagli agenti.
+- **Testato**: gate di binario superato: prova in isolamento passata e revisore APPROVATO.
+- **Validato**: gate di fase superato sul sistema integrato, con la traccia nel registro in fondo.
+
+☐ da fare · ☑ fatto · — non previsto (la fase non ha nulla da scrivere: è solo una verifica).
+
+Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto avviene. *Validato* si spunta solo se la traccia è nel registro. Se una verifica successiva rompe qualcosa di già validato, la casella torna vuota e il motivo va nel registro. Un capitolo è chiuso quando tutte le sue righe sono validate e le quattro caselle del check finale sono spuntate.
+
+**Capitolo 0 — Fondamenta** — validate 0 su 13
+
+| Fase | Binari | Sviluppato | Testato | Validato |
+|---|---|:-:|:-:|:-:|
+| 0.1 Server pronto e git | 0-A | ☑ | ☐ | ☐ |
+| 0.2 Ricontrolli alla ripresa | 0-B | ☐ | ☐ | ☐ |
+| 0.3 Scaricamento dei sorgenti | 0-C | ☐ | ☐ | ☐ |
+| 0.4 Compilazione del riferimento | 0-C | ☐ | ☐ | ☐ |
+| 0.5 Avvio nell'emulatore | 0-C | ☐ | ☐ | ☐ |
+| 0.6a Analisi: caricamento dei moduli | 0-D | ☐ | ☐ | ☐ |
+| 0.6b Analisi: HAL generici | 0-E | ☐ | ☐ | ☐ |
+| 0.6c Analisi: fotocamere | 0-F | ☐ | ☐ | ☐ |
+| 0.6d Analisi: Chromium e WebView | 0-G | ☐ | ☐ | ☐ |
+| 0.6e Analisi: grafica via Vulkan | 0-H | ☐ | ☐ | ☐ |
+| 0.6f Analisi: modalità desktop | 0-I | ☐ | ☐ | ☐ |
+| 0.7 Touchscreen del Chuwi | 0-L | — | — | ☐ |
+| 0.8 Decisioni e documenti | — | — | — | ☐ |
+
+Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
+
+**Capitolo 1 — Il nostro sistema generico** — validate 0 su 6
+
+| Fase | Binari | Sviluppato | Testato | Validato |
+|---|---|:-:|:-:|:-:|
+| 1.1 Device tree e banco di prova | 1-A, 1-B | ☐ | ☐ | ☐ |
+| 1.2 Kernel | 1-C | ☐ | ☐ | ☐ |
+| 1.3 Moduli e firmware | 1-D | ☐ | ☐ | ☐ |
+| 1.4 Avvio UEFI | 1-E | ☐ | ☐ | ☐ |
+| 1.5 Grafica | 1-F | ☐ | ☐ | ☐ |
+| 1.6 Scrematura | 1-G | ☐ | ☐ | ☐ |
+
+Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
+
+**Capitolo 2 — Live su chiavetta, primo avvio sul Chuwi** — validate 0 su 6
+
+| Fase | Binari | Sviluppato | Testato | Validato |
+|---|---|:-:|:-:|:-:|
+| 2.1 Immagine live | 2-A, 2-B, 2-F | ☐ | ☐ | ☐ |
+| 2.2 Canale di diagnosi | 2-C | ☐ | ☐ | ☐ |
+| 2.3 Primo avvio sul Chuwi | 2-D | ☐ | ☐ | ☐ |
+| 2.4 Grafica sul Chuwi | 1-F (correzioni) | — | — | ☐ |
+| 2.5 Tocco e schermo | 2-E | ☐ | ☐ | ☐ |
+| 2.6 Disco intatto sul tablet | 2-F | — | — | ☐ |
+
+Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
+
+**Capitolo 3 — Periferiche** — validate 0 su 7
+
+| Fase | Binari | Sviluppato | Testato | Validato |
+|---|---|:-:|:-:|:-:|
+| 3.1 Wi-Fi | 3-A | ☐ | ☐ | ☐ |
+| 3.2 Bluetooth | 3-B | ☐ | ☐ | ☐ |
+| 3.3 Audio | 3-C | ☐ | ☐ | ☐ |
+| 3.4 Sensori e rotazione | 3-D | ☐ | ☐ | ☐ |
+| 3.5 Batteria, luminosità, tasti | 3-E | ☐ | ☐ | ☐ |
+| 3.6 Sospensione e spegnimento | 3-F | ☐ | ☐ | ☐ |
+| 3.7 Collegamenti esterni | 3-G | ☐ | ☐ | ☐ |
+
+Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
+
+**Capitolo 4 — Browser e app** — validate 0 su 6
+
+| Fase | Binari | Sviluppato | Testato | Validato |
+|---|---|:-:|:-:|:-:|
+| 4.1 Chromium | 4-A | ☐ | ☐ | ☐ |
+| 4.2 WebView di sistema | 4-B | ☐ | ☐ | ☐ |
+| 4.3 App di base | 4-C | ☐ | ☐ | ☐ |
+| 4.4 Maschera di primo avvio | 4-D (anticipabile) | ☐ | ☐ | ☐ |
+| 4.5 Modalità tablet e desktop | 4-E | ☐ | ☐ | ☐ |
+| 4.6 Altre app ad hoc | 4-F (anticipabili) | ☐ | ☐ | ☐ |
+
+Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
+
+**Capitolo 5 — Fotocamere** — validate 0 su 5
+
+| Fase | Binari | Sviluppato | Testato | Validato |
+|---|---|:-:|:-:|:-:|
+| 5.1 Driver nel kernel | 5-A (anticipabile) | ☐ | ☐ | ☐ |
+| 5.2 Acquisizione con libcamera | 5-B | ☐ | ☐ | ☐ |
+| 5.3 HAL fotocamera | 5-C | ☐ | ☐ | ☐ |
+| 5.4 Webcam USB | 5-D | ☐ | ☐ | ☐ |
+| 5.5 Uso reale | 5-E | ☐ | ☐ | ☐ |
+
+Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
+
+**Capitolo 6 — Chiusura della live** — validate 0 su 6
+
+| Fase | Binari | Sviluppato | Testato | Validato |
+|---|---|:-:|:-:|:-:|
+| 6.1 SELinux bloccante | 6-A | ☐ | ☐ | ☐ |
+| 6.2 Ricostruzione da zero | 6-B | ☐ | ☐ | ☐ |
+| 6.3 Prova su AMD | — | — | — | ☐ |
+| 6.4 Prova di genericità | — | — | — | ☐ |
+| 6.5 Collaudo generale | 6-C | ☐ | ☐ | ☐ |
+| 6.6 Consegna | 6-D | ☐ | ☐ | ☐ |
+
+Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
+
+Nota sulla 0.1: lo script `dopo-riavvio.sh` è scritto e approvato dal revisore, ma non è mai stato eseguito: per questo è *sviluppato* e non ancora *testato*.
+
+## Il metodo
+
+**Capitolo**: un traguardo che si può mostrare. **Fase**: un passo del capitolo con un risultato solo. **Gate**: la prova che chiude la fase. **Obiettivo del gate**: l'errore o la dimenticanza che quella prova serve a impedire. **Check finale**: la verifica che chiude il capitolo.
+
+Regole:
+
+1. **Un gate è una prova, non un'opinione.** Ha esito sì/no e lascia una traccia: un registro, una schermata, un rapporto del `meccanico` o del revisore, oppure la conferma dell'utente per ciò che solo una persona può giudicare (tocco, fluidità, audio).
+2. **Una fase è chiusa solo a gate superato.** Se un gate non passa si corregge e si ripete; non si va avanti con un debito.
+3. **Si sviluppa in parallelo, si integra in ordine.** Dentro un capitolo il lavoro è diviso in binari indipendenti, affidati ad agenti che lavorano nello stesso momento. I gate di fase invece si eseguono in ordine, uno alla volta, sul sistema integrato. I capitoli restano in sequenza.
+4. **I gate non si cambiano in corsa.** Se un gate si rivela sbagliato o irraggiungibile, il lavoro si ferma e lo si rivede con l'utente. Solo l'utente può modificarlo, toglierlo o concedere una deroga; ogni deroga va nel registro con il motivo.
+5. **Check finale di capitolo**, sempre in quattro parti:
+   - *completezza*: ogni fase ha il gate superato e la traccia nel registro, nessuna esclusa;
+   - *ripetizione*: i gate del capitolo si rieseguono tutti insieme sul prodotto finale, perché una fase chiusa presto può essere stata rotta da una successiva;
+   - *regressione*: si rieseguono i gate ripetibili dei capitoli precedenti;
+   - *chiusura*: documenti aggiornati, revisore APPROVATO, OK dell'utente.
+6. **Apertura di capitolo.** Ciò che si scopre in un capitolo può cambiare i successivi. All'apertura di ogni capitolo le sue fasi e i suoi gate si rileggono alla luce di quanto appreso e l'utente li conferma o li corregge; da quel momento vale la regola 4.
+7. **Registro.** In fondo a questo file: per ogni gate, data, esito e dove sta la traccia. A capitolo chiuso, il suo dettaglio si riduce a poche righe; il registro resta.
+
+Dentro ogni fase: il `programmatore` scrive, il `meccanico` lancia build e prove e legge i registri, la sessione principale revisiona.
+
+**Prove ripetibili.** Dove un gate è automatico, la prova è uno script in `script/prove/`, che risponde sì/no e scrive il suo registro. Sono questi script a rendere possibili la ripetizione e la regressione dei check finali senza rifare tutto a mano.
+
+## Sviluppo in parallelo
+
+**Principio.** Scrivere si può fare in tanti insieme; provare no. Il server compila una cosa alla volta, il tablet è uno, e certe prove le può fare solo l'utente. Perciò ogni capitolo è diviso in **binari**: pezzi di lavoro che non si toccano fra loro, scritti in parallelo da agenti Sonnet, e poi **integrati in ordine** con i gate di fase già descritti. Il parallelo accorcia la scrittura e la revisione; compilazione e prove sul tablet restano il passo lento.
+
+**Ruoli.**
+
+| Chi | Modello | Che cosa fa |
+|---|---|---|
+| Sessione principale | Opus | Coordinamento e controllo, niente sviluppo: apre il capitolo, prende le decisioni, scrive le schede di lavoro, **revisiona ogni binario**, integra, esegue i gate di fase, aggiorna caselle e registro. |
+| `programmatore` | Sonnet, impegno alto | Uno per binario. Scrive tutto il codice, anche quello delicato (grafica, sospensione, regole di sicurezza), seguendo la scheda. Non prende decisioni di progetto: se la scheda non basta, si ferma e chiede. |
+| Ricercatore | Sonnet, impegno alto | Uno per domanda di analisi (capitolo 0 e aperture di capitolo). Consegna un rapporto con le fonti; il verdetto lo scrive la sessione principale. |
+| `meccanico` | Haiku | Lancia build e prove, legge i registri, riferisce. |
+
+Decisioni dell'utente del 2026-11-27, che in questo progetto prevalgono sulle regole generali:
+- lo sviluppo è tutto delegato a Sonnet, anche il codice delicato;
+- **il revisore è la sessione principale**, non un agente separato. Dove questo piano dice "revisore" si intende la sessione principale che legge le differenze prodotte dal binario e le confronta con la scheda di lavoro e con il piano, con esito APPROVATO / DA CORREGGERE. Sul codice delicato (grafica, sospensione, sicurezza) la lettura è riga per riga.
+
+**La scheda di lavoro.** Ogni binario parte con una scheda scritta dalla sessione principale, che è tutto ciò che l'agente sa del progetto:
+- obiettivo, in due righe;
+- le decisioni già prese che lo riguardano, con il rimando alla riga dell'analisi (capitolo 0) su cui poggiano;
+- *file propri*: le cartelle che l'agente può creare e modificare;
+- *file vietati*: tutto il resto; in particolare i file comuni, che tocca solo la sessione principale;
+- la *prova in isolamento* con cui dimostrare che il binario funziona da solo;
+- la regola "sul tablet solo testo, sul server tutto il resto", con l'indirizzo del server e le cartelle da usare là;
+- il gate di fase a cui il binario dovrà reggere una volta integrato.
+
+**Gate di binario.** Un binario è pronto per l'integrazione quando: (a) ha toccato solo i file propri; (b) la sua prova in isolamento passa; (c) il revisore lo ha approvato. Il gate di binario non sostituisce il gate di fase: lo precede. Va anch'esso nel registro.
+
+**Dove gira il lavoro.** La sessione di lavoro e gli agenti partono dal tablet (Chuwi Hi10 X1: 4 core, 8 GB), che non regge carichi di sviluppo. Regola senza eccezioni: **sul tablet solo testo, sul server tutto il resto.**
+
+| Sul tablet | Sul server (via SSH) |
+|---|---|
+| I file del progetto: documenti, script, codice nostro, schede di lavoro, rapporti | I sorgenti di AOSP e ogni ricerca al loro interno |
+| Scrittura e modifica di quei file da parte degli agenti | Ogni compilazione: AOSP, kernel, moduli, app |
+| git del progetto (file piccoli) | QEMU, emulatore, macchine virtuali, prove automatiche |
+| Lettura dei rapporti brevi | Registri di build e di prova, che restano là e vengono letti là dal `meccanico` |
+| | Scaricamenti, archivi, immagini, controlli d'impronta |
+
+- Ogni agente riceve nella scheda di lavoro questa regola e l'indirizzo del server: scrive i file sul tablet, li copia sul server, e là compila e prova. Sul tablet non lancia compilatori, macchine virtuali né strumenti pesanti, e non vi scarica sorgenti o immagini.
+- Dal server tornano al tablet solo rapporti di poche righe e, quando serve, una schermata.
+- Il numero di agenti in parallelo si regola anche sulla memoria del tablet: se la macchina rallenta, si riduce l'ondata.
+- **Il tablet è anche il banco di prova.** Durante una sessione di prova il tablet viene riavviato dalla chiavetta e la sessione di lavoro si interrompe. Perciò: prima di ogni sessione di prova tutto il lavoro è salvato e nessun agente è in corso; durante la prova i registri li raccoglie il server da solo (uno script lasciato in attesa, che si collega al tablet via rete appena compare) oppure finiscono sulla chiavetta; alla ripresa su Debian si leggono i registri e si aggiornano caselle e registro dei gate. L'elenco delle prove da fare lo si prepara prima, in una pagina che l'utente può seguire senza la sessione aperta.
+
+**Come si evita che i binari si pestino i piedi.**
+- *Una cartella per binario.* Il nostro codice sta in questo progetto, diviso per componente: `device/` (descrizione del dispositivo), `kernel/`, `avvio/`, `live/`, `grafica/`, `hal/<nome>/`, `app/<nome>/`, `script/`, `script/prove/`. La struttura definitiva si fissa nella fase 0.8, dopo l'analisi.
+- *Nessun file comune da modificare.* La descrizione del dispositivo è fatta a frammenti: ogni componente porta il suo frammento nella propria cartella e il file principale li raccoglie da solo. Aggiungere un componente non richiede di toccare un file condiviso. Lo stesso vale per le regole SELinux: ogni binario consegna le proprie, nella sua cartella.
+- *Una copia di lavoro per agente.* Ogni `programmatore` lavora in una propria copia del progetto (git worktree, sul tablet: sono solo file di testo), e sul server in una propria cartella di prova; la sessione principale unisce i binari approvati, nell'ordine di integrazione.
+- *Documenti comuni* (`PIANO.md`, `FATTIBILITA.md`, `CLAUDE.md`, `SERVER.md`, `ANALISI-TABLET.md`): li scrive solo la sessione principale, a partire dai rapporti degli agenti.
+
+**Le risorse che non si dividono.**
+
+| Risorsa | Regola |
+|---|---|
+| Compilazione di AOSP sul server | Una alla volta. Uno script (`script/coda-build.sh`) mette in fila le richieste: gli agenti compilano solo il proprio modulo, attraverso la coda; la compilazione completa la lancia solo la sessione principale. |
+| VM con la RX 6800 | Una alla volta, e mai se Remotix la sta usando. |
+| Tablet e utente | Le prove manuali si raggruppano in **sessioni di prova**: un'immagine integrata, un elenco di prove, una sola seduta. Prima di una sessione tutto ciò che si può provare in QEMU deve essere già passato. |
+| Quota degli agenti | Prima di ogni ondata si guarda `/quota-pacer:status`: verde o giallo, tutti i binari insieme; rosso, si riduce. |
+
+**Prova in isolamento su hardware simulato.** Perché un binario sia verificabile senza il tablet, dove esiste si usa l'hardware simulato del kernel e di QEMU: scheda Wi-Fi simulata, batteria simulata, sensori simulati, fotocamera virtuale, schede audio virtuali diverse. È lo stesso principio che garantisce la genericità: ciò che funziona solo sul Chuwi non passa.
+
+**Lavori anticipabili.** Un binario indipendente, i cui presupposti sono già soddisfatti, viene *scritto* prima che il suo capitolo si apra, appena ci sono agenti liberi (autorizzazione generale dell'utente del 2026-11-27). L'anticipo arriva fino al gate di binario, cioè alle caselle *sviluppato* e *testato*; il gate di fase, cioè *validato*, resta nel suo capitolo e nel suo ordine. I binari anticipabili sono segnati nelle tabelle; se all'apertura di un capitolo se ne scoprono altri, si anticipano allo stesso modo.
+
+**Svolgimento di un capitolo.**
+1. *Apertura* (sessione principale, con l'utente): rilettura di fasi e gate, decisioni, schede di lavoro.
+2. *Ondata di scrittura*: tutti i binari senza dipendenze partono insieme; quelli che dipendono da un altro partono quando questo ha superato il gate di binario.
+3. *Revisione* di ogni binario da parte della sessione principale, man mano che vengono consegnati.
+4. *Integrazione in ordine*: un binario alla volta entra nel sistema, si compila, si esegue il gate di fase. Se il gate non passa, il difetto torna allo stesso `programmatore`.
+5. *Sessioni di prova* sul tablet, dove previste.
+6. *Check finale.*
+
+## Mappa dei capitoli
+
+Questo piano riguarda solo la versione live. La versione installabile è fuori dal piano: sarà oggetto di uno sviluppo successivo, con un piano suo (decisione del 2026-11-27).
+
+| Cap. | Traguardo | Dove si prova | Fasi |
+|---|---|---|---|
+| 0 | Fondamenta: AOSP generico avviato, e le risposte su cui costruire | emulatore sul server | 8 |
+| 1 | Il nostro sistema generico | QEMU sul server | 6 |
+| 2 | Live su chiavetta: primo avvio sul Chuwi con grafica e tocco | QEMU, poi Chuwi | 6 |
+| 3 | Periferiche | Chuwi | 7 |
+| 4 | Browser e app | Chuwi | 6 |
+| 5 | Fotocamere | Chuwi | 5 |
+| 6 | Chiusura della live | Chuwi, VM con RX 6800, secondo dispositivo | 6 |
+
+---
+
+# Capitolo 0 — Fondamenta
+
+**Traguardo**: sul server un ambiente che compila AOSP e un Android generico x86_64 che si avvia in macchina virtuale. Niente di nostro: è il riferimento sicuro con cui confrontare tutto il lavoro successivo. In più, le risposte scritte alle domande da cui dipendono i capitoli seguenti.
+
+### Sviluppo in parallelo
+
+| Binario | Fase | Chi | File propri | Prova in isolamento | Parte |
+|---|---|---|---|---|---|
+| 0-A Server e git | 0.1 | sessione principale | — | è il gate di fase | subito |
+| 0-B Ricontrolli | 0.2 | ricercatore | `analisi/ricontrolli.md` | rapporto con fonti | subito |
+| 0-C Script | 0.3-0.5 | `programmatore` | `script/scarica.sh`, `compila.sh`, `avvia-emulatore.sh`, `coda-build.sh` | controllo della sintassi; la coda rifiuta due build insieme | subito |
+| 0-D … 0-I Analisi | 0.6 a-f | sei ricercatori, uno per domanda | `analisi/<domanda>.md` | rapporto con fonti e verdetto proposto | la parte in rete subito; la parte sui sorgenti dopo la 0.3 |
+| 0-L Touchscreen | 0.7 | utente e sessione principale | — | è il gate di fase | subito |
+
+In questo capitolo il passo lento è la macchina, non la scrittura: scaricamento (0.3), compilazione (0.4) e avvio (0.5) sono per forza in fila. Tutto il resto corre accanto. Fino a nove agenti insieme nel momento di punta (ricontrolli, script, sei analisi), quota permettendo.
+
+**Ordine di integrazione**: 0.1 → 0.2 → 0.3 → 0.4 → 0.5; i gate 0.6 e 0.7 si chiudono quando sono pronti; 0.8 per ultimo.
+
+### 0.1 Server pronto
+
+- **Cosa si fa**: la sessione principale lancia sul server `sudo bash /media/CHUWI-ANDROID/dopo-riavvio.sh` (sudo con password vuota), che installa i pacchetti richiesti da AOSP, lo strumento `repo` e dà l'accesso a KVM. Si controlla che sul server non sia rimasto acceso nulla di Remotix; se c'è, si avvisa l'utente senza spegnere. Il progetto viene messo sotto git in locale, sul tablet, senza pubblicarlo.
+- **Gate**: l'ultima riga dello script è `SERVER PRONTO`; l'utente `nicfio` apre `/dev/kvm`; nessun processo o VM di Remotix attivo; primo salvataggio git fatto.
+- **Obiettivo del gate**: non cominciare uno scaricamento di ore su un server incompleto o conteso con un altro progetto; dare al revisore differenze vere su cui lavorare da qui in avanti.
+
+### 0.2 Ricontrolli alla ripresa
+
+- **Cosa si fa**: ricerca in rete su due punti lasciati aperti il 25 novembre: se è uscita la pubblicazione AOSP di fine 2026 (aggiornamenti di Android 17) e se la voce sulla chiusura dei sorgenti da gennaio 2027 ha una fonte attendibile.
+- **Gate**: le due risposte sono scritte in `FATTIBILITA.md` con la fonte; il ramo da scaricare è indicato per nome.
+- **Obiettivo del gate**: non scaricare 100 GB del ramo sbagliato; sapere subito se c'è una scadenza esterna che obbliga a mettere al sicuro i sorgenti prima di ogni altra cosa.
+
+### 0.3 Scaricamento dei sorgenti
+
+- **Cosa si fa**: `script/scarica.sh` scarica AOSP in `/media/CHUWI-ANDROID/aosp`, in forma ridotta (solo l'ultima versione di ogni file, senza storia), in background, con registro su file. Lo scaricamento è riprendibile se si interrompe.
+- **Gate**: lo scaricamento si conclude senza errori (rapporto del `meccanico` sul registro); il controllo di integrità dello strumento `repo` non segnala progetti mancanti; tempo impiegato e spazio occupato sono annotati.
+- **Obiettivo del gate**: evitare che una compilazione fallisca ore dopo per un pezzo di sorgente mancante, con un errore difficile da ricondurre alla causa.
+
+### 0.4 Compilazione del riferimento
+
+- **Cosa si fa**: si legge dall'elenco dei bersagli il nome esatto di quello generico x86_64 per l'emulatore; `script/compila.sh` lo compila in background, con registro su file e lavori paralleli limitati per non esaurire i 31 GB di memoria.
+- **Gate**: la compilazione finisce senza errori; le immagini prodotte esistono; tempo, picco di memoria e spazio sono annotati.
+- **Obiettivo del gate**: dimostrare che il server, con Debian 13 e questa memoria, è in grado di compilare AOSP. Se non lo è, si scopre qui, dove il ripiego (contenitore Ubuntu) costa poco.
+
+### 0.5 Avvio nell'emulatore
+
+- **Cosa si fa**: `script/avvia-emulatore.sh` avvia l'immagine nell'emulatore incluso in AOSP, con KVM e senza finestra; si cattura una schermata della home e la si copia sul tablet.
+- **Gate**: il sistema dichiara l'avvio completato (interrogato via adb); la schermata della home è sul tablet e l'utente l'ha vista.
+- **Obiettivo del gate**: avere un Android funzionante "di sicuro" sul nostro server. Da qui in poi, se qualcosa non va, il confronto con il riferimento dice se la colpa è nostra.
+
+### 0.6 Analisi (in parallelo a 0.3-0.5)
+
+- **Cosa si fa**: sei ricerche sui sorgenti scaricati e in rete, senza scrivere codice, ognuna con un rapporto:
+  - a. *caricamento automatico dei moduli*: se esiste in questa versione, come si accende;
+  - b. *HAL generici*: per grafica, Wi-Fi, Bluetooth, sensori, audio, batteria: quali fornisce AOSP e quali vanno presi da progetti esterni, con licenza e stato di salute di ciascuno;
+  - c. *fotocamere*: stato dell'integrazione di libcamera in AOSP;
+  - d. *Chromium e WebView*: quale versione già pronta scegliere per x86_64, come tenerla aggiornata, quale WebView affiancarle;
+  - e. *grafica via Vulkan*: se i driver Vulkan di Mesa (Intel, AMD, NVK) si compilano dentro AOSP e se ANGLE regge l'interfaccia di sistema;
+  - f. *modalità desktop*: quanto è matura la modalità a finestre e se si sceglie con un parametro di avvio.
+- **Gate**: ogni ricerca ha in `FATTIBILITA.md` una risposta con fonte (file dei sorgenti o indirizzo) e un verdetto netto: "si fa così" oppure "ripiego su…". Nessuna risposta "da vedere". Nessun componente proposto dipende da Android-x86 o BlissOS, né è proprietario.
+- **Obiettivo del gate**: impedire che i capitoli 1-5 partano da supposizioni. Ogni scelta tecnica successiva deve poter indicare la riga di questa analisi su cui poggia.
+
+### 0.7 Touchscreen del Chuwi (in parallelo)
+
+- **Cosa si fa**: l'utente prova il tocco su Debian a tablet scollegato da hub, monitor e base. Si raccolgono in sola lettura l'elenco dei dispositivi di ingresso e i dati sui due dispositivi ACPI senza driver (`INT33D3`, `INT33D4`) e sul dispositivo Realtek `0bda:1100`.
+- **Gate**: il dispositivo di tocco è identificato e il suo driver è noto, scritto in `ANALISI-TABLET.md`. Se il tocco non funziona nemmeno su Debian: il problema è descritto e la strada è decisa con l'utente prima di chiudere il capitolo.
+- **Obiettivo del gate**: il tocco è il componente da cui dipende l'uso del tablet. Scoprire al capitolo 2 che manca il driver vorrebbe dire aver costruito due capitoli su una base incerta.
+
+### 0.8 Decisioni e documenti
+
+- **Cosa si fa**: si decidono la versione di Android (17, o 16 se il capitolo ha mostrato inciampi) e il browser; si scrivono i comandi di build e di prova in `CLAUDE.md` e le misure reali in `SERVER.md`; il revisore controlla gli script.
+- **Gate**: revisore APPROVATO sugli script; le due decisioni sono scritte in `FATTIBILITA.md` e confermate dall'utente.
+- **Obiettivo del gate**: chiudere le scelte di fondo prima di costruirci sopra, così che non vengano rimesse in discussione a metà del capitolo 1.
+
+### Check finale del capitolo 0
+
+- *Completezza*: gli otto gate nel registro.
+- *Ripetizione*: a server appena riavviato, usando solo i comandi scritti in `CLAUDE.md`, si arriva di nuovo alla home dell'emulatore (senza riscaricare).
+- *Regressione*: non applicabile.
+- *Chiusura*: in `FATTIBILITA.md` nessuna questione aperta che blocchi il capitolo 1; OK dell'utente.
+
+**Scelte del capitolo** (dal 2026-11-25): Android 17 con ripiego sulla 16; ambiente allestito da `dopo-riavvio.sh`, niente contenitore; emulatore incluso in AOSP, Cuttlefish scartato.
+
+**Rischi**: memoria sotto il consigliato (lavori ridotti, swap); Debian 13 non provata da Google (ripiego: contenitore Ubuntu LTS); scaricamento lungo (riprendibile); sorgenti chiusi da gennaio 2027 (si verifica in 0.2).
+
+**Serve dall'utente**: la prova del tocco. Lo script dopo ogni riavvio del server lo lancia la sessione principale.
+
+---
+
+# Capitolo 1 — Il nostro sistema generico
+
+**Traguardo**: un Android nostro, ridotto all'essenziale, con il nostro kernel e la grafica accelerata, che si avvia in QEMU con UEFI. Ancora nessuna chiavetta e nessun tablet.
+
+### Sviluppo in parallelo
+
+| Binario | Fase | Chi | File propri | Prova in isolamento | Parte |
+|---|---|---|---|---|---|
+| 1-A Scheletro del device tree | 1.1 | `programmatore` | `device/` | il nostro bersaglio compare nell'elenco e la build supera la fase di controllo | apertura |
+| 1-B Banco di prova QEMU | 1.1 | `programmatore` | `script/prove/avvio-qemu.sh` | su un'immagine che non parte risponde "no" entro il tempo limite, senza restare appeso | apertura |
+| 1-C Kernel | 1.2 | `programmatore` | `kernel/` | il kernel si compila; confronto con le opzioni obbligatorie: zero mancanze | apertura |
+| 1-D Moduli e firmware | 1.3 | `programmatore` | `device/moduli/` | il frammento si compila dentro lo scheletro | dopo 1-A |
+| 1-E Avvio UEFI | 1.4 | `programmatore` | `avvio/` | un'immagine disco di prova, sotto UEFI in QEMU, arriva a caricare un kernel | apertura |
+| 1-F Grafica | 1.5 | `programmatore` (codice delicato) | `grafica/` | Mesa, ANGLE e drm_hwcomposer si compilano dentro AOSP | apertura |
+| 1-G Elenco dei pacchetti | 1.6 | `programmatore` | `device/pacchetti/`, `script/prove/controllo-pacchetti.sh` | sull'immagine di riferimento il controllo segnala i componenti estranei (prova che sa dire "no") | apertura |
+
+Sei binari partono insieme all'apertura; 1-D li segue. Il kernel (1-C) si compila fuori da AOSP e non occupa la coda.
+
+**Ordine di integrazione**: 1-A + 1-B → gate 1.1; poi 1-C → gate 1.2; 1-D → 1.3; 1-E → 1.4; 1-F → 1.5 (VM con RX 6800); 1-G → 1.6. Una compilazione incrementale per passo.
+
+### 1.1 Device tree e banco di prova
+
+- **Cosa si fa**: si scrive la nostra descrizione di dispositivo (partizioni, elenco degli HAL, proprietà), generica, per ora con il kernel già pronto fornito da AOSP e con la grafica software. Insieme nasce il banco di prova: uno script che avvia l'immagine in QEMU normale (non più nell'emulatore di Android), aspetta l'avvio completato, cattura la schermata e risponde sì/no.
+- **Gate**: il nostro bersaglio si compila; la prova automatica d'avvio risponde sì; il revisore conferma che nel device tree non c'è nessun valore legato a un modello (risoluzione, densità, nomi di schede, identificativi di periferiche).
+- **Obiettivo del gate**: fissare un punto di partenza nostro che funziona prima di toccare kernel e grafica, e fermare all'origine i valori fissi, che sono il modo più facile di tradire lo scopo "generico".
+
+### 1.2 Kernel
+
+- **Cosa si fa**: si parte da `config-7.3-custom` e la si fonde con l'elenco di opzioni che AOSP richiede; i pezzi vitali per l'avvio (file system, device-mapper, dischi, USB) diventano fissi invece che moduli; SELinux diventa il sistema di sicurezza attivo, in modalità che registra senza bloccare. Uno script di compilazione del kernel produce kernel e moduli per l'immagine.
+- **Gate**: un confronto automatico fra la nostra configurazione e l'elenco delle opzioni obbligatorie di AOSP dà zero mancanze; la prova d'avvio risponde sì con il nostro kernel; nel registro del kernel non compaiono errori di Android per funzioni assenti.
+- **Obiettivo del gate**: il kernel 7.3 è fuori dalle combinazioni provate da Google. Il gate separa i problemi di configurazione (che si vedono subito, qui) da quelli di compatibilità, che altrimenti emergerebbero come guasti strani nei capitoli successivi.
+
+### 1.3 Moduli e firmware
+
+- **Cosa si fa**: tutti i driver non vitali restano moduli e vengono caricati da soli in base all'hardware trovato, con il meccanismo individuato nella ricerca 0.6a; nell'immagine entra il pacchetto completo dei firmware Linux.
+- **Gate**: in QEMU, aggiungendo una periferica virtuale il cui driver è un modulo (per esempio una scheda audio o una scheda di rete diversa), il modulo risulta caricato senza alcun intervento; nel sistema non esiste un elenco fisso di moduli legato all'hardware; un firmware richiesto da un driver viene trovato e caricato.
+- **Obiettivo del gate**: è il cuore della promessa "riconosce l'hardware che trova". Se questo meccanismo non funziona, il sistema parte solo sulle macchine previste, e lo si scoprirebbe solo cambiando macchina.
+
+### 1.4 Avvio UEFI
+
+- **Cosa si fa**: si sceglie un bootloader libero per UEFI (candidati: GRUB, systemd-boot; scelta motivata all'apertura della fase) e si costruisce un'immagine disco completa: partizione di avvio, kernel, sistema. I parametri di avvio che Android si aspetta vengono passati dal bootloader.
+- **Gate**: QEMU con firmware UEFI, partendo dalla sola immagine disco e senza passargli il kernel a mano, arriva alla home (prova automatica).
+- **Obiettivo del gate**: fino alla 1.3 QEMU carica il kernel direttamente, cosa che nessun PC reale fa. Il gate verifica la catena d'avvio vera, quella che servirà su chiavetta.
+
+### 1.5 Grafica
+
+- **Cosa si fa**: si compilano dentro AOSP i driver Vulkan di Mesa (Intel, AMD, NVK), ANGLE sopra di essi e drm_hwcomposer per portare l'immagine allo schermo; il sistema sceglie il driver all'avvio in base alla scheda trovata e ripiega sulla grafica software se non ne trova. La prova si fa in una VM con la RX 6800 in passthrough, dopo aver controllato che Remotix non la stia usando.
+- **Gate**: nella VM con la RX 6800 il sistema dichiara in uso il driver della scheda e non quello software; l'utente giudica fluida l'interfaccia vista da remoto; nella VM senza scheda il ripiego software arriva comunque alla home; nessuna parte della scelta del driver è scritta a mano per un modello.
+- **Obiettivo del gate**: la grafica è il punto in cui un Android su PC di solito si rompe. Provarla su AMD qui, e su Intel al capitolo 2, dimostra che la scelta del driver è davvero automatica e non funziona per caso su una sola scheda.
+
+### 1.6 Scrematura
+
+- **Cosa si fa**: dall'immagine si toglie tutto ciò che non serve; restano i componenti di sistema indispensabili e le app di base concordate. Si misurano dimensione dell'immagine, memoria occupata a riposo e tempo di avvio.
+- **Gate**: l'elenco dei pacchetti installati coincide con un elenco scritto e approvato dall'utente; un controllo automatico non trova componenti Google né proprietari; le tre misure sono annotate in `SERVER.md`.
+- **Obiettivo del gate**: rendere "ultraminimale" una cosa verificabile e non un'intenzione, e avere misure di partenza con cui accorgersi, più avanti, se il sistema ingrassa o rallenta.
+
+### Check finale del capitolo 1
+
+- *Completezza*: i sei gate nel registro.
+- *Ripetizione*: su un'immagine compilata da zero, le prove 1.1-1.6 rieseguite in sequenza.
+- *Regressione*: il riferimento del capitolo 0 si avvia ancora nell'emulatore.
+- *Chiusura*: comandi di build e prova aggiornati in `CLAUDE.md`; revisore APPROVATO; OK dell'utente.
+
+---
+
+# Capitolo 2 — Live su chiavetta, primo avvio sul Chuwi
+
+**Traguardo**: una chiavetta che avvia il sistema senza toccare il disco; sul Chuwi, home con grafica accelerata e tocco.
+
+### Sviluppo in parallelo
+
+| Binario | Fase | Chi | File propri | Prova in isolamento | Parte |
+|---|---|---|---|---|---|
+| 2-A Sistema in RAM | 2.1 | `programmatore` | `live/` | in QEMU il sistema parte dalla chiavetta virtuale e regge il distacco | apertura |
+| 2-B Menu di avvio | 2.1 | `programmatore` | `avvio/menu/` | in QEMU il menu compare e il parametro scelto arriva al sistema | apertura |
+| 2-C Diagnosi | 2.2 | `programmatore` | `live/diagnosi/` | in QEMU si recuperano i registri di un avvio fatto fallire apposta | apertura |
+| 2-D Scrittura della chiavetta | 2.3 | `programmatore` | `script/scrivi-chiavetta.sh` | scrive su un file e rilegge per verifica; rifiuta un disco non rimovibile | apertura |
+| 2-E Schermo e tocco | 2.5 | `programmatore` | `hal/schermo/` | in QEMU, con tocco virtuale e due schermi diversi, densità e orientamento sono scelti da soli | apertura |
+| 2-F Prova del disco intatto | 2.1, 2.6 | `programmatore` | `script/prove/disco-intatto.sh` | rileva un disco modificato apposta (prova che sa dire "no") | apertura |
+
+Sei binari insieme. La rifinitura della grafica sul tablet (2.4) non è un binario nuovo: le correzioni tornano allo stesso `programmatore` del binario 1-F, sui registri della sessione di prova letti dal `meccanico`.
+
+**Ordine di integrazione**: 2-A + 2-B + 2-F → gate 2.1 in QEMU; 2-C → gate 2.2; poi una **sessione di prova sul Chuwi** con 2-D e 2-E integrati: gate 2.3 → 2.4 → 2.5 → 2.6, nella stessa seduta se non emergono correzioni.
+
+### 2.1 Immagine live
+
+- **Cosa si fa**: l'immagine del capitolo 1 diventa avviabile da chiavetta: il sistema viene caricato in RAM se la memoria basta, altrimenti letto dalla chiavetta; i dati dell'utente stanno in RAM; un menu di avvio precede la partenza. I dischi interni non vengono montati.
+- **Gate**: in QEMU il sistema si avvia da una chiavetta virtuale, sia con 8 GB sia con 4 GB di memoria (il minimo dichiarato); un disco virtuale collegato ha la stessa impronta prima e dopo la sessione; dopo l'avvio in RAM la chiavetta virtuale si può staccare senza che il sistema si blocchi.
+- **Obiettivo del gate**: la promessa della live è "non tocca il disco". Va dimostrata con una misura in macchina virtuale prima di rischiare il disco vero del tablet.
+
+### 2.2 Canale di diagnosi
+
+- **Cosa si fa**: si prepara un modo per leggere i registri del tablet prima che il Wi-Fi funzioni: adattatore di rete USB con adb via rete, oppure, come riserva, registri salvati su una partizione della chiavetta. Si decide con l'utente in base a ciò che ha a disposizione.
+- **Gate**: dal server, o dal tablet tornato a Debian, si leggono i registri completi di un avvio fatto su un PC reale o sul tablet, anche se l'avvio non è arrivato alla home.
+- **Obiettivo del gate**: il primo avvio su hardware vero quasi mai riesce al primo colpo. Senza registri, uno schermo nero non dice nulla e ogni tentativo è alla cieca.
+
+### 2.3 Primo avvio sul Chuwi
+
+- **Cosa si fa**: uno script scrive l'immagine su una chiavetta reale, con controllo di ciò che è stato scritto; l'utente avvia il Chuwi dalla chiavetta. Si correggono i problemi che emergono dai registri.
+- **Gate**: il Chuwi arriva alla home; i registri dell'avvio sono archiviati; ogni correzione fatta è generica (confermato dal revisore) oppure, se riguarda solo il Chuwi, è isolata e dichiarata come tale.
+- **Obiettivo del gate**: è il passaggio dalla macchina virtuale al ferro. Il gate tiene sotto controllo anche la tentazione di far funzionare il Chuwi con una toppa che rompe la genericità.
+
+### 2.4 Grafica sul Chuwi
+
+- **Cosa si fa**: si verifica e si rifinisce l'accelerazione con la scheda Intel del tablet e con il suo pannello DSI.
+- **Gate**: il sistema dichiara in uso il driver Intel e non quello software; nessun difetto visibile (sfarfallii, strappi, colori sbagliati); l'utente conferma che scorrimenti e animazioni sono fluidi.
+- **Obiettivo del gate**: la home si raggiunge anche con la grafica software, che su un N100 è inutilizzabile nell'uso reale. Il gate distingue "si vede" da "funziona davvero".
+
+### 2.5 Tocco e schermo
+
+- **Cosa si fa**: tocco, orientamento di base del pannello (verticale di natura) e densità vengono rilevati all'avvio dai dati che l'hardware dichiara, senza valori scritti a mano.
+- **Gate**: prova dell'utente: tocco preciso ai quattro angoli e al centro, gesti a più dita riconosciuti, immagine dritta e tocco allineato all'immagine, scritte e pulsanti di misura comoda. La stessa immagine in QEMU, con uno schermo diverso, sceglie da sola una densità sensata.
+- **Obiettivo del gate**: un tocco sfalsato o ruotato rispetto all'immagine è l'errore tipico dei tablet con pannello verticale. La seconda prova assicura che la soluzione non sia tarata solo sul Chuwi.
+
+### 2.6 Disco intatto sul tablet
+
+- **Cosa si fa**: verifica sul tablet vero di ciò che la 2.1 ha misurato in macchina virtuale.
+- **Gate**: durante la sessione live nessuna partizione del disco interno risulta montata; dopo lo spegnimento Debian sul tablet si avvia come prima e il suo controllo del file system non segnala nulla.
+- **Obiettivo del gate**: garantire all'utente che provare la live non mette a rischio il sistema installato.
+
+### Check finale del capitolo 2
+
+- *Completezza*: i sei gate nel registro.
+- *Ripetizione*: chiavetta riscritta da un'immagine compilata da zero; prove 2.3-2.6 rieseguite in una sola sessione.
+- *Regressione*: la stessa immagine supera in QEMU le prove automatiche del capitolo 1 (avvio UEFI, moduli, grafica AMD, ripiego software).
+- *Chiusura*: `ANALISI-TABLET.md` aggiornato con ciò che ora funziona sotto Android; revisore; OK dell'utente.
+
+---
+
+# Capitolo 3 — Periferiche
+
+**Traguardo**: sul Chuwi, dalla live, funziona tutto l'hardware tranne le fotocamere. Tutti gli HAL sono nella variante generica scelta nella ricerca 0.6b.
+
+### Sviluppo in parallelo
+
+Il capitolo più adatto al parallelo: sette componenti, sette cartelle, nessun file in comune.
+
+| Binario | Fase | Chi | File propri | Prova in isolamento (in QEMU) | Parte |
+|---|---|---|---|---|---|
+| 3-A Wi-Fi | 3.1 | `programmatore` | `hal/wifi/` | con la scheda Wi-Fi simulata del kernel: rete simulata vista e collegata | apertura |
+| 3-B Bluetooth | 3.2 | `programmatore` | `hal/bluetooth/` | con un adattatore virtuale il servizio parte; senza adattatore nessun errore | apertura |
+| 3-C Audio | 3.3 | `programmatore` | `hal/audio/` | suono in uscita con due schede virtuali diverse, senza modifiche fra l'una e l'altra | apertura |
+| 3-D Sensori | 3.4 | `programmatore` | `hal/sensori/` | senza sensori il sistema parte; con un sensore simulato questo compare nell'elenco | apertura |
+| 3-E Batteria, luminosità, tasti | 3.5 | `programmatore` | `hal/energia/` | senza batteria: dispositivo alimentato; con la batteria simulata del kernel: percentuale letta | apertura |
+| 3-F Sospensione | 3.6 | `programmatore` (codice delicato) | `hal/sospensione/`, `script/prove/cicli-sospensione.sh` | cicli di sospensione e risveglio in QEMU | apertura |
+| 3-G Collegamenti a caldo | 3.7 | `programmatore` | `script/prove/usb-a-caldo.sh` (più eventuali correzioni in `device/moduli/`, in coda dopo gli altri) | chiavetta e tastiera USB virtuali aggiunte a sistema acceso | apertura |
+
+Sette binari insieme.
+
+**Ordine di integrazione**: 3-A → 3-B → 3-C → 3-D → 3-E → 3-G → 3-F. La sospensione entra per ultima perché il suo gate controlla che tutti gli altri sopravvivano al risveglio.
+
+**Sessioni di prova sul Chuwi**: due. *Prima*: gate 3.1, 3.2, 3.3, 3.4, 3.5, 3.7 con un'unica immagine. *Seconda*: gate 3.6, con la misura del consumo su una notte.
+
+### 3.1 Wi-Fi
+
+- **Cosa si fa**: HAL basato sulle interfacce standard del kernel, con il servizio di rete di Android; firmware già presente dal capitolo 1.
+- **Gate**: dalle Impostazioni l'utente vede le reti, si collega a una rete protetta, apre una pagina web; il collegamento regge un'ora di uso e un trasferimento di grandi dimensioni; adb via Wi-Fi funziona; l'HAL non contiene nomi di schede.
+- **Obiettivo del gate**: senza rete il sistema non serve allo scopo ("uso tramite browser"). La prova di durata intercetta i collegamenti che cadono dopo pochi minuti, che una prova veloce non vede.
+
+### 3.2 Bluetooth
+
+- **Cosa si fa**: HAL generico sopra l'interfaccia standard del kernel.
+- **Gate**: tastiera, mouse e cuffie Bluetooth si abbinano dalle Impostazioni e funzionano; l'audio in cuffia è continuo; Wi-Fi e Bluetooth funzionano insieme senza disturbarsi.
+- **Obiettivo del gate**: Wi-Fi e Bluetooth sul Chuwi condividono lo stesso chip: la prova d'insieme evita di dichiarare chiusa una funzione che ne rompe un'altra.
+
+### 3.3 Audio
+
+- **Cosa si fa**: HAL che elenca le schede audio e sceglie da solo uscita e ingresso; gestione dell'inserimento delle cuffie.
+- **Gate**: prova dell'utente: altoparlanti, cuffie con filo (con passaggio automatico all'inserimento), microfono (registrazione riascoltata), volume regolabile; in QEMU, con una scheda audio diversa, il suono esce senza modifiche.
+- **Obiettivo del gate**: l'audio è il punto più debole della genericità. Il gate chiede due schede diverse proprio per non accettare una soluzione che funziona solo con quella del Chuwi.
+
+### 3.4 Sensori e rotazione
+
+- **Cosa si fa**: HAL basato su IIO che elenca i sensori trovati; orientamento del sensore letto dai dati che il sistema dichiara; si chiarisce che cosa espone l'hub sensori Intel (ISH).
+- **Gate**: lo schermo segue il tablet nelle quattro posizioni e nel verso giusto, con il tocco che resta allineato; l'elenco dei sensori di Android coincide con quelli realmente presenti; su una macchina senza sensori (QEMU) il sistema si avvia senza errori.
+- **Obiettivo del gate**: una rotazione nel verso sbagliato è l'errore più comune; la prova senza sensori garantisce che l'HAL non sia un presupposto obbligato per l'avvio.
+
+### 3.5 Batteria, ricarica, luminosità, tasti
+
+- **Cosa si fa**: stato della batteria e dell'alimentatore, retroilluminazione, tasti fisici di accensione e volume.
+- **Gate**: percentuale e stato di carica coerenti con quelli letti da Debian; collegare e scollegare l'alimentatore si vede entro pochi secondi; la luminosità si regola su tutta la scala; i tasti fisici fanno ciò che ci si aspetta; su una macchina senza batteria (QEMU) il sistema si comporta da dispositivo alimentato.
+- **Obiettivo del gate**: una batteria letta male porta a spegnimenti improvvisi o a un sistema che si crede sempre scarico. La prova senza batteria copre i PC fissi.
+
+### 3.6 Sospensione e spegnimento
+
+- **Cosa si fa**: sospensione e risveglio, spegnimento e riavvio puliti; taratura sul Chuwi fra le due modalità che il tablet offre.
+- **Gate**: venti cicli sospensione/risveglio di fila senza blocchi; al risveglio schermo, tocco, Wi-Fi, Bluetooth e audio funzionano; il consumo in sospensione su una notte è misurato e accettato dall'utente; spegnimento e riavvio dal menu funzionano.
+- **Obiettivo del gate**: la sospensione fallisce di rado e a caso: un solo ciclo riuscito non prova nulla. Il gate chiede ripetizioni e controlla ciò che di solito non torna al risveglio.
+
+### 3.7 Collegamenti esterni
+
+- **Cosa si fa**: periferiche che si attaccano e staccano a sistema acceso: chiavette e dischi USB, tastiera e mouse USB, monitor esterno (non prioritario: si prova e si annota l'esito).
+- **Gate**: una chiavetta USB compare nel file manager e si legge e scrive; tastiera e mouse USB funzionano appena collegati; l'esito con il monitor esterno è annotato, qualunque sia.
+- **Obiettivo del gate**: verificare il caricamento automatico dei moduli su hardware vero e a caldo, non solo all'avvio.
+
+### Check finale del capitolo 3
+
+- *Completezza*: i sette gate nel registro.
+- *Ripetizione*: in un'unica sessione sul Chuwi, tutte le prove in sequenza, con la sospensione a metà: ciò che funzionava prima deve funzionare dopo.
+- *Regressione*: prove automatiche del capitolo 1 in QEMU; prove 2.4-2.6 sul Chuwi.
+- *Chiusura*: documenti, revisore, OK dell'utente.
+
+---
+
+# Capitolo 4 — Browser e app
+
+**Traguardo**: il sistema è usabile tutti i giorni per ciò che è stato pensato: navigare, e avere le app di base.
+
+### Sviluppo in parallelo
+
+| Binario | Fase | Chi | File propri | Prova in isolamento (in QEMU) | Parte |
+|---|---|---|---|---|---|
+| 4-A Chromium | 4.1 | `programmatore` | `app/browser/` | il browser si apre e carica una pagina; lo script di aggiornamento sostituisce la versione | apertura |
+| 4-B WebView | 4.2 | `programmatore` | `app/webview/` | l'app di prova mostra la pagina; il sistema indica quel WebView | apertura |
+| 4-C App di base e Impostazioni | 4.3 | `programmatore` | `device/app-base/`, `script/prove/giro-app.sh` | lo script apre ogni app e ogni voce delle Impostazioni senza errori | apertura |
+| 4-D Maschera di primo avvio | 4.4 | `programmatore` | `app/primo-avvio/` | prove automatiche dell'app: lingua, tastiera e fuso applicati | **anticipabile** dalla fine del capitolo 0 |
+| 4-E Modalità desktop | 4.5 | `programmatore` | `device/desktop/` | la prova d'avvio passa con l'uno e con l'altro parametro | apertura |
+| 4-F App ad hoc | 4.6 | un `programmatore` per app | `app/<nome>/` | definita nella specifica di ciascuna app | **anticipabili**, se sono app a sé |
+
+Versione del browser e del WebView si decidono all'apertura, così 4-A e 4-B non devono aspettarsi. Cinque binari insieme, più uno per ogni app ad hoc.
+
+**Ordine di integrazione**: 4-A → 4-B → 4-C → 4-D → 4-E → 4-F. Quasi tutti i gate si provano in QEMU.
+
+**Sessione di prova sul Chuwi**: una, a fine capitolo, con il percorso intero del check finale (video accelerato, tastiera a schermo, maschera con il tocco).
+
+### 4.1 Chromium
+
+- **Cosa si fa**: il browser scelto nella 0.8 entra nell'immagine come app di sistema; si scrive la procedura per sostituirlo con una versione più recente.
+- **Gate**: navigazione, più schede, video a tutto schermo con accelerazione, tastiera a schermo nei campi di testo, accesso a Gmail e YouTube dal sito; la procedura di aggiornamento è stata eseguita una volta per davvero, passando da una versione alla successiva.
+- **Obiettivo del gate**: il browser è l'app principale e la più esposta alla rete. Non basta che funzioni oggi: bisogna aver dimostrato di saperlo tenere aggiornato.
+
+### 4.2 WebView di sistema
+
+- **Cosa si fa**: si integra il WebView scelto, coerente con il browser, e lo si registra come componente di sistema.
+- **Gate**: un'app di prova che mostra una pagina dentro di sé funziona; il sistema indica quel WebView come attivo; la stessa procedura di aggiornamento del browser vale per il WebView ed è stata provata.
+- **Obiettivo del gate**: molte app non hanno un motore proprio e senza WebView si chiudono all'apertura. È un componente invisibile, facile da dimenticare.
+
+### 4.3 App di base
+
+- **Cosa si fa**: file manager e installer di APK di AOSP, tastiera a schermo, Impostazioni, terminale; adb attivo in partenza.
+- **Gate**: ogni app si apre e svolge il suo compito; un APK di prova si installa dal file manager e si avvia; le voci delle Impostazioni che portano a funzioni tolte non provocano errori; l'elenco delle app coincide ancora con quello approvato nella 1.6.
+- **Obiettivo del gate**: dopo la scrematura è facile lasciare menu che puntano a componenti rimossi. Il gate cerca proprio questi vicoli ciechi.
+
+### 4.4 Maschera di primo avvio
+
+- **Cosa si fa**: piccola app nostra che al primo schermo chiede lingua, tastiera e fuso orario, e poi porta alla home.
+- **Gate**: scegliendo italiano, tastiera italiana e fuso di Roma, tutto il sistema risulta in italiano, la tastiera fisica e quella a schermo hanno la disposizione giusta, l'ora è corretta; la maschera si usa sia con il tocco sia con mouse e tastiera; l'immagine senza scelte resta in inglese.
+- **Obiettivo del gate**: è la prima cosa che l'utente vede, e sostituisce la procedura guidata di Google. Deve funzionare con ogni tipo di ingresso, perché a quel punto non si sa ancora che macchina sia.
+
+### 4.5 Modalità tablet e desktop
+
+- **Cosa si fa**: due voci nel menu di avvio che passano un parametro diverso; la stessa immagine parte a tutto schermo per il tocco, oppure a finestre per mouse e tastiera, secondo quanto emerso dalla ricerca 0.6f.
+- **Gate**: le due voci portano alle due modalità; in desktop le finestre si spostano, si ridimensionano e si affiancano, e il browser è usabile con mouse e tastiera; la prova d'avvio automatica passa in entrambe.
+- **Obiettivo del gate**: verificare che siano davvero una sola immagine e un solo parametro, e non due sistemi da mantenere.
+
+### 4.6 Altre app ad hoc
+
+- **Cosa si fa**: l'elenco si decide con l'utente all'apertura del capitolo (candidata nota: avvisi dei siti tramite il VPS, al posto delle notifiche di Google). Per ogni app si scrivono una specifica e un gate propri, aggiunti a questo piano.
+- **Gate**: ogni app dell'elenco approvato ha superato il proprio gate; se l'elenco è vuoto, lo è per decisione scritta dell'utente.
+- **Obiettivo del gate**: impedire che "le app che mancano" restino una voce aperta senza fine che non lascia mai chiudere il capitolo.
+
+### Check finale del capitolo 4
+
+- *Completezza*: i sei gate nel registro.
+- *Ripetizione*: da una chiavetta nuova, il percorso intero come lo farebbe un utente: menu, maschera, Wi-Fi, browser, installazione di un APK; una volta in tablet e una in desktop.
+- *Regressione*: prove automatiche del capitolo 1; prove del capitolo 3 in forma breve (una per periferica, sospensione compresa).
+- *Chiusura*: misure di dimensione, memoria e avvio confrontate con quelle della 1.6 e differenze spiegate; revisore; OK dell'utente.
+
+---
+
+# Capitolo 5 — Fotocamere
+
+**Traguardo**: le due fotocamere integrate del Chuwi e una webcam USB funzionano da Android.
+
+### Sviluppo in parallelo
+
+Qui la catena è in fila per natura (kernel → libcamera → HAL → browser), ma i pezzi si possono scrivere insieme, perché ognuno ha una prova in isolamento su una fotocamera virtuale.
+
+| Binario | Fase | Chi | File propri | Prova in isolamento | Parte |
+|---|---|---|---|---|---|
+| 5-A Patch del kernel | 5.1 | `programmatore` | `kernel/patch/fotocamere/` | il kernel con le patch si compila e supera in QEMU le prove 1.2 e 1.3 | **anticipabile** dalla fine del capitolo 1 |
+| 5-B libcamera in AOSP | 5.2 | `programmatore` | `hal/fotocamera/libcamera/` | si compila; in QEMU salva un fotogramma dalla fotocamera virtuale del kernel | apertura |
+| 5-C HAL fotocamera | 5.3 | `programmatore` | `hal/fotocamera/` | in QEMU Android elenca la fotocamera virtuale e ne mostra l'anteprima | dopo 5-B |
+| 5-D Webcam USB | 5.4 | `programmatore` | `hal/webcam/` | in QEMU, con una webcam USB passata alla macchina virtuale: anteprima, distacco senza errori | apertura |
+| 5-E Pagina di prova | 5.5 | `programmatore` | `script/prove/pagina-fotocamera/` | la pagina funziona nel browser di Debian, sul tablet | apertura |
+
+Quattro binari insieme, 5-C in coda a 5-B.
+
+**Ordine di integrazione**: 5-A → 5-B → 5-C → 5-D → 5-E, ognuno con il suo gate.
+
+**Sessioni di prova sul Chuwi**: due. *Prima*: gate 5.1, 5.2, 5.3, 5.4. *Seconda*: gate 5.5, con videochiamata e cicli di sospensione.
+
+### 5.1 Driver nel kernel
+
+- **Cosa si fa**: si applicano al nostro kernel le patch del progetto locale `../INTEL-CAMERA` per i sensori GC5035 e GC8034; si tiene nota di quali patch sono già entrate nel kernel ufficiale.
+- **Gate**: sul Chuwi i due sensori risultano agganciati al loro driver e la catena di acquisizione è completa; il kernel con le patch supera ancora le prove 1.2 e 1.3 in QEMU.
+- **Obiettivo del gate**: separare i problemi del kernel da quelli di Android. Se i sensori non sono agganciati, tutto il lavoro successivo sarebbe tempo perso.
+
+### 5.2 Acquisizione con libcamera
+
+- **Cosa si fa**: si compila libcamera dentro AOSP con l'elaborazione software dell'immagine e la si prova da riga di comando, senza passare da Android.
+- **Gate**: da terminale si salva un fotogramma da ciascuna delle due fotocamere, e l'immagine è riconoscibile, dritta e con colori plausibili.
+- **Obiettivo del gate**: verificare lo strato intermedio da solo. Un'immagine nera in un'app può avere dieci cause; qui se ne escludono otto.
+
+### 5.3 HAL fotocamera
+
+- **Cosa si fa**: si collega libcamera al servizio fotocamera di Android, con posizione (anteriore, posteriore) e orientamento dichiarati correttamente.
+- **Gate**: Android elenca due fotocamere con la posizione giusta; un'app di prova mostra l'anteprima di ciascuna, dritta in tutte e quattro le rotazioni del tablet.
+- **Obiettivo del gate**: l'immagine capovolta o specchiata è l'errore classico; la prova nelle quattro rotazioni lo intercetta.
+
+### 5.4 Webcam USB
+
+- **Cosa si fa**: si attiva l'HAL di AOSP per le webcam USB, in modo che conviva con quello delle fotocamere integrate.
+- **Gate**: una webcam USB collegata a caldo compare e mostra l'anteprima; staccandola il sistema non va in errore; su una macchina senza fotocamere integrate (QEMU con webcam virtuale o PC) la webcam funziona da sola.
+- **Obiettivo del gate**: è la parte generica del capitolo: su ogni altro dispositivo le fotocamere integrate del Chuwi non ci sono, e il sistema deve reggere lo stesso.
+
+### 5.5 Uso reale
+
+- **Cosa si fa**: prova dal browser, che è il modo in cui le fotocamere verranno usate.
+- **Gate**: una pagina di prova mostra video e audio da ciascuna fotocamera con il microfono; una videochiamata di prova di dieci minuti regge; l'utente giudica accettabile la qualità; venti cicli di sospensione con la fotocamera usata prima e dopo.
+- **Obiettivo del gate**: il requisito è "niente Android zoppo": conta l'uso vero, non l'anteprima. La prova di sospensione è qui perché i driver delle fotocamere sono fra quelli che più spesso la rompono.
+
+### Check finale del capitolo 5
+
+- *Completezza*: i cinque gate nel registro.
+- *Ripetizione*: prove 5.1-5.5 in una sola sessione su un'immagine compilata da zero.
+- *Regressione*: prove automatiche del capitolo 1; prove brevi dei capitoli 3 e 4, con attenzione a sospensione e audio.
+- *Chiusura*: `ANALISI-TABLET.md` senza più componenti "da chiarire"; revisore; OK dell'utente.
+
+---
+
+# Capitolo 6 — Chiusura della live
+
+**Traguardo**: un'immagine live finita, sicura quanto deve, provata su più di una macchina, ricostruibile.
+
+### Sviluppo in parallelo
+
+Capitolo di verifica più che di scrittura: poco da parallelizzare.
+
+| Binario | Fase | Chi | File propri | Prova in isolamento | Parte |
+|---|---|---|---|---|---|
+| 6-A SELinux | 6.1 | `programmatore` (codice delicato) | regole già consegnate dai binari, più `device/sicurezza/` | in QEMU: modalità bloccante, prove automatiche senza rifiuti | apertura |
+| 6-B Versioni e ricostruzione | 6.2 | `programmatore` | `versioni`, `script/ricostruisci.sh` | ogni componente esterno ha una versione fissata; lo script, provato a secco, elenca tutti i passi | apertura |
+| 6-C Collaudo generale | 6.5 | `programmatore` | `script/prove/collaudo.sh`, elenco delle prove manuali | il numero di prove elencate coincide con il numero di gate nel registro | apertura |
+| 6-D Pagina d'uso | 6.6 | `programmatore` | `USO.md` | il revisore esegue la pagina alla lettera in QEMU | apertura |
+
+Quattro binari insieme.
+
+**Ordine di integrazione**: 6.1 → 6.2 → 6.3 e 6.4 insieme (macchine diverse) → 6.5 → 6.6.
+
+**Sessioni di prova**: una sul secondo dispositivo (6.4) e una, lunga, sul Chuwi per il collaudo generale (6.5).
+
+### 6.1 SELinux bloccante
+
+- **Cosa si fa**: si raccolgono i rifiuti registrati nei capitoli precedenti, si scrivono le regole per i nostri componenti, si passa alla modalità che blocca.
+- **Gate**: il sistema dichiara la modalità bloccante; durante un giro completo di prove non compare nessun rifiuto nei registri; nessuna regola del tipo "permetti tutto" per un nostro componente (confermato dal revisore).
+- **Obiettivo del gate**: l'isolamento delle app è uno dei motivi per cui si è scelto Android. Lasciarlo spento, o accenderlo con regole di comodo, svuoterebbe quella scelta.
+
+### 6.2 Ricostruzione da zero
+
+- **Cosa si fa**: a server appena riavviato, seguendo solo i documenti, si ricostruisce l'intera immagine: allestimento, kernel, sistema, immagine live.
+- **Gate**: l'immagine si ottiene con i soli comandi scritti in `CLAUDE.md`, senza passaggi a memoria; le versioni di tutti i componenti esterni (ramo AOSP, kernel, Mesa, browser, firmware) sono fissate e scritte.
+- **Obiettivo del gate**: dopo mesi di lavoro il server contiene aggiustamenti fatti a mano e dimenticati. Il gate garantisce che il progetto stia nei file e non nello stato casuale di una macchina.
+
+### 6.3 Prova su AMD
+
+- **Cosa si fa**: l'immagine finale nella VM con la RX 6800 (controllato che Remotix sia spento).
+- **Gate**: home con accelerazione sulla scheda AMD, browser con video, entrambe le modalità.
+- **Obiettivo del gate**: confermare, sull'immagine finale e non su quella del capitolo 1, che la grafica funziona su un secondo produttore.
+
+### 6.4 Prova di genericità
+
+- **Cosa si fa**: la stessa chiavetta, senza alcuna modifica, su almeno un altro dispositivo reale scelto con l'utente. Si annota che cosa funziona e che cosa no.
+- **Gate**: home, grafica accelerata, ingresso (tocco o mouse e tastiera), rete e audio funzionano; ciò che non funziona è annotato nei limiti noti con la causa; nessuna modifica all'immagine è stata necessaria per avviarla.
+- **Obiettivo del gate**: è la sola prova diretta dello scopo del progetto. Tutto ciò che precede dimostra che il sistema è stato costruito in modo generico; questo dimostra che lo è.
+
+### 6.5 Collaudo generale
+
+- **Cosa si fa**: sull'immagine prodotta nella 6.2, tutte le prove dei capitoli 1-5 in un'unica tornata, automatiche e manuali, seguendo l'elenco del registro.
+- **Gate**: tutti i gate dei capitoli 1-5 risultano superati sull'immagine finale; nessuno è stato saltato; le deroghe eventuali sono quelle già scritte, nessuna nuova.
+- **Obiettivo del gate**: è il controllo contro le fasi saltate e le regressioni accumulate. Se una voce del registro non ha la sua spunta su questa immagine, la live non è finita.
+
+### 6.6 Consegna
+
+- **Cosa si fa**: l'immagine viene archiviata su `/srv` con la sua impronta e un numero di versione; si aggiornano i documenti e l'elenco dei limiti noti; si scrive una pagina d'uso (come scrivere la chiavetta, come avviare, che cosa aspettarsi).
+- **Gate**: l'immagine archiviata, riscritta su chiavetta seguendo la pagina d'uso, si avvia sul Chuwi; l'impronta coincide; i limiti noti in `FATTIBILITA.md` corrispondono a ciò che il collaudo ha mostrato.
+- **Obiettivo del gate**: assicurare che ciò che resta in archivio sia proprio ciò che è stato collaudato, e che fra sei mesi si sappia ancora usarlo.
+
+### Check finale del capitolo 6
+
+- *Completezza*: i sei gate nel registro.
+- *Ripetizione e regressione*: coperte dal collaudo 6.5, che per costruzione riesegue tutto.
+- *Chiusura*: revisore sull'insieme; OK dell'utente alla versione 1 della live; questo piano ridotto a riepilogo, con il registro conservato.
+
+---
+
+## Registro dei gate
+
+| Gate (di binario o di fase) | Data | Esito | Traccia |
+|---|---|---|---|
+| — | — | — | nessun gate ancora eseguito |
+
+Deroghe concesse dall'utente: nessuna.
