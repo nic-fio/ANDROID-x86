@@ -38,7 +38,7 @@ Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto 
 | 0.6b Analisi: HAL generici | 0-E | ☐ | ☐ | ☐ |
 | 0.6c Analisi: fotocamere | 0-F | ☐ | ☐ | ☐ |
 | 0.6d Analisi: Chromium e WebView | 0-G | ☑ | ☐ | ☐ |
-| 0.6e Analisi: grafica via Vulkan | 0-H | ☐ | ☐ | ☐ |
+| 0.6e Analisi: grafica via Vulkan | 0-H | ☑ | ☐ | ☐ |
 | 0.6f Analisi: modalità desktop | 0-I | ☐ | ☐ | ☐ |
 | 0.7 Touchscreen del Chuwi | 0-L | — | — | ☐ |
 | 0.8 Decisioni e documenti | — | — | — | ☐ |
@@ -718,7 +718,7 @@ Quattro binari insieme.
 
 | Gate (di binario o di fase) | Data | Esito | Traccia |
 |---|---|---|---|
-| 0.1 Server pronto e git | 2026-11-27 | superato | `SERVER PRONTO` in `/media/CHUWI-ANDROID/log/dopo-riavvio-2026-11-27-*.log` sul server; `/dev/kvm` apribile da `nicfio`; nessuna VM né build di Remotix attiva; resta un processo di attesa inerte lasciato da una sessione Remotix (pid 8905, un ciclo `until … sleep 5` che non finisce mai), segnalato all'utente e non toccato; primo salvataggio git `8b5b1c9` |
+| 0.1 Server pronto e git | 2026-11-27 | superato | `SERVER PRONTO` in `/media/CHUWI-ANDROID/log/dopo-riavvio-2026-11-27-*.log` sul server; `/dev/kvm` apribile da `nicfio`; nessuna VM né build di Remotix attiva; un processo di attesa inerte lasciato da una sessione Remotix (pid 8905) è stato terminato su indicazione dell'utente (Remotix concluso), senza toccare alcun file; primo salvataggio git `8b5b1c9` |
 | 0.2 Ricontrolli alla ripresa | 2026-11-27 | superato | `analisi/ricontrolli.md`; risposte in `FATTIBILITA.md`, sezione "Ricontrolli del 2026-11-27"; rami verificati sull'archivio dei manifest; ramo scelto `android17-release` |
 | Binario 0-C (script) | 2026-11-27 | superato alla seconda consegna | prima revisione DA CORREGGERE (lucchetto ereditato dai processi figli, ramo predefinito, ritentativi di rete, due avvisi di shellcheck); seconda: APPROVATO; shellcheck senza avvisi sul server; prove in `/media/CHUWI-ANDROID/log/prova-0C/`. Le opzioni dell'emulatore e l'elenco dei bersagli si verificano dal vero nelle fasi 0.4 e 0.5 |
 
