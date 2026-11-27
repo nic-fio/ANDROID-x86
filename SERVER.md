@@ -22,11 +22,7 @@ Scansione fatta il 2026-11-25 via SSH, in sola lettura.
 - I contenitori senza privilegi (user namespace) funzionano (verificato con `unshare`).
 
 - Dal 2026-11-27 (modifica dell'utente) dopo un riavvio il server torna raggiungibile via ssh da solo (prima la rete andava attivata a mano). La sessione di lavoro può riavviarlo solo quando è concordato con l'utente e mai con una compilazione in corso.
-- Dopo un riavvio i dischi non si montano da soli (non c'è `fstab`): li monta la sessione di lavoro, prima di `dopo-riavvio.sh`. Stato rilevato il 2026-11-27, da ripristinare uguale:
-  - `/media` ← NVMe, partizione 2, ext4, UUID `53daf650-6732-4c2a-b7b6-ad0b868bf361` (il nostro lavoro): `mount UUID=53daf650-6732-4c2a-b7b6-ad0b868bf361 /media`
-  - `/srv` ← disco da 7,3 TB, ext4, UUID `c9c5bdf5-74d4-450d-844f-c4ba815af8c1` (non del progetto): `mount UUID=c9c5bdf5-74d4-450d-844f-c4ba815af8c1 /srv`
-  - `/mnt` ← NVMe, partizione 1, vfat, UUID `F160-1333` (partizione di avvio del server): `mount UUID=F160-1333 /mnt`
-  - La swap (`/media/swapfile`) la attiva `dopo-riavvio.sh`.
+- Dopo un riavvio i dischi non si montano da soli (non c'è `fstab`): la sessione di lavoro monta solo la partizione del progetto, prima di `dopo-riavvio.sh`: `mount UUID=53daf650-6732-4c2a-b7b6-ad0b868bf361 /media` (NVMe, partizione 2, ext4). Le altre (`/srv`, disco da 7,3 TB; `/mnt`, partizione di avvio) non servono al lavoro e non si toccano (decisione dell'utente del 2026-11-27). La swap (`/media/swapfile`) la attiva `dopo-riavvio.sh`.
 
 ## Misure reali
 
