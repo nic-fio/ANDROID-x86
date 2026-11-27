@@ -12,18 +12,13 @@ Quanto è completa la modalità desktop (desktop windowing, freeform, connected 
 - Un parametro `androidboot.xxx` diventa `ro.boot.xxx`, che init può leggere. Non esiste però un parametro del kernel che accenda il desktop: serve uno script init che traduca.
 - Le risorse `config_*` non si possono cambiare da una proprietà, salvo con un RRO statico con `requiredSystemPropertyName` [V in un esempio reale, comportamento attuale D].
 
-## Verdetto proposto
-**Si fa così:** immagine unica con desktop windowing sempre abilitato (config e flag fissi alla compilazione, come "tablet con estensione desktop" della tabella SAC) e modalità scelta all'avvio dal display windowing mode.
-
-Meccanismo:
-1. Compilazione: `config_isDesktopModeSupported=true`, `config_canInternalDisplayHostDesktops=true`, `config_enterDesktopByDefaultOnFreeformDisplay=false`, `config_freeformWindowManagement=true` e `config_supportsMultiWindow=true`, tutto in un RRO statico o nel `config.xml` del prodotto. Release config `trunk_staging` (o valori copiati da lì), con Launcher3QuickStep nel prodotto.
-2. Kernel: parametro `androidboot.chuwi_mode=tablet|desktop` (nome da scegliere), che diventa `ro.boot.chuwi_mode`.
-3. Init, un file `.rc` della distro:
-   - `on early-init && property:ro.boot.chuwi_mode=desktop`: `setprop persist.wm.debug.enter_desktop_by_default_on_freeform_display true` (gestisce la modalità desktop-first) e la densità `setprop qemu.sf.lcd_density 160` (valore da provare, vedi punto 5).
-   - `on property:sys.boot_completed=1 && property:ro.boot.chuwi_mode=desktop`: `exec_background -- /system/bin/wm set-display-windowing-mode -d 0 5` (5 = freeform).
-   - In modalità `tablet` non si fa niente: resta touch-first, tutto schermo (default dei tablet, SAC).
-4. Piano B se (3) non basta: stessa immagine, ma RRO statici distinti per modalità con `requiredSystemPropertyName="ro.boot.chuwi_mode"` (esempio reale: `device/google/raviole`, `SettingsOverlayGR1YH`). Attenzione: il parametro è letto solo al caricamento dei pacchetti, e va provato che `OverlayConfig` lo accetti nel nostro `partition/overlay/config/config.xml`.
-Ripiego se il desktop AOSP risultasse instabile: vedi punto 4 (Taskbar di farmerbb).
+## Verdetto proposto (definitivo, dopo la verifica sui sorgenti)
+**Si fa così:** una sola immagine, release config `aosp_current` (non serve `trunk_staging`), senza voci di menu. Parte da tablet e passa da sola a finestre grazie al codice che già c'è in AOSP 17 (`DesktopDisplayModeController`), con una piccola patch per il mouse.
+1. Prodotto: un RRO statico sul pacchetto `android` con `config_isDesktopModeSupported=true` e `config_canInternalDisplayHostDesktops=true` (compilazione, nessuna proprietà); file feature `android.software.freeform_window_management.xml` (non installato di default); Launcher3QuickStep (già in `handheld_system_ext.mk`).
+2. Patch di 3 righe in `DesktopDisplayModeController.kt` (`hasAnyTouchpadDevice`): accettare anche `SOURCE_MOUSE`, perché di serie un mouse semplice NON fa scattare il desktop (vedi verifica, punto 3).
+3. Opzionale, solo come uscita di sicurezza: `androidboot.chuwi_mode=desktop` -> `ro.boot.chuwi_mode` -> init imposta `persist.wm.debug.force_desktop_first_on_default_display_for_testing=true` in `on load_persist_props_action`. Non è nel menu: serve solo se la patch non basta su un PC senza touchpad.
+4. Densità: un solo valore fisso (`qemu.sf.lcd_density` o `ro.sf.lcd_density` in build.prop); vedi punto 5.
+Ripiego se il desktop AOSP risultasse instabile: Taskbar di farmerbb (punto 4).
 
 ## Dettagli per punto
 
@@ -55,7 +50,7 @@ Chiavi lette in `DesktopModeStatus.java`(main) e `DesktopStateImpl.kt`(17) [V]:
 | `persist.wm.debug.desktop_use_rounded_corners`, `..._shadows`, `desktop_veiled_resizing` | proprietà | runtime, estetica |
 | `Settings.Global.override_desktop_mode_features` (`DEVELOPMENT_OVERRIDE_DESKTOP_MODE_FEATURES`) | setting | runtime, ma solo se il flag `show_desktop_windowing_dev_option` è attivo; letto una volta e messo in cache fino al riavvio [V `DesktopModeFlags.java`] |
 | `Settings.Global.enable_freeform_support`, `force_desktop_mode_on_external_displays` | setting | runtime; `WindowManagerService` li legge, il secondo viene azzerato se `isDesktopExperienceDevOptionSupported` [V] |
-| feature `android.software.freeform_window_management` | permission XML o `config_freeformWindowManagement` | compilazione [V SAC] |
+| feature `android.software.freeform_window_management` | solo permission XML (`config_freeformWindowManagement` NON esiste nell'albero 17) o `Settings.Global.enable_freeform_support` | compilazione |
 | feature `android.hardware.type.pc` | permission XML | compilazione: se presente e c'è freeform, il display nasce in freeform (`DisplayWindowSettings.getWindowingModeLocked`, salvo `disable_display_force_freeform_on_pc`) [V] |
 Percorso minimo per forzare l'accensione a runtime (da userdebug): `setprop persist.wm.debug.desktop_mode_enforce_device_restrictions false`, poi comunque serve il flag `enable_desktop_windowing_mode` (o il dev option). Il flag non si imposta da riga di comando kernel.
 - `canEnterDesktopMode` (17) = (idoneo e (`ENABLE_PROJECTED_DISPLAY_DESKTOP_MODE` o `canInternalDisplayHostDesktops`)) e `ENABLE_DESKTOP_WINDOWING_MODE`, oppure forzato dal dev option [V].
@@ -91,13 +86,12 @@ Percorso minimo per forzare l'accensione a runtime (da userdebug): `setprop pers
 - `frameworks/base/core/java/android/content/pm/parsing/ParsingPackageUtils.java`: gestione di `requiredSystemPropertyName`; `core/java/com/android/internal/content/om/OverlayConfigParser.java`.
 - `frameworks/native/data/etc/android.hardware.type.pc.xml` e `android.software.freeform_window_management.xml`.
 - `frameworks/base/libs/WindowManager/Shell/src/.../desktopmode/`: come si decide desktop-first (tastiera + mouse), cioè se il passaggio automatico si può spegnere.
-- Prodotto: dove si inserisce `Launcher3QuickStep` (non è in `handheld_system.mk` né `handheld_product.mk`, [V]; compare nei `device/google/*`).
 
 ## Rischi
-- Valori dei flag con `aosp_current` probabilmente spenti: senza `trunk_staging` il desktop non parte, e `trunk_staging` può includere altre funzioni instabili (D).
+- (corretto) Con `aosp_current` i flag desktop sono accesi in sola lettura: non serve `trunk_staging`; scegliere `trunk_staging` aggiungerebbe circa 136 flag in 5 pacchetti, tutti ancora in sviluppo.
 - Ramo 17: `DesktopModeStatus` in dismissione, nomi e file si spostano a ogni release; il piano va riconfermato sul ramo scelto (17 o 16).
-- Switch automatico desktop-first con tastiera e mouse può contraddire la modalità "tablet" scelta al menu.
-- `persist.wm.debug.*` e `wm set-display-windowing-mode` sono strumenti di debug: possono cambiare, `wm` a boot-completed fa un salto visibile (rilayout); `persist.*` può essere sovrascritta da `/data`.
+- Lo switch automatico è il comportamento voluto; rischio residuo: sfarfallio al ricollegarsi di una tastiera Bluetooth (ogni evento `onInputDeviceChanged` ricalcola la modalità).
+- `persist.wm.debug.*` sono proprietà di debug e possono cambiare tra release; `wm set-display-windowing-mode` NON si usa (cambia il windowing mode del display in `DisplayWindowSettings`, un livello diverso da quello del Shell, e viene poi riscritto dal controller).
 - Il Hi10 X1 ha poca RAM: SAC esclude i dispositivi `isLowRam` dal desktop; da controllare la soglia (RAM, `ro.config.low_ram`).
 - Desktop interno su schermo piccolo: densità e dimensioni minime delle finestre vanno provate in QEMU e sul tablet.
 - Fonti di mirror (e Foundation, OmniROM, GitHub) citate per il comportamento di `requiredSystemProperty`: non sono AOSP, da riconfermare nell'albero scaricato.

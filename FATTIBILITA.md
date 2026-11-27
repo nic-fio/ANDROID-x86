@@ -143,6 +143,20 @@ Una voce per ricerca: risposta, verdetto, fonte. I rapporti completi, con percor
 - Fonte: `analisi/c-fotocamere.md`; verificato sui sorgenti scaricati (`hardware/interfaces/camera/`, matrice di compatibilità 202604, `external/libcamera`), con controllo a campione della sessione principale.
 - Da provare solo dal vero (capitolo 5): che il ponte di Raspberry Vanilla si compili su questo AOSP; resa dell'elaborazione software dell'immagine.
 
+### e. Grafica via Vulkan — verdetto: si fa così; ripiego software già pronto in AOSP
+
+- Catena: driver del kernel (Intel, AMD, Nvidia) → driver Vulkan di Mesa (ANV, RADV, NVK) → ANGLE, che fornisce OpenGL ES sopra Vulkan → interfaccia di Android → minigbm per la memoria grafica → drm_hwcomposer per lo schermo.
+- Già pronto in AOSP, senza lavoro nostro: ANGLE come fornitore di OpenGL ES (installato e attivabile con una proprietà), drm_hwcomposer, minigbm, e il driver Vulkan software (SwiftShader).
+- Scelta della scheda all'avvio: un piccolo servizio nostro legge il produttore della scheda e imposta la proprietà che indica il driver Vulkan. È l'unico punto che dipende dalla scheda; lo schema è lo stesso che usa Cuttlefish.
+- Lavoro nostro:
+  - i driver Vulkan di Mesa per Intel, AMD e Nvidia sono nei sorgenti ma senza file di compilazione per Android: si compilano a parte (con lo strumento di Mesa e il kit di sviluppo nativo di Android) e si portano nell'immagine. Per Nvidia serve anche il compilatore Rust;
+  - minigbm: una variante "x86" e due modifiche piccole, per AMD e per lo schermo di base senza driver.
+- Interfaccia di Android: si parte con OpenGL ES sopra ANGLE (come fanno le macchine virtuali di riferimento); il passaggio diretto a Vulkan è un passo successivo, facoltativo.
+- Ripiego: grafica software con SwiftShader sullo schermo di base. Lento, ma arriva alla home.
+- Nvidia: il driver libero vuole un firmware binario di Nvidia per le schede dalla serie RTX 20 / GTX 16 in poi; sta nei firmware di Linux (da fonte secondaria). Sulle schede più vecchie il supporto è parziale. Resta incluso e non provato, come già deciso.
+- Fonte: `analisi/e-grafica.md`; verificato sui sorgenti scaricati (`external/mesa3d`, `external/minigbm`, `external/drm_hwcomposer`, `external/swiftshader`, `build/make/target/product/angle_default.mk`, `device/generic/goldfish/init/init.ranchu.rc`), con controllo a campione della sessione principale.
+- Da provare solo dal vero (fasi 1.5 e 2.4): resa dei driver Intel e AMD su Android 17, di cui non esistono prove pubbliche; decodifica video accelerata, per ora non prevista (si parte con quella software).
+
 ## Questioni aperte
 
 - Il touchscreen del Chuwi: non rilevato nella scansione (vedi `ANALISI-TABLET.md`).
