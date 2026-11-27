@@ -27,6 +27,7 @@ Una distribuzione Android per PC e tablet x86_64, costruita direttamente dai sor
 - **Grafica basata su Vulkan**: driver Vulkan di Mesa per Intel, AMD e Nvidia (quest'ultima con il driver libero NVK), e sopra ANGLE, il componente di AOSP che fornisce OpenGL ES appoggiandosi a Vulkan. Da verificare nella fase 0; ripiego: driver OpenGL di Mesa per Intel e AMD.
 - **Scelte tecniche di partenza**: solo 64 bit; build "da sviluppo" con accesso completo via adb; SELinux prima in modalità che registra senza bloccare, poi bloccante; sistema caricato in RAM all'avvio se la memoria basta.
 - **Compilazione sul server**, non sul tablet.
+- **Icone** (decisione dell'utente del 2026-11-27): il set di icone predefinito è il tema **Kora** di bikass (`https://github.com/bikass/kora`, licenza GPL-3, icone SVG), lo stesso usato dal progetto YASDE dell'utente. Da YASDE si riprendono il metodo (versione del tema fissata, testo della licenza incluso) e la tabella «pacchetto Android → icona Kora» (`data/icone-kora.txt`). Come applicarlo alle app del sistema e a quelle installate dopo si decide nel capitolo 4.
 
 ## Giudizio
 
