@@ -14,7 +14,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Codec (decisione dell'utente del 2026-11-27): nel Chromium compilato da noi i codec H.264 e AAC sono accesi (`proprietary_codecs = true` in `app/browser/args.gn`), già dalla compilazione in coda.
 - Fase 0.2 chiusa: ramo `android17-release`; nessuna chiusura dei sorgenti annunciata.
 - Fase 0.3 chiusa: sorgenti scaricati (139 GB, 16 minuti). Compilazione del riferimento (0.4) avviata il 2026-11-27 alle 17:34, bersaglio `sdk_phone64_x86_64-aosp_current-userdebug`, 8 lavori: controllo con `/media/CHUWI-ANDROID/script/compila.sh --stato`.
-- Fasi 0.4 e 0.5 chiuse il 2026-11-27: riferimento compilato (3 h 19 min in tutto) e avviato nell'emulatore in 20 secondi; schermata in `prove/0.5-home-riferimento.png`. Il bersaglio di riferimento va compilato con `BOARD_EMULATOR_DYNAMIC_PARTITIONS_SIZE=2684354560` (comando in `CLAUDE.md`): senza, l'ultimo passo fallisce perché l'immagine supera di 90 MB lo spazio previsto. Restano la 0.8 (conferma dell'utente) e il check finale (la ripetizione chiede un riavvio del server: da fare a compilazione di Chromium finita).
+- Fasi 0.4 e 0.5 chiuse il 2026-11-27: riferimento compilato (3 h 19 min in tutto) e avviato nell'emulatore in 20 secondi; schermata in `prove/0.5-home-riferimento.png`. Il bersaglio di riferimento va compilato con `BOARD_EMULATOR_DYNAMIC_PARTITIONS_SIZE=2684354560` (comando in `CLAUDE.md`): senza, l'ultimo passo fallisce perché l'immagine supera di 90 MB lo spazio previsto. Fase 0.8 chiusa il 2026-11-27 con la conferma dell'utente. Resta il check finale: la ripetizione chiede un riavvio del server, da fare a compilazione di Chromium finita (decisione dell'utente), poi OK dell'utente alla chiusura.
 - Compilazione di misura di Chromium ripartita alle 20:56 (registro `chromium-compila-2026-11-27-2056.log`), con i codec accesi.
 - Seconda ondata conclusa: le sei analisi e quella sul kernel 7.3 sono verificate sui sorgenti e validate; verdetti in `FATTIBILITA.md`.
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
@@ -34,7 +34,7 @@ Tre caselle per ogni fase, da leggere da sinistra a destra:
 
 Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto avviene. *Validato* si spunta solo se la traccia è nel registro. Se una verifica successiva rompe qualcosa di già validato, la casella torna vuota e il motivo va nel registro. Un capitolo è chiuso quando tutte le sue righe sono validate e le quattro caselle del check finale sono spuntate.
 
-**Capitolo 0 — Fondamenta** — validate 13 su 14
+**Capitolo 0 — Fondamenta** — validate 14 su 14
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
@@ -51,7 +51,7 @@ Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto 
 | 0.6f Analisi: modalità desktop | 0-I | ☑ | ☑ | ☑ |
 | 0.6g Analisi: kernel 7.3 (aggiunta il 2026-11-27) | 0-M | ☑ | ☑ | ☑ |
 | 0.7 Touchscreen del Chuwi | 0-L | — | — | ☑ |
-| 0.8 Decisioni e documenti | — | — | — | ☐ |
+| 0.8 Decisioni e documenti | — | — | — | ☑ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
@@ -744,6 +744,7 @@ Quattro binari insieme.
 | 0.6f Analisi: modalità desktop | 2026-11-27 | superato | `analisi/f-desktop.md` con verifica sui sorgenti; verdetto in `FATTIBILITA.md`; controllo a campione su `DesktopDisplayModeController.kt:266-271`, flag `enable_desktop_windowing_mode` ENABLED/READ_ONLY in `build/release/aconfig/bp2a/`, `config.xml:7757-7760` |
 | 0.6g Analisi: kernel 7.3 | 2026-11-27 | superato | analisi aggiunta su richiesta dell'utente; `analisi/g-kernel.md`; verdetto in `FATTIBILITA.md`; controllo a campione su `NetBpfLoad.cpp:1613-1640`, `ashmem-dev.cpp:58-63`, `kernel/configs/c/android-6.18/`, `cgroups.json` |
 | 0.7 Touchscreen del Chuwi | 2026-11-27 | superato | il tocco funziona su Debian (l'utente scrive con la tastiera a schermo); dispositivo identificato: USB `1234:abcd` "NYM TCA9537-B32", driver `usbhid` + `hid-multitouch`; dati in `ANALISI-TABLET.md` |
+| 0.8 Decisioni e documenti | 2026-11-27 | superato | script rivisti dalla sessione principale: APPROVATO dopo le correzioni; decisioni in `FATTIBILITA.md` (Android 17; browser Chromium compilato da noi, con codec H.264/AAC) confermate dall'utente il 2026-11-27 ("Confermo"); comandi in `CLAUDE.md`, misure in `SERVER.md` |
 | Binario 1-C (kernel, anticipato) | 2026-11-27 | superato | revisione APPROVATO; kernel `7.3.0-chuwi-android` compilato in 33 min 32 s con 6 lavori (`/media/CHUWI-ANDROID/log/compila-kernel-2026-11-27-1820.log`); `controlla-config.sh`: `CONFIG: OK` con 14 eccezioni motivate in `kernel/eccezioni.txt`; 3511 moduli non compressi; prova di fumo in QEMU fino al montaggio della radice (`log/kernel-qemu-fumo.log`); ricontrollato dalla sessione principale sul server |
 | Binario 4-A, prima parte (Chromium, anticipato) | 2026-11-27 | superato per la parte di scaricamento e configurazione | sorgenti 159.0.8154.33 (46 GB), `gn gen` accettato, bersagli presenti, shellcheck pulito; compilazione di misura in coda (`log/chromium-compila-2026-11-27-1852.log`) |
 | Binario 5-A (patch fotocamere, anticipato) | 2026-11-27 | superato | revisione APPROVATO; serie `upstream/driver-v2-invio7` del repository dell'utente (commit 03d4646), 7 patch più un adattamento locale al 7.3 (`0008`, sei righe tolte); righe aggiunte e tolte di 0003 e 0006 identiche agli originali (verificato); kernel compilato, `CONFIG: OK`, moduli `gc5035.ko` e `gc8034.ko` presenti, prova di fumo superata (`log/kernel-qemu-fumo-fotocamere.log`). L'aggancio dei sensori si prova sul tablet (gate 5.1) |
