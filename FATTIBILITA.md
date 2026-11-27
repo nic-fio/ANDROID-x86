@@ -164,6 +164,19 @@ Una voce per ricerca: risposta, verdetto, fonte. I rapporti completi, con percor
 - Fonte: `analisi/c-fotocamere.md`; verificato sui sorgenti scaricati (`hardware/interfaces/camera/`, matrice di compatibilità 202604, `external/libcamera`), con controllo a campione della sessione principale.
 - Da provare solo dal vero (capitolo 5): che il ponte di Raspberry Vanilla si compili su questo AOSP; resa dell'elaborazione software dell'immagine.
 
+### d. Chromium e WebView — verdetto: WebView di AOSP; browser già pronto per la prima immagine, da confermare con l'utente
+
+- **Chromium puro già pronto non esiste**: Google non pubblica una versione stabile e firmata di Chromium per Android x86_64. Esistono solo archivi automatici di sviluppo (uno per ogni modifica al codice, non rilasciati, firma di prova, nessun aggiornamento): buoni per una prova in QEMU, non per l'uso quotidiano.
+- **WebView**: quello già pronto dentro AOSP (`com.android.webview`, versione 145, marzo 2026, presente per x86_64). È già il fornitore predefinito del sistema e viene firmato con la nostra chiave: nessuna configurazione da toccare. È indietro rispetto alla versione corrente (158): va aggiornato appena si decide la strada del browser.
+- **Browser, tre strade**:
+  1. *derivato già pronto e aggiornato*: Brave (pubblica x86_64, segue il canale stabile entro pochi giorni, codice libero; porta servizi propri — ricompense, assistente, annunci, VPN, portafoglio — da spegnere);
+  2. *derivato già pronto senza servizi di terzi*: Cromite (libero e pulito, ma fermo a settembre 2026, cinque versioni indietro: aggiornamenti di sicurezza in ritardo);
+  3. *Chromium compilato da noi*: l'unico modo di averlo puro. Il server basta per i requisiti ufficiali; tempo stimato 3-8 ore per pacchetto (stima, non misurata); andrebbe ricompilato ogni due settimane per seguire gli aggiornamenti di sicurezza. Senza le chiavi di Google mancano sincronizzazione e accesso con account Google nel browser, già messi fra i limiti accettati.
+- Proposta: prima immagine con Brave e WebView di AOSP; più avanti si misura una compilazione vera di Chromium sul server e si decide se passarci. **Scelta dell'utente, fase 0.8.**
+- Nota tecnica per la fase 4.1: un pacchetto già firmato va incluso con l'opzione che lo lascia intatto (`preprocessed`), altrimenti la compilazione ne rompe la firma.
+- Fonte: `analisi/d-chromium.md`; verificato sui sorgenti scaricati (`external/chromium-webview/`, `config_webview_packages.xml`, `build/soong/java/app_import.go`), con controllo a campione della sessione principale.
+- Da provare solo dal vero (capitolo 4): avvio del WebView su un'immagine solo a 64 bit; uso con tastiera e mouse dei singoli browser.
+
 ### e. Grafica via Vulkan — verdetto: si fa così; ripiego software già pronto in AOSP
 
 - Catena: driver del kernel (Intel, AMD, Nvidia) → driver Vulkan di Mesa (ANV, RADV, NVK) → ANGLE, che fornisce OpenGL ES sopra Vulkan → interfaccia di Android → minigbm per la memoria grafica → drm_hwcomposer per lo schermo.
@@ -178,8 +191,20 @@ Una voce per ricerca: risposta, verdetto, fonte. I rapporti completi, con percor
 - Fonte: `analisi/e-grafica.md`; verificato sui sorgenti scaricati (`external/mesa3d`, `external/minigbm`, `external/drm_hwcomposer`, `external/swiftshader`, `build/make/target/product/angle_default.mk`, `device/generic/goldfish/init/init.ranchu.rc`), con controllo a campione della sessione principale.
 - Da provare solo dal vero (fasi 1.5 e 2.4): resa dei driver Intel e AMD su Android 17, di cui non esistono prove pubbliche; decodifica video accelerata, per ora non prevista (si parte con quella software).
 
+### f. Modalità desktop — verdetto: una sola immagine, passaggio automatico, senza scelta al menu
+
+- La modalità a finestre è nei sorgenti di Android 17 ed è già accesa nella configurazione di compilazione normale (`aosp_current`): non serve la configurazione di sviluppo.
+- Android decide da solo. Passa a finestre quando trova un touchpad insieme a una tastiera fisica, oppure uno schermo esterno, oppure un dispositivo a forma di portatile; quando queste condizioni spariscono torna a tutto schermo. Un PC che parte già così, parte a finestre.
+- Perché valga sullo schermo interno servono due impostazioni che decidiamo noi alla compilazione (schermo interno adatto alle finestre; modalità desktop supportata) e un file che dichiara il supporto alle finestre libere.
+- Limite: un PC con tastiera e mouse semplice, senza touchpad, resterebbe a tutto schermo. Rimedio: una modifica nostra di poche righe perché conti anche il mouse.
+- Il comando proposto nella prima stesura per forzare le finestre non funziona (smentito dalla verifica). Esiste invece una proprietà che forza la partenza a finestre: la si può legare a un parametro di avvio, come uscita di sicurezza facoltativa.
+- Densità dello schermo: un solo valore, fissato all'avvio prima che parta la grafica.
+- Conseguenza: la specifica "due modalità scelte al menu di avvio" è superata (orientamento dell'utente del 2026-11-27; testo nuovo della fase 4.5 da approvare).
+- Fonte: `analisi/f-desktop.md`; verificato sui sorgenti scaricati (`DesktopDisplayModeController.kt`, valori dei flag in `build/release/aconfig/bp2a/`, `frameworks/base/core/res/res/values/config.xml`), con controllo a campione della sessione principale.
+- Da provare solo dal vero (fase 4.5): comportamento della barra delle applicazioni; che cosa succede alle finestre aperte quando si stacca la tastiera; eventuale sfarfallio con una tastiera Bluetooth che si ricollega.
+
 ## Questioni aperte
 
 - Il touchscreen del Chuwi: non rilevato nella scansione (vedi `ANALISI-TABLET.md`).
-- Chromium: quale versione già pronta scegliere per x86_64, come tenerla aggiornata, quale WebView di sistema affiancarle.
+- Browser: scelta fra Brave, Cromite e Chromium compilato da noi (vedi risposta d): decide l'utente nella fase 0.8.
 - Alternativa scartata per ora: Debian con shell touch e Chromium, oppure Waydroid. Android è preferito per l'interfaccia nata per il touch, la gestione dell'energia e l'isolamento delle app.

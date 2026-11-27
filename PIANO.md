@@ -29,7 +29,7 @@ Tre caselle per ogni fase, da leggere da sinistra a destra:
 
 Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto avviene. *Validato* si spunta solo se la traccia è nel registro. Se una verifica successiva rompe qualcosa di già validato, la casella torna vuota e il motivo va nel registro. Un capitolo è chiuso quando tutte le sue righe sono validate e le quattro caselle del check finale sono spuntate.
 
-**Capitolo 0 — Fondamenta** — validate 7 su 13
+**Capitolo 0 — Fondamenta** — validate 9 su 13
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
@@ -41,9 +41,9 @@ Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto 
 | 0.6a Analisi: caricamento dei moduli | 0-D | ☑ | ☑ | ☑ |
 | 0.6b Analisi: HAL generici | 0-E | ☑ | ☑ | ☑ |
 | 0.6c Analisi: fotocamere | 0-F | ☑ | ☑ | ☑ |
-| 0.6d Analisi: Chromium e WebView | 0-G | ☑ | ☐ | ☐ |
+| 0.6d Analisi: Chromium e WebView | 0-G | ☑ | ☑ | ☑ |
 | 0.6e Analisi: grafica via Vulkan | 0-H | ☑ | ☑ | ☑ |
-| 0.6f Analisi: modalità desktop | 0-I | ☑ | ☐ | ☐ |
+| 0.6f Analisi: modalità desktop | 0-I | ☑ | ☑ | ☑ |
 | 0.7 Touchscreen del Chuwi | 0-L | — | — | ☐ |
 | 0.8 Decisioni e documenti | — | — | — | ☐ |
 
@@ -730,5 +730,7 @@ Quattro binari insieme.
 | 0.6c Analisi: fotocamere | 2026-11-27 | superato | `analisi/c-fotocamere.md` con verifica sui sorgenti (11 punti); verdetto in `FATTIBILITA.md`; controllo a campione su `ExternalCameraDevice.cpp:38-43`, `ExternalCameraUtils.cpp:49`, `compatibility_matrix.202604.xml:190-196`, `external/libcamera` |
 | 0.6e Analisi: grafica | 2026-11-27 | superato | `analisi/e-grafica.md` con verifica sui sorgenti; verdetto in `FATTIBILITA.md`; controllo a campione su `swiftshader/src/Android.bp:272`, `angle_default.mk:21`, `vk_android.c:76`, assenza di Android.bp per ANV e RADV, `minigbm/Android.bp:102`, `init.ranchu.rc:16-29` |
 | 0.6b Analisi: HAL generici | 2026-11-27 | superato | `analisi/b-hal.md` con verifica sui sorgenti (12 controlli); verdetto in `FATTIBILITA.md`; controllo a campione su `PrimaryMixer.h:27-28`, `WifiNative.java:1292-1300`, `BoardConfigCommon.mk:39` di goldfish, `BatteryService.java:528-535` |
+| 0.6d Analisi: Chromium e WebView | 2026-11-27 | superato | `analisi/d-chromium.md` con verifica sui sorgenti; verdetto in `FATTIBILITA.md` (scelta del browser rinviata all'utente, fase 0.8); controllo a campione su `external/chromium-webview/145.0.7632.218/x86_64/webview.apk`, versione nei flag di rilascio, `config_webview_packages.xml:19-20` |
+| 0.6f Analisi: modalità desktop | 2026-11-27 | superato | `analisi/f-desktop.md` con verifica sui sorgenti; verdetto in `FATTIBILITA.md`; controllo a campione su `DesktopDisplayModeController.kt:266-271`, flag `enable_desktop_windowing_mode` ENABLED/READ_ONLY in `build/release/aconfig/bp2a/`, `config.xml:7757-7760` |
 
 Deroghe concesse dall'utente: nessuna.
