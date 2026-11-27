@@ -130,6 +130,27 @@ Una voce per ricerca: risposta, verdetto, fonte. I rapporti completi, con percor
 - Fonte: `analisi/a-moduli.md`; verificato sui sorgenti scaricati (`system/core/init/ueventd.cpp`, `system/core/libmodprobe/`, `build/make/core/Makefile`), con controllo a campione della sessione principale.
 - Da provare solo dal vero (fase 1.3): tempi di avvio e nomi di modulo con trattino.
 
+### b. HAL generici — verdetto: si fa così; quasi tutto è già in AOSP
+
+| Componente | Si usa | Lavoro nostro |
+|---|---|---|
+| Wi-Fi | i componenti standard di AOSP (wpa_supplicant, hostapd, wificond), senza HAL specifico: il sistema lo prevede | nessuno di rilievo |
+| Bluetooth | HAL predefinito di AOSP sopra l'interfaccia standard del kernel | nessuno |
+| Audio | HAL di AOSP sopra ALSA | modifica piccola: oggi scheda e dispositivo sono fissi nel codice; vanno letti da una proprietà impostata all'avvio |
+| Sensori | — | HAL da scrivere, basato su IIO; quello di AOSP crea solo sensori finti. Il progetto Zendroid si legge come modello |
+| Batteria | HAL predefinito di AOSP; è obbligatorio, senza il sistema non parte | nessuno |
+| Luminosità | — | HAL da scrivere: quello di AOSP non regola lo schermo |
+| Sospensione | servizio di AOSP più il kernel | taratura |
+| Sicurezza (chiavi) | versioni software di AOSP | nessuno; chiavi custodite solo in software, accettato dall'utente il 2026-11-27 |
+| Altri obbligatori (alimentazione, temperatura, USB, memoria, contenuti protetti di base) | esempi di AOSP | integrazione |
+
+- Tutto con licenza libera (Apache 2.0; BSD per wpa_supplicant).
+- Servizio di avvio "da telefono" (boot HAL): la live non ha la doppia serie di partizioni dei telefoni, quindi non lo si dichiara, come fa già l'emulatore di AOSP. Il sistema lo tollera.
+- In AOSP non esiste una descrizione di dispositivo per un PC fisico: la nostra si scrive partendo da quelle delle macchine virtuali di riferimento.
+- Limite noto: usare il dispositivo come punto di accesso Wi-Fi potrebbe non ricevere l'impostazione del paese. Non è un uso previsto.
+- Fonte: `analisi/b-hal.md`; verificato sui sorgenti scaricati (12 controlli con percorso e riga), con controllo a campione della sessione principale.
+- Da provare solo dal vero (capitoli 1 e 3): che l'avvio non si blocchi per un HAL mancante; audio sui portatili con elaborazione dedicata (DSP), che resta il punto debole.
+
 ### c. Fotocamere — verdetto: si fa così (è l'area con più lavoro nostro)
 
 - Due fornitori di fotocamere affiancati, cosa che Android prevede: quello di AOSP per le webcam USB e uno basato su libcamera per le fotocamere integrate.
