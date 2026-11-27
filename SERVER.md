@@ -32,4 +32,5 @@ Scansione fatta il 2026-11-25 via SSH, in sola lettura.
 | Scaricamento di Chromium 159 per Android (senza storia) | 2026-11-27 | 13 min 24 s | 46 GB |
 | Compilazione completa di AOSP di riferimento (`sdk_phone64_x86_64-aosp_current-userdebug`, 8 lavori, con il kernel in parallelo per mezz'ora) | 2026-11-27 | 3 h 19 min (3 h 09 + 10 min per rifare l'ultimo passo) | `out/` 103 GB; picco RAM 31,7 GB + swap 20 GB |
 | Avvio del riferimento nell'emulatore (KVM, senza finestra) | 2026-11-27 | 20 s | — |
+| Compilazione di Chromium 159 (browser + WebView, 64 bit, con codec; primi 51 min a 8 lavori fino al 44%, poi 65 min a 16 lavori) | 2026-11-27 | circa 1 h 56 min in tutto; a 16 lavori stimata 1 h 30 – 1 h 45 | `out/CHUWI` 12 GB; ChromePublic.apk 336 MB, SystemWebView64.apk 211 MB; picco RAM 19 GB + swap 5 GB a 16 lavori (12 GB a 8 lavori) |
 | Compilazione del kernel 7.3 per Android (6 lavori, bassa priorità, durante la build di AOSP) | 2026-11-27 | 33 min 32 s | bzImage 14 MB, 3511 moduli 358 MB |
