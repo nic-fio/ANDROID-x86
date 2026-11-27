@@ -43,7 +43,7 @@ disable_fieldtrial_testing_config = true
 #   false = spenti (Chromium puro: molti video MP4 non partono)
 #   true  = accesi, con la responsabilità sui brevetti (licenze H.264/AAC);
 #           la marca di ffmpeg passa da sola a "Chrome" (riga sotto, non toccarla)
-proprietary_codecs = false
+proprietary_codecs = true
 ffmpeg_branding = "Chromium"
 if (proprietary_codecs) {
   ffmpeg_branding = "Chrome"

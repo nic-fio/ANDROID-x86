@@ -226,5 +226,5 @@ Analisi aggiunta il 2026-11-27 su richiesta dell'utente, dopo una segnalazione e
 
 ## Questioni aperte
 
-- Chromium compilato da noi: includere o no i codec soggetti a brevetti (H.264, AAC); tempi reali di compilazione sul server, da misurare.
+- Chromium compilato da noi: tempi reali di compilazione sul server, da misurare. I codec H.264 e AAC sono inclusi (decisione dell'utente del 2026-11-27; sono soggetti a brevetti: da rivedere solo se la distribuzione uscirà dall'uso personale).
 - Alternativa scartata per ora: Debian con shell touch e Chromium, oppure Waydroid. Android è preferito per l'interfaccia nata per il touch, la gestione dell'energia e l'isolamento delle app.
