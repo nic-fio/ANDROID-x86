@@ -13,6 +13,7 @@ Una distribuzione Android per PC e tablet x86_64, costruita direttamente dai sor
 - **Versione live** per prima: avvio da chiavetta, senza toccare il disco. I dati dell'utente stanno in RAM e si perdono allo spegnimento. La live è il banco di prova di tutto il sistema.
 - **Versione installabile** in una versione successiva: a sistema già provato con la live, resta da sviluppare l'installer e ciò che la live non esercita (dati permanenti su disco, avvio dal disco, aggiornamenti).
 - **Dispositivo di riferimento**: Chuwi Hi10 X1. È l'unico su cui garantiamo anche le parti che dipendono dal modello (sospensione, rotazione, fotocamere integrate). Sugli altri si arriva fin dove arrivano i componenti generici.
+- **Nome**: CHUWI-ANDROID, come la cartella del progetto (decisione del 2026-11-27); nei nomi di pacchetto `org.chuwiandroid`.
 - **Ultraminimale**: solo ciò che serve.
 - **Niente servizi Google.**
 - **Niente Android zoppo**: tutto l'hardware del dispositivo di riferimento deve funzionare, fotocamere comprese. Le fasi sono passi di sviluppo, non un ordine di importanza.
@@ -52,7 +53,7 @@ Fattibile. I motivi:
    - Base di partenza: `config-7.3-custom` (derivata da Debian, generica, copre gran parte dell'hardware x86; Binder già acceso). Da fondere con l'elenco di opzioni che AOSP richiede per la versione scelta; i pezzi vitali per l'avvio (file system, device-mapper, dischi, USB) vanno resi fissi invece che moduli; SELinux va reso il sistema di sicurezza attivo.
    - Tutti gli altri driver restano moduli, caricati automaticamente in base all'hardware trovato (Android lo prevede come opzione: da verificare su Android 17).
    - Firmware: il pacchetto completo dei firmware Linux.
-   - Fotocamere del Chuwi: patch dal progetto locale `../INTEL-CAMERA` (IPU6, GC5035, GC8034).
+   - Fotocamere del Chuwi: patch dal progetto dell'utente `../INTEL-CAMERA`, pubblicato in `https://github.com/nic-fio/chuwi-hi10x1-cameras` (driver dei sensori GC5035 e GC8034, voci in ipu-bridge). Si integrano nel kernel fin da subito (decisione del 2026-11-27).
    - Progetto locale collegato: `../CHUWI-KERNEL`.
 3. **HAL** (i ponti fra Android e l'hardware), tutti nella variante generica:
    - grafica: driver Vulkan di Mesa (Intel, AMD, Nvidia) + ANGLE + drm_hwcomposer, con ripiego software;

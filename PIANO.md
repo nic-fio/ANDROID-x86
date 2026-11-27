@@ -9,6 +9,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Capitolo 0 aperto il 2026-11-27. Fase 0.1 chiusa: server pronto, progetto sotto git.
 - Prima ondata conclusa: le sei analisi (parte in rete) sono consegnate in `analisi/`. Manca, per ciascuna, la verifica sui sorgenti scaricati (seconda ondata, dopo la 0.3) e il verdetto in `FATTIBILITA.md`.
 - Decisioni dell'utente già prese (2026-11-27): firmware, si riusano quelli di Linux (pacchetto linux-firmware); chiavi di sicurezza solo in software, accettato.
+- Decisioni dell'utente del 2026-11-27 (sera): il nome della distribuzione è quello della cartella del progetto, CHUWI-ANDROID (quindi il nome di pacchetto `org.chuwiandroid…` resta); nel kernel vanno integrate le patch delle fotocamere dal repository dell'utente `https://github.com/nic-fio/chuwi-hi10x1-cameras` (lo stesso progetto di `../INTEL-CAMERA`), copia sul server in `/media/CHUWI-ANDROID/kernel/esterni/`. È il binario 5-A, anticipato: parte appena il binario 1-C consegna il kernel di base, affidato allo stesso `programmatore`.
 - Decisione ancora aperta, da portare all'utente: codec video e audio soggetti a brevetti (H.264, AAC) nel Chromium compilato da noi.
 - Fase 0.2 chiusa: ramo `android17-release`; nessuna chiusura dei sorgenti annunciata.
 - Fase 0.3 chiusa: sorgenti scaricati (139 GB, 16 minuti). Compilazione del riferimento (0.4) avviata il 2026-11-27 alle 17:34, bersaglio `sdk_phone64_x86_64-aosp_current-userdebug`, 8 lavori: controllo con `/media/CHUWI-ANDROID/script/compila.sh --stato`.
