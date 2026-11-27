@@ -6,8 +6,11 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 
 ## Punto di ripresa
 
-- Fatto: `script/dopo-riavvio.sh` scritto, approvato dal revisore, copiato sul server. **Mai eseguito.**
-- Prossimo passo: fase 0.1. Sul server `sudo` funziona con la password vuota (verificato il 2026-11-27): lo script lo lancia la sessione principale.
+- Capitolo 0 aperto il 2026-11-27. Fase 0.1 chiusa: server pronto, progetto sotto git.
+- In corso (prima ondata): binario 0-C (script), 0-B (ricontrolli), sei analisi 0-D … 0-I, per la parte in rete. Rapporti attesi in `analisi/`.
+- Fase 0.2 chiusa: ramo `android17-release`; nessuna chiusura dei sorgenti annunciata.
+- Binario 0-C approvato. Scaricamento (0.3) avviato il 2026-11-27 alle 17:17, in background sul server: controllo con `/media/CHUWI-ANDROID/script/scarica.sh --stato`; se interrotto, rilanciare `scarica.sh` e riprende.
+- Dopo un riavvio del server va rilanciato `dopo-riavvio.sh` (lo fa la sessione principale).
 - In sospeso dall'utente: prova del touchscreen del Chuwi su Debian (fase 0.7).
 
 ## Stato di avanzamento
@@ -22,19 +25,19 @@ Tre caselle per ogni fase, da leggere da sinistra a destra:
 
 Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto avviene. *Validato* si spunta solo se la traccia è nel registro. Se una verifica successiva rompe qualcosa di già validato, la casella torna vuota e il motivo va nel registro. Un capitolo è chiuso quando tutte le sue righe sono validate e le quattro caselle del check finale sono spuntate.
 
-**Capitolo 0 — Fondamenta** — validate 0 su 13
+**Capitolo 0 — Fondamenta** — validate 2 su 13
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
-| 0.1 Server pronto e git | 0-A | ☑ | ☐ | ☐ |
-| 0.2 Ricontrolli alla ripresa | 0-B | ☐ | ☐ | ☐ |
-| 0.3 Scaricamento dei sorgenti | 0-C | ☐ | ☐ | ☐ |
-| 0.4 Compilazione del riferimento | 0-C | ☐ | ☐ | ☐ |
-| 0.5 Avvio nell'emulatore | 0-C | ☐ | ☐ | ☐ |
-| 0.6a Analisi: caricamento dei moduli | 0-D | ☐ | ☐ | ☐ |
+| 0.1 Server pronto e git | 0-A | ☑ | ☑ | ☑ |
+| 0.2 Ricontrolli alla ripresa | 0-B | ☑ | ☑ | ☑ |
+| 0.3 Scaricamento dei sorgenti | 0-C | ☑ | ☑ | ☐ |
+| 0.4 Compilazione del riferimento | 0-C | ☑ | ☑ | ☐ |
+| 0.5 Avvio nell'emulatore | 0-C | ☑ | ☑ | ☐ |
+| 0.6a Analisi: caricamento dei moduli | 0-D | ☑ | ☐ | ☐ |
 | 0.6b Analisi: HAL generici | 0-E | ☐ | ☐ | ☐ |
 | 0.6c Analisi: fotocamere | 0-F | ☐ | ☐ | ☐ |
-| 0.6d Analisi: Chromium e WebView | 0-G | ☐ | ☐ | ☐ |
+| 0.6d Analisi: Chromium e WebView | 0-G | ☑ | ☐ | ☐ |
 | 0.6e Analisi: grafica via Vulkan | 0-H | ☐ | ☐ | ☐ |
 | 0.6f Analisi: modalità desktop | 0-I | ☐ | ☐ | ☐ |
 | 0.7 Touchscreen del Chuwi | 0-L | — | — | ☐ |
@@ -119,8 +122,6 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 6.6 Consegna | 6-D | ☐ | ☐ | ☐ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
-
-Nota sulla 0.1: lo script `dopo-riavvio.sh` è scritto e approvato dal revisore, ma non è mai stato eseguito: per questo è *sviluppato* e non ancora *testato*.
 
 ## Il metodo
 
@@ -717,6 +718,8 @@ Quattro binari insieme.
 
 | Gate (di binario o di fase) | Data | Esito | Traccia |
 |---|---|---|---|
-| — | — | — | nessun gate ancora eseguito |
+| 0.1 Server pronto e git | 2026-11-27 | superato | `SERVER PRONTO` in `/media/CHUWI-ANDROID/log/dopo-riavvio-2026-11-27-*.log` sul server; `/dev/kvm` apribile da `nicfio`; nessuna VM né build di Remotix attiva; resta un processo di attesa inerte lasciato da una sessione Remotix (pid 8905, un ciclo `until … sleep 5` che non finisce mai), segnalato all'utente e non toccato; primo salvataggio git `8b5b1c9` |
+| 0.2 Ricontrolli alla ripresa | 2026-11-27 | superato | `analisi/ricontrolli.md`; risposte in `FATTIBILITA.md`, sezione "Ricontrolli del 2026-11-27"; rami verificati sull'archivio dei manifest; ramo scelto `android17-release` |
+| Binario 0-C (script) | 2026-11-27 | superato alla seconda consegna | prima revisione DA CORREGGERE (lucchetto ereditato dai processi figli, ramo predefinito, ritentativi di rete, due avvisi di shellcheck); seconda: APPROVATO; shellcheck senza avvisi sul server; prove in `/media/CHUWI-ANDROID/log/prova-0C/`. Le opzioni dell'emulatore e l'elenco dei bersagli si verificano dal vero nelle fasi 0.4 e 0.5 |
 
 Deroghe concesse dall'utente: nessuna.

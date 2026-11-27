@@ -92,19 +92,13 @@ Fattibile. I motivi:
 - Hardware grafico disponibile per le prove: Intel (Chuwi; grafica integrata del server) e AMD (RX 6800 del server, data in passthrough a una macchina virtuale, come già si fa per Remotix). Nvidia: nessuna.
 - Tempi stimati: sistema che si avvia con grafica e touch in qualche settimana; tablet usabile tutti i giorni in mesi.
 
-## Fasi proposte
+## Fasi
 
-0. Analisi e fondamenta: ambiente di build sul server, AOSP x86_64 generico avviato nell'emulatore, scelta definitiva fra Android 17 e 16, verifica sui sorgenti dei componenti generici su cui contiamo (caricamento dei moduli, HAL, libcamera, Chromium). Piano in `PIANO.md`.
-1. Il nostro sistema generico: device tree, kernel da `config-7.3-custom`, caricamento automatico dei moduli, grafica con Mesa. Avvio in QEMU con UEFI.
-2. Immagine live su chiavetta. Primo avvio sul Chuwi: grafica e touch.
-3. Wi-Fi, Bluetooth, audio, sensori e rotazione, batteria, sospensione.
-4. Browser e prime app ad hoc.
-5. Fotocamere.
-6. Versione installabile su disco.
+L'elenco delle fasi che stava qui è superato: vale `PIANO.md` (capitoli 0-6, solo versione live). La versione installabile è fuori dal piano attuale e sarà oggetto di uno sviluppo successivo (decisione del 2026-11-27).
 
 ## Rimandato alla versione installata
 
-Decisione del 2026-11-25: di questi temi ci si occupa solo quando si svilupperà l'installazione su disco (fase 6). Fino ad allora non si progettano e non si discutono.
+Decisione del 2026-11-25, confermata il 2026-11-27: di questi temi ci si occupa solo quando si svilupperà l'installazione su disco, con un piano a parte. Fino ad allora non si progettano e non si discutono.
 
 - Installer.
 - Dati permanenti su disco (partizione dei dati, eventuale cifratura).
@@ -113,12 +107,18 @@ Decisione del 2026-11-25: di questi temi ci si occupa solo quando si svilupperà
 - Aggiornamento delle app dell'utente (store o strumento libero come F-Droid o Obtainium, oppure scelta lasciata all'utente).
 - Accesso remoto attivo in partenza: da rivedere prima di distribuire.
 
+## Ricontrolli del 2026-11-27 (fase 0.2)
+
+Rapporto completo con le fonti: `analisi/ricontrolli.md`. Rami e tag verificati anche direttamente sull'archivio dei manifest di AOSP.
+
+- **Ultimo rilascio di Android 17 nei sorgenti**: la versione base, `android-17.0.0_r1` (giugno 2026). L'aggiornamento di fine anno (QPR2) non è ancora pubblicato; per analogia con il 2025 è atteso a dicembre.
+- **Ramo scelto per lo scaricamento**: `android17-release`. Non `android-latest-release`, che oggi coincide ma si sposterà sulla QPR2 appena esce, cambiandoci i sorgenti sotto i piedi. Esiste anche `android17-security-release` (sole patch di sicurezza): se e quando passarci si decide nella fase 0.8; la versione esatta di ogni componente si fissa comunque nella fase 6.2.
+- **Voce sulla chiusura dei sorgenti da gennaio 2027**: nessuna fonte attendibile trovata; nessuna chiusura è stata annunciata. I fatti: dal marzo 2025 Google sviluppa in privato; dal gennaio 2026 pubblica i sorgenti due volte l'anno (versione base nel secondo trimestre, QPR2 nel quarto), sempre con licenza Apache 2.0. Il rischio reale è la rarità delle pubblicazioni, non la sparizione. Per prudenza, una volta scaricati, i sorgenti restano in copia sul server.
+- **Kernel**: Android 17 è provato da Google con kernel fino alla serie 6.18 (`android17-6.18`). Il nostro 7.3 resta fuori dalle combinazioni provate: confermato come rischio noto, da affrontare nella fase 1.2.
+
 ## Questioni aperte
 
 - Il touchscreen del Chuwi: non rilevato nella scansione (vedi `ANALISI-TABLET.md`).
-- Android 17 è alla versione base di giugno 2026: gli aggiornamenti successivi non sono ancora pubblicati in AOSP (attesi entro dicembre). Se la fase zero inciampa, ripiego su Android 16.
-- Android 17 è provato da Google con kernel fino alla serie 6.18; il nostro 7.3 è più recente.
-- Voce non confermata (Wikipedia, senza fonte): Android 17 a sorgente chiuso da gennaio 2027. Da ricontrollare alla ripresa.
 - Chromium: quale versione già pronta scegliere per x86_64, come tenerla aggiornata, quale WebView di sistema affiancarle.
 - Quanto è rodata l'integrazione di libcamera dentro AOSP puro: da verificare nella fase 0, perché le fotocamere sono un requisito.
 - Alternativa scartata per ora: Debian con shell touch e Chromium, oppure Waydroid. Android è preferito per l'interfaccia nata per il touch, la gestione dell'energia e l'isolamento delle app.
