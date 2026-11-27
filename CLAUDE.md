@@ -17,6 +17,8 @@ Scopo: distribuzione Android ultraminimale per x86_64, costruita da AOSP puro, s
 - Niente servizi Google, niente componenti proprietari senza decisione esplicita dell'utente.
 - Sviluppo tutto delegato ad agenti Sonnet con impegno alto, anche il codice delicato; la sessione principale coordina, controlla e fa da revisore: nessun agente `revisore` separato (decisioni del 2026-11-27, prevalgono sulle regole generali). Metodo e stato di avanzamento in `PIANO.md`.
 
+- Metodo a capitoli, fasi e gate (`PIANO.md`): una fase è chiusa solo quando il suo gate è stato eseguito e superato, la casella *validato* è spuntata nel tabellone e la traccia è scritta nel registro dei gate. Nessuna fase si dà per fatta senza questo passaggio; a fine capitolo c'è il check finale in quattro parti.
+
 ## Comandi (tutti sul server, `ssh 192.168.0.2`, come utente `nicfio`)
 Gli script stanno in `script/` (copia sul server in `/media/CHUWI-ANDROID/script/`); partono in background, scrivono in `/media/CHUWI-ANDROID/log/` e hanno `--stato` e `--help`.
 - Dopo un riavvio del server: `echo | sudo -S bash /media/CHUWI-ANDROID/dopo-riavvio.sh` → ultima riga `SERVER PRONTO`.
