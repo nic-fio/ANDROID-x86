@@ -8,9 +8,11 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 
 - Capitolo 0 aperto il 2026-11-27. Fase 0.1 chiusa: server pronto, progetto sotto git.
 - Prima ondata conclusa: le sei analisi (parte in rete) sono consegnate in `analisi/`. Manca, per ciascuna, la verifica sui sorgenti scaricati (seconda ondata, dopo la 0.3) e il verdetto in `FATTIBILITA.md`.
-- Decisioni da portare all'utente nella 0.8: browser (Brave o Cromite); firmware binari (Wi-Fi, Bluetooth, fotocamere IPU6, schede grafiche, Nvidia); chiavi di sicurezza solo in software; comportamento delle due modalità con tastiera collegata; rischio kernel 7.3 senza le aggiunte dei kernel Android.
+- Decisioni dell'utente già prese (2026-11-27): firmware, si riusano quelli di Linux (pacchetto linux-firmware); chiavi di sicurezza solo in software, accettato.
+- Decisioni ancora da portare all'utente nella 0.8: browser (Chromium puro, Brave o Cromite: in verifica); comportamento delle due modalità con tastiera collegata; kernel 7.3 (in verifica).
 - Fase 0.2 chiusa: ramo `android17-release`; nessuna chiusura dei sorgenti annunciata.
-- Binario 0-C approvato. Scaricamento (0.3) avviato il 2026-11-27 alle 17:17, in background sul server: controllo con `/media/CHUWI-ANDROID/script/scarica.sh --stato`; se interrotto, rilanciare `scarica.sh` e riprende.
+- Fase 0.3 chiusa: sorgenti scaricati (139 GB, 16 minuti). Compilazione del riferimento (0.4) avviata il 2026-11-27 alle 17:34, bersaglio `sdk_phone64_x86_64-aosp_current-userdebug`, 8 lavori: controllo con `/media/CHUWI-ANDROID/script/compila.sh --stato`.
+- Seconda ondata in corso: verifica delle sei analisi sui sorgenti scaricati, più un'analisi nuova sul kernel 7.3 (`analisi/g-kernel.md`).
 - Dopo un riavvio del server va rilanciato `dopo-riavvio.sh` (lo fa la sessione principale).
 - In sospeso dall'utente: prova del touchscreen del Chuwi su Debian (fase 0.7).
 
@@ -26,13 +28,13 @@ Tre caselle per ogni fase, da leggere da sinistra a destra:
 
 Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto avviene. *Validato* si spunta solo se la traccia è nel registro. Se una verifica successiva rompe qualcosa di già validato, la casella torna vuota e il motivo va nel registro. Un capitolo è chiuso quando tutte le sue righe sono validate e le quattro caselle del check finale sono spuntate.
 
-**Capitolo 0 — Fondamenta** — validate 2 su 13
+**Capitolo 0 — Fondamenta** — validate 3 su 13
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
 | 0.1 Server pronto e git | 0-A | ☑ | ☑ | ☑ |
 | 0.2 Ricontrolli alla ripresa | 0-B | ☑ | ☑ | ☑ |
-| 0.3 Scaricamento dei sorgenti | 0-C | ☑ | ☑ | ☐ |
+| 0.3 Scaricamento dei sorgenti | 0-C | ☑ | ☑ | ☑ |
 | 0.4 Compilazione del riferimento | 0-C | ☑ | ☑ | ☐ |
 | 0.5 Avvio nell'emulatore | 0-C | ☑ | ☑ | ☐ |
 | 0.6a Analisi: caricamento dei moduli | 0-D | ☑ | ☐ | ☐ |
@@ -722,5 +724,6 @@ Quattro binari insieme.
 | 0.1 Server pronto e git | 2026-11-27 | superato | `SERVER PRONTO` in `/media/CHUWI-ANDROID/log/dopo-riavvio-2026-11-27-*.log` sul server; `/dev/kvm` apribile da `nicfio`; nessuna VM né build di Remotix attiva; un processo di attesa inerte lasciato da una sessione Remotix (pid 8905) è stato terminato su indicazione dell'utente (Remotix concluso), senza toccare alcun file; primo salvataggio git `8b5b1c9` |
 | 0.2 Ricontrolli alla ripresa | 2026-11-27 | superato | `analisi/ricontrolli.md`; risposte in `FATTIBILITA.md`, sezione "Ricontrolli del 2026-11-27"; rami verificati sull'archivio dei manifest; ramo scelto `android17-release` |
 | Binario 0-C (script) | 2026-11-27 | superato alla seconda consegna | prima revisione DA CORREGGERE (lucchetto ereditato dai processi figli, ramo predefinito, ritentativi di rete, due avvisi di shellcheck); seconda: APPROVATO; shellcheck senza avvisi sul server; prove in `/media/CHUWI-ANDROID/log/prova-0C/`. Le opzioni dell'emulatore e l'elenco dei bersagli si verificano dal vero nelle fasi 0.4 e 0.5 |
+| 0.3 Scaricamento dei sorgenti | 2026-11-27 | superato | `/media/CHUWI-ANDROID/log/scarica-2026-11-27-1717.log`: `repo sync has finished successfully`, zero righe di errore; 1084 progetti nel manifest, tutti presenti su disco; tempo 16 min 33 s; spazio 139 GB |
 
 Deroghe concesse dall'utente: nessuna.

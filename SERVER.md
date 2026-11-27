@@ -20,3 +20,9 @@ Scansione fatta il 2026-11-25 via SSH, in sola lettura.
 - **KVM**: l'utente `nicfio` non è nel gruppo `kvm` e, dopo il riavvio del 2026-11-25 sera, non ha accesso a `/dev/kvm` (verificato). Il permesso va ridato come amministratore dopo ogni riavvio.
 - **`sudo` funziona con la password vuota** (comunicato dall'utente e verificato il 2026-11-27: `echo | sudo -S comando`). I comandi da amministratore li può lanciare la sessione di lavoro, compreso `dopo-riavvio.sh`.
 - I contenitori senza privilegi (user namespace) funzionano (verificato con `unshare`).
+
+## Misure reali
+
+| Operazione | Data | Tempo | Spazio |
+|---|---|---|---|
+| Scaricamento di AOSP, ramo `android17-release`, forma ridotta | 2026-11-27 | 16 min 33 s | 139 GB |
