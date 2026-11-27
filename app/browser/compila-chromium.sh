@@ -14,8 +14,10 @@ NOME=chromium-compila        # nome scelto per non finire nei glob "compila-*.lo
 STATO=$LOG/$NOME.stato
 LUCCHETTO=$LOG/$NOME.lock
 LAVORI_PREDEFINITI=8
-# Bersagli: browser a pacchetto singolo (senza Trichrome) e WebView di sistema autonomo.
-BERSAGLI=(chrome_public_apk system_webview_apk)
+# Bersagli: browser a pacchetto singolo (senza Trichrome) e WebView di sistema autonomo,
+# entrambi solo a 64 bit (l'immagine Android 17 non ha la ABI a 32 bit). Non si usa
+# system_webview_apk perché, con is_official_build, include anche la parte a 32 bit.
+BERSAGLI=(chrome_public_apk system_webview_64_apk)
 SELF=$(readlink -f "$0")
 DIR=$(dirname "$SELF")
 ARGS_GN=$DIR/args.gn
@@ -31,8 +33,8 @@ uso: compila-chromium.sh [lavori]
 
 Compila Chromium in /media/CHUWI-ANDROID/chromium/src: copia app/browser/args.gn in
 out/CHUWI/args.gn, esegue "gn gen" e poi autoninja sui bersagli
-chrome_public_apk (browser, pacchetto singolo senza Trichrome) e system_webview_apk
-(WebView di sistema). Passa da coda-build.sh (una sola compilazione pesante alla volta
+chrome_public_apk (browser, pacchetto singolo senza Trichrome) e system_webview_64_apk
+(WebView di sistema, solo 64 bit). Passa da coda-build.sh (una sola compilazione pesante alla volta
 sul server: se ce n'è un'altra in corso aspetta in fila). Si stacca in background e
 ritorna subito.
 

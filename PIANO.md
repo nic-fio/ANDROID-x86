@@ -96,7 +96,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
-| 4.1 Chromium | 4-A (anticipabile) | ☐ | ☐ | ☐ |
+| 4.1 Chromium | 4-A (anticipabile) | ☑ | ☐ | ☐ |
 | 4.2 WebView di sistema | 4-B | ☐ | ☐ | ☐ |
 | 4.3 App di base | 4-C | ☐ | ☐ | ☐ |
 | 4.4 Maschera di primo avvio | 4-D (anticipabile) | ☑ | ☐ | ☐ |

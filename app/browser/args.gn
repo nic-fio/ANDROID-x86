@@ -15,13 +15,21 @@ dcheck_always_on = false
 
 # Nessuna compilazione remota.
 use_remoteexec = false
-use_reclient = false
 
-# Nessuna chiave API di Google (niente Sync, niente servizi legati alle chiavi).
-# Le tre variabili restano vuote di proposito.
+# Nessuna chiave API di Google (niente Sync, niente servizi legati alle chiavi);
+# nessuna marca Google. Le chiavi restano vuote di proposito.
+use_official_google_api_keys = false
+is_chrome_branded = false
 google_api_key = ""
 google_default_client_id = ""
 google_default_client_secret = ""
+android_channel = "stable"
+
+# Immagine Android 17 solo a 64 bit: nessun argomento da cambiare qui. Con is_official_build
+# GN prepara anche la seconda ABI a 32 bit (x86), ma non viene compilata perché i bersagli
+# scelti in compila-chromium.sh sono solo a 64 bit (chrome_public_apk e system_webview_64_apk).
+# Non si può spegnere la seconda ABI: con android_channel = "stable" i controlli "expectations"
+# di Google la pretendono e "gn gen" fallirebbe.
 
 # Il WebView di sistema deve chiamarsi come l'AOSP si aspetta
 # (frameworks/base/core/res/res/xml/config_webview_packages.xml).
@@ -31,8 +39,12 @@ system_webview_package_name = "com.android.webview"
 disable_fieldtrial_testing_config = true
 
 # --- DECISIONE DELL'UTENTE ANCORA APERTA: codec soggetti a brevetti (H.264, AAC, ...) ---
-# false = spenti (Chromium puro: molti video MP4 non partono).
-# true  = accesi: servono ENTRAMBE le righe qui sotto, con la responsabilità sui brevetti.
-# Per accenderli: proprietary_codecs = true  e  ffmpeg_branding = "Chrome".
+# Un solo interruttore, la riga "proprietary_codecs":
+#   false = spenti (Chromium puro: molti video MP4 non partono)
+#   true  = accesi, con la responsabilità sui brevetti (licenze H.264/AAC);
+#           la marca di ffmpeg passa da sola a "Chrome" (riga sotto, non toccarla)
 proprietary_codecs = false
 ffmpeg_branding = "Chromium"
+if (proprietary_codecs) {
+  ffmpeg_branding = "Chrome"
+}

@@ -30,7 +30,8 @@ Prepara i sorgenti di Chromium in /media/CHUWI-ANDROID/chromium/src alla version
 in app/browser/VERSIONE (un tag esatto, mai main):
   1. installa depot_tools in /media/CHUWI-ANDROID/chromium/depot_tools se manca;
   2. scrive il file .gclient se manca (solo Android, profili PGO inclusi);
-  3. gclient sync --no-history --nohooks al tag (riprendibile: rilanciare lo stesso comando);
+  3. gclient sync --no-history --nohooks al tag (riprendibile: rilanciare lo stesso comando;
+     se src è già alla versione giusta riusa il commit locale e non riscarica nulla);
   4. gclient runhooks (SDK e NDK Android, compilatore, sysroot, ecc.).
 Non installa pacchetti di sistema (vedere pacchetti.txt e build/install-build-deps.sh).
 Si stacca in background (sopravvive alla chiusura di ssh) e ritorna subito.
@@ -81,6 +82,11 @@ leggi_versione() {
     echo "$v"
 }
 
+# Versione scritta in chrome/VERSION dei sorgenti scaricati (stampa MAJOR.MINOR.BUILD.PATCH).
+versione_sorgenti() {
+    awk -F= '{v[$1]=$2} END{printf "%s.%s.%s.%s", v["MAJOR"], v["MINOR"], v["BUILD"], v["PATCH"]}' "$SRC/chrome/VERSION"
+}
+
 # --- Lavoratore (parte staccato in background) ---
 lavoratore() {
     local versione=$1 inizio=$SECONDS
@@ -107,6 +113,12 @@ lavoratore() {
     fi
     export PATH="$DT:$PATH"
 
+    # gn, ninja e gli altri strumenti di depot_tools hanno bisogno del suo Python: va preparato una volta.
+    passo="preparazione dell'ambiente di depot_tools (ensure_bootstrap) fallita"
+    echo "--- ensure_bootstrap ---"
+    "$DT/ensure_bootstrap" 8>&- </dev/null 2>&1 | tail -n 3 || true # scrive un errore innocuo su luci-auth
+    [ -f "$DT/python3_bin_reldir.txt" ]
+
     passo="scrittura di .gclient fallita"
     if [ ! -f "$CR/.gclient" ]; then
         echo "--- scrivo $CR/.gclient ---"
@@ -127,15 +139,24 @@ target_os = ["android"]
 GCLIENT
     fi
 
+    # Ripresa: se src è già alla versione giusta si passa a gclient il commit locale invece del tag.
+    # Con il tag gclient rifarebbe "git fetch origin" di tutti i rami su un clone senza storia,
+    # cioè scaricherebbe l'intera storia di Chromium (decine di GB, ore).
+    local revisione=$versione
+    if [ -f "$SRC/chrome/VERSION" ] && [ "$(versione_sorgenti)" = "$versione" ]; then
+        revisione=$(git -C "$SRC" rev-parse HEAD)
+        echo "--- src già alla versione $versione: riuso il commit locale $revisione ---"
+    fi
+
     passo="gclient sync fallito (rilanciare scarica-chromium.sh per riprendere)"
-    echo "--- gclient sync al tag $versione (senza storia, lavori: $LAVORI) ---"
+    echo "--- gclient sync a $revisione (versione $versione, senza storia, lavori: $LAVORI) ---"
     cd "$CR"
-    gclient sync --nohooks --no-history --revision "src@$versione" -j "$LAVORI" \
+    gclient sync --nohooks --no-history --revision "src@$revisione" -j "$LAVORI" \
         8>&- </dev/null 2>&1 | tr '\r' '\n'
 
     passo="la versione scaricata non coincide con $versione"
     local trovata
-    trovata=$(awk -F= '{v[$1]=$2} END{printf "%s.%s.%s.%s", v["MAJOR"], v["MINOR"], v["BUILD"], v["PATCH"]}' "$SRC/chrome/VERSION")
+    trovata=$(versione_sorgenti)
     echo "Versione trovata in chrome/VERSION: $trovata"
     [ "$trovata" = "$versione" ]
 
