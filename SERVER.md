@@ -21,7 +21,7 @@ Scansione fatta il 2026-11-25 via SSH, in sola lettura.
 - **`sudo` funziona con la password vuota** (comunicato dall'utente e verificato il 2026-11-27: `echo | sudo -S comando`). I comandi da amministratore li può lanciare la sessione di lavoro, compreso `dopo-riavvio.sh`.
 - I contenitori senza privilegi (user namespace) funzionano (verificato con `unshare`).
 
-- Dopo un riavvio il server non inizializza la rete da solo: serve l'intervento dell'utente. La sessione di lavoro non riavvia mai il server per conto suo; il momento si concorda con l'utente.
+- Dal 2026-11-27 (modifica dell'utente) dopo un riavvio il server torna raggiungibile via ssh da solo (prima la rete andava attivata a mano). La sessione di lavoro può riavviarlo solo quando è concordato con l'utente e mai con una compilazione in corso.
 
 ## Misure reali
 
