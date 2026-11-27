@@ -130,9 +130,21 @@ Una voce per ricerca: risposta, verdetto, fonte. I rapporti completi, con percor
 - Fonte: `analisi/a-moduli.md`; verificato sui sorgenti scaricati (`system/core/init/ueventd.cpp`, `system/core/libmodprobe/`, `build/make/core/Makefile`), con controllo a campione della sessione principale.
 - Da provare solo dal vero (fase 1.3): tempi di avvio e nomi di modulo con trattino.
 
+### c. Fotocamere — verdetto: si fa così (è l'area con più lavoro nostro)
+
+- Due fornitori di fotocamere affiancati, cosa che Android prevede: quello di AOSP per le webcam USB e uno basato su libcamera per le fotocamere integrate.
+- Webcam USB: componente già in AOSP. Accetta solo webcam che trasmettono in MJPEG (la gran parte); le altre non funzionano.
+- Fotocamere integrate: libcamera recente (serie 0.7) aggiunta ai sorgenti, perché la copia dentro AOSP è una variante vecchia e inadatta. Il ponte fra libcamera e Android si prende da un progetto libero che l'ha già scritto per Android 17 (Raspberry Vanilla), da adattare.
+- Lavoro nostro certo: i file di compilazione per i componenti che ci servono; una modifica di conversione del formato dell'immagine, senza la quale nessuna fotocamera parte; regole SELinux e dichiarazione del servizio.
+- Le librerie di appoggio necessarie sono già tutte in AOSP.
+- Sensori del Chuwi (GC5035, GC8034): driver non presenti nel kernel ufficiale; si usano le patch del progetto locale `../INTEL-CAMERA`. Serve il firmware binario Intel IPU6, che fa parte dei firmware di Linux.
+- Ordine di lavoro: prima fotocamera virtuale in QEMU e webcam USB, poi le integrate sul Chuwi.
+- Ripiego: solo webcam USB nella prima versione (contrasta con il requisito "niente Android zoppo": ultima risorsa).
+- Fonte: `analisi/c-fotocamere.md`; verificato sui sorgenti scaricati (`hardware/interfaces/camera/`, matrice di compatibilità 202604, `external/libcamera`), con controllo a campione della sessione principale.
+- Da provare solo dal vero (capitolo 5): che il ponte di Raspberry Vanilla si compili su questo AOSP; resa dell'elaborazione software dell'immagine.
+
 ## Questioni aperte
 
 - Il touchscreen del Chuwi: non rilevato nella scansione (vedi `ANALISI-TABLET.md`).
 - Chromium: quale versione già pronta scegliere per x86_64, come tenerla aggiornata, quale WebView di sistema affiancarle.
-- Quanto è rodata l'integrazione di libcamera dentro AOSP puro: da verificare nella fase 0, perché le fotocamere sono un requisito.
 - Alternativa scartata per ora: Debian con shell touch e Chromium, oppure Waydroid. Android è preferito per l'interfaccia nata per il touch, la gestione dell'energia e l'isolamento delle app.

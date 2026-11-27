@@ -28,7 +28,7 @@ Tre caselle per ogni fase, da leggere da sinistra a destra:
 
 Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto avviene. *Validato* si spunta solo se la traccia è nel registro. Se una verifica successiva rompe qualcosa di già validato, la casella torna vuota e il motivo va nel registro. Un capitolo è chiuso quando tutte le sue righe sono validate e le quattro caselle del check finale sono spuntate.
 
-**Capitolo 0 — Fondamenta** — validate 4 su 13
+**Capitolo 0 — Fondamenta** — validate 5 su 13
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
@@ -39,7 +39,7 @@ Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto 
 | 0.5 Avvio nell'emulatore | 0-C | ☑ | ☑ | ☐ |
 | 0.6a Analisi: caricamento dei moduli | 0-D | ☑ | ☑ | ☑ |
 | 0.6b Analisi: HAL generici | 0-E | ☑ | ☐ | ☐ |
-| 0.6c Analisi: fotocamere | 0-F | ☑ | ☐ | ☐ |
+| 0.6c Analisi: fotocamere | 0-F | ☑ | ☑ | ☑ |
 | 0.6d Analisi: Chromium e WebView | 0-G | ☑ | ☐ | ☐ |
 | 0.6e Analisi: grafica via Vulkan | 0-H | ☑ | ☐ | ☐ |
 | 0.6f Analisi: modalità desktop | 0-I | ☑ | ☐ | ☐ |
@@ -726,5 +726,6 @@ Quattro binari insieme.
 | Binario 0-C (script) | 2026-11-27 | superato alla seconda consegna | prima revisione DA CORREGGERE (lucchetto ereditato dai processi figli, ramo predefinito, ritentativi di rete, due avvisi di shellcheck); seconda: APPROVATO; shellcheck senza avvisi sul server; prove in `/media/CHUWI-ANDROID/log/prova-0C/`. Le opzioni dell'emulatore e l'elenco dei bersagli si verificano dal vero nelle fasi 0.4 e 0.5 |
 | 0.3 Scaricamento dei sorgenti | 2026-11-27 | superato | `/media/CHUWI-ANDROID/log/scarica-2026-11-27-1717.log`: `repo sync has finished successfully`, zero righe di errore; 1084 progetti nel manifest, tutti presenti su disco; tempo 16 min 33 s; spazio 139 GB |
 | 0.6a Analisi: moduli | 2026-11-27 | superato | `analisi/a-moduli.md` con verifica sui sorgenti (14 punti, percorso:riga); verdetto in `FATTIBILITA.md`; controllo a campione della sessione principale su `ueventd.cpp:216-218`, `libmodprobe_ext.cpp:42-45` e sugli esempi in `device/` |
+| 0.6c Analisi: fotocamere | 2026-11-27 | superato | `analisi/c-fotocamere.md` con verifica sui sorgenti (11 punti); verdetto in `FATTIBILITA.md`; controllo a campione su `ExternalCameraDevice.cpp:38-43`, `ExternalCameraUtils.cpp:49`, `compatibility_matrix.202604.xml:190-196`, `external/libcamera` |
 
 Deroghe concesse dall'utente: nessuna.
