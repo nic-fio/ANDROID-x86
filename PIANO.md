@@ -7,7 +7,8 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 ## Punto di ripresa
 
 - Capitolo 0 aperto il 2026-11-27. Fase 0.1 chiusa: server pronto, progetto sotto git.
-- In corso (prima ondata): binario 0-C (script), 0-B (ricontrolli), sei analisi 0-D … 0-I, per la parte in rete. Rapporti attesi in `analisi/`.
+- Prima ondata conclusa: le sei analisi (parte in rete) sono consegnate in `analisi/`. Manca, per ciascuna, la verifica sui sorgenti scaricati (seconda ondata, dopo la 0.3) e il verdetto in `FATTIBILITA.md`.
+- Decisioni da portare all'utente nella 0.8: browser (Brave o Cromite); firmware binari (Wi-Fi, Bluetooth, fotocamere IPU6, schede grafiche, Nvidia); chiavi di sicurezza solo in software; comportamento delle due modalità con tastiera collegata; rischio kernel 7.3 senza le aggiunte dei kernel Android.
 - Fase 0.2 chiusa: ramo `android17-release`; nessuna chiusura dei sorgenti annunciata.
 - Binario 0-C approvato. Scaricamento (0.3) avviato il 2026-11-27 alle 17:17, in background sul server: controllo con `/media/CHUWI-ANDROID/script/scarica.sh --stato`; se interrotto, rilanciare `scarica.sh` e riprende.
 - Dopo un riavvio del server va rilanciato `dopo-riavvio.sh` (lo fa la sessione principale).
@@ -36,7 +37,7 @@ Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto 
 | 0.5 Avvio nell'emulatore | 0-C | ☑ | ☑ | ☐ |
 | 0.6a Analisi: caricamento dei moduli | 0-D | ☑ | ☐ | ☐ |
 | 0.6b Analisi: HAL generici | 0-E | ☑ | ☐ | ☐ |
-| 0.6c Analisi: fotocamere | 0-F | ☐ | ☐ | ☐ |
+| 0.6c Analisi: fotocamere | 0-F | ☑ | ☐ | ☐ |
 | 0.6d Analisi: Chromium e WebView | 0-G | ☑ | ☐ | ☐ |
 | 0.6e Analisi: grafica via Vulkan | 0-H | ☑ | ☐ | ☐ |
 | 0.6f Analisi: modalità desktop | 0-I | ☑ | ☐ | ☐ |
