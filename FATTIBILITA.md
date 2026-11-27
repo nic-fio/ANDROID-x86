@@ -203,6 +203,26 @@ Una voce per ricerca: risposta, verdetto, fonte. I rapporti completi, con percor
 - Fonte: `analisi/f-desktop.md`; verificato sui sorgenti scaricati (`DesktopDisplayModeController.kt`, valori dei flag in `build/release/aconfig/bp2a/`, `frameworks/base/core/res/res/values/config.xml`), con controllo a campione della sessione principale.
 - Da provare solo dal vero (fase 4.5): comportamento della barra delle applicazioni; che cosa succede alle finestre aperte quando si stacca la tastiera; eventuale sfarfallio con una tastiera Bluetooth che si ricollega.
 
+### g. Kernel mainline 7.3 — verdetto: si fa così, con accorgimenti noti
+
+Analisi aggiunta il 2026-11-27 su richiesta dell'utente, dopo una segnalazione emersa nella ricerca sulla grafica.
+
+- Android 17 non rifiuta un kernel 7.x: nei sorgenti non c'è alcun controllo che blocchi una versione più nuova di quelle provate da Google (al più scrive un avviso nei registri).
+- Che cosa manca al kernel ufficiale rispetto a quelli di Android, e come si rimedia:
+
+| Che cosa | Conseguenza | Rimedio |
+|---|---|---|
+| ashmem (memoria condivisa "vecchio stile"), tolto dal kernel ufficiale dalla 5.18 | Android 17 lo usa ancora in partenza: senza, le app non scambiano memoria | una proprietà impostata all'avvio (`sys.use_memfd`) fa usare ad Android il meccanismo moderno, che il 7.3 ha; più una riga nelle regole di sicurezza |
+| gruppi di controllo "versione 1" per i processori | spenti in partenza nel 7.3; Android li usa | accendere l'opzione nella configurazione del kernel |
+| moduli compressi (come li fa Debian) | Android non li sa caricare | moduli non compressi |
+| Binder | con l'elenco dei dispositivi vuoto non compaiono i punti di accesso | driver tradizionale, fisso nel kernel, con i tre nomi di dispositivo elencati |
+| funzioni solo dei kernel Android (file system incrementale, statistiche per app, limiti sul traffico dati) | non bloccano l'avvio; mancano avvisi sul consumo dati e alcune statistiche | nessuno: si accettano |
+
+- La versione del kernel deve avere tre numeri (`7.3.0-…`), altrimenti alcuni componenti la leggono male.
+- Rischi da provare solo avviando (fase 1.2): le regole SELinux di Android su un kernel 7.3; il caricamento all'avvio dei programmi di rete nel kernel (se uno fallisce, l'avvio si ferma).
+- Non risultano prove pubbliche di Android 16 o 17 su un kernel ufficiale 6.18-7.x: saremmo fra i primi. Ripiego, se la fase 1.2 non passa: kernel della serie 6.18, l'ultima provata da Google; decisione da prendere con l'utente.
+- Fonte: `analisi/g-kernel.md`; verificato sui sorgenti scaricati (`NetBpfLoad.cpp`, `system/core/libcutils/ashmem-dev.cpp`, `kernel/configs/`, `libprocessgroup`) e sulla configurazione del kernel 7.3, con controllo a campione della sessione principale.
+
 ## Questioni aperte
 
 - Il touchscreen del Chuwi: non rilevato nella scansione (vedi `ANALISI-TABLET.md`).

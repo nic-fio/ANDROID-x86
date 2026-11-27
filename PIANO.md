@@ -13,7 +13,8 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Decisioni ancora da portare all'utente nella 0.8: browser (Chromium puro, Brave o Cromite: in verifica); kernel 7.3 (in verifica).
 - Fase 0.2 chiusa: ramo `android17-release`; nessuna chiusura dei sorgenti annunciata.
 - Fase 0.3 chiusa: sorgenti scaricati (139 GB, 16 minuti). Compilazione del riferimento (0.4) avviata il 2026-11-27 alle 17:34, bersaglio `sdk_phone64_x86_64-aosp_current-userdebug`, 8 lavori: controllo con `/media/CHUWI-ANDROID/script/compila.sh --stato`.
-- Seconda ondata in corso: verifica delle sei analisi sui sorgenti scaricati, più un'analisi nuova sul kernel 7.3 (`analisi/g-kernel.md`).
+- Seconda ondata conclusa: le sei analisi e quella sul kernel 7.3 sono verificate sui sorgenti e validate; verdetti in `FATTIBILITA.md`.
+- In attesa dell'utente: OK al testo nuovo della fase 4.5 (finestre automatiche); scelta del browser.
 - Dopo un riavvio del server va rilanciato `dopo-riavvio.sh` (lo fa la sessione principale).
 - In sospeso dall'utente: prova del touchscreen del Chuwi su Debian (fase 0.7).
 
@@ -29,7 +30,7 @@ Tre caselle per ogni fase, da leggere da sinistra a destra:
 
 Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto avviene. *Validato* si spunta solo se la traccia è nel registro. Se una verifica successiva rompe qualcosa di già validato, la casella torna vuota e il motivo va nel registro. Un capitolo è chiuso quando tutte le sue righe sono validate e le quattro caselle del check finale sono spuntate.
 
-**Capitolo 0 — Fondamenta** — validate 9 su 13
+**Capitolo 0 — Fondamenta** — validate 10 su 14
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
@@ -44,6 +45,7 @@ Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto 
 | 0.6d Analisi: Chromium e WebView | 0-G | ☑ | ☑ | ☑ |
 | 0.6e Analisi: grafica via Vulkan | 0-H | ☑ | ☑ | ☑ |
 | 0.6f Analisi: modalità desktop | 0-I | ☑ | ☑ | ☑ |
+| 0.6g Analisi: kernel 7.3 (aggiunta il 2026-11-27) | 0-M | ☑ | ☑ | ☑ |
 | 0.7 Touchscreen del Chuwi | 0-L | — | — | ☐ |
 | 0.8 Decisioni e documenti | — | — | — | ☐ |
 
@@ -732,5 +734,6 @@ Quattro binari insieme.
 | 0.6b Analisi: HAL generici | 2026-11-27 | superato | `analisi/b-hal.md` con verifica sui sorgenti (12 controlli); verdetto in `FATTIBILITA.md`; controllo a campione su `PrimaryMixer.h:27-28`, `WifiNative.java:1292-1300`, `BoardConfigCommon.mk:39` di goldfish, `BatteryService.java:528-535` |
 | 0.6d Analisi: Chromium e WebView | 2026-11-27 | superato | `analisi/d-chromium.md` con verifica sui sorgenti; verdetto in `FATTIBILITA.md` (scelta del browser rinviata all'utente, fase 0.8); controllo a campione su `external/chromium-webview/145.0.7632.218/x86_64/webview.apk`, versione nei flag di rilascio, `config_webview_packages.xml:19-20` |
 | 0.6f Analisi: modalità desktop | 2026-11-27 | superato | `analisi/f-desktop.md` con verifica sui sorgenti; verdetto in `FATTIBILITA.md`; controllo a campione su `DesktopDisplayModeController.kt:266-271`, flag `enable_desktop_windowing_mode` ENABLED/READ_ONLY in `build/release/aconfig/bp2a/`, `config.xml:7757-7760` |
+| 0.6g Analisi: kernel 7.3 | 2026-11-27 | superato | analisi aggiunta su richiesta dell'utente; `analisi/g-kernel.md`; verdetto in `FATTIBILITA.md`; controllo a campione su `NetBpfLoad.cpp:1613-1640`, `ashmem-dev.cpp:58-63`, `kernel/configs/c/android-6.18/`, `cgroups.json` |
 
 Deroghe concesse dall'utente: nessuna.
