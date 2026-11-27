@@ -9,7 +9,8 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Capitolo 0 aperto il 2026-11-27. Fase 0.1 chiusa: server pronto, progetto sotto git.
 - Prima ondata conclusa: le sei analisi (parte in rete) sono consegnate in `analisi/`. Manca, per ciascuna, la verifica sui sorgenti scaricati (seconda ondata, dopo la 0.3) e il verdetto in `FATTIBILITA.md`.
 - Decisioni dell'utente già prese (2026-11-27): firmware, si riusano quelli di Linux (pacchetto linux-firmware); chiavi di sicurezza solo in software, accettato.
-- Decisioni ancora da portare all'utente nella 0.8: browser (Chromium puro, Brave o Cromite: in verifica); comportamento delle due modalità con tastiera collegata; kernel 7.3 (in verifica).
+- Orientamento dell'utente (2026-11-27), da confermare a verifica conclusa: se Android 17 passa davvero da solo alla modalità a finestre quando si collegano tastiera e mouse, la specifica "due voci al menu di avvio" è superata: una sola modalità, automatica. In quel caso vanno riscritte la fase 4.5 e il suo gate, e tolto il menu delle modalità dalla 2.1 (modifica di gate: serve l'OK esplicito dell'utente sul testo nuovo).
+- Decisioni ancora da portare all'utente nella 0.8: browser (Chromium puro, Brave o Cromite: in verifica); kernel 7.3 (in verifica).
 - Fase 0.2 chiusa: ramo `android17-release`; nessuna chiusura dei sorgenti annunciata.
 - Fase 0.3 chiusa: sorgenti scaricati (139 GB, 16 minuti). Compilazione del riferimento (0.4) avviata il 2026-11-27 alle 17:34, bersaglio `sdk_phone64_x86_64-aosp_current-userdebug`, 8 lavori: controllo con `/media/CHUWI-ANDROID/script/compila.sh --stato`.
 - Seconda ondata in corso: verifica delle sei analisi sui sorgenti scaricati, più un'analisi nuova sul kernel 7.3 (`analisi/g-kernel.md`).
