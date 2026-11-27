@@ -9,7 +9,7 @@ Scopo: distribuzione Android ultraminimale per x86_64, costruita da AOSP puro, s
 - `PIANO.md` — piano della fase in corso (quando c'è)
 
 ## Convenzioni
-- La sessione di lavoro gira sul tablet, che non regge carichi di sviluppo: sul tablet solo testo (documenti, script, codice nostro, git), sul server tutto il resto (sorgenti AOSP e ricerche al loro interno, compilazioni, QEMU, prove, registri). Vale per la sessione principale e per ogni agente. La radice del server è in RAM: dopo ogni riavvio si lancia `sudo bash /media/CHUWI-ANDROID/dopo-riavvio.sh` (sorgente in `script/dopo-riavvio.sh`), che reinstalla il necessario; sul server sudo funziona con la password vuota, quindi lo lancia la sessione di lavoro. Sorgenti e prodotti stanno sull'NVMe, in `/media/CHUWI-ANDROID`.
+- La sessione di lavoro gira sul tablet, che non regge carichi di sviluppo: sul tablet solo testo (documenti, script, codice nostro, git), sul server tutto il resto (sorgenti AOSP e ricerche al loro interno, compilazioni, QEMU, prove, registri). Vale per la sessione principale e per ogni agente. La radice del server è in RAM: dopo ogni riavvio si lancia `sudo bash /media/CHUWI-ANDROID/dopo-riavvio.sh` (sorgente in `script/dopo-riavvio.sh`), che reinstalla il necessario; sul server sudo chiede la password dell'utente `nicfio` (dal 2026-11-27 non è più vuota), nota alla sessione di lavoro, che quindi lo lancia da sé. Sorgenti e prodotti stanno sull'NVMe, in `/media/CHUWI-ANDROID`.
 - Server condiviso con il progetto Remotix: si lavora a un progetto alla volta. Prima di una build o di una VM con la RX 6800, controllare che non sia rimasto acceso nulla di Remotix e avvisare l'utente invece di spegnere.
 - Si prova prima in QEMU sul server, poi sul tablet.
 - Generica per costruzione: nessun valore fisso legato a un modello dove esiste l'alternativa generica.
@@ -21,7 +21,7 @@ Scopo: distribuzione Android ultraminimale per x86_64, costruita da AOSP puro, s
 
 ## Comandi (tutti sul server, `ssh 192.168.0.2`, come utente `nicfio`)
 Gli script stanno in `script/` (copia sul server in `/media/CHUWI-ANDROID/script/`); partono in background, scrivono in `/media/CHUWI-ANDROID/log/` e hanno `--stato` e `--help`.
-- Dopo un riavvio del server: `echo | sudo -S bash /media/CHUWI-ANDROID/dopo-riavvio.sh` → ultima riga `SERVER PRONTO`.
+- Dopo un riavvio del server (dettagli in `SERVER.md`): si entra via ssh con utente e password di `nicfio` e si rimette la chiave ssh; poi `sudo mount UUID=53daf650-6732-4c2a-b7b6-ad0b868bf361 /media` e `sudo bash /media/CHUWI-ANDROID/dopo-riavvio.sh` → ultima riga `SERVER PRONTO`. A sudo la password si passa da stdin (`echo <password> | sudo -S …`).
 - Sorgenti AOSP (ramo `android17-release`, in `/media/CHUWI-ANDROID/aosp`): `script/scarica.sh`.
 - Compilazione: `script/compila.sh <bersaglio> [lavori]`; riferimento: `BOARD_EMULATOR_DYNAMIC_PARTITIONS_SIZE=2684354560 script/compila.sh sdk_phone64_x86_64-aosp_current-userdebug` (la variabile serve: senza, l'immagine finale non entra nello spazio previsto dal bersaglio). Una compilazione alla volta: i comandi di build passano da `script/coda-build.sh <etichetta> -- <comando>`.
 - Prova d'avvio del riferimento: `script/avvia-emulatore.sh <bersaglio>` → ultima riga `AVVIO: SI` / `AVVIO: NO (motivo)`; `--ferma` per spegnere.
