@@ -1,0 +1,141 @@
+# Analisi 0.6b - HAL generici (esclusi grafica e fotocamere)
+
+Data: 27 novembre 2026. Legenda: VERIFICATO = letto alla fonte oggi; DEDOTTO = ricavato da più indizi, non letto in una fonte unica.
+Abbreviazioni degli indirizzi (tutti letti in rete, nessun clone):
+- `HI` = https://android.googlesource.com/platform/hardware/interfaces/+/refs/heads/android17-release/
+- `HIm` = lo stesso con `main` al posto di `android17-release` (dove lo dico).
+- `CF` = https://android.googlesource.com/device/google/cuttlefish/+/refs/heads/main/
+- `GF` = https://android.googlesource.com/device/generic/goldfish/+/refs/heads/main/
+- `ZD` = https://github.com/Project-Zendroid/vendor-hardware-interfaces (ramo `zendroid16`, Android 16)
+- `GD` = https://github.com/GloDroid/glodroid_configuration (cartella `common/`)
+
+## Domanda
+Per Wi-Fi, Bluetooth, audio, sensori, batteria, luci/tasti/sospensione e gli altri HAL obbligatori di Android 16/17 su un PC x86_64 con kernel mainline: quale HAL usare, se è già in AOSP o va preso fuori (licenza, manutenzione, interfacce AIDL), con il Chuwi N100 come banco di prova.
+
+## Risposta breve
+- In AOSP (ramo `android17-release`) ci sono già, in AIDL e con licenza Apache-2.0: Bluetooth (davvero generico), health, power, thermal, usb, boot, memtrack, keymint/gatekeeper software, audio core+effetti, sospensione. VERIFICATO.
+- Wi-Fi: non serve l'HAL vendor. Il framework Wi-Fi sa lavorare senza (usa `wifi.interface`, default `wlan0`) e GloDroid fa così. Servono solo `wpa_supplicant`, `hostapd`, `wificond`, tutti in AOSP. VERIFICATO.
+- Audio: l'HAL AIDL di AOSP usa tinyalsa ma ha scheda 0 / dispositivo 0 scritti nel codice: serve una piccola patch nostra per renderlo generico. Il resto (USB audio, Bluetooth audio, r_submix) è già generico.
+- Sensori: l'HAL di AOSP è finto (valori costanti). Va scritto un HAL IIO nostro; esiste un riferimento AIDL con licenza Apache-2.0 (Intel/Zendroid), da leggere, non da includere così com'è.
+- Luci (retroilluminazione): l'HAL di AOSP non scrive su sysfs. Va scritto il nostro (50-100 righe: scegliere `/sys/class/backlight/*`).
+- Sospensione: `android.system.suspend` scrive sempre `mem`; s2idle o deep si sceglie col kernel (`mem_sleep`). Nessun HAL da scrivere.
+- Il matrice di compatibilità (FCM 202604) non impone più HAL "opzionali": l'attributo `optional` non ha più effetto dopo Android 15, il controllo passa ai test. Per una distro non certificata un HAL mancante non blocca la compilazione (DEDOTTO, da provare al primo build).
+
+## Tabella riassuntiva
+| Componente | HAL proposto | Dove sta | Licenza | Stato | Certezza |
+|---|---|---|---|---|---|
+| Wi-Fi | nessun `IWifi`; solo `wpa_supplicant`+`hostapd`+`wificond` (nl80211) | `external/wpa_supplicant_8`, framework Wi-Fi | BSD / Apache-2.0 | mantenuto da Google | alta |
+| Bluetooth | `android.hardware.bluetooth-service.default` + `bluetooth.audio-impl` | AOSP `HI`bluetooth/aidl/default | Apache-2.0 | mantenuto | alta |
+| Audio | `com.android.hardware.audio` (AIDL) con patch scheda/dispositivo | AOSP `HI`audio/aidl/default | Apache-2.0 | mantenuto; patch nostra | media |
+| Sensori | HAL IIO nostro su base `Sensors`/`Sensor` AOSP; riferimento Zendroid | `HI`sensors/aidl/default + `ZD`/sensors/aidl | Apache-2.0 (libiio LGPL-2.1+ evitare) | riferimento attivo ma piccolo | media |
+| Batteria | `android.hardware.health-service.example` | AOSP `HI`health/aidl/default | Apache-2.0 | mantenuto | alta |
+| Luci | HAL lights nostro (sysfs backlight) | modello: `HI`light/aidl/default (Rust) + `ZD`/lights/aidl | Apache-2.0 | da scrivere | alta |
+| Sospensione | `android.system.suspend-service` + `mem_sleep` del kernel | `system/hardware/interfaces/suspend/aidl/default` | Apache-2.0 | mantenuto | alta |
+| Power/PowerStats | `android.hardware.power-service.example` (+ stats) | `HI`power/aidl/default, `HI`power/stats/aidl/default | Apache-2.0 | mantenuto | alta |
+| Keymint/gatekeeper | `keymint-service.nonsecure` (Rust) + `gatekeeper-service.nonsecure` | `HI`security/keymint/aidl/default, `HI`gatekeeper/aidl/software | Apache-2.0 | mantenuto | alta |
+| Altri (thermal, usb, boot, memtrack, drm clearkey...) | esempi AOSP | vedi sezione 7 | Apache-2.0 | mantenuti | media |
+
+## 1. Wi-Fi
+Verdetto: si fa così: niente HAL `android.hardware.wifi` (non lo dichiariamo nel manifest); si installano `wpa_supplicant` (con il servizio AIDL `android.hardware.wifi.supplicant`), `hostapd`, `wificond`, `libwpa_client`, proprietà `wifi.interface=wlan0`, file `android.hardware.wifi.xml`. Ripiego su: HAL `android.hardware.wifi-service` con la libreria vendor minimale di goldfish (`libwifi-hal-emu`) resa generica (oggi elenca solo "wlan0","wlan1").
+Fatti:
+- Il framework controlla se l'HAL è dichiarato (`ServiceManager.isDeclared`); se no, in `WifiNative` stampa "Vendor Hal not supported" e restituisce il nome da `wifi.interface` (default `wlan0`). VERIFICATO: https://android.googlesource.com/platform/packages/modules/Wifi/+/refs/heads/android17-release/service/java/com/android/server/wifi/WifiNative.java (funzione `handleIfaceCreationWhenVendorHalNotSupported`, 8 occorrenze della stringa) e `.../service/java/com/android/server/wifi/hal/WifiHalAidlImpl.java` (`serviceDeclared`).
+- `libwifi-hal` sceglie la parte vendor in base a `BOARD_WLAN_DEVICE`; senza valore usa `libwifi-hal-fallback`, che risponde `WIFI_ERROR_NOT_SUPPORTED`. VERIFICATO: https://android.googlesource.com/platform/frameworks/opt/net/wifi/+/refs/heads/main/libwifi_hal/Android.bp e `.../libwifi_hal/wifi_hal_fallback.cpp`.
+- Quindi il servizio `android.hardware.wifi-service` con il solo fallback NON parte bene: `WifiLegacyHal::start()` fallisce in `wifi_initialize` ("Failed to retrieve global handle"). VERIFICATO leggendo `HIm`wifi/aidl/default/wifi_legacy_hal.cpp, `wifi_legacy_hal_stubs.cpp`, `wifi_legacy_hal_factory.cpp`. Non mettere il servizio senza una libreria vendor vera.
+- `wpa_supplicant` ha già `Android.bp` in AOSP, compila `driver_nl80211*.c` sempre; il macro `nl80211_driver` (Cuttlefish usa `CONFIG_DRIVER_NL80211_QCA`) è facoltativo. VERIFICATO: https://android.googlesource.com/platform/external/wpa_supplicant_8/+/refs/heads/main/wpa_supplicant/Android.bp (righe con `driver_nl80211.c`, `soong_config_variable("wpa_supplicant","nl80211_driver")`). Servizio AIDL `android.hardware.wifi.supplicant-V4`. Licenza BSD (file `MODULE_LICENSE_BSD_LIKE`).
+- Precedenti: GloDroid installa solo `libwpa_client wpa_supplicant hostapd wificond` e nessun `wifi-service` (`GD`/wifi/device.mk). Cuttlefish usa invece l'HAL con la libreria goldfish (`CF`shared/device.mk: `com.android.hardware.wifi`, `ro.vendor.wifi_impl=...`); la libreria è in `GF`wifi/wifi_hal (Apache-2.0, usa libnl, nome interfaccia fisso). VERIFICATO.
+- Per iwlwifi (mainline) serve solo che il modulo e il firmware siano caricati: l'interfaccia compare come `wlan0` (nome per senza udev: DEDOTTO). Il caricamento moduli/firmware è nella ricerca 0.6a.
+- Cosa si perde senza HAL (DEDOTTO): statistiche del collegamento, filtri pacchetti, modalità chip simultanee, motivi di risveglio, regole di paese via HAL (da verificare come passa il country code: vedi "Da verificare").
+Certezza: alta per il comportamento senza HAL; media per le funzioni perse.
+
+## 2. Bluetooth
+Verdetto: si fa così: `android.hardware.bluetooth-service.default` di AOSP (generico) più `android.hardware.bluetooth.audio-impl` per A2DP software; nessun HAL esterno.
+- Come parla al kernel: socket `AF_BLUETOOTH`/`BTPROTO_HCI`, canale di controllo `HCI_CHANNEL_CONTROL` per leggere la lista dei controller (`MGMT_OP_READ_INDEX_LIST`) e aspettare `INDEX_ADDED`, poi `HCI_CHANNEL_USER` sul controller; sblocca il Bluetooth con `/dev/rfkill`; accetta `hci0` o un indice più alto; se fallisce prova un percorso `/dev` predefinito. VERIFICATO: `HI`bluetooth/aidl/default/net_bluetooth_mgmt.cpp, `BluetoothHci.cpp` (messaggio "Unable to open Linux interface, trying default path"), `net_bluetooth_mgmt.h` (`openHci(int hci_interface = 0)`).
+- Servizio vendor con `NET_ADMIN`, manifest `android.hardware.bluetooth` `IBluetoothHci/default`. VERIFICATO: `bluetooth-service-default.rc` e `.xml` nella stessa cartella.
+- Cuttlefish e GloDroid lo installano così (`CF`shared/device.mk, `GD`/bluetooth/device.mk: `bluetooth-service.default`, `bluetooth.audio-impl`). GloDroid porta una patch "HCI: Fix improper rfkill handling" su `hardware/interfaces` (nome letto, contenuto no): da confrontare con il codice attuale.
+- Il matrice 202604 elenca anche `bluetooth.audio` 3-6, `ranging`, `socket`, `gatt`, `finder`, `lmp_event`: sono HAL per funzioni facoltative (DEDOTTO), non per il Bluetooth di base. VERIFICATO l'elenco: `HI`compatibility_matrices/compatibility_matrix.202604.xml.
+- Per l'AX201 servono `btusb`, `btintel` e il firmware (`intel/ibt-*`): ricerca 0.6a.
+Certezza: alta.
+
+## 3. Audio
+Verdetto: si fa così: `com.android.hardware.audio` (HAL AIDL `android.hardware.audio.core` + `audio.effect`, moduli primary/usb/r_submix/bluetooth/stub, tinyalsa v2) con UNA patch nostra: scheda e dispositivo del modulo "primary" scelti all'avvio e non fissi a 0/0. Ripiego su: un nostro modulo derivato da `ModuleAlsa` (come fa `ModuleUsb`) che enumera tutte le schede.
+- Cosa offre AOSP (VERIFICATO, `HI`audio/aidl/default): cartelle `alsa/` (Mixer, ModuleAlsa, StreamAlsa), `usb/` (ModuleUsb, riconosce schede USB collegate a caldo), `primary/` (StreamPrimary su tinyalsa), `r_submix/`, `bluetooth/`, `stub/`, `apex/com.android.hardware.audio`; servizio `android.hardware.audio.service-aidl.example` che crea i moduli dal file `audio_policy_configuration.xml`.
+- Limite: `PrimaryMixer::kAlsaCard = 0` e `kAlsaDevice = 0` (`primary/PrimaryMixer.h`); `StreamPrimary` usa `kDefaultCardAndDeviceId` a meno che l'indirizzo della periferica contenga `CARD_%d_DEV_%d` (`primary/StreamPrimary.cpp`). Su un PC dove la scheda 0 è l'HDMI della GPU l'audio non esce dall'altoparlante. VERIFICATO nel codice; l'effetto su altre macchine è DEDOTTO.
+- Mixer: cerca i controlli standard `Master Playback Volume/Switch`, `Headphone|Headset|PCM Playback Volume`, `Capture Switch/Volume` (`alsa/Mixer.cpp`): vanno bene per le schede HDA. VERIFICATO.
+- Rilevamento cuffie: lo fa il framework, non l'HAL: il kernel espone il jack come dispositivo di input con `EV_SW`, `EventHub` lo legge (`frameworks/native/services/inputflinger/reader/EventHub.cpp`, `case EV_SW`), `WiredAccessoryManager` (usa `SW_HEADPHONE_INSERT`, `SW_MICROPHONE_INSERT`) avvisa la audio policy, che chiama `setConnectedDevices` sull'HAL. VERIFICATO i pezzi, il percorso completo è DEDOTTO.
+- Cuttlefish: stesso HAL in APEX (`CF`shared/device.mk: `com.android.hardware.audio`, `audio_effects_config.xml` da AOSP), policy con "Speaker" e "Built-In Mic" senza indirizzo `CARD_` (`CF`shared/config/audio/policy/primary_audio_policy_configuration.xml). Goldfish ha un proprio HAL (`GF`hals/audio, `talsa.cpp`) ma è HIDL 7.x e non serve. GloDroid usa HIDL 7.1 + tinyhal (`GD`/audio/device.mk): non più adatto ad Android 17. VERIFICATO.
+- Scelta automatica: all'avvio uno script (init) legge `/proc/asound/cards`, sceglie la prima scheda con uscita analogica (preferire non-HDMI), scrive una proprietà letta dall'HAL (la patch) e il file di policy elenca altoparlante, cuffie, microfono. DEDOTTO come progetto.
+Certezza: media (la patch è piccola ma i portatili con DSP SOF restano il punto debole, già noto in FATTIBILITA.md).
+
+## 4. Sensori
+Verdetto: si fa così: scrivere il nostro `android.hardware.sensors` AIDL che scandisce `/sys/bus/iio/devices/iio:device*` e riconosce i canali per nome (`in_accel_*`, `in_anglvel_*`, `in_illuminance_*`, `mount_matrix`), partendo dalle classi `Sensors`/`Sensor` dell'HAL di AOSP; leggere il progetto Zendroid come riferimento, non includerlo.
+- AOSP: `HI`sensors/aidl/default ha `Sensors.cpp`, `Sensor.cpp`, APEX `com.android.hardware.sensors`, versione 3; ma i sensori sono finti: accelerometro fisso (0,0,9.8), luce fissa 80. Elenco: accel, giroscopio, temperatura, pressione, magnetometro, luce, prossimità, umidità, cerniera. VERIFICATO (`Sensor.cpp`, `include/sensors-impl/Sensors.h`). Esiste anche `multihal/` (HalProxyAidl) per caricare sub-HAL HIDL 2.x.
+- Intel `android-iio-sensors-hal`: vecchia interfaccia `sensors.h`, Apache-2.0, ARCHIVIATO (ultimo push 2022-08-04). GloDroid ne ha un fork non aggiornato dal 2020 (`GloDroid/android-iio-sensors-hal`). VERIFICATO via API GitHub. Non compatibile con AIDL: non usare.
+- Zendroid (fork Intel di Android 16): `ZD`/sensors/aidl, servizio `android.hardware.sensors@aidl-service.intel`, Apache-2.0 (file LICENSE), legge IIO; la scansione è per nome di canale e usa la mount matrix (`iioClient.cpp`, `iioInit`): va bene per il `da280` del Chuwi e per sensori HID dell'ISH. MA contiene una copia di libiio (LGPL-2.1+, intestazione di `libiio_client/context.c`), il progetto è piccolo (14 repository) e il codice è stato modificato il 21 nov 2026: instabile. VERIFICATO.
+- ST-MEMS HAL (Apache-2.0, attivo, adattatore AIDL per Android 13+): solo per sensori ST. Non adatto.
+- Il Chuwi: accelerometro `da280` su IIO, ISH presente (ANALISI-TABLET.md). Rotazione automatica e luce dipendono da questo HAL. Senza HAL il sistema parte, senza rotazione (DEDOTTO; criterio del piano 3-D lo prova).
+Certezza: media.
+
+## 5. Batteria e alimentazione
+Verdetto: si fa così: `android.hardware.health-service.example` di AOSP (con la variante `_recovery`); su un PC basta.
+- Legge `/sys/class/power_supply` (`POWER_SUPPLY_SYSFS_PATH`) tramite `BatteryMonitor` e trova da solo percorsi di stato, capacità, tensione, caricatore. VERIFICATO: https://android.googlesource.com/platform/system/core/+/refs/heads/android17-release/healthd/BatteryMonitor.cpp, `HI`health/aidl/default (main.cpp, Health.cpp, `libhealth_aidl_impl`).
+- Senza batteria: scrive "No battery devices found" e disattiva i controlli periodici; `batteryPresent=false`. Il framework gestisce `batteryPresent` (`frameworks/base/services/core/java/com/android/server/BatteryService.java`). VERIFICATO.
+- Cuttlefish usa una versione propria (`com.google.cf.health`), GloDroid l'esempio AOSP (`GD`/other-hals/device.mk). VERIFICATO.
+- Tarature (capacità di progetto, soglie) vanno con proprietà; ACPI BAT0/ADP1 del Chuwi sono standard (ANALISI-TABLET.md).
+Certezza: alta.
+
+## 6. Retroilluminazione, tasti, power, sospensione
+Verdetto (luci): si fa così: scrivere il nostro HAL `android.hardware.light` (Rust o C++) che al primo avvio sceglie il dispositivo in `/sys/class/backlight/*` (tipo `firmware`, poi `platform`, poi `raw`), legge `max_brightness`, scrive `brightness`; non pubblicizza BACKLIGHT se non ce n'è.
+- AOSP `HI`light/aidl/default (Rust, `lights.rs`): tiene lo stato in memoria, nessun accesso a sysfs (0 occorrenze di `sys/class`). VERIFICATO.
+- Zendroid `ZD`/lights/aidl/lights.rs fa già qualcosa di simile ma con 4 percorsi fissi (`intel_backlight`, `acpi_video0`, `lcd-backlight`) e il commit del 2026-07-15 "Do not advertise BACKLIGHT when no sysfs device is available": buon modello, non generico. VERIFICATO.
+- Il framework (`LocalDisplayAdapter` con `BacklightAdapter`) usa la luce BACKLIGHT oppure la luminosità della composizione. VERIFICATO l'esistenza della classe; scelta fra i due percorsi DEDOTTA.
+Verdetto (tasti): si fa così: nessun HAL; i tasti arrivano dal kernel via evdev; `Generic.kl` mappa già POWER (116), VOLUME_UP/DOWN (115/114), BRIGHTNESS_UP/DOWN (225/224), WAKEUP (143). VERIFICATO: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android17-release/data/keyboards/Generic.kl
+Verdetto (power): si fa così: `android.hardware.power-service.example` (`HI`power/aidl/default, APEX `com.android.hardware.power`, versioni del matrice 5-7) e `power.stats` esempio; sono stub senza effetto sull'hardware; le prestazioni si regolano col governor del kernel. VERIFICATO l'esistenza; stub DEDOTTO dalla lettura parziale (nei rami diversi alcune funzioni rispondono "non supportato").
+Verdetto (sospensione): si fa così: `android.system.suspend-service` di AOSP (cartella `system/hardware/interfaces/suspend/aidl/default`): scrive sempre `mem` in `/sys/power/state` dopo aver letto/scritto `/sys/power/wakeup_count` (`kSleepState[] = "mem"`). VERIFICATO. Che cosa sia `mem` lo decide il kernel con `/sys/power/mem_sleep` (`s2idle` / `deep`) e il parametro di avvio `mem_sleep_default=`. VERIFICATO: https://www.kernel.org/doc/html/latest/admin-guide/pm/sleep-states.html
+- Sul Chuwi N100 il firmware è quasi certamente solo S0ix: s2idle (DEDOTTO; si misura con `cat /sys/power/mem_sleep` su Debian). In QEMU `deep` richiede S3 attivo nel firmware virtuale (da verificare).
+Certezza: alta per sospensione, tasti; media per luci (da scrivere).
+
+## 7. Altri HAL per far partire Android 16/17 su un dispositivo nudo
+Verdetto: si fa così: partire dall'elenco di Cuttlefish (il riferimento AOSP più completo) tolto tutto ciò che non serve, con le implementazioni predefinite di AOSP.
+Elenco minimo proposto (elenco di Cuttlefish letto in `CF`shared/device.mk, righe "Authsecret, Gatekeeper, Health, KeyMint, AuthGraph, Secretkeeper, Power, Thermal, USB, BootControl, Memtrack, Drm"; l'idea di "minimo" è DEDOTTA):
+| HAL | Implementazione predefinita | Percorso | Nota |
+|---|---|---|---|
+| keymint + secureclock + sharedsecret | `android.hardware.security.keymint-service.nonsecure` (Rust, TA nello stesso processo) | `HI`security/keymint/aidl/default, `system/keymint` | chiavi protette solo da software, niente TEE |
+| gatekeeper | `android.hardware.gatekeeper-service.nonsecure` | `HI`gatekeeper/aidl/software | schermata di blocco e cifratura |
+| authgraph, secretkeeper | non sicuri, AOSP | `HI`security/authgraph/default, `HI`security/secretkeeper/default | richiesti dal matrice 202604 |
+| authsecret | esempio | `HI`authsecret/aidl/default | |
+| weaver | esempio (facoltativo) | `HI`weaver/aidl/default | CF: "TODO real weaver" |
+| drm | clearkey | `frameworks/av/drm/mediadrm/plugins/clearkey/aidl` | nessun Widevine (proprietario) |
+| memtrack | esempio | `HI`memtrack/aidl/default | `getGpuDeviceInfo` restituisce "virtio_gpu" fisso: da patchare con la grafica (0.6e) |
+| thermal | esempio (APEX) | `HI`thermal/aidl/default | stub; su PC le temperature vanno da `/sys/class/thermal` solo con HAL nostro (facoltativo) |
+| usb | esempio | `HI`usb/aidl/default | usa `/sys/class/typec/`; `usb.gadget` solo se c'è un UDC (GloDroid ha il suo) |
+| boot | esempio | `HI`boot/aidl/default + `boot/1.1/default/boot_control/libboot_control.cpp` | richiede `misc` A/B (`CHECK(impl_.Init())` altrimenti il processo muore) |
+| input.processor, net.nlinterceptor, contexthub, dumpstate, oemlock, identity, audio.parameter_parser | esempi AOSP | in `HI` e `CF` | presenti in Cuttlefish; per il boot minimo sono DEDOTTI come facoltativi |
+Altre note:
+- Matrice 202604 (Android 17): `optional` non conta più dopo Android 15, il controllo è nei test (VERIFICATO: https://source.android.com/docs/core/architecture/vintf/comp-matrices e `.../match-rules`). Android 16 = livello 202504 (VERIFICATO nella pagina `.../vintf/fcm`). Quindi nessun obbligo di build per gli HAL non presenti: da confermare con `check-vintf` al primo build.
+- Per il kernel mainline: GloDroid imposta `PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false` (`GD`/base/device.mk) per saltare il controllo della versione kernel nel manifest. VERIFICATO.
+- Riferimenti di dispositivo: `device/generic/goldfish` ha cartelle `pc/` e `tablet/` ma contengono solo configurazione dell'emulatore (config.ini, overlay), non un dispositivo PC reale. Non esiste un `device/generic/...` per PC fisico. VERIFICATO (elenchi letti). Android 16 ha `x86_64` e `mini-emulator-x86_64` solo per l'emulatore.
+- Cuttlefish impacchetta quasi tutti gli HAL come APEX `com.android.hardware.*`; seguire lo stesso schema.
+
+## Da verificare sui sorgenti scaricati
+1. `grep -rn "isDeclared\|Vendor Hal not supported" packages/modules/Wifi/service/java` e controllare che nessun altro punto (SoftAP, P2P, country code) richieda `IWifi`. Cercare `setCountryCode` in `WifiNative.java` e `WifiCountryCode.java`.
+2. `grep -rn "wifi.interface" frameworks/opt/net/wifi system/netd` e come `wificond` prende il nome dell'interfaccia.
+3. `grep -n "kAlsaCard\|kAlsaDevice\|kDefaultCardAndDeviceId" hardware/interfaces/audio/aidl/default -r` e quali `audio_policy_configuration` usare (file `device/google/cuttlefish/shared/config/audio/policy/*.xml` come modello).
+4. `grep -rn "libaudioserviceexampleimpl\|aidlaudioservice_defaults" hardware/interfaces/audio/aidl/default/Android.bp` per l'elenco di librerie e `typeFromString` in `Module.cpp` per i nomi dei moduli.
+5. `grep -rn "ro.hardware.audio.tinyalsa" hardware/interfaces/audio` per le proprietà tinyalsa e `ro.boot.audio.tinyalsa.simulate_input` / `ignore_output` (letti in `StreamPrimary.cpp`).
+6. `grep -n "hci_interface\|ro.product.board" hardware/interfaces/bluetooth/aidl/default/BluetoothHci.cpp` e confronto con la patch GloDroid `0002-HCI-Fix-improper-rfkill-handling.patch` (repo `GloDroidCommunity/raspberry-pi`, cartella `patches-aosp/hardware/interfaces/`).
+7. `grep -rn "FakeSensor\|AddSensor" hardware/interfaces/sensors/aidl/default` per sostituire i sensori finti; `sensors-default.xml` dichiara versione 3, il matrice chiede 2-3.
+8. `grep -rn "backlight\|LIGHT_ID_BACKLIGHT" frameworks/base/services/core/java/com/android/server/display/LocalDisplayAdapter.java frameworks/base/services/core/java/com/android/server/lights` per sapere quale luce usa il framework.
+9. `grep -rn "kSleepState\|\"mem\"" system/hardware/interfaces/suspend`; poi su Debian del tablet `cat /sys/power/mem_sleep`.
+10. `grep -rn "virtio_gpu" hardware/interfaces/memtrack` e `grep -rn "Init()" hardware/interfaces/boot` per vedere cosa succede senza partizione `misc`.
+11. `vintf`: lanciare `check-vintf` sul primo prodotto e leggere i HAL richiesti ma mancanti; confrontare con `compatibility_matrix.202604.xml`.
+12. Le righe di `PRODUCT_PACKAGES` per APEX (`com.android.hardware.*`) in `build/make/target/product/` e `device/google/cuttlefish/shared/device.mk` per il nome esatto di ciascun pacchetto nel ramo scelto.
+
+## Rischi
+- Audio: la patch del modulo primary è nostra e va tenuta a ogni aggiornamento AOSP; su portatili con DSP (SOF) servono topologie e UCM che questo HAL non conosce (fuori dalla ricerca).
+- Sensori: nessun HAL IIO AIDL stabile e mantenuto da grande progetto; scriverlo è lavoro nostro. Zendroid e GloDroid sono progetti piccoli, possono sparire.
+- Wi-Fi senza HAL: si perdono funzioni avanzate; se servono (concorrenza STA+AP, statistiche) si passa al ripiego con libreria goldfish generalizzata, lavoro maggiore.
+- keymint/gatekeeper non sicuri: le chiavi non sono in un ambiente protetto (decisione per l'utente, ma non è un componente proprietario).
+- `boot` HAL e partizione `misc`: una live non A/B può far morire il servizio; va deciso (stub nostro o `misc` finto) nella fase 0.8.
+- Controlli VINTF/CTS: non si rispetta il matrice completo (CTS/VTS fuori obiettivo).
+- Fonti lette tramite lettori automatici e API GitHub; i rami `main` (non `android17-release`) per wifi legacy, `libwifi_hal`, `wpa_supplicant_8`, Cuttlefish e goldfish possono differire dal ramo 17 (DEDOTTO uguali in sostanza).
+- Il progetto Zendroid e le sue date (14 repository, ultimo push 21 nov 2026) non sono garanzia di manutenzione futura.

@@ -35,7 +35,7 @@ Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto 
 | 0.4 Compilazione del riferimento | 0-C | ☑ | ☑ | ☐ |
 | 0.5 Avvio nell'emulatore | 0-C | ☑ | ☑ | ☐ |
 | 0.6a Analisi: caricamento dei moduli | 0-D | ☑ | ☐ | ☐ |
-| 0.6b Analisi: HAL generici | 0-E | ☐ | ☐ | ☐ |
+| 0.6b Analisi: HAL generici | 0-E | ☑ | ☐ | ☐ |
 | 0.6c Analisi: fotocamere | 0-F | ☐ | ☐ | ☐ |
 | 0.6d Analisi: Chromium e WebView | 0-G | ☑ | ☐ | ☐ |
 | 0.6e Analisi: grafica via Vulkan | 0-H | ☑ | ☐ | ☐ |
