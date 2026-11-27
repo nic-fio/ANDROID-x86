@@ -39,7 +39,7 @@ Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto 
 | 0.6c Analisi: fotocamere | 0-F | ☐ | ☐ | ☐ |
 | 0.6d Analisi: Chromium e WebView | 0-G | ☑ | ☐ | ☐ |
 | 0.6e Analisi: grafica via Vulkan | 0-H | ☑ | ☐ | ☐ |
-| 0.6f Analisi: modalità desktop | 0-I | ☐ | ☐ | ☐ |
+| 0.6f Analisi: modalità desktop | 0-I | ☑ | ☐ | ☐ |
 | 0.7 Touchscreen del Chuwi | 0-L | — | — | ☐ |
 | 0.8 Decisioni e documenti | — | — | — | ☐ |
 
