@@ -9,12 +9,11 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Capitolo 0 aperto il 2026-11-27. Fase 0.1 chiusa: server pronto, progetto sotto git.
 - Prima ondata conclusa: le sei analisi (parte in rete) sono consegnate in `analisi/`. Manca, per ciascuna, la verifica sui sorgenti scaricati (seconda ondata, dopo la 0.3) e il verdetto in `FATTIBILITA.md`.
 - Decisioni dell'utente già prese (2026-11-27): firmware, si riusano quelli di Linux (pacchetto linux-firmware); chiavi di sicurezza solo in software, accettato.
-- Orientamento dell'utente (2026-11-27), da confermare a verifica conclusa: se Android 17 passa davvero da solo alla modalità a finestre quando si collegano tastiera e mouse, la specifica "due voci al menu di avvio" è superata: una sola modalità, automatica. In quel caso vanno riscritte la fase 4.5 e il suo gate, e tolto il menu delle modalità dalla 2.1 (modifica di gate: serve l'OK esplicito dell'utente sul testo nuovo).
-- Decisioni ancora da portare all'utente nella 0.8: browser (Chromium puro, Brave o Cromite: in verifica); kernel 7.3 (in verifica).
+- Decisione ancora aperta, da portare all'utente: codec video e audio soggetti a brevetti (H.264, AAC) nel Chromium compilato da noi.
 - Fase 0.2 chiusa: ramo `android17-release`; nessuna chiusura dei sorgenti annunciata.
 - Fase 0.3 chiusa: sorgenti scaricati (139 GB, 16 minuti). Compilazione del riferimento (0.4) avviata il 2026-11-27 alle 17:34, bersaglio `sdk_phone64_x86_64-aosp_current-userdebug`, 8 lavori: controllo con `/media/CHUWI-ANDROID/script/compila.sh --stato`.
 - Seconda ondata conclusa: le sei analisi e quella sul kernel 7.3 sono verificate sui sorgenti e validate; verdetti in `FATTIBILITA.md`.
-- In attesa dell'utente: OK al testo nuovo della fase 4.5 (finestre automatiche); scelta del browser.
+- Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 - Lavori anticipati in corso (autorizzazione generale dell'utente): binario 1-C (kernel 7.3: configurazione, script di compilazione e di controllo; si compila fuori da AOSP, con pochi lavori per non disturbare la 0.4) e binario 4-D (maschera di primo avvio: sola scrittura, compilazione e prove dopo la 0.5). Valgono fino al gate di binario.
 - Dopo un riavvio del server va rilanciato `dopo-riavvio.sh` (lo fa la sessione principale).
 - In sospeso dall'utente: prova del touchscreen del Chuwi su Debian (fase 0.7).
@@ -96,11 +95,11 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
-| 4.1 Chromium | 4-A | ☐ | ☐ | ☐ |
+| 4.1 Chromium | 4-A (anticipabile) | ☐ | ☐ | ☐ |
 | 4.2 WebView di sistema | 4-B | ☐ | ☐ | ☐ |
 | 4.3 App di base | 4-C | ☐ | ☐ | ☐ |
 | 4.4 Maschera di primo avvio | 4-D (anticipabile) | ☐ | ☐ | ☐ |
-| 4.5 Modalità tablet e desktop | 4-E | ☐ | ☐ | ☐ |
+| 4.5 Finestre automatiche | 4-E | ☐ | ☐ | ☐ |
 | 4.6 Altre app ad hoc | 4-F (anticipabili) | ☐ | ☐ | ☐ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
@@ -411,7 +410,7 @@ Sei binari insieme. La rifinitura della grafica sul tablet (2.4) non è un binar
 
 ### 2.1 Immagine live
 
-- **Cosa si fa**: l'immagine del capitolo 1 diventa avviabile da chiavetta: il sistema viene caricato in RAM se la memoria basta, altrimenti letto dalla chiavetta; i dati dell'utente stanno in RAM; un menu di avvio precede la partenza. I dischi interni non vengono montati.
+- **Cosa si fa**: l'immagine del capitolo 1 diventa avviabile da chiavetta: il sistema viene caricato in RAM se la memoria basta, altrimenti letto dalla chiavetta; i dati dell'utente stanno in RAM; un menu di avvio precede la partenza (senza scelta di modalità: vedi fase 4.5). I dischi interni non vengono montati.
 - **Gate**: in QEMU il sistema si avvia da una chiavetta virtuale, sia con 8 GB sia con 4 GB di memoria (il minimo dichiarato); un disco virtuale collegato ha la stessa impronta prima e dopo la sessione; dopo l'avvio in RAM la chiavetta virtuale si può staccare senza che il sistema si blocchi.
 - **Obiettivo del gate**: la promessa della live è "non tocca il disco". Va dimostrata con una misura in macchina virtuale prima di rischiare il disco vero del tablet.
 
@@ -537,14 +536,14 @@ Sette binari insieme.
 
 | Binario | Fase | Chi | File propri | Prova in isolamento (in QEMU) | Parte |
 |---|---|---|---|---|---|
-| 4-A Chromium | 4.1 | `programmatore` | `app/browser/` | il browser si apre e carica una pagina; lo script di aggiornamento sostituisce la versione | apertura |
+| 4-A Chromium | 4.1 | `programmatore` | `app/browser/` | i sorgenti della versione stabile fissata sono scaricati e la configurazione di compilazione è accettata; poi: i due pacchetti (browser e WebView) si compilano e il browser si apre in QEMU | **anticipabile** (scaricamento e script subito; compilazione quando la coda è libera) |
 | 4-B WebView | 4.2 | `programmatore` | `app/webview/` | l'app di prova mostra la pagina; il sistema indica quel WebView | apertura |
 | 4-C App di base e Impostazioni | 4.3 | `programmatore` | `device/app-base/`, `script/prove/giro-app.sh` | lo script apre ogni app e ogni voce delle Impostazioni senza errori | apertura |
 | 4-D Maschera di primo avvio | 4.4 | `programmatore` | `app/primo-avvio/` | prove automatiche dell'app: lingua, tastiera e fuso applicati | **anticipabile** dalla fine del capitolo 0 |
-| 4-E Modalità desktop | 4.5 | `programmatore` | `device/desktop/` | la prova d'avvio passa con l'uno e con l'altro parametro | apertura |
+| 4-E Finestre automatiche | 4.5 | `programmatore` | `device/desktop/` | in QEMU: parte a tutto schermo con il solo tocco; tastiera e mouse virtuali aggiunti a caldo fanno passare a finestre, tolti fanno tornare indietro | apertura |
 | 4-F App ad hoc | 4.6 | un `programmatore` per app | `app/<nome>/` | definita nella specifica di ciascuna app | **anticipabili**, se sono app a sé |
 
-Versione del browser e del WebView si decidono all'apertura, così 4-A e 4-B non devono aspettarsi. Cinque binari insieme, più uno per ogni app ad hoc.
+Browser e WebView escono dalla stessa compilazione di Chromium (binario 4-A); il binario 4-B si occupa solo dell'integrazione del WebView nel sistema. Cinque binari insieme, più uno per ogni app ad hoc.
 
 **Ordine di integrazione**: 4-A → 4-B → 4-C → 4-D → 4-E → 4-F. Quasi tutti i gate si provano in QEMU.
 
@@ -552,13 +551,13 @@ Versione del browser e del WebView si decidono all'apertura, così 4-A e 4-B non
 
 ### 4.1 Chromium
 
-- **Cosa si fa**: il browser scelto nella 0.8 entra nell'immagine come app di sistema; si scrive la procedura per sostituirlo con una versione più recente.
+- **Cosa si fa**: Chromium puro, compilato da noi sul server dai sorgenti ufficiali del canale stabile (scelta dell'utente del 2026-11-27: non esiste un Chromium puro già pronto per Android x86_64). Il pacchetto entra nell'immagine come app di sistema; la "procedura di aggiornamento" è la ricompilazione sulla versione stabile successiva, da ripetere a ogni aggiornamento di sicurezza (circa ogni due settimane).
 - **Gate**: navigazione, più schede, video a tutto schermo con accelerazione, tastiera a schermo nei campi di testo, accesso a Gmail e YouTube dal sito; la procedura di aggiornamento è stata eseguita una volta per davvero, passando da una versione alla successiva.
 - **Obiettivo del gate**: il browser è l'app principale e la più esposta alla rete. Non basta che funzioni oggi: bisogna aver dimostrato di saperlo tenere aggiornato.
 
 ### 4.2 WebView di sistema
 
-- **Cosa si fa**: si integra il WebView scelto, coerente con il browser, e lo si registra come componente di sistema.
+- **Cosa si fa**: il WebView si compila dagli stessi sorgenti e nella stessa versione del browser, con il nome di pacchetto che AOSP già si aspetta (`com.android.webview`), e prende il posto di quello vecchio incluso in AOSP.
 - **Gate**: un'app di prova che mostra una pagina dentro di sé funziona; il sistema indica quel WebView come attivo; la stessa procedura di aggiornamento del browser vale per il WebView ed è stata provata.
 - **Obiettivo del gate**: molte app non hanno un motore proprio e senza WebView si chiudono all'apertura. È un componente invisibile, facile da dimenticare.
 
@@ -574,11 +573,13 @@ Versione del browser e del WebView si decidono all'apertura, così 4-A e 4-B non
 - **Gate**: scegliendo italiano, tastiera italiana e fuso di Roma, tutto il sistema risulta in italiano, la tastiera fisica e quella a schermo hanno la disposizione giusta, l'ora è corretta; la maschera si usa sia con il tocco sia con mouse e tastiera; l'immagine senza scelte resta in inglese.
 - **Obiettivo del gate**: è la prima cosa che l'utente vede, e sostituisce la procedura guidata di Google. Deve funzionare con ogni tipo di ingresso, perché a quel punto non si sa ancora che macchina sia.
 
-### 4.5 Modalità tablet e desktop
+### 4.5 Finestre automatiche
 
-- **Cosa si fa**: due voci nel menu di avvio che passano un parametro diverso; la stessa immagine parte a tutto schermo per il tocco, oppure a finestre per mouse e tastiera, secondo quanto emerso dalla ricerca 0.6f.
-- **Gate**: le due voci portano alle due modalità; in desktop le finestre si spostano, si ridimensionano e si affiancano, e il browser è usabile con mouse e tastiera; la prova d'avvio automatica passa in entrambe.
-- **Obiettivo del gate**: verificare che siano davvero una sola immagine e un solo parametro, e non due sistemi da mantenere.
+Testo approvato dall'utente il 2026-11-27; sostituisce "Modalità tablet e desktop" (due voci al menu di avvio), superata dall'analisi 0.6f.
+
+- **Cosa si fa**: una sola immagine, senza scelta al menu. Lo schermo interno viene dichiarato adatto alle finestre. Android passa da solo a finestre quando trova una tastiera fisica insieme a un touchpad o a un mouse (per il mouse serve una nostra modifica di poche righe), uno schermo esterno o un dispositivo a forma di portatile, e torna a tutto schermo quando spariscono. Un parametro di avvio facoltativo forza le finestre, come uscita di sicurezza.
+- **Gate**: in QEMU, con il solo tocco, il sistema parte a tutto schermo; aggiungendo a caldo tastiera e mouse passa a finestre, e togliendoli torna a tutto schermo; avviato già con tastiera e mouse, parte a finestre; a finestre: si spostano, si ridimensionano, si affiancano, e il browser è usabile con mouse e tastiera; sul Chuwi, prova dell'utente con tastiera e mouse Bluetooth, compresa una disconnessione e riconnessione senza sfarfallii fastidiosi.
+- **Obiettivo del gate**: verificare che il passaggio sia davvero automatico e reversibile, e che non rimbalzi avanti e indietro a ogni riconnessione.
 
 ### 4.6 Altre app ad hoc
 
@@ -589,7 +590,7 @@ Versione del browser e del WebView si decidono all'apertura, così 4-A e 4-B non
 ### Check finale del capitolo 4
 
 - *Completezza*: i sei gate nel registro.
-- *Ripetizione*: da una chiavetta nuova, il percorso intero come lo farebbe un utente: menu, maschera, Wi-Fi, browser, installazione di un APK; una volta in tablet e una in desktop.
+- *Ripetizione*: da una chiavetta nuova, il percorso intero come lo farebbe un utente: menu, maschera, Wi-Fi, browser, installazione di un APK; una volta con il solo tocco e una con tastiera e mouse.
 - *Regressione*: prove automatiche del capitolo 1; prove del capitolo 3 in forma breve (una per periferica, sospensione compresa).
 - *Chiusura*: misure di dimensione, memoria e avvio confrontate con quelle della 1.6 e differenze spiegate; revisore; OK dell'utente.
 
@@ -736,5 +737,8 @@ Quattro binari insieme.
 | 0.6d Analisi: Chromium e WebView | 2026-11-27 | superato | `analisi/d-chromium.md` con verifica sui sorgenti; verdetto in `FATTIBILITA.md` (scelta del browser rinviata all'utente, fase 0.8); controllo a campione su `external/chromium-webview/145.0.7632.218/x86_64/webview.apk`, versione nei flag di rilascio, `config_webview_packages.xml:19-20` |
 | 0.6f Analisi: modalità desktop | 2026-11-27 | superato | `analisi/f-desktop.md` con verifica sui sorgenti; verdetto in `FATTIBILITA.md`; controllo a campione su `DesktopDisplayModeController.kt:266-271`, flag `enable_desktop_windowing_mode` ENABLED/READ_ONLY in `build/release/aconfig/bp2a/`, `config.xml:7757-7760` |
 | 0.6g Analisi: kernel 7.3 | 2026-11-27 | superato | analisi aggiunta su richiesta dell'utente; `analisi/g-kernel.md`; verdetto in `FATTIBILITA.md`; controllo a campione su `NetBpfLoad.cpp:1613-1640`, `ashmem-dev.cpp:58-63`, `kernel/configs/c/android-6.18/`, `cgroups.json` |
+
+Modifiche ai gate approvate dall'utente:
+- 2026-11-27 — fase 4.5: "Modalità tablet e desktop" sostituita da "Finestre automatiche" (nuovo testo e nuovo gate), in seguito all'analisi 0.6f.
 
 Deroghe concesse dall'utente: nessuna.

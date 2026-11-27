@@ -16,12 +16,12 @@ Una distribuzione Android per PC e tablet x86_64, costruita direttamente dai sor
 - **Ultraminimale**: solo ciò che serve.
 - **Niente servizi Google.**
 - **Niente Android zoppo**: tutto l'hardware del dispositivo di riferimento deve funzionare, fotocamere comprese. Le fasi sono passi di sviluppo, non un ordine di importanza.
-- **Uso pratico tramite browser**: quasi ogni app ha una controparte web. Il browser è **Chromium** in una versione già pronta (per esempio Cromite o Brave: quale, si decide nella fase 0); la compilazione nostra si valuta più avanti. Ai servizi Google (Gmail, YouTube) si accede dal sito, come a qualunque servizio web. Nessun componente proprietario.
+- **Uso pratico tramite browser**: quasi ogni app ha una controparte web. Il browser è **Chromium puro, compilato da noi** sul server dai sorgenti ufficiali del canale stabile, insieme al WebView di sistema (decisione del 2026-11-27: un Chromium puro già pronto per Android x86_64 non esiste; scartati i derivati Brave e Cromite). Va ricompilato a ogni aggiornamento di sicurezza. Ai servizi Google (Gmail, YouTube) si accede dal sito, come a qualunque servizio web. Nessun componente proprietario.
 - **App di base**: Chromium, file manager e installer di APK (quelli di AOSP), tastiera a schermo, Impostazioni, terminale, accesso remoto con adb attivo in partenza. Nient'altro: lettori multimediali e simili li sceglie e li installa l'utente da APK.
 - **App ad hoc**: quello che manca lo sviluppiamo noi.
 - **Progetto personale e privato** (2026-11-25): nessuna pubblicazione prevista per ora.
 - **Lingua**: l'immagine parte in inglese; al primo schermo della live una maschera chiede lingua, tastiera e fuso orario. È una piccola app nostra (la procedura guidata di Android è di Google e non la usiamo).
-- **Due modalità, scelte al menu di avvio**: tablet (tutto schermo, tocco) oppure desktop (finestre, mouse e tastiera). Stessa immagine, cambia solo un parametro di avvio.
+- **Tablet e desktop, in automatico** (decisione del 2026-11-27, sostituisce le due voci al menu di avvio): una sola immagine; Android passa da solo a finestre quando trova tastiera fisica con touchpad o mouse, uno schermo esterno o un portatile, e torna a tutto schermo quando spariscono.
 - **Requisiti minimi**: x86_64, UEFI (Secure Boot spento), 4 GB di RAM, scheda grafica con un driver Vulkan in Mesa.
 - **Grafica basata su Vulkan**: driver Vulkan di Mesa per Intel, AMD e Nvidia (quest'ultima con il driver libero NVK), e sopra ANGLE, il componente di AOSP che fornisce OpenGL ES appoggiandosi a Vulkan. Da verificare nella fase 0; ripiego: driver OpenGL di Mesa per Intel e AMD.
 - **Scelte tecniche di partenza**: solo 64 bit; build "da sviluppo" con accesso completo via adb; SELinux prima in modalità che registra senza bloccare, poi bloccante; sistema caricato in RAM all'avvio se la memoria basta.
@@ -172,7 +172,7 @@ Una voce per ricerca: risposta, verdetto, fonte. I rapporti completi, con percor
   1. *derivato già pronto e aggiornato*: Brave (pubblica x86_64, segue il canale stabile entro pochi giorni, codice libero; porta servizi propri — ricompense, assistente, annunci, VPN, portafoglio — da spegnere);
   2. *derivato già pronto senza servizi di terzi*: Cromite (libero e pulito, ma fermo a settembre 2026, cinque versioni indietro: aggiornamenti di sicurezza in ritardo);
   3. *Chromium compilato da noi*: l'unico modo di averlo puro. Il server basta per i requisiti ufficiali; tempo stimato 3-8 ore per pacchetto (stima, non misurata); andrebbe ricompilato ogni due settimane per seguire gli aggiornamenti di sicurezza. Senza le chiavi di Google mancano sincronizzazione e accesso con account Google nel browser, già messi fra i limiti accettati.
-- Proposta: prima immagine con Brave e WebView di AOSP; più avanti si misura una compilazione vera di Chromium sul server e si decide se passarci. **Scelta dell'utente, fase 0.8.**
+- **Decisione dell'utente (2026-11-27): strada 3, Chromium compilato da noi**, browser e WebView dagli stessi sorgenti. Il WebView già pronto di AOSP serve solo finché il nostro non è compilato.
 - Nota tecnica per la fase 4.1: un pacchetto già firmato va incluso con l'opzione che lo lascia intatto (`preprocessed`), altrimenti la compilazione ne rompe la firma.
 - Fonte: `analisi/d-chromium.md`; verificato sui sorgenti scaricati (`external/chromium-webview/`, `config_webview_packages.xml`, `build/soong/java/app_import.go`), con controllo a campione della sessione principale.
 - Da provare solo dal vero (capitolo 4): avvio del WebView su un'immagine solo a 64 bit; uso con tastiera e mouse dei singoli browser.
@@ -226,5 +226,5 @@ Analisi aggiunta il 2026-11-27 su richiesta dell'utente, dopo una segnalazione e
 ## Questioni aperte
 
 - Il touchscreen del Chuwi: non rilevato nella scansione (vedi `ANALISI-TABLET.md`).
-- Browser: scelta fra Brave, Cromite e Chromium compilato da noi (vedi risposta d): decide l'utente nella fase 0.8.
+- Chromium compilato da noi: includere o no i codec soggetti a brevetti (H.264, AAC); tempi reali di compilazione sul server, da misurare.
 - Alternativa scartata per ora: Debian con shell touch e Chromium, oppure Waydroid. Android è preferito per l'interfaccia nata per il touch, la gestione dell'energia e l'isolamento delle app.
