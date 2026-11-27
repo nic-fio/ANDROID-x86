@@ -16,4 +16,11 @@ Scopo: distribuzione Android ultraminimale per x86_64, costruita da AOSP puro, s
 - Niente dipendenze da Android-x86 o BlissOS: si possono leggere come documentazione, non includere.
 - Niente servizi Google, niente componenti proprietari senza decisione esplicita dell'utente.
 - Sviluppo tutto delegato ad agenti Sonnet con impegno alto, anche il codice delicato; la sessione principale coordina, controlla e fa da revisore: nessun agente `revisore` separato (decisioni del 2026-11-27, prevalgono sulle regole generali). Metodo e stato di avanzamento in `PIANO.md`.
-- Comandi di build e test: da definire nella fase zero.
+
+## Comandi (tutti sul server, `ssh 192.168.0.2`, come utente `nicfio`)
+Gli script stanno in `script/` (copia sul server in `/media/CHUWI-ANDROID/script/`); partono in background, scrivono in `/media/CHUWI-ANDROID/log/` e hanno `--stato` e `--help`.
+- Dopo un riavvio del server: `echo | sudo -S bash /media/CHUWI-ANDROID/dopo-riavvio.sh` → ultima riga `SERVER PRONTO`.
+- Sorgenti AOSP (ramo `android17-release`, in `/media/CHUWI-ANDROID/aosp`): `script/scarica.sh`.
+- Compilazione: `script/compila.sh <bersaglio> [lavori]`; riferimento: `sdk_phone64_x86_64-aosp_current-userdebug`. Una compilazione alla volta: i comandi di build passano da `script/coda-build.sh <etichetta> -- <comando>`.
+- Prova d'avvio del riferimento: `script/avvia-emulatore.sh <bersaglio>` → ultima riga `AVVIO: SI` / `AVVIO: NO (motivo)`; `--ferma` per spegnere.
+

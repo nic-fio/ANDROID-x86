@@ -15,6 +15,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Fase 0.3 chiusa: sorgenti scaricati (139 GB, 16 minuti). Compilazione del riferimento (0.4) avviata il 2026-11-27 alle 17:34, bersaglio `sdk_phone64_x86_64-aosp_current-userdebug`, 8 lavori: controllo con `/media/CHUWI-ANDROID/script/compila.sh --stato`.
 - Seconda ondata conclusa: le sei analisi e quella sul kernel 7.3 sono verificate sui sorgenti e validate; verdetti in `FATTIBILITA.md`.
 - In attesa dell'utente: OK al testo nuovo della fase 4.5 (finestre automatiche); scelta del browser.
+- Lavori anticipati in corso (autorizzazione generale dell'utente): binario 1-C (kernel 7.3: configurazione, script di compilazione e di controllo; si compila fuori da AOSP, con pochi lavori per non disturbare la 0.4) e binario 4-D (maschera di primo avvio: sola scrittura, compilazione e prove dopo la 0.5). Valgono fino al gate di binario.
 - Dopo un riavvio del server va rilanciato `dopo-riavvio.sh` (lo fa la sessione principale).
 - In sospeso dall'utente: prova del touchscreen del Chuwi su Debian (fase 0.7).
 
