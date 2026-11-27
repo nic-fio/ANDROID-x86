@@ -1,0 +1,67 @@
+Subject: [PATCH] media: i2c: gc5035, gc8034: drop the client_info argument of the pad ops (kernel 7.3)
+
+LOCALE a CHUWI-ANDROID, NON fa parte della serie inviata a linux-media.
+La serie "driver v2" e' scritta contro media `next` (base d7e7bca71), dove
+get_selection, set_selection e set_fmt hanno in piu' l'argomento
+`const struct v4l2_subdev_client_info *ci` (subito dopo `sd`). Nel 7.3
+`struct v4l2_subdev_client_info` non esiste e le tre callback hanno la firma
+(sd, state, arg): il driver non compila. `ci` e' dichiarato ma non e' mai
+usato nei corpi delle funzioni, quindi basta toglierlo (3 funzioni per driver).
+Da eliminare quando si passa a un kernel che ha client_info (7.5 o successivo).
+---
+diff --git a/drivers/media/i2c/gc5035.c b/drivers/media/i2c/gc5035.c
+--- a/drivers/media/i2c/gc5035.c
++++ b/drivers/media/i2c/gc5035.c
+@@ -663,7 +663,6 @@ static void gc5035_fill_format(struct v4l2_mbus_framefmt *fmt,
+ }
+ 
+ static int gc5035_get_selection(struct v4l2_subdev *sd,
+-				const struct v4l2_subdev_client_info *ci,
+ 				struct v4l2_subdev_state *state,
+ 				struct v4l2_subdev_selection *sel)
+ {
+@@ -692,7 +691,6 @@ static int gc5035_get_selection(struct v4l2_subdev *sd,
+ }
+ 
+ static int gc5035_set_selection(struct v4l2_subdev *sd,
+-				const struct v4l2_subdev_client_info *ci,
+ 				struct v4l2_subdev_state *state,
+ 				struct v4l2_subdev_selection *sel)
+ {
+@@ -744,7 +742,6 @@ static int gc5035_set_selection(struct v4l2_subdev *sd,
+  * rectangle first. The default size gives the default rectangle back.
+  */
+ static int gc5035_set_fmt(struct v4l2_subdev *sd,
+-			  const struct v4l2_subdev_client_info *ci,
+ 			  struct v4l2_subdev_state *state,
+ 			  struct v4l2_subdev_format *fmt)
+ {
+diff --git a/drivers/media/i2c/gc8034.c b/drivers/media/i2c/gc8034.c
+--- a/drivers/media/i2c/gc8034.c
++++ b/drivers/media/i2c/gc8034.c
+@@ -563,7 +563,6 @@ static void gc8034_fill_format(struct v4l2_mbus_framefmt *fmt,
+ }
+ 
+ static int gc8034_get_selection(struct v4l2_subdev *sd,
+-				const struct v4l2_subdev_client_info *ci,
+ 				struct v4l2_subdev_state *state,
+ 				struct v4l2_subdev_selection *sel)
+ {
+@@ -592,7 +591,6 @@ static int gc8034_get_selection(struct v4l2_subdev *sd,
+ }
+ 
+ static int gc8034_set_selection(struct v4l2_subdev *sd,
+-				const struct v4l2_subdev_client_info *ci,
+ 				struct v4l2_subdev_state *state,
+ 				struct v4l2_subdev_selection *sel)
+ {
+@@ -644,7 +642,6 @@ static int gc8034_set_selection(struct v4l2_subdev *sd,
+  * the crop rectangle first. The default size gives the default rectangle back.
+  */
+ static int gc8034_set_fmt(struct v4l2_subdev *sd,
+-			  const struct v4l2_subdev_client_info *ci,
+ 			  struct v4l2_subdev_state *state,
+ 			  struct v4l2_subdev_format *fmt)
+ {
+-- 
+(adattamento locale)

@@ -12,10 +12,11 @@ MACCHINA_VIRTUALE=(
     qemu-system-x86 qemu-utils ovmf libpulse0 libnss3 libxkbfile1 libxcomposite1
     libxcursor1 libxi6 libxtst6 libasound2t64 libgl1
 )
-COMODITA=(tmux htop less pciutils)
+COMODITA=(tmux htop less pciutils shellcheck)
 KERNEL=(bc libelf-dev libssl-dev dwarves cpio kmod zstd xz-utils)
 REPO_URL=https://storage.googleapis.com/git-repo-downloads/repo
 LAVORO=/media/CHUWI-ANDROID
+CHROMIUM_PACCHETTI=$LAVORO/app/browser/pacchetti.txt # gruppo facoltativo CHROMIUM
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "uso: sudo bash dopo-riavvio.sh   (va lanciato come root)" >&2
@@ -50,6 +51,13 @@ non_installati=()
 apt-get install -y --no-install-recommends "${MACCHINA_VIRTUALE[@]}" || non_installati+=("macchina virtuale")
 apt-get install -y --no-install-recommends "${COMODITA[@]}" || non_installati+=("comodità")
 apt-get install -y --no-install-recommends "${KERNEL[@]}" || non_installati+=("kernel")
+# Chromium: i pacchetti (uno per riga) li elenca il file dell'app, se esiste.
+if [ -f "$CHROMIUM_PACCHETTI" ]; then
+    mapfile -t chromium < <(grep -vE '^[[:space:]]*(#|$)' "$CHROMIUM_PACCHETTI" | tr -d '\r' || true)
+    if [ "${#chromium[@]}" -gt 0 ]; then
+        apt-get install -y --no-install-recommends "${chromium[@]}" || non_installati+=("chromium")
+    fi
+fi
 
 passo="errore imprevisto nella preparazione di KVM"
 # --- Accesso a KVM per il proprietario ---

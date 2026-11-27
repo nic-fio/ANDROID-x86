@@ -110,7 +110,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
-| 5.1 Driver nel kernel | 5-A (anticipabile) | ☐ | ☐ | ☐ |
+| 5.1 Driver nel kernel | 5-A (anticipato) | ☑ | ☑ | ☐ |
 | 5.2 Acquisizione con libcamera | 5-B | ☐ | ☐ | ☐ |
 | 5.3 HAL fotocamera | 5-C | ☐ | ☐ | ☐ |
 | 5.4 Webcam USB | 5-D | ☐ | ☐ | ☐ |
@@ -742,6 +742,7 @@ Quattro binari insieme.
 | 0.7 Touchscreen del Chuwi | 2026-11-27 | superato | il tocco funziona su Debian (l'utente scrive con la tastiera a schermo); dispositivo identificato: USB `1234:abcd` "NYM TCA9537-B32", driver `usbhid` + `hid-multitouch`; dati in `ANALISI-TABLET.md` |
 | Binario 1-C (kernel, anticipato) | 2026-11-27 | superato | revisione APPROVATO; kernel `7.3.0-chuwi-android` compilato in 33 min 32 s con 6 lavori (`/media/CHUWI-ANDROID/log/compila-kernel-2026-11-27-1820.log`); `controlla-config.sh`: `CONFIG: OK` con 14 eccezioni motivate in `kernel/eccezioni.txt`; 3511 moduli non compressi; prova di fumo in QEMU fino al montaggio della radice (`log/kernel-qemu-fumo.log`); ricontrollato dalla sessione principale sul server |
 | Binario 4-A, prima parte (Chromium, anticipato) | 2026-11-27 | superato per la parte di scaricamento e configurazione | sorgenti 159.0.8154.33 (46 GB), `gn gen` accettato, bersagli presenti, shellcheck pulito; compilazione di misura in coda (`log/chromium-compila-2026-11-27-1852.log`) |
+| Binario 5-A (patch fotocamere, anticipato) | 2026-11-27 | superato | revisione APPROVATO; serie `upstream/driver-v2-invio7` del repository dell'utente (commit 03d4646), 7 patch più un adattamento locale al 7.3 (`0008`, sei righe tolte); righe aggiunte e tolte di 0003 e 0006 identiche agli originali (verificato); kernel compilato, `CONFIG: OK`, moduli `gc5035.ko` e `gc8034.ko` presenti, prova di fumo superata (`log/kernel-qemu-fumo-fotocamere.log`). L'aggancio dei sensori si prova sul tablet (gate 5.1) |
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-27 — fase 4.5: "Modalità tablet e desktop" sostituita da "Finestre automatiche" (nuovo testo e nuovo gate), in seguito all'analisi 0.6f.

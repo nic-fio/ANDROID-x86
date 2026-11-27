@@ -23,7 +23,7 @@ Confronta la configurazione con:
      (predefinita: /media/CHUWI-ANDROID/aosp/kernel/configs/b/android-6.12);
   2. le decisioni del progetto che si leggono dal .config: opzioni fisse nel kernel, Binder,
      SELinux come LSM principale, moduli non compressi e senza firma obbligatoria, CPUSETS_V1,
-     numero di versione a tre numeri.
+     numero di versione a tre numeri, fotocamere (sensori GC5035/GC8034 e catena IPU6) come moduli.
 Le opzioni elencate in eccezioni.txt (stessa cartella dello script) vengono ignorate e stampate a parte.
 Ultima riga: "CONFIG: OK" oppure "CONFIG: MANCANO n opzioni". Uscita 0 se ok, 1 se mancano.
 EOF
@@ -164,6 +164,10 @@ for k in DRM_I915 DRM_XE DRM_AMDGPU DRM_NOUVEAU DRM_SIMPLEDRM DRM_VIRTIO_GPU SND
     if [ "${VAL[CONFIG_$k]:-m}" = y ]; then
         segnala "CONFIG_$k: deve restare modulo, trovato y (decisione 5)"
     fi
+done
+# Fotocamere (patch/fotocamere): sensori e catena IPU6 devono essere moduli, mai fissi.
+for k in VIDEO_GC5035 VIDEO_GC8034 VIDEO_INTEL_IPU6 IPU_BRIDGE INTEL_SKL_INT3472 PINCTRL_ALDERLAKE; do
+    verifica "CONFIG_$k" m "fotocamere: modulo"
 done
 # Moduli non compressi e senza obbligo di firma (decisione 6).
 verifica CONFIG_MODULES y "decisione 6"

@@ -22,6 +22,8 @@ DIR=$(dirname "$SELF")
 BASE=$DIR/base.config
 FRAMMENTO=$DIR/android.config
 CONTROLLO=$DIR/controlla-config.sh
+PATCH=$DIR/patch                  # kernel/patch/<gruppo>/*.patch, applicate in ordine alfabetico
+STATO_PATCH=$SRC/.chuwi-patch     # copie delle patch applicate a $SRC, nell'ordine (serve a rifare/disfare)
 
 usage() {
     cat <<'EOF'
@@ -30,6 +32,9 @@ uso: compila-kernel.sh [lavori]
      compila-kernel.sh --help
 
 Compila il kernel in /media/CHUWI-ANDROID/kernel/out (fuori albero, sorgenti in .../kernel/src):
+  0. applica a .../kernel/src, in ordine, tutte le patch di patch/*/*.patch (accanto allo script).
+     E' ripetibile: se l'insieme delle patch non e' cambiato non fa nulla; se e' cambiato disfa
+     quelle gia' applicate e rifa tutto. Se una patch non si applica si ferma con l'errore;
   1. unisce base.config e android.config con scripts/kconfig/merge_config.sh, poi olddefconfig;
   2. lancia controlla-config.sh sulla configurazione finale (se non e' OK si ferma);
   3. compila bzImage e i moduli (make -j<lavori>, a priorita' nice 10);
@@ -88,6 +93,70 @@ prepara_sorgenti() {
     make -C "$SRC" mrproper
 }
 
+# Elenco delle patch da applicare: patch/<gruppo>/<file>.patch, in ordine di gruppo e di nome.
+# (Le sottocartelle piu' profonde, come patch/fotocamere/originali/, non contano.)
+elenco_patch() {
+    [ -d "$PATCH" ] || return 0
+    find "$PATCH" -mindepth 2 -maxdepth 2 -type f -name '*.patch' | LC_ALL=C sort
+}
+
+nome_stato() { # numero, percorso della patch
+    printf '%03d-%s-%s' "$1" "$(basename "$(dirname "$2")")" "$(basename "$2")"
+}
+
+# Applica a $SRC tutte le patch di $PATCH, in ordine, in modo ripetibile. Le copie delle patch
+# applicate stanno in $STATO_PATCH: se l'insieme e' identico non si fa nulla, altrimenti si
+# disfano (in ordine inverso, git apply -R) e si applicano le nuove. Se non si riesce a
+# disfarle si rifa la copia di lavoro da zero. Ogni patch e' tutto-o-niente (git apply).
+applica_patch() {
+    export GIT_CEILING_DIRECTORIES=$KERNEL # git apply non deve cercare un repository sopra src
+    local nuove=() vecchie=() p i uguali=1
+    mapfile -t nuove < <(elenco_patch)
+    if [ -d "$STATO_PATCH" ]; then
+        mapfile -t vecchie < <(ls -1 "$STATO_PATCH" | LC_ALL=C sort)
+    fi
+    if [ "${#nuove[@]}" -ne "${#vecchie[@]}" ]; then
+        uguali=0
+    else
+        for i in "${!nuove[@]}"; do
+            if [ "${vecchie[$i]}" != "$(nome_stato $((i + 1)) "${nuove[$i]}")" ] ||
+                ! cmp -s "${nuove[$i]}" "$STATO_PATCH/${vecchie[$i]}"; then
+                uguali=0
+                break
+            fi
+        done
+    fi
+    if [ "$uguali" -eq 1 ]; then
+        echo "Patch: ${#nuove[@]} gia' applicate a $SRC, niente da fare"
+        return 0
+    fi
+
+    if [ "${#vecchie[@]}" -gt 0 ]; then
+        echo "Patch: l'insieme e' cambiato, disfo le ${#vecchie[@]} gia' applicate"
+        for ((i = ${#vecchie[@]} - 1; i >= 0; i--)); do
+            if git -C "$SRC" apply -R "$STATO_PATCH/${vecchie[$i]}"; then
+                rm -f "$STATO_PATCH/${vecchie[$i]}"
+            else
+                echo "Patch: impossibile disfare ${vecchie[$i]}: rifaccio la copia di lavoro da zero" >&2
+                [ -n "$SRC" ] && rm -rf "$SRC"
+                prepara_sorgenti
+                break
+            fi
+        done
+        rm -rf "$STATO_PATCH"
+    fi
+
+    mkdir -p "$STATO_PATCH"
+    for i in "${!nuove[@]}"; do
+        p=${nuove[$i]}
+        echo "Patch: applico ${p#"$DIR"/}"
+        passo="la patch ${p#"$DIR"/} non si applica ai sorgenti in $SRC (vedere l'errore sopra nel registro)"
+        git -C "$SRC" apply --whitespace=nowarn "$p"
+        cp "$p" "$STATO_PATCH/$(nome_stato $((i + 1)) "$p")"
+    done
+    echo "Patch: ${#nuove[@]} applicate"
+}
+
 # --- Lavoratore (parte staccato in background) ---
 lavoratore() {
     local lavori=$1 inizio=$SECONDS
@@ -106,6 +175,9 @@ lavoratore() {
 
     passo="preparazione dei sorgenti"
     prepara_sorgenti
+
+    passo="applicazione delle patch"
+    applica_patch
 
     passo="unione delle configurazioni"
     mkdir -p "$OUT"
@@ -162,7 +234,7 @@ lavori=${1:-$LAVORI_PREDEFINITI}
 for f in "$BASE" "$FRAMMENTO" "$CONTROLLO" "$DIR/eccezioni.txt"; do
     [ -f "$f" ] || { echo "compila-kernel.sh: file mancante: $f" >&2; exit 1; }
 done
-for c in make gcc flex bison bc rsync depmod python3; do
+for c in make gcc flex bison bc rsync depmod python3 git; do
     command -v "$c" >/dev/null 2>&1 || { echo "compila-kernel.sh: comando mancante: $c (lanciare dopo-riavvio.sh)" >&2; exit 1; }
 done
 

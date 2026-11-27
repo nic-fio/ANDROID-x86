@@ -1,0 +1,54 @@
+# Patch delle fotocamere (binario 5-A): origine
+
+Sensori GalaxyCore GC5035 (frontale, 2 lane) e GC8034 (posteriore, 4 lane) del Chuwi Hi10 X1 (Intel IPU6),
+più le due voci in `ipu-bridge`. Le applica `kernel/compila-kernel.sh` alla copia di lavoro `kernel/src`.
+
+## Serie scelta
+`upstream/driver-v2-invio7/` del repository dell'utente (https://github.com/nic-fio/chuwi-hi10x1-cameras,
+copia sul server in `/media/CHUWI-ANDROID/kernel/esterni/chuwi-hi10x1-cameras`, commit `03d4646` del 2026-11-15):
+la serie "driver v2", 7 patch (la lettera di copertina non è inclusa), inviata a linux-media il 2026-10-12,
+con base media `next` d7e7bca71.
+
+Motivo: è l'ultima serie spedita secondo `docs/11-osservazioni-review.md` (riga 6 della tabella degli invii) e
+`docs/14-v2-crop-binning.md`; sostituisce `driver-v1-20261009` (9/10, driver a risoluzione fissa, rifatta su richiesta
+di Laurent Pinchart con crop e binning) e `driver-v2-invio` (stessa v2 senza le patch 6/7). `patches/wip/` contiene solo
+bozze e serie vecchie (con i binding YAML, poi tolti). Il README dice che le due patch di `ipu-bridge` (3/7 e 6/7)
+sono state accettate il 2026-11-12 ed entrate in media.git/next il 2026-11-14 (attese in 7.5): nel 7.3 non ci sono,
+quindi restano nella serie. Le altre cinque sono ancora in revisione: sono codice in evoluzione.
+
+## Ordine di applicazione
+1. `0001` driver GC5035 (nuovo `gc5035.c`, Kconfig `VIDEO_GC5035`, Makefile, MAINTAINERS)
+2. `0002` driver GC8034 (nuovo `gc8034.c`, Kconfig `VIDEO_GC8034`, Makefile, MAINTAINERS)
+3. `0003` ipu-bridge: voci `GCTI5035` (422,4 MHz) e `GCTI8034` (268,8 MHz)
+4. `0004` GC5035: crop
+5. `0005` GC8034: crop
+6. `0006` ipu-bridge: frequenza di collegamento 175,2 MHz del GC5035 in binning
+7. `0007` GC5035: binning 2x2
+8. `0008` adattamento LOCALE (non della serie inviata): toglie l'argomento `ci` dalle pad ops dei due driver, vedi sotto
+
+## File del kernel toccati
+- `MAINTAINERS`
+- `drivers/media/i2c/Kconfig`, `drivers/media/i2c/Makefile`
+- `drivers/media/i2c/gc5035.c`, `drivers/media/i2c/gc8034.c` (nuovi)
+- `drivers/media/pci/intel/ipu-bridge.c`
+
+## Scostamenti dalla serie inviata (da controllare)
+Le patch 0001, 0002, 0004, 0005 e 0007 sono identiche a quelle spedite e si applicano pulite al 7.3,
+ma i due driver **non compilano** sul 7.3 senza la 0008 (punto 2 qui sotto).
+
+### 1. Contesto di 0003 e 0006
+**0003 e 0006 non si applicavano**: toccano solo il contesto, non le righe aggiunte. Nel 7.3 `ipu-bridge.c` non ha più
+l'array `ipu6_ov5693_ncont_clk[]` che le due patch usano come contesto (il commento prima della tabella finisce
+con "Please keep the list sorted by ACPI HID."). Le righe aggiunte e il testo del commit sono invariati;
+ho cambiato solo l'intestazione dell'hunk e le righe di contesto, e tolto la riga `index` (gli hash dei blob sono
+quelli del kernel di partenza, non di questo). Le versioni originali sono in `originali/` e
+non vengono applicate (lo script guarda solo `patch/<gruppo>/*.patch`, non le sottocartelle).
+Passando a un kernel che include già le due voci di ipu-bridge (7.5 in poi) vanno tolte 0003 e 0006, altrimenti non si applicano più.
+
+### 2. 0008: API dei pad ops
+La serie è scritta contro media `next`, dove `get_selection`, `set_selection` e `set_fmt` hanno un argomento in più,
+`const struct v4l2_subdev_client_info *ci` (dopo `sd`). Nel 7.3 quella struttura non esiste e le tre callback sono
+`(sd, state, arg)`: gcc dà "incompatible pointer type" su `.set_fmt`, `.get_selection` e `.set_selection` di entrambi i
+driver. Nei corpi delle funzioni `ci` non è mai usato, perciò la 0008 toglie solo le tre righe di dichiarazione per driver (6 righe).
+È una patch a parte, per non toccare le originali: senza di essa i driver compilano solo su un kernel che ha `client_info`.
+Dopo il passaggio a un kernel con `client_info` (7.5 o successivo) la 0008 va tolta.
