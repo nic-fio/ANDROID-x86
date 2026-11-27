@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bersaglio minimo per tocco e mouse -->
+    <dimen name="target_size">64dp</dimen>
+    <!-- Larghezza massima della scheda al centro (su schermi grandi) -->
+    <dimen name="form_max_width">560dp</dimen>
+    <dimen name="screen_padding">24dp</dimen>
+    <dimen name="field_gap">20dp</dimen>
+    <dimen name="text_title">32sp</dimen>
+    <dimen name="text_body">18sp</dimen>
+    <dimen name="text_label">16sp</dimen>
+    <dimen name="text_hint">14sp</dimen>
+</resources>

@@ -1,1 +1,27 @@
-# placeholder
+# Opzioni richieste da AOSP (android-base.config 6.12 e android-base-conditional.xml) che il
+# kernel mainline 7.3 non ha, o che non si possono ottenere con questa catena di compilazione.
+# Formato: OPZIONE: motivo (una per riga). controlla-config.sh le ignora e le stampa a parte.
+# Fonte delle decisioni: analisi/g-kernel.md.
+
+# Presenti solo nei kernel Android (ACK), non nel mainline: ogni assenza spegne una funzione secondaria.
+CONFIG_ASHMEM: rimosso dal mainline in 5.18; ricambio memfd con sys.use_memfd=true
+CONFIG_DM_DEFAULT_KEY: patch solo ACK; serve solo alla cifratura metadata/FBE, che la live non usa
+CONFIG_UID_SYS_STATS: patch solo ACK; statistiche per app in BatteryStats vuote
+CONFIG_CPU_FREQ_TIMES: patch solo ACK; statistiche CPU per app (c'e' il BPF timeInState)
+CONFIG_NETFILTER_XT_MATCH_QUOTA2: patch solo ACK (xt_quota2); limiti/avvisi di traffico dati non disponibili
+CONFIG_NETFILTER_XT_MATCH_QUOTA2_LOG: patch solo ACK, parte di xt_quota2
+
+# Tolte dal mainline recente (non esistono piu' in 7.3).
+CONFIG_NF_CT_PROTO_DCCP: DCCP rimosso dal kernel, l'opzione non esiste piu'
+CONFIG_NF_CT_PROTO_UDPLITE: UDP-Lite rimosso dal kernel, l'opzione non esiste piu'
+CONFIG_SCHED_DEBUG: non e' piu' un'opzione (sempre attivo con DEBUG_FS)
+
+# Dipendono dal compilatore: AOSP compila i suoi kernel con clang/lld, qui si usa gcc.
+CONFIG_CC_IS_CLANG: dipende dal compilatore (gcc)
+CONFIG_AS_IS_LLVM: dipende dal compilatore (gcc/binutils)
+CONFIG_LD_IS_LLD: dipende dal compilatore (ld di binutils)
+CONFIG_CFI_CLANG: richiede clang (gruppo condizionale x86_64)
+
+# Conflitto con la decisione 5 (non togliere driver dalla base): AOSP la vuole spenta, ma la
+# seleziona DRM_NOUVEAU ("select FW_CACHE if PM_SLEEP") e nouveau resta come modulo.
+CONFIG_FW_CACHE: forzata da DRM_NOUVEAU=m; effetto: cache del firmware nella sospensione

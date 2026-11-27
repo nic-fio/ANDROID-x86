@@ -1,0 +1,38 @@
+# Argomenti GN per Chromium (browser + WebView di sistema) su Android x86_64.
+# Copiati da compila-chromium.sh in out/CHUWI/args.gn prima di "gn gen".
+# Versione dei sorgenti: vedere VERSIONE.
+
+target_os = "android"
+target_cpu = "x64"
+
+# Build di rilascio ottimizzata (ThinLTO, PGO), senza simboli, non a componenti.
+is_official_build = true
+is_debug = false
+is_component_build = false
+symbol_level = 0
+blink_symbol_level = 0
+dcheck_always_on = false
+
+# Nessuna compilazione remota.
+use_remoteexec = false
+use_reclient = false
+
+# Nessuna chiave API di Google (niente Sync, niente servizi legati alle chiavi).
+# Le tre variabili restano vuote di proposito.
+google_api_key = ""
+google_default_client_id = ""
+google_default_client_secret = ""
+
+# Il WebView di sistema deve chiamarsi come l'AOSP si aspetta
+# (frameworks/base/core/res/res/xml/config_webview_packages.xml).
+system_webview_package_name = "com.android.webview"
+
+# Niente configurazioni sperimentali di campo (field trial) di Google nei binari.
+disable_fieldtrial_testing_config = true
+
+# --- DECISIONE DELL'UTENTE ANCORA APERTA: codec soggetti a brevetti (H.264, AAC, ...) ---
+# false = spenti (Chromium puro: molti video MP4 non partono).
+# true  = accesi: servono ENTRAMBE le righe qui sotto, con la responsabilità sui brevetti.
+# Per accenderli: proprietary_codecs = true  e  ffmpeg_branding = "Chrome".
+proprietary_codecs = false
+ffmpeg_branding = "Chromium"

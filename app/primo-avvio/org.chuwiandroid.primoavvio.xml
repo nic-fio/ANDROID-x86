@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Permessi privilegiati richiesti dalla maschera di primo avvio.
+  ~ (WRITE_SETTINGS e SET_KEYBOARD_LAYOUT non servono qui: non sono "privileged".)
+  -->
+<permissions>
+    <privapp-permissions package="org.chuwiandroid.primoavvio">
+        <permission name="android.permission.WRITE_SECURE_SETTINGS"/>
+        <permission name="android.permission.CHANGE_CONFIGURATION"/>
+        <permission name="android.permission.SET_TIME_ZONE"/>
+    </privapp-permissions>
+</permissions>

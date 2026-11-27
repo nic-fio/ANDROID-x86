@@ -1,0 +1,32 @@
+// Prove strumentate della maschera di primo avvio.
+// Si compila con: m PrimoAvvioTests (vedere ../PROVE.md).
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_test {
+    name: "PrimoAvvioTests",
+    // Le prove compilano la parte logica dell'app (niente interfaccia, niente risorse): così
+    // girano nel proprio processo con la firma di piattaforma.
+    srcs: [
+        "src/**/*.java",
+        ":PrimoAvvio-logic-srcs",
+    ],
+    platform_apis: true,
+    certificate: "platform",
+    static_libs: [
+        "androidx.test.ext.junit",
+        "androidx.test.runner",
+        "androidx.test.rules",
+        "junit",
+        "truth",
+    ],
+    libs: [
+        "android.test.base.stubs.system",
+    ],
+    test_suites: ["device-tests"],
+    optimize: {
+        enabled: false,
+    },
+}

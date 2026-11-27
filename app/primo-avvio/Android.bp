@@ -1,0 +1,40 @@
+// Maschera di primo avvio di CHUWI-ANDROID: prende il posto di Provision.
+// Da copiare nell'albero AOSP (vedere PROVE.md), per esempio in vendor/chuwi/PrimoAvvio.
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// Parte logica senza risorse e senza interfaccia: condivisa tra l'app e le prove.
+filegroup {
+    name: "PrimoAvvio-logic-srcs",
+    srcs: [
+        "src/org/chuwiandroid/primoavvio/Applier.java",
+        "src/org/chuwiandroid/primoavvio/KeyboardOptions.java",
+        "src/org/chuwiandroid/primoavvio/LocaleOptions.java",
+        "src/org/chuwiandroid/primoavvio/TimeZoneOptions.java",
+    ],
+}
+
+android_app {
+    name: "PrimoAvvio",
+    srcs: ["src/**/*.java"],
+    platform_apis: true,
+    system_ext_specific: true,
+    certificate: "platform",
+    privileged: true,
+    // Sostituisce Provision (packages/apps/Provision): una sola app con la categoria SETUP_WIZARD.
+    overrides: ["Provision"],
+    required: ["privapp_whitelist_org.chuwiandroid.primoavvio"],
+    optimize: {
+        enabled: false,
+    },
+}
+
+prebuilt_etc {
+    name: "privapp_whitelist_org.chuwiandroid.primoavvio",
+    system_ext_specific: true,
+    sub_dir: "permissions",
+    src: "org.chuwiandroid.primoavvio.xml",
+    filename_from_src: true,
+}

@@ -115,7 +115,11 @@ def testo(cfg):
         t = '"' + t + '"'
     return cfg.find("key").text.strip(), t
 
-for gruppo in ET.parse(sys.argv[2]).getroot().iter("group"):
+# Il file ha piu' elementi alla radice (<kernel/> e i <group>): si avvolge in un elemento unico.
+with open(sys.argv[2], encoding="utf-8") as f:
+    radice = ET.fromstring("<radice>" + f.read() + "</radice>")
+
+for gruppo in radice.iter("group"):
     cond = gruppo.find("conditions")
     if cond is not None and not all(attuale(k) == v for k, v in map(testo, cond.findall("config"))):
         continue
@@ -123,7 +127,7 @@ for gruppo in ET.parse(sys.argv[2]).getroot().iter("group"):
         k, v = testo(cfg)
         print(k, v)
 PYEOF
-    )
+    ) || { echo "controlla-config.sh: lettura di $XML fallita" >&2; exit 2; }
     while read -r k v; do
         [ -n "$k" ] || continue
         verifica "$k" "$v" "AOSP, gruppo condizionale"

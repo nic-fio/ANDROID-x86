@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La larghezza della scheda "form" è limitata dal codice (form_max_width): su schermi piccoli
+     occupa tutta la larghezza, su quelli grandi resta centrata. Lo ScrollView rende tutto
+     raggiungibile anche in orizzontale su schermi bassi. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="0dp"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="@dimen/screen_padding">
+
+        <LinearLayout
+            android:id="@+id/form"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="@dimen/text_title"
+                android:textStyle="bold"
+                android:focusable="false" />
+
+            <TextView
+                android:id="@+id/subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="@dimen/field_gap"
+                android:textSize="@dimen/text_body"
+                android:focusable="false" />
+
+            <TextView
+                android:id="@+id/label_language"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:labelFor="@+id/spinner_language"
+                android:textSize="@dimen/text_label"
+                android:textStyle="bold" />
+
+            <Spinner
+                android:id="@+id/spinner_language"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/target_size"
+                android:layout_marginBottom="@dimen/field_gap"
+                android:spinnerMode="dialog"
+                android:nextFocusDown="@+id/spinner_keyboard" />
+
+            <TextView
+                android:id="@+id/label_keyboard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:labelFor="@+id/spinner_keyboard"
+                android:textSize="@dimen/text_label"
+                android:textStyle="bold" />
+
+            <Spinner
+                android:id="@+id/spinner_keyboard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/target_size"
+                android:spinnerMode="dialog"
+                android:nextFocusDown="@+id/spinner_timezone" />
+
+            <TextView
+                android:id="@+id/hint_keyboard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/field_gap"
+                android:textSize="@dimen/text_hint"
+                android:focusable="false" />
+
+            <TextView
+                android:id="@+id/label_timezone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:labelFor="@+id/spinner_timezone"
+                android:textSize="@dimen/text_label"
+                android:textStyle="bold" />
+
+            <Spinner
+                android:id="@+id/spinner_timezone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/target_size"
+                android:layout_marginBottom="@dimen/field_gap"
+                android:spinnerMode="dialog"
+                android:nextFocusDown="@+id/button_skip" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/button_skip"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/target_size"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="8dp"
+                    android:textSize="@dimen/text_body"
+                    android:nextFocusDown="@+id/button_confirm"
+                    android:nextFocusRight="@+id/button_confirm" />
+
+                <Button
+                    android:id="@+id/button_confirm"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/target_size"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:textSize="@dimen/text_body"
+                    android:nextFocusUp="@+id/spinner_timezone" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

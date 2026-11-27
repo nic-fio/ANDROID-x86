@@ -98,7 +98,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 4.1 Chromium | 4-A (anticipabile) | ☐ | ☐ | ☐ |
 | 4.2 WebView di sistema | 4-B | ☐ | ☐ | ☐ |
 | 4.3 App di base | 4-C | ☐ | ☐ | ☐ |
-| 4.4 Maschera di primo avvio | 4-D (anticipabile) | ☐ | ☐ | ☐ |
+| 4.4 Maschera di primo avvio | 4-D (anticipabile) | ☑ | ☐ | ☐ |
 | 4.5 Finestre automatiche | 4-E | ☐ | ☐ | ☐ |
 | 4.6 Altre app ad hoc | 4-F (anticipabili) | ☐ | ☐ | ☐ |
 

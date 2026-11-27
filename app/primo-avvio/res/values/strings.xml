@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">First boot setup</string>
+    <string name="title">Welcome</string>
+    <string name="subtitle">Choose your language, keyboard and time zone. You can change them later in Settings.</string>
+    <string name="label_language">Language</string>
+    <string name="label_keyboard">Physical keyboard layout</string>
+    <string name="label_timezone">Time zone</string>
+    <string name="keyboard_auto">Automatic (follow the language)</string>
+    <string name="keyboard_hint">Applied to the keyboards connected now, and to the same models if you plug them in later.</string>
+    <string name="timezone_utc">UTC</string>
+    <string name="button_confirm">Continue</string>
+    <string name="button_skip">Skip</string>
+    <string name="applying">Applying your choices…</string>
+</resources>

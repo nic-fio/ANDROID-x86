@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Configurazione iniziale</string>
+    <string name="title">Benvenuto</string>
+    <string name="subtitle">Scegli lingua, tastiera e fuso orario. Potrai cambiarli in seguito dalle Impostazioni.</string>
+    <string name="label_language">Lingua</string>
+    <string name="label_keyboard">Disposizione della tastiera fisica</string>
+    <string name="label_timezone">Fuso orario</string>
+    <string name="keyboard_auto">Automatica (segue la lingua)</string>
+    <string name="keyboard_hint">Applicata alle tastiere collegate ora e agli stessi modelli se li colleghi più tardi.</string>
+    <string name="timezone_utc">UTC</string>
+    <string name="button_confirm">Continua</string>
+    <string name="button_skip">Salta</string>
+    <string name="applying">Applicazione delle scelte in corso…</string>
+</resources>

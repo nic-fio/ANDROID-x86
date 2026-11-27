@@ -13,6 +13,7 @@ MACCHINA_VIRTUALE=(
     libxcursor1 libxi6 libxtst6 libasound2t64 libgl1
 )
 COMODITA=(tmux htop less pciutils)
+KERNEL=(bc libelf-dev libssl-dev dwarves cpio kmod zstd xz-utils)
 REPO_URL=https://storage.googleapis.com/git-repo-downloads/repo
 LAVORO=/media/CHUWI-ANDROID
 
@@ -48,6 +49,7 @@ apt-get install -y --no-install-recommends "${ESSENZIALI[@]}"
 non_installati=()
 apt-get install -y --no-install-recommends "${MACCHINA_VIRTUALE[@]}" || non_installati+=("macchina virtuale")
 apt-get install -y --no-install-recommends "${COMODITA[@]}" || non_installati+=("comodità")
+apt-get install -y --no-install-recommends "${KERNEL[@]}" || non_installati+=("kernel")
 
 passo="errore imprevisto nella preparazione di KVM"
 # --- Accesso a KVM per il proprietario ---
