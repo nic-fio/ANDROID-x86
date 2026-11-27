@@ -17,7 +17,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 - Lavori anticipati in corso (autorizzazione generale dell'utente): binario 1-C (kernel 7.3: configurazione, script di compilazione e di controllo; si compila fuori da AOSP, con pochi lavori per non disturbare la 0.4) e binario 4-D (maschera di primo avvio: sola scrittura, compilazione e prove dopo la 0.5). Valgono fino al gate di binario.
 - Dopo un riavvio del server va rilanciato `dopo-riavvio.sh` (lo fa la sessione principale).
-- In sospeso dall'utente: prova del touchscreen del Chuwi su Debian (fase 0.7).
+- Fase 0.7 chiusa: il touchscreen è un dispositivo USB multitocco standard e funziona; sparisce dal bus quando sono collegati hub e monitor esterno.
 
 ## Stato di avanzamento
 
@@ -31,7 +31,7 @@ Tre caselle per ogni fase, da leggere da sinistra a destra:
 
 Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto avviene. *Validato* si spunta solo se la traccia è nel registro. Se una verifica successiva rompe qualcosa di già validato, la casella torna vuota e il motivo va nel registro. Un capitolo è chiuso quando tutte le sue righe sono validate e le quattro caselle del check finale sono spuntate.
 
-**Capitolo 0 — Fondamenta** — validate 10 su 14
+**Capitolo 0 — Fondamenta** — validate 11 su 14
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
@@ -47,7 +47,7 @@ Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto 
 | 0.6e Analisi: grafica via Vulkan | 0-H | ☑ | ☑ | ☑ |
 | 0.6f Analisi: modalità desktop | 0-I | ☑ | ☑ | ☑ |
 | 0.6g Analisi: kernel 7.3 (aggiunta il 2026-11-27) | 0-M | ☑ | ☑ | ☑ |
-| 0.7 Touchscreen del Chuwi | 0-L | — | — | ☐ |
+| 0.7 Touchscreen del Chuwi | 0-L | — | — | ☑ |
 | 0.8 Decisioni e documenti | — | — | — | ☐ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
@@ -738,6 +738,7 @@ Quattro binari insieme.
 | 0.6d Analisi: Chromium e WebView | 2026-11-27 | superato | `analisi/d-chromium.md` con verifica sui sorgenti; verdetto in `FATTIBILITA.md` (scelta del browser rinviata all'utente, fase 0.8); controllo a campione su `external/chromium-webview/145.0.7632.218/x86_64/webview.apk`, versione nei flag di rilascio, `config_webview_packages.xml:19-20` |
 | 0.6f Analisi: modalità desktop | 2026-11-27 | superato | `analisi/f-desktop.md` con verifica sui sorgenti; verdetto in `FATTIBILITA.md`; controllo a campione su `DesktopDisplayModeController.kt:266-271`, flag `enable_desktop_windowing_mode` ENABLED/READ_ONLY in `build/release/aconfig/bp2a/`, `config.xml:7757-7760` |
 | 0.6g Analisi: kernel 7.3 | 2026-11-27 | superato | analisi aggiunta su richiesta dell'utente; `analisi/g-kernel.md`; verdetto in `FATTIBILITA.md`; controllo a campione su `NetBpfLoad.cpp:1613-1640`, `ashmem-dev.cpp:58-63`, `kernel/configs/c/android-6.18/`, `cgroups.json` |
+| 0.7 Touchscreen del Chuwi | 2026-11-27 | superato | il tocco funziona su Debian (l'utente scrive con la tastiera a schermo); dispositivo identificato: USB `1234:abcd` "NYM TCA9537-B32", driver `usbhid` + `hid-multitouch`; dati in `ANALISI-TABLET.md` |
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-27 — fase 4.5: "Modalità tablet e desktop" sostituita da "Finestre automatiche" (nuovo testo e nuovo gate), in seguito all'analisi 0.6f.

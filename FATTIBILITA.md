@@ -226,6 +226,5 @@ Analisi aggiunta il 2026-11-27 su richiesta dell'utente, dopo una segnalazione e
 
 ## Questioni aperte
 
-- Il touchscreen del Chuwi: non rilevato nella scansione (vedi `ANALISI-TABLET.md`).
 - Chromium compilato da noi: includere o no i codec soggetti a brevetti (H.264, AAC); tempi reali di compilazione sul server, da misurare.
 - Alternativa scartata per ora: Debian con shell touch e Chromium, oppure Waydroid. Android è preferito per l'interfaccia nata per il touch, la gestione dell'energia e l'isolamento delle app.

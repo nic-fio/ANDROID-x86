@@ -30,14 +30,14 @@ Durante la scansione il tablet era collegato a un monitor esterno, a un hub USB 
 | Batteria | `BAT0` + alimentatore `ADP1` | ACPI | ok | da tarare |
 | Sospensione | `s2idle` e `deep` (attivo: `deep`) | — | ok | da tarare |
 | TPM | presente (`MSFT0101`) | `tpm_crb` | ok | non necessario |
-| Touchscreen | **non trovato** | — | vedi sotto | **da chiarire** |
+| Touchscreen | USB interno, "NYM TCA9537-B32" (`1234:abcd`), sulla porta USB 4 del controller principale, fisso (non rimovibile) | `usbhid` + `hid-multitouch` | ok (verificato il 2026-11-27) | caso più favorevole: dispositivo multitocco standard, driver generici già nel kernel |
 
 ## Punti aperti
 
-1. **Touchscreen non trovato.** Fra i dispositivi di input compaiono solo tastiera e mouse Bluetooth, i tasti fisici e un dispositivo HID Realtek via USB (`0bda:1100`) non identificato. Il modulo `hid_multitouch` è caricato, ma non risulta nessun dispositivo touch né su I2C né su USB. Due dispositivi ACPI presenti sono senza driver: `INT33D3` e `INT33D4`. Va verificato se il tocco funziona su Debian: per un tablet Android è il componente da cui dipende tutto.
+1. **Touchscreen: chiarito il 2026-11-27.** È un dispositivo USB interno multitocco standard (`1234:abcd`, "NYM TCA9537-B32"), gestito dai driver generici `usbhid` e `hid-multitouch`; funziona su Debian con il kernel 7.3 (l'utente scrive con la tastiera a schermo). Non compariva nella scansione del 25 novembre perché **con hub e monitor esterno collegati il dispositivo non è presente sul bus USB**: compare quando si scollegano. Resta da capire se a spegnerlo sia il collegamento della base o lo spegnimento dello schermo interno: non blocca nulla, ma va tenuto presente nelle prove (il tocco si prova a tablet scollegato). I due dispositivi ACPI `INT33D3` e `INT33D4` e i controller di tocco Intel (THC) descritti dal firmware non c'entrano.
 2. **Sensori fotocamera senza driver sul kernel 7.3.** I sensori sono visti dal firmware (`GCTI5035`, `GCTI8034`) ma non agganciati. Il supporto arriva dal progetto INTEL-CAMERA (candidato al kernel 7.5); nel frattempo le patch si possono applicare al kernel che compiliamo noi.
 3. **Hub sensori Intel (ISH).** Da capire se dietro ci sono altri sensori utili (giroscopio, luce ambiente).
-4. **Dispositivo USB Realtek `0bda:1100`.** Probabilmente appartiene all'hub o alla base collegata: da confermare scollegando tutto.
+4. **Dispositivo USB Realtek `0bda:1100`: chiarito.** Appartiene all'hub esterno (sparisce scollegandolo). Non è il touchscreen.
 
 ## Perché l'hardware è favorevole
 
