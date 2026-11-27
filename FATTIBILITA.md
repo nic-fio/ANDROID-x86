@@ -116,6 +116,20 @@ Rapporto completo con le fonti: `analisi/ricontrolli.md`. Rami e tag verificati 
 - **Voce sulla chiusura dei sorgenti da gennaio 2027**: nessuna fonte attendibile trovata; nessuna chiusura è stata annunciata. I fatti: dal marzo 2025 Google sviluppa in privato; dal gennaio 2026 pubblica i sorgenti due volte l'anno (versione base nel secondo trimestre, QPR2 nel quarto), sempre con licenza Apache 2.0. Il rischio reale è la rarità delle pubblicazioni, non la sparizione. Per prudenza, una volta scaricati, i sorgenti restano in copia sul server.
 - **Kernel**: Android 17 è provato da Google con kernel fino alla serie 6.18 (`android17-6.18`). Il nostro 7.3 resta fuori dalle combinazioni provate: confermato come rischio noto, da affrontare nella fase 1.2.
 
+## Risposte dell'analisi (fase 0.6)
+
+Una voce per ricerca: risposta, verdetto, fonte. I rapporti completi, con percorso e riga dei sorgenti, sono in `analisi/`.
+
+### a. Caricamento automatico dei moduli — verdetto: si fa così
+
+- Android 17 ha ancora il caricamento dei moduli in base all'hardware trovato. È spento in partenza; si accende con la riga `modalias_handling enabled` in un file `ueventd.rc` nostro, installato in `/vendor/etc/`.
+- I moduli vanno in `/vendor/lib/modules`, non compressi, insieme agli indici prodotti da `depmod`; la compilazione di AOSP li installa lì da sola se li si elenca in `BOARD_VENDOR_KERNEL_MODULES`. Va impostato `BOARD_VENDOR_KERNEL_MODULES_LOAD := false`, altrimenti si genera un elenco fisso inutile.
+- Ciò che serve per montare le partizioni, più file system, rete e cifratura, deve essere fisso nel kernel: Android spegne il caricamento su richiesta fatto dal kernel stesso.
+- Firmware: pacchetto linux-firmware in `/vendor/firmware`, non compresso.
+- Ripiego: elenco completo dei moduli generato dalla compilazione e caricato tutto all'avvio.
+- Fonte: `analisi/a-moduli.md`; verificato sui sorgenti scaricati (`system/core/init/ueventd.cpp`, `system/core/libmodprobe/`, `build/make/core/Makefile`), con controllo a campione della sessione principale.
+- Da provare solo dal vero (fase 1.3): tempi di avvio e nomi di modulo con trattino.
+
 ## Questioni aperte
 
 - Il touchscreen del Chuwi: non rilevato nella scansione (vedi `ANALISI-TABLET.md`).
