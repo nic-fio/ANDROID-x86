@@ -14,6 +14,8 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Codec (decisione dell'utente del 2026-11-27): nel Chromium compilato da noi i codec H.264 e AAC sono accesi (`proprietary_codecs = true` in `app/browser/args.gn`), già dalla compilazione in coda.
 - Fase 0.2 chiusa: ramo `android17-release`; nessuna chiusura dei sorgenti annunciata.
 - Fase 0.3 chiusa: sorgenti scaricati (139 GB, 16 minuti). Compilazione del riferimento (0.4) avviata il 2026-11-27 alle 17:34, bersaglio `sdk_phone64_x86_64-aosp_current-userdebug`, 8 lavori: controllo con `/media/CHUWI-ANDROID/script/compila.sh --stato`.
+- Fasi 0.4 e 0.5 chiuse il 2026-11-27: riferimento compilato (3 h 19 min in tutto) e avviato nell'emulatore in 20 secondi; schermata in `prove/0.5-home-riferimento.png`. Il bersaglio di riferimento va compilato con `BOARD_EMULATOR_DYNAMIC_PARTITIONS_SIZE=2684354560` (comando in `CLAUDE.md`): senza, l'ultimo passo fallisce perché l'immagine supera di 90 MB lo spazio previsto. Restano la 0.8 (conferma dell'utente) e il check finale (la ripetizione chiede un riavvio del server: da fare a compilazione di Chromium finita).
+- Compilazione di misura di Chromium ripartita alle 20:56 (registro `chromium-compila-2026-11-27-2056.log`), con i codec accesi.
 - Seconda ondata conclusa: le sei analisi e quella sul kernel 7.3 sono verificate sui sorgenti e validate; verdetti in `FATTIBILITA.md`.
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 - Lavori anticipati in corso (autorizzazione generale dell'utente): binario 1-C (kernel 7.3: configurazione, script di compilazione e di controllo; si compila fuori da AOSP, con pochi lavori per non disturbare la 0.4) e binario 4-D (maschera di primo avvio: sola scrittura, compilazione e prove dopo la 0.5). Valgono fino al gate di binario.
@@ -32,15 +34,15 @@ Tre caselle per ogni fase, da leggere da sinistra a destra:
 
 Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto avviene. *Validato* si spunta solo se la traccia è nel registro. Se una verifica successiva rompe qualcosa di già validato, la casella torna vuota e il motivo va nel registro. Un capitolo è chiuso quando tutte le sue righe sono validate e le quattro caselle del check finale sono spuntate.
 
-**Capitolo 0 — Fondamenta** — validate 11 su 14
+**Capitolo 0 — Fondamenta** — validate 13 su 14
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
 | 0.1 Server pronto e git | 0-A | ☑ | ☑ | ☑ |
 | 0.2 Ricontrolli alla ripresa | 0-B | ☑ | ☑ | ☑ |
 | 0.3 Scaricamento dei sorgenti | 0-C | ☑ | ☑ | ☑ |
-| 0.4 Compilazione del riferimento | 0-C | ☑ | ☑ | ☐ |
-| 0.5 Avvio nell'emulatore | 0-C | ☑ | ☑ | ☐ |
+| 0.4 Compilazione del riferimento | 0-C | ☑ | ☑ | ☑ |
+| 0.5 Avvio nell'emulatore | 0-C | ☑ | ☑ | ☑ |
 | 0.6a Analisi: caricamento dei moduli | 0-D | ☑ | ☑ | ☑ |
 | 0.6b Analisi: HAL generici | 0-E | ☑ | ☑ | ☑ |
 | 0.6c Analisi: fotocamere | 0-F | ☑ | ☑ | ☑ |
@@ -732,6 +734,8 @@ Quattro binari insieme.
 | 0.2 Ricontrolli alla ripresa | 2026-11-27 | superato | `analisi/ricontrolli.md`; risposte in `FATTIBILITA.md`, sezione "Ricontrolli del 2026-11-27"; rami verificati sull'archivio dei manifest; ramo scelto `android17-release` |
 | Binario 0-C (script) | 2026-11-27 | superato alla seconda consegna | prima revisione DA CORREGGERE (lucchetto ereditato dai processi figli, ramo predefinito, ritentativi di rete, due avvisi di shellcheck); seconda: APPROVATO; shellcheck senza avvisi sul server; prove in `/media/CHUWI-ANDROID/log/prova-0C/`. Le opzioni dell'emulatore e l'elenco dei bersagli si verificano dal vero nelle fasi 0.4 e 0.5 |
 | 0.3 Scaricamento dei sorgenti | 2026-11-27 | superato | `/media/CHUWI-ANDROID/log/scarica-2026-11-27-1717.log`: `repo sync has finished successfully`, zero righe di errore; 1084 progetti nel manifest, tutti presenti su disco; tempo 16 min 33 s; spazio 139 GB |
+| 0.4 Compilazione del riferimento | 2026-11-27 | superato | prima esecuzione (`compila-2026-11-27-1734.log`, 3 h 09 min): tutto compilato, fallito solo l'ultimo passo `super.img` (partizioni 1886 MiB contro i 1800 previsti dal bersaglio, variante userdebug); seconda esecuzione con `BOARD_EMULATOR_DYNAMIC_PARTITIONS_SIZE=2684354560`, senza toccare i sorgenti (`compila-2026-11-27-2045.log`, 10 min): `build completed successfully`, `FINITO OK`; `out/` 103 GB; picco RAM 31,7 GB + swap 20 GB; misure in `SERVER.md` |
+| 0.5 Avvio nell'emulatore | 2026-11-27 | superato | `avvia-emulatore-2026-11-27-2056.log`: `AVVIO: SI` dopo 20 s; `sys.boot_completed=1`; impronta `Android/sdk_phone64_x86_64/emu64x:17/CP2A.260605.016/…userdebug/test-keys`; in primo piano il launcher (`com.android.launcher3`); schermata `prove/0.5-home-riferimento.png` mostrata all'utente |
 | 0.6a Analisi: moduli | 2026-11-27 | superato | `analisi/a-moduli.md` con verifica sui sorgenti (14 punti, percorso:riga); verdetto in `FATTIBILITA.md`; controllo a campione della sessione principale su `ueventd.cpp:216-218`, `libmodprobe_ext.cpp:42-45` e sugli esempi in `device/` |
 | 0.6c Analisi: fotocamere | 2026-11-27 | superato | `analisi/c-fotocamere.md` con verifica sui sorgenti (11 punti); verdetto in `FATTIBILITA.md`; controllo a campione su `ExternalCameraDevice.cpp:38-43`, `ExternalCameraUtils.cpp:49`, `compatibility_matrix.202604.xml:190-196`, `external/libcamera` |
 | 0.6e Analisi: grafica | 2026-11-27 | superato | `analisi/e-grafica.md` con verifica sui sorgenti; verdetto in `FATTIBILITA.md`; controllo a campione su `swiftshader/src/Android.bp:272`, `angle_default.mk:21`, `vk_android.c:76`, assenza di Android.bp per ANV e RADV, `minigbm/Android.bp:102`, `init.ranchu.rc:16-29` |

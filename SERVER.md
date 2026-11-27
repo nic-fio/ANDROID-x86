@@ -27,4 +27,6 @@ Scansione fatta il 2026-11-25 via SSH, in sola lettura.
 |---|---|---|---|
 | Scaricamento di AOSP, ramo `android17-release`, forma ridotta | 2026-11-27 | 16 min 33 s | 139 GB |
 | Scaricamento di Chromium 159 per Android (senza storia) | 2026-11-27 | 13 min 24 s | 46 GB |
+| Compilazione completa di AOSP di riferimento (`sdk_phone64_x86_64-aosp_current-userdebug`, 8 lavori, con il kernel in parallelo per mezz'ora) | 2026-11-27 | 3 h 19 min (3 h 09 + 10 min per rifare l'ultimo passo) | `out/` 103 GB; picco RAM 31,7 GB + swap 20 GB |
+| Avvio del riferimento nell'emulatore (KVM, senza finestra) | 2026-11-27 | 20 s | — |
 | Compilazione del kernel 7.3 per Android (6 lavori, bassa priorità, durante la build di AOSP) | 2026-11-27 | 33 min 32 s | bzImage 14 MB, 3511 moduli 358 MB |
