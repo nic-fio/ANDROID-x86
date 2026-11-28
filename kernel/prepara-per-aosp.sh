@@ -48,6 +48,8 @@ dove li leggono i frammenti del componente device/moduli:
   firmware/       pacchetto completo linux-firmware (versione fissata nello script), installato
                   con "make install" del pacchetto, non compresso, con i suoi alias (symlink)
   firmware.stamp  marcatore: versione, impronta e numero di file del pacchetto
+  firmware.list   elenco dei file e degli alias da installare (uno per riga; firmware.esclusi: quelli
+                  con spazi nel nome, che PRODUCT_COPY_FILES non puo' portare)
   .find-ignore    perche' Soong non scorra migliaia di file alla ricerca di Android.bp
 Prima verifica che depmod (quello di AOSP, se c'e') legga la cartella piatta e produca modules.alias.
 Il pacchetto dei firmware si scarica una volta in /media/CHUWI-ANDROID/kernel/esterni/linux-firmware
@@ -219,6 +221,16 @@ lavoratore() {
         escludi_firmware "$tmp"
         rm -rf "$DEST/firmware"
         mv "$tmp" "$DEST/firmware"
+        passo="elenco dei firmware per PRODUCT_COPY_FILES"
+        # La build di AOSP mette nell'immagine solo i file che conosce come installati: ognuno (anche
+        # ogni alias, che cp segue) e' una coppia di PRODUCT_COPY_FILES; le copie identiche
+        # occupano lo spazio una volta sola (ext4_share_dup_blocks). I nomi con spazi o due punti
+        # non possono stare in una coppia: restano fuori e sono elencati in firmware.esclusi.
+        (cd "$DEST/firmware" && find . \( -type f -o -type l \) | sed 's|^\./||' | LC_ALL=C sort) >"$DEST/firmware.tutti"
+        LC_ALL=C grep -v '[[:space:]:]' "$DEST/firmware.tutti" >"$DEST/firmware.list"
+        LC_ALL=C grep '[[:space:]:]' "$DEST/firmware.tutti" >"$DEST/firmware.esclusi" || true
+        rm -f "$DEST/firmware.tutti"
+        echo "Firmware in PRODUCT_COPY_FILES: $(wc -l <"$DEST/firmware.list") voci; fuori ($(wc -l <"$DEST/firmware.esclusi")): nomi con spazi, vedere firmware.esclusi"
         passo="marcatore dei firmware"
         local nfile nlink dim
         nfile=$(find "$DEST/firmware" -type f | wc -l)

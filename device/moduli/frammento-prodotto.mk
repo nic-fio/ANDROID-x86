@@ -8,8 +8,13 @@
 #   kernel_cmdline.txt     riga di comando del kernel: la base di device/cmdline.txt più
 #                          firmware_class.path (moduli/cmdline.txt)
 #   /vendor/etc/ueventd.rc modalias_handling enabled: caricamento dei moduli per hardware trovato
-#   /vendor/firmware       pacchetto completo linux-firmware, non compresso (Android.mk di questa
-#                          cartella, modulo chuwi-linux-firmware)
+#   /vendor/firmware       pacchetto linux-firmware, non compresso: una coppia di PRODUCT_COPY_FILES
+#                          per file e per alias (firmware.list, generato da prepara-per-aosp.sh;
+#                          cp segue gli alias e ext4_share_dup_blocks fa pagare i duplicati una
+#                          volta sola). L'immagine di AOSP contiene solo i file installati da un
+#                          modulo o da una copia: un Android.mk che copia la cartella dopo
+#                          l'installazione NON basta (provato). Fuori restano i file con spazi nel
+#                          nome (firmware.esclusi, circa 10 brcm di schede particolari).
 # I moduli del kernel li installa il Makefile di AOSP da BOARD_VENDOR_KERNEL_MODULES
 # (frammento-board.mk); niente dlkm_loader, che caricherebbe un elenco fisso.
 #
@@ -29,4 +34,10 @@ PRODUCT_COPY_FILES += \
     $(CHUWI_DEVICE_DIR)/fstab.chuwiandroid:$(TARGET_COPY_OUT_VENDOR_RAMDISK)/first_stage_ramdisk/fstab.chuwiandroid \
     $(CHUWI_DEVICE_DIR)/fstab.chuwiandroid:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.chuwiandroid
 
-PRODUCT_PACKAGES += chuwi-linux-firmware
+CHUWI_FIRMWARE_ELENCO := $(shell cat $(CHUWI_MODULI_PREBUILT)/firmware.list)
+ifeq ($(CHUWI_FIRMWARE_ELENCO),)
+$(error Componente "moduli": $(CHUWI_MODULI_PREBUILT)/firmware.list vuoto o assente (lanciare kernel/prepara-per-aosp.sh, senza --senza-firmware))
+endif
+PRODUCT_COPY_FILES += \
+    $(CHUWI_MODULI_PREBUILT)/firmware.stamp:$(TARGET_COPY_OUT_VENDOR)/firmware/.chuwi-linux-firmware \
+    $(foreach f,$(CHUWI_FIRMWARE_ELENCO),$(CHUWI_MODULI_PREBUILT)/firmware/$(f):$(TARGET_COPY_OUT_VENDOR)/firmware/$(f))

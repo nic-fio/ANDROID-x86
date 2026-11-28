@@ -33,7 +33,7 @@ NINJA_ARGS=-n m droid. Verifica sul registro:
   - BOARD_VENDOR_KERNEL_MODULES elenca i .ko di prebuilt/moduli/moduli (almeno 3000);
   - BOARD_VENDOR_KERNEL_MODULES_LOAD vuota, BOARD_SYSTEM_KERNEL_MODULES e
     BOARD_VENDOR_RAMDISK_KERNEL_MODULES vuote (nessun elenco fisso, nessun modulo nel ramdisk);
-  - ninja -n non da errori e il file ninja di kati contiene depmod del vendor, ueventd.rc e chuwi-linux-firmware.
+  - ninja -n non da errori e il file ninja di kati contiene depmod del vendor, ueventd.rc e i firmware (e100/d101s_ucode.bin in vendor/firmware).
 Variabile: BERSAGLIO (predefinito chuwiandroid_x86_64-aosp_current-userdebug).
 Rapporto: /media/CHUWI-ANDROID/log/prova-secco-moduli-<AAAA-MM-GG-HHMM>.log
 EOF
@@ -51,9 +51,9 @@ trap 'rc=$?
       if [ "$finale" -eq 0 ]; then echo "SECCO: NO ($motivo)"; fi' EXIT
 
 motivo="manca il componente nell'albero AOSP: $COMP (lanciare script/sincronizza.sh)"
-[ -f "$COMP/frammento-board.mk" ] && [ -f "$COMP/frammento-prodotto.mk" ] && [ -f "$COMP/Android.mk" ]
+[ -f "$COMP/frammento-board.mk" ] && [ -f "$COMP/frammento-prodotto.mk" ]
 motivo="mancano i prodotti pronti in $PRE (lanciare kernel/prepara-per-aosp.sh)"
-[ -f "$PRE/kernel" ] && [ -f "$PRE/firmware.stamp" ] && [ -d "$PRE/moduli" ]
+[ -f "$PRE/kernel" ] && [ -f "$PRE/firmware.stamp" ] && [ -s "$PRE/firmware.list" ] && [ -d "$PRE/moduli" ]
 motivo="coda-build.sh non trovato: $CODA"
 [ -x "$CODA" ]
 
@@ -105,8 +105,8 @@ motivo="nel piano di build manca depmod del vendor"
 grep -q 'depmod_VENDOR' "$NINJA"
 motivo="nel piano di build manca ueventd.rc di vendor"
 grep -q 'vendor/etc/ueventd.rc' "$NINJA"
-motivo="nel piano di build manca il modulo chuwi-linux-firmware"
-grep -q 'chuwi-linux-firmware' "$NINJA"
+motivo="nel piano di build manca il firmware vendor/firmware/e100/d101s_ucode.bin"
+grep -q 'vendor/firmware/e100/d101s_ucode.bin' "$NINJA"
 
 finale=1
 echo "SECCO: SI"
