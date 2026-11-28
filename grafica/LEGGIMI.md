@@ -20,7 +20,7 @@ RenderEngine su `skiagl` -> minigbm (gralloc AIDL + mapper stable-c) -> drm_hwco
 | `scelta/` | servizio `chuwi-gpu-scelta` (C), suo `.rc` e `Android.bp` |
 | `sepolicy/` | regole SELinux del servizio, proprieta', etichette sysfs della grafica, gralloc e hwc (vedi sotto: enforcing) |
 | `frammento-prodotto.mk`, `frammento-board.mk` | pacchetti e proprieta' (PRODUCT_*), valore Soong di minigbm (board) |
-| `patch/`, `applica-patch.sh` | quattro patch (tre a `external/minigbm`, una a `external/drm_hwcomposer`), idempotenti (`--stato`, `--verifica`, `--elenco`, `--togli`); la 0004 sceglie il nodo DRM di minigbm da `vendor.chuwi.gpu.card` |
+| `patch/`, `applica-patch.sh` | cinque patch (quattro a `external/minigbm`, una a `external/drm_hwcomposer`), idempotenti (`--stato`, `--verifica`, `--elenco`, `--togli`); la 0004 sceglie il nodo DRM di minigbm da `vendor.chuwi.gpu.card`, la 0005 alloca in memoria di sistema in cache i buffer amdgpu letti dalla CPU |
 | `prove/prova-scelta.sh`, `prove/driver-finto.c` | prova del servizio con finte cartelle sysfs e con un driver Vulkan finto (54 casi, comprese le etichette sysfs e `senza_drm`) |
 | `prove/prova-grafica-qemu.sh` | prova d'avvio in QEMU (casi virtio, std, forza, nessuna): driver scelto, launcher, stabilita', crash/ANR, schermata non nera, avc |
 
@@ -180,6 +180,20 @@ Regole del resto (non grafica) in `device/sepolicy/`.
   se lo sfondo e' nero anche senza forzare (`std`) per distinguere lo scenario dal caso.
 - **Nessun DRM** (`vkms`): vedi la sezione "Nessun dispositivo DRM"; serve la ricompilazione del
   kernel con `CONFIG_DRM_VKMS=m` e una VM con `QEMU_VGA=none`.
+
+## Lettura dei buffer dalla CPU su amdgpu (patch 0005)
+
+I buffer "dumb" di amdgpu (backend lineare della patch 0002) il kernel li mette nella VRAM (mappata dalla
+CPU in write-combining) o in GTT con USWC: scriverli e' veloce, **leggerli dalla CPU e' lentissimo**
+(accessi non in cache attraverso il PCIe; in una VM con la scheda in passthrough, qualche MB/s). Lo ha
+mostrato lo specchio con scrcpy sulla RX 6800: 1 fotogramma al secondo, `media.swcodec` al 100% di un core
+con `ConvertRGBToPlanarYUV` (conversione RGBA -> YUV di Codec2) al 99% in `simpleperf`. La patch 0005 fa
+come il backend nativo di minigbm (`amdgpu.c`): i buffer con `BO_USE_SW_READ_OFTEN` e senza
+`BO_USE_SCANOUT` si creano con `DRM_AMDGPU_GEM_CREATE` in GTT cacheable (senza USWC); scanout e buffer non
+letti dalla CPU restano dumb, la composizione non cambia. Risultato misurato: da 0,2 a 55 fotogrammi
+codificati al secondo a 1280x720, 53 fps anche a 1920x1080; `screencap` 0,45 s. `prova-codec.sh` controlla
+la soglia (`--fps-min`, predefinita 30). Stesso schema per altri backend lineari (nouveau, ...): se un
+giorno servono con una scheda dedicata vale lo stesso difetto.
 
 ## Codec multimediali (device, non grafica)
 
