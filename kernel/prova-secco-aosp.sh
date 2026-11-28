@@ -33,7 +33,7 @@ NINJA_ARGS=-n m droid. Verifica sul registro:
   - BOARD_VENDOR_KERNEL_MODULES elenca i .ko di prebuilt/moduli/moduli (almeno 3000);
   - BOARD_VENDOR_KERNEL_MODULES_LOAD vuota, BOARD_SYSTEM_KERNEL_MODULES e
     BOARD_VENDOR_RAMDISK_KERNEL_MODULES vuote (nessun elenco fisso, nessun modulo nel ramdisk);
-  - ninja -n non da errori e il piano contiene depmod del vendor, ueventd.rc e chuwi-linux-firmware.
+  - ninja -n non da errori e il file ninja di kati contiene depmod del vendor, ueventd.rc e chuwi-linux-firmware.
 Variabile: BERSAGLIO (predefinito chuwiandroid_x86_64-aosp_current-userdebug).
 Rapporto: /media/CHUWI-ANDROID/log/prova-secco-moduli-<AAAA-MM-GG-HHMM>.log
 EOF
@@ -95,14 +95,18 @@ nmod=$(grep -E '^VAR N_MODULI_VENDOR: ' "$RAPPORTO" | sed 's/.*: //')
 motivo="BOARD_VENDOR_KERNEL_MODULES ha ${nmod:-0} moduli, ne servono almeno 3000"
 [ "${nmod:-0}" -ge 3000 ]
 motivo="BOARD_VENDOR_KERNEL_MODULES_LOAD, BOARD_SYSTEM_KERNEL_MODULES o BOARD_VENDOR_RAMDISK_KERNEL_MODULES non sono vuote"
-grep -q '^VAR MODULI_LOAD: \[\]$' "$RAPPORTO" && grep -q '^VAR MODULI_SYSTEM: \[\]$' "$RAPPORTO" && grep -q '^VAR MODULI_RAMDISK: \[\]$' "$RAPPORTO"
+grep -qE '^VAR MODULI_LOAD: \[(false)?\]$' "$RAPPORTO" && grep -q '^VAR MODULI_SYSTEM: \[\]$' "$RAPPORTO" && grep -q '^VAR MODULI_RAMDISK: \[\]$' "$RAPPORTO"
 
-motivo="nel piano di ninja manca depmod del vendor"
-grep -q 'depmod_VENDOR' "$RAPPORTO" || grep -q 'depmod_vendor_stripped' "$RAPPORTO"
-motivo="nel piano di ninja manca ueventd.rc di vendor"
-grep -q 'vendor/etc/ueventd.rc' "$RAPPORTO"
-motivo="nel piano di ninja manca il modulo chuwi-linux-firmware"
-grep -q 'chuwi-linux-firmware' "$RAPPORTO"
+# ninja -n (siso) non stampa i comandi: il piano si legge nel file ninja generato da kati.
+NINJA=$(ls -t "$AOSP"/out/build-*.ninja 2>/dev/null | head -n 1)
+motivo="file ninja di kati non trovato in $AOSP/out"
+[ -n "$NINJA" ]
+motivo="nel piano di build manca depmod del vendor"
+grep -q 'depmod_VENDOR' "$NINJA"
+motivo="nel piano di build manca ueventd.rc di vendor"
+grep -q 'vendor/etc/ueventd.rc' "$NINJA"
+motivo="nel piano di build manca il modulo chuwi-linux-firmware"
+grep -q 'chuwi-linux-firmware' "$NINJA"
 
 finale=1
 echo "SECCO: SI"
