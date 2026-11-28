@@ -180,3 +180,13 @@ Regole del resto (non grafica) in `device/sepolicy/`.
   se lo sfondo e' nero anche senza forzare (`std`) per distinguere lo scenario dal caso.
 - **Nessun DRM** (`vkms`): vedi la sezione "Nessun dispositivo DRM"; serve la ricompilazione del
   kernel con `CONFIG_DRM_VKMS=m` e una VM con `QEMU_VGA=none`.
+
+## Codec multimediali (device, non grafica)
+
+Senza `/vendor/etc/media_codecs.xml` il `MediaCodecList` resta quasi vuoto anche con i codec software
+Codec2 dell'APEX `media.swcodec` (`Did not find media_codecs.xml in search path`, "XML parser no
+good": solo l'AAC "inproc"), quindi niente codificatore H.264 per screenrecord, scrcpy e browser.
+`device/media_codecs.xml` (copiato da `device/chuwiandroid_x86_64.mk`) rimette il file; la
+descrizione dei codec e' gia' nell'APEX. Prova ripetibile: `script/prove/prova-codec.sh` (elenco con
+avc e opus, e un MP4 H.264 da `screenrecord`), chiamata anche da `prova-scheda-vera.sh` e
+`prova-grafica-qemu.sh`.

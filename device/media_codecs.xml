@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- CHUWI-ANDROID: elenco dei codec multimediali del dispositivo (/vendor/etc/media_codecs.xml).
+
+     Il dispositivo ha solo codec software Codec2 (servizio media.swcodec, APEX
+     com.android.media.swcodec), la cui descrizione completa (nomi, tipi, limiti: audio, video,
+     c2.android.avc.encoder, opus...) sta gia' nell'APEX, in etc/media_codecs.xml (da
+     frameworks/av/media/libstagefright/data/media_codecs_sw.xml). Codec2InfoBuilder legge prima
+     quella e poi i file di /product/etc, /odm/etc, /vendor/etc e /system/etc; se in queste
+     cartelle non c'e' media_codecs.xml il parser dichiara "Did not find media_codecs.xml in search
+     path", Codec2InfoBuilder esce subito ("XML parser no good") e la lista dei codec resta quasi
+     vuota (solo l'AAC "inproc"): niente codificatore H.264 per screenrecord, scrcpy, browser.
+     Per questo il file deve esistere anche se non aggiunge nulla.
+
+     Qui si aggiunge solo cio' che e' del dispositivo e non dell'APEX. Un decodificatore o
+     codificatore hardware (VA-API, Intel/AMD) si dichiarera' qui, con un suo servizio Codec2. -->
+<MediaCodecs>
+    <Settings>
+        <!-- come gli altri dispositivi AOSP: buffer di ingresso dei codificatori video -->
+        <Setting name="max-video-encoder-input-buffers" value="12" />
+    </Settings>
+</MediaCodecs>

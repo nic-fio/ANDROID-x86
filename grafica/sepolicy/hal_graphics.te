@@ -14,8 +14,9 @@ allow hal_graphics_composer_default self:netlink_kobject_uevent_socket { create 
 get_prop(hal_graphics_composer_default, vendor_chuwi_hwc_prop)
 
 # minigbm sceglie il nodo DRM da vendor.chuwi.gpu.card (patch 0004): lo fa l'allocatore e anche il
-# mapper dentro ai processi che usano la grafica (stessa scelta: gpu_sphal_domain)
-get_prop(gpu_sphal_domain, vendor_chuwi_gpu_prop)
+# mapper dentro ai processi che usano la grafica. Non si usa gpu_sphal_domain: comprende
+# isolated_compute_app e sepolicy_test vieta agli isolati di leggere proprieta' vendor.
+get_prop({ hal_graphics_allocator hal_graphics_composer surfaceflinger bootanim system_server appdomain -isolated_app_all }, vendor_chuwi_gpu_prop)
 
 # Il driver software (SwiftShader, "pastel") genera codice a tempo di esecuzione. Le app e
 # system_server lo hanno gia' da AOSP (PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER).

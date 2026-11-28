@@ -119,4 +119,8 @@ ifeq ($(call chuwi-ha-frammento,grafica),)
 BOARD_VENDOR_SEPOLICY_DIRS += $(CHUWI_DEVICE_DIR)/sepolicy-grafica-software
 endif
 
+# Regole sui tipi PRIVATI della piattaforma (es. system_suspend), che il vendor non puo' nominare:
+# come goldfish e cuttlefish, vanno nelle regole private di system_ext.
+SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(CHUWI_DEVICE_DIR)/sepolicy-system-ext/private
+
 include $(call chuwi-raccogli,frammento-board.mk)

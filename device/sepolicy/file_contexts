@@ -11,10 +11,8 @@
 # Swap compresso in RAM (init: swapon_all, mkswap).
 /dev/block/zram0                            u:object_r:swap_block_device:s0
 
-# File di sysfs che init scrive o che i servizi leggono e che nel kernel hanno l'etichetta generica
-# "sysfs". init.chuwiandroid.rc (on init) li etichetta con restorecon_recursive sulle radici
-# indicate li'; i percorsi cambiano da macchina a macchina, quindi niente voci per dispositivo.
-#  - limite del discard (init.rc: "limit discard size to 128MB", scrive queue/discard_max_bytes)
-/sys/devices/pci[0-9a-f]{4}:[0-9a-f]{2}/.+/queue/discard_max_bytes   u:object_r:sysfs_devices_block:s0
-#  - sorgenti di risveglio (system_suspend legge /sys/class/wakeup/wakeupN/*)
-/sys/devices/.+/wakeup/wakeup[0-9]+(/.*)?   u:object_r:sysfs_wakeup:s0
+# File di sysfs che init scrive e che nel kernel ha l'etichetta generica "sysfs": il limite del
+# discard (init.rc: "limit discard size to 128MB", scrive queue/discard_max_bytes del disco).
+# L'espressione e' volutamente generale (nessun percorso PCI); init.chuwiandroid.rc (on init) la
+# applica col solo restorecon del file, senza percorrere /sys.
+/sys/devices/.+/queue/discard_max_bytes   u:object_r:sysfs_devices_block:s0

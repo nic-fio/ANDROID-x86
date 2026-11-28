@@ -34,6 +34,7 @@ Controlla, su una VM gia' avviata e raggiungibile con adb 127.0.0.1:<porta> (pre
      dumpsys gfxinfo, invia N scorrimenti con input swipe, poi legge gfxinfo framestats e calcola
      numero di fotogrammi, percentuale oltre 16,7 ms (FrameCompleted - IntendedVsync) e
      percentili. Riga riassuntiva "MISURA: ..." da confrontare fra scheda e ripiego software.
+  7. i codec (script/prove/prova-codec.sh): elenco con H.264 e Opus, e un MP4 H.264 da screenrecord;
   --atteso NOME     driver atteso in vendor.chuwi.gpu.vulkan (predefinito radeon; pastel per il
                     confronto, avviando la VM con scheda-vera-avvia.sh --vulkan pastel)
   --swipe N         numero di scorrimenti (predefinito 40)
@@ -213,6 +214,10 @@ print("MISURA: driver=%s pacchetto=%s fotogrammi=%d oltre_%sms=%.1f%% p50=%.1fms
     sys.argv[3], sys.argv[4], len(durate), sys.argv[2], 100.0 * oltre / len(durate), pct(50), pct(90), pct(95), pct(99)))
 PYEOF
 grep -q "fotogrammi=" "$D/misura.txt" || problema "nessun fotogramma misurato (gfxinfo vuoto per $PACCHETTO)"
+
+echo "== 7. Codec (elenco e codificatore H.264)"
+"$LAVORO/script/prove/prova-codec.sh" --porta "$PORTA" | tee "$D/codec-esito.txt" | tail -n 8
+tail -n 1 "$D/codec-esito.txt" | grep -q '^CODEC: SI' || problema "codec: $(tail -n 1 "$D/codec-esito.txt")"
 
 echo "Registri e schermata in $D"
 if [ "${#PROBLEMI[@]}" -eq 0 ]; then

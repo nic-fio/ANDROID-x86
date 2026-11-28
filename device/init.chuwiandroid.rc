@@ -20,17 +20,16 @@ on property:sys.boot_completed=1
 on sys-boot-completed-set && property:persist.sys.zram_enabled=1
     swapon_all /vendor/etc/fstab.${ro.hardware}
 
-# Etichette SELinux di alcuni file di sysfs (discard_max_bytes dei dischi, sorgenti di risveglio):
-# sepolicy/file_contexts le descrive con espressioni regolari, qui si applicano alle radici di
-# /sys/devices dove stanno (i dispositivi esistono gia': il disco dei dati e' montato da
-# first_stage_mount). restorecon non cambia i file senza voce in file_contexts (ad es. quelli della
-# grafica, etichettati da chuwi-gpu-scelta). Un percorso assente (pnp0 su alcune macchine) da' solo
-# un avviso nel registro.
+# Etichetta SELinux del file di sysfs che init.rc scrive per limitare il discard (queue/discard_max_bytes
+# del disco): sepolicy/file_contexts la descrive con un'espressione regolare, qui la si applica al
+# solo file, raggiunto dai collegamenti che crea ueventd (/dev/sys/block/by-name/<nome>): vale per
+# qualunque disco e qualunque percorso PCI (anche dietro VMD, pci10000:xx), senza percorrere
+# nulla. rootdisk e' il disco da cui si e' avviato; userdata e' tale solo se non e' una partizione
+# (sysfs non ha queue nelle partizioni). Un collegamento assente non e' un errore.
+# Deve precedere "on boot" di init.rc, che scrive il file: "init" va prima.
 on init
-    restorecon_recursive /sys/devices/pci0000:00
-    restorecon_recursive /sys/devices/LNXSYSTM:00
-    restorecon_recursive /sys/devices/platform
-    restorecon_recursive /sys/devices/pnp0
+    restorecon /dev/sys/block/by-name/rootdisk/queue/discard_max_bytes
+    restorecon /dev/sys/block/by-name/userdata/queue/discard_max_bytes
 
 on early-init
     # Il kernel mainline (7.x) non ha più ashmem: libcutils usa memfd. Va detto prima dello

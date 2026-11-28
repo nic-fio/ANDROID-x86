@@ -88,6 +88,11 @@ PRODUCT_VENDOR_PROPERTIES += \
 PRODUCT_COPY_FILES += \
     $(CHUWI_DEVICE_DIR)/chuwiandroid_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/chuwiandroid_core_hardware.xml
 
+# Codec multimediali: senza /vendor/etc/media_codecs.xml la lista dei codec e' vuota anche con i
+# codec software dell'APEX media.swcodec (vedi il commento nel file).
+PRODUCT_COPY_FILES += \
+    $(CHUWI_DEVICE_DIR)/media_codecs.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs.xml
+
 # Avvio: file init del dispositivo (letto perché androidboot.hardware=chuwiandroid).
 PRODUCT_COPY_FILES += \
     $(CHUWI_DEVICE_DIR)/init.chuwiandroid.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.chuwiandroid.rc
