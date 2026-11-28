@@ -31,6 +31,7 @@ PRODUCT_COPY_FILES += \
     $(CHUWI_MODULI_PREBUILT)/kernel:kernel \
     $(CHUWI_MODULI_PATH)/cmdline.txt:kernel_cmdline.txt \
     $(CHUWI_MODULI_PATH)/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc \
+    $(CHUWI_MODULI_PATH)/init.moduli.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.moduli.rc \
     $(CHUWI_DEVICE_DIR)/fstab.chuwiandroid:$(TARGET_COPY_OUT_VENDOR_RAMDISK)/first_stage_ramdisk/fstab.chuwiandroid \
     $(CHUWI_DEVICE_DIR)/fstab.chuwiandroid:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.chuwiandroid
 

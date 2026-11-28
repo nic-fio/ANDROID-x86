@@ -1,0 +1,21 @@
+cgroup v1: chi ha CAP_SYS_NICE puo' spostare i task di altri utenti (come nei kernel Android)
+
+Android muove i thread delle app (uid 10xxx) nei gruppi cpuset/cpu/blkio di tipo v1 (foreground,
+top-app, background, ...) dal system_server (uid 1000), che ha CAP_SYS_NICE. Il kernel mainline,
+in __cgroup1_procs_write, accetta solo root o lo stesso uid del task: ogni scrittura dei gruppi
+di priorita' falla con EACCES ("AddTidToCgroup failed ... Permission denied", circa 180 volte per
+avvio, libprocessgroup) e le app restano tutte nel gruppo radice. Si riammette CAP_SYS_NICE,
+controllata sulle credenziali di apertura del file (come gia' fa il controllo di uid).
+
+--- a/kernel/cgroup/cgroup-v1.c
++++ b/kernel/cgroup/cgroup-v1.c
+@@ -523,7 +523,8 @@
+ 	tcred = get_task_cred(task);
+ 	if (!uid_eq(cred->euid, GLOBAL_ROOT_UID) &&
+ 	    !uid_eq(cred->euid, tcred->uid) &&
+-	    !uid_eq(cred->euid, tcred->suid))
++	    !uid_eq(cred->euid, tcred->suid) &&
++	    !file_ns_capable(of->file, tcred->user_ns, CAP_SYS_NICE))
+ 		ret = -EACCES;
+ 	put_cred(tcred);
+ 	if (ret)
