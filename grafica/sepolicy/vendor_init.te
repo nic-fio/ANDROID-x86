@@ -1,0 +1,4 @@
+# Le regole rc del componente (scelta/chuwi-gpu-scelta.rc) girano nel dominio vendor_init: leggono
+# vendor.chuwi.gpu.* (scritte dal servizio) e scrivono ro.vendor.hwc.* (fence di presentazione).
+get_prop(vendor_init, vendor_chuwi_gpu_prop)
+set_prop(vendor_init, vendor_chuwi_hwc_prop)

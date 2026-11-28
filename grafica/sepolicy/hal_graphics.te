@@ -17,3 +17,6 @@ allow surfaceflinger gpu_device:chr_file { ioctl open read write map };
 allow surfaceflinger self:process execmem;
 allow bootanim gpu_device:chr_file { read ioctl open map };
 allow bootanim self:process execmem;
+
+# drm_hwcomposer cerca la retroilluminazione in /sys/class/backlight
+r_dir_file(hal_graphics_composer_default, sysfs)

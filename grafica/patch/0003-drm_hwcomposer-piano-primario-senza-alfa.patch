@@ -1,46 +1,140 @@
-Patch 0003 - drm_hwcomposer: piano primario con formato senza alfa
+Patch 0003 - drm_hwcomposer: client target su piani senza ABGR8888 (virtio-gpu, bochs, simpledrm)
 =====================================================================
 File toccati (external/drm_hwcomposer): drm/DrmPlane.{h,cpp}, drm/DrmDevice.{h,cpp},
-drm/DrmFbImporter.cpp.
+drm/DrmFbImporter.cpp, hwc3/ComposerClient.cpp.
 
-Perche': il piano primario di virtio-gpu, bochs e simpledrm accetta XRGB8888 (a volte anche
-ARGB8888) ma non ABGR8888/XBGR8888. SurfaceFlinger compone in un buffer che per questo
-prodotto e' BGRA_8888 (DRM ARGB8888, vedi ro.surface_flinger.default_composition_pixel_format in
-frammento-prodotto.mk) e drm_hwcomposer lo scarta o fallisce DRM_IOCTL_MODE_ADDFB2 ("could not
-create drm fb") quando il piano ha XRGB8888 ma non ARGB8888: lo schermo resta nero, anche se le
-schermate prese da adb sono giuste. La scheda non conta, conta cio' che il piano dichiara.
-Cosa fa: sul piano primario un buffer con alfa vale come lo stesso senza alfa (ARGB8888 ->
-XRGB8888, ABGR8888 -> XBGR8888) se il piano non ha il formato esatto (il client target e'
-opaco, l'alfa non serve): DrmPlane::ResolveFormat per decidere se il layer e' piazzabile,
-DrmDevice::ResolveFbFormat per registrare il framebuffer. Con piani che hanno il formato esatto
-(i915, amdgpu, nouveau) non cambia nulla.
+Perche': SurfaceFlinger compone nel client target in RGBA_8888 (DRM ABGR8888) e Skia/ANGLE non
+sanno importare altri formati (provato: con BGRA_8888 RenderEngine aborta in
+GaneshBackendTexture "Failed to create a valid texture ... format:5"). Il piano primario di
+virtio-gpu, bochs e simpledrm accetta solo XRGB8888: DRM_IOCTL_MODE_ADDFB2 fallisce
+("could not create drm fb -2"), drm_hwcomposer non riesce a comporre il fotogramma e lo schermo
+resta nero, anche se le schermate prese da adb sono giuste. Le schede vere (i915, amdgpu,
+nouveau) hanno ABGR8888: per loro la patch non cambia nulla. Nessun caso per nome di scheda:
+conta cio' che il piano primario dichiara.
+Cosa fa:
+ 1. DrmDevice::ResolveFbFormat: per registrare il framebuffer usa il formato esatto; se nessun
+    piano lo ha, quello senza alfa (ARGB8888 -> XRGB8888, ABGR8888 -> XBGR8888); se ABGR8888 o
+    XBGR8888 e i piani hanno solo XRGB8888, XRGB8888 (canali R e B scambiati, vedi 3);
+ 2. DrmPlane::ResolveFormat: sul piano primario un layer con alfa vale come lo stesso senza alfa;
+    gli altri layer con formato non accettato non vengono piazzati sul piano (composti dal client);
+ 3. hwc3/ComposerClient.cpp (SwizzleClientTargetForScanout): se il piano primario non ha ne'
+    ABGR8888 ne' XBGR8888 ma ha XRGB8888, il client target viene copiato dalla CPU (attesa del
+    fence di acquisizione, mmap del dma-buf, R e B riordinati) in uno di tre buffer dumb XRGB8888
+    (DrmDevice::CreateMappedScanoutBuffer) e si mostra la copia. Costo: una copia dello schermo per
+    fotogramma, solo dove non c'e' alternativa (grafica software su schermo di base).
+ 4. il messaggio "could not create drm fb" riporta formato originale e usato, dimensioni,
+    modificatore e handle.
 Per toglierla: grafica/applica-patch.sh --togli
 
-diff -ruN a/external/drm_hwcomposer/drm/DrmDevice.cpp b/external/drm_hwcomposer/drm/DrmDevice.cpp
+diff --git a/external/drm_hwcomposer/drm/DrmDevice.cpp b/external/drm_hwcomposer/drm/DrmDevice.cpp
 --- a/external/drm_hwcomposer/drm/DrmDevice.cpp
 +++ b/external/drm_hwcomposer/drm/DrmDevice.cpp
-@@ -377,6 +377,17 @@
+@@ -377,6 +377,33 @@ auto DrmDevice::GetPlanes() -> const std::vector<std::unique_ptr<DrmPlane>> & {
    return planes_;
  }
  
 +auto DrmDevice::ResolveFbFormat(uint32_t format) -> uint32_t {
-+  const uint32_t alias = DrmPlane::AlphalessFormat(format);
-+  bool exact = false;
-+  bool aliased = false;
-+  for (const auto &plane : planes_) {
-+    exact = exact || plane->IsFormatSupported(format);
-+    aliased = aliased || (alias != 0 && plane->IsFormatSupported(alias));
++  auto supported = [this](uint32_t f) {
++    for (const auto &plane : planes_) {
++      if (plane->IsFormatSupported(f)) {
++        return true;
++      }
++    }
++    return false;
++  };
++  if (supported(format)) {
++    return format;
 +  }
-+  return (!exact && aliased) ? alias : format;
++  const uint32_t alias = DrmPlane::AlphalessFormat(format);
++  if (alias != 0 && supported(alias)) {
++    return alias;
++  }
++  // ABGR8888/XBGR8888 su piani che hanno solo XRGB8888 (virtio-gpu, bochs, simpledrm): il
++  // framebuffer si registra comunque come XRGB8888 (canali R e B scambiati); il client target
++  // viene riordinato prima della scansione (hwc3/ComposerClient.cpp), gli altri layer non
++  // vengono piazzati su quel piano (DrmPlane::ResolveFormat) e sono composti dal client.
++  if ((format == DRM_FORMAT_ABGR8888 || format == DRM_FORMAT_XBGR8888) &&
++      supported(DRM_FORMAT_XRGB8888)) {
++    return DRM_FORMAT_XRGB8888;
++  }
++  return format;
 +}
 +
  auto DrmDevice::GetCrtcs() -> const std::vector<std::unique_ptr<DrmCrtc>> & {
    return crtcs_;
  }
-diff -ruN a/external/drm_hwcomposer/drm/DrmDevice.h b/external/drm_hwcomposer/drm/DrmDevice.h
+@@ -475,4 +502,67 @@ done:
+ }
+ // NOLINTEND(cppcoreguidelines-avoid-goto)
+ 
++auto DrmDevice::CreateMappedScanoutBuffer(uint32_t width, uint32_t height,
++                                          void **map, size_t *size)
++    -> std::optional<BufferInfo> {
++  struct drm_mode_create_dumb create = {
++      .height = height,
++      .width = width,
++      .bpp = 32,
++      .flags = 0,
++  };
++  if (drmIoctl(*fd_, DRM_IOCTL_MODE_CREATE_DUMB, &create) != 0) {
++    ALOGE("Failed to DRM_IOCTL_MODE_CREATE_DUMB %d", errno);
++    return {};
++  }
++
++  std::optional<BufferInfo> result;
++  void *ptr = MAP_FAILED;
++  auto dumb_buffer_fd = std::make_shared<DumbBufferFd>();
++  BufferInfo buffer_info = {
++      .width = width,
++      .height = height,
++
++      .format = DRM_FORMAT_XRGB8888,
++      .pitches = {create.pitch},
++      .prime_fds = {-1, -1, -1, -1},
++      .modifiers = {DRM_FORMAT_MOD_NONE},
++
++      .color_encoding = BufferColorEncoding::kUndefined,
++      .sample_range = BufferSampleRange::kUndefined,
++      .blend_mode = BufferBlendMode::kNone,
++
++      .fds_shared = dumb_buffer_fd,
++  };
++
++  struct drm_mode_map_dumb map_req = {
++      .handle = create.handle,
++  };
++  if (drmIoctl(*fd_, DRM_IOCTL_MODE_MAP_DUMB, &map_req) == 0) {
++    ptr = mmap(nullptr, create.size, PROT_READ | PROT_WRITE, MAP_SHARED, *fd_,
++               (off_t)map_req.offset);
++    if (ptr != MAP_FAILED &&
++        drmPrimeHandleToFD(*fd_, create.handle, 0, &buffer_info.prime_fds[0]) ==
++            0) {
++      dumb_buffer_fd->fd = MakeSharedFd(buffer_info.prime_fds[0]);
++      memset(ptr, 0, create.size);
++      *map = ptr;
++      *size = create.size;
++      ptr = MAP_FAILED;  // ora lo possiede il chiamante
++      result = buffer_info;
++    }
++  }
++  if (!result) {
++    ALOGE("Failed to create the mapped scanout buffer %d", errno);
++  }
++  if (ptr != MAP_FAILED) {
++    munmap(ptr, create.size);
++  }
++  struct drm_mode_destroy_dumb destroy = {
++      .handle = create.handle,
++  };
++  drmIoctl(*fd_, DRM_IOCTL_MODE_DESTROY_DUMB, &destroy);
++  return result;
++}
++
+ }  // namespace android::drm_hwcomposer
+diff --git a/external/drm_hwcomposer/drm/DrmDevice.h b/external/drm_hwcomposer/drm/DrmDevice.h
 --- a/external/drm_hwcomposer/drm/DrmDevice.h
 +++ b/external/drm_hwcomposer/drm/DrmDevice.h
-@@ -59,6 +59,9 @@
+@@ -59,6 +59,9 @@ class DrmDevice {
  
    auto GetConnectors() -> const std::vector<std::unique_ptr<DrmConnector>> &;
    auto GetPlanes() -> const std::vector<std::unique_ptr<DrmPlane>> &;
@@ -50,10 +144,22 @@ diff -ruN a/external/drm_hwcomposer/drm/DrmDevice.h b/external/drm_hwcomposer/dr
    auto GetCrtcs() -> const std::vector<std::unique_ptr<DrmCrtc>> &;
    auto GetEncoders() -> const std::vector<std::unique_ptr<DrmEncoder>> &;
  
-diff -ruN a/external/drm_hwcomposer/drm/DrmFbImporter.cpp b/external/drm_hwcomposer/drm/DrmFbImporter.cpp
+@@ -87,6 +90,11 @@ class DrmDevice {
+   auto CreateBufferForModeset(uint32_t width, uint32_t height)
+       -> std::optional<BufferInfo>;
+ 
++  // CHUWI: come CreateBufferForModeset, ma il buffer (dumb XRGB8888) resta mappato: *map e' il
++  // puntatore in scrittura e *size la sua dimensione (da liberare con munmap).
++  auto CreateMappedScanoutBuffer(uint32_t width, uint32_t height, void **map,
++                                 size_t *size) -> std::optional<BufferInfo>;
++
+   auto &GetDefaultFbImporter() {
+     return *drm_fb_importer_;
+   }
+diff --git a/external/drm_hwcomposer/drm/DrmFbImporter.cpp b/external/drm_hwcomposer/drm/DrmFbImporter.cpp
 --- a/external/drm_hwcomposer/drm/DrmFbImporter.cpp
 +++ b/external/drm_hwcomposer/drm/DrmFbImporter.cpp
-@@ -72,14 +72,16 @@
+@@ -72,20 +72,26 @@ auto DrmFbIdHandle::CreateInstance(BufferInfo *bo, GemHandle first_gem_handle,
      return local;
    }
  
@@ -72,7 +178,18 @@ diff -ruN a/external/drm_hwcomposer/drm/DrmFbImporter.cpp b/external/drm_hwcompo
                                       &bo->pitches[0], &bo->offsets[0],
                                       &bo->modifiers[0], &local->fb_id_,
                                       DRM_MODE_FB_MODIFIERS);
-diff -ruN a/external/drm_hwcomposer/drm/DrmPlane.cpp b/external/drm_hwcomposer/drm/DrmPlane.cpp
+   }
+   if (err != 0) {
+-    ALOGE("could not create drm fb %d", err);
++    ALOGE("could not create drm fb %d (formato %.4s -> %.4s, %ux%u, modificatore %" PRIx64
++          ", handle %u)",
++          err, reinterpret_cast<const char *>(&bo->format),
++          reinterpret_cast<const char *>(&fb_format), bo->width, bo->height,
++          bo->modifiers[0], local->gem_handles_[0]);
+     local.reset();
+   }
+ 
+diff --git a/external/drm_hwcomposer/drm/DrmPlane.cpp b/external/drm_hwcomposer/drm/DrmPlane.cpp
 --- a/external/drm_hwcomposer/drm/DrmPlane.cpp
 +++ b/external/drm_hwcomposer/drm/DrmPlane.cpp
 @@ -16,6 +16,8 @@
@@ -84,7 +201,7 @@ diff -ruN a/external/drm_hwcomposer/drm/DrmPlane.cpp b/external/drm_hwcomposer/d
  #include <algorithm>
  #include <cerrno>
  #include <cinttypes>
-@@ -335,7 +337,7 @@
+@@ -335,7 +337,7 @@ bool DrmPlane::IsValidForLayer(const LayerData *layer) {
    }
  
    auto format = layer->bi->format;
@@ -93,7 +210,7 @@ diff -ruN a/external/drm_hwcomposer/drm/DrmPlane.cpp b/external/drm_hwcomposer/d
      ALOGV("Plane %d does not supports %c%c%c%c format", GetId(), format,
            format >> 8, format >> 16, format >> 24);
      return false;
-@@ -349,6 +351,30 @@
+@@ -349,6 +351,30 @@ bool DrmPlane::IsFormatSupported(uint32_t format) const {
           std::end(formats_);
  }
  
@@ -124,10 +241,10 @@ diff -ruN a/external/drm_hwcomposer/drm/DrmPlane.cpp b/external/drm_hwcomposer/d
  bool DrmPlane::HasNonRgbFormat() const {
    return std::find_if_not(std::begin(formats_), std::end(formats_),
                            [](uint32_t format) {
-diff -ruN a/external/drm_hwcomposer/drm/DrmPlane.h b/external/drm_hwcomposer/drm/DrmPlane.h
+diff --git a/external/drm_hwcomposer/drm/DrmPlane.h b/external/drm_hwcomposer/drm/DrmPlane.h
 --- a/external/drm_hwcomposer/drm/DrmPlane.h
 +++ b/external/drm_hwcomposer/drm/DrmPlane.h
-@@ -72,6 +72,12 @@
+@@ -72,6 +72,12 @@ class DrmPlane : public PipelineBindable<DrmPlane> {
    }
  
    bool IsFormatSupported(uint32_t format) const;
@@ -140,3 +257,159 @@ diff -ruN a/external/drm_hwcomposer/drm/DrmPlane.h b/external/drm_hwcomposer/drm
    bool HasNonRgbFormat() const;
  
    auto AtomicSetState(drmModeAtomicReq &pset, LayerData &layer, uint32_t zpos,
+diff --git a/external/drm_hwcomposer/hwc3/ComposerClient.cpp b/external/drm_hwcomposer/hwc3/ComposerClient.cpp
+--- a/external/drm_hwcomposer/hwc3/ComposerClient.cpp
++++ b/external/drm_hwcomposer/hwc3/ComposerClient.cpp
+@@ -20,6 +20,8 @@
+ #include "ComposerClient.h"
+ 
+ #include <cinttypes>
++#include <map>
++#include <mutex>
+ #include <cmath>
+ #include <memory>
+ #include <unordered_map>
+@@ -39,6 +41,11 @@
+ #include <android/binder_auto_utils.h>
+ #include <android/binder_ibinder_platform.h>
+ #include <cutils/native_handle.h>
++#include <drm_fourcc.h>
++#include <linux/dma-buf.h>
++#include <sync/sync.h>
++#include <sys/ioctl.h>
++#include <sys/mman.h>
+ #include <ui/GraphicBufferMapper.h>
+ #include <utils/Trace.h>
+ 
+@@ -49,6 +56,7 @@
+ #include "drm/DrmDevice.h"
+ #include "drm/DrmDisplayPipeline.h"
+ #include "drm/DrmFbImporter.h"
++#include "drm/DrmPlane.h"
+ #include "hwc/HwcDisplay.h"
+ #include "hwc/HwcDisplayConfigs.h"
+ #include "hwc/HwcLayer.h"
+@@ -460,6 +468,115 @@ static auto ImportFb(HwcDisplay* display,
+   return display->GetPipe().importer->GetOrCreateFbId(&bi);
+ }
+ 
++// CHUWI: scansione del client target su piani senza ABGR8888.
++// SurfaceFlinger compone in RGBA_8888 (DRM ABGR8888) e Skia/ANGLE non sanno importare altri
++// formati. I piani primari di virtio-gpu, bochs e simpledrm hanno solo XRGB8888 (le schede vere
++// hanno ABGR8888: li' non si fa nulla). Se il piano primario non accetta ne' ABGR8888 ne'
++// XBGR8888 ma accetta XRGB8888, il client target (gia' registrato come framebuffer XRGB8888 da
++// DrmDevice::ResolveFbFormat, ma coi canali R e B scambiati) viene copiato dalla CPU, con R e B
++// riordinati, in uno di tre buffer dumb XRGB8888 e si mostra la copia. Costo: una copia dello
++// schermo per fotogramma, solo dove non c'e' alternativa (grafica software su schermo di base).
++namespace {
++struct ScanoutCopy {
++  ::android::drm_hwcomposer::BufferInfo bi;
++  std::shared_ptr<::android::drm_hwcomposer::DrmFbIdHandle> fb;
++  void* map{nullptr};
++  size_t size{0};
++};
++struct ScanoutPool {
++  uint32_t width{0};
++  uint32_t height{0};
++  std::vector<ScanoutCopy> copies;
++  size_t next{0};
++};
++std::mutex scanout_mutex;
++std::map<HwcDisplay*, ScanoutPool> scanout_pools;
++constexpr size_t kScanoutCopies = 3;
++}  // namespace
++
++static void SwizzleClientTargetForScanout(HwcDisplay* display,
++                                          HwcLayer::Buffer& buffer) {
++  if (display->IsInHeadlessMode()) {
++    return;
++  }
++  const uint32_t format = buffer.bi.format;
++  if (format != DRM_FORMAT_ABGR8888 && format != DRM_FORMAT_XBGR8888) {
++    return;
++  }
++  auto* primary = display->GetPipe().primary_plane->Get();
++  if (primary->IsFormatSupported(DRM_FORMAT_ABGR8888) ||
++      primary->IsFormatSupported(DRM_FORMAT_XBGR8888) ||
++      !primary->IsFormatSupported(DRM_FORMAT_XRGB8888)) {
++    return;
++  }
++
++  std::lock_guard<std::mutex> lock(scanout_mutex);
++  ScanoutPool& pool = scanout_pools[display];
++  if (pool.width != buffer.bi.width || pool.height != buffer.bi.height ||
++      pool.copies.empty()) {
++    for (auto& old : pool.copies) {
++      munmap(old.map, old.size);
++    }
++    pool = ScanoutPool{};
++    pool.width = buffer.bi.width;
++    pool.height = buffer.bi.height;
++    for (size_t i = 0; i < kScanoutCopies; i++) {
++      ScanoutCopy copy;
++      auto bi = display->GetPipe().device->CreateMappedScanoutBuffer(
++          pool.width, pool.height, &copy.map, &copy.size);
++      if (!bi) {
++        return;
++      }
++      copy.bi = *bi;
++      copy.fb = display->GetPipe().importer->GetOrCreateFbId(&copy.bi);
++      if (!copy.fb) {
++        munmap(copy.map, copy.size);
++        return;
++      }
++      pool.copies.push_back(std::move(copy));
++    }
++    ALOGI("Client target ABGR8888 su piano senza ABGR8888: copia con R/B scambiati "
++          "(%ux%u, %zu buffer)",
++          pool.width, pool.height, pool.copies.size());
++  }
++  ScanoutCopy& copy = pool.copies[pool.next];
++  pool.next = (pool.next + 1) % pool.copies.size();
++
++  // il contenuto e' pronto solo quando scatta il fence di acquisizione
++  if (buffer.fence && *buffer.fence >= 0) {
++    if (sync_wait(*buffer.fence, 1000) != 0) {
++      ALOGW("sync_wait del client target scaduto");
++    }
++  }
++  const size_t src_size = static_cast<size_t>(buffer.bi.pitches[0]) *
++                          buffer.bi.height;
++  void* src = mmap(nullptr, src_size, PROT_READ, MAP_SHARED,
++                   buffer.bi.prime_fds[0], 0);
++  if (src == MAP_FAILED) {
++    ALOGE("mmap del client target fallita: %d", errno);
++    return;
++  }
++  struct dma_buf_sync sync = {.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ};
++  ioctl(buffer.bi.prime_fds[0], DMA_BUF_IOCTL_SYNC, &sync);
++  for (uint32_t y = 0; y < buffer.bi.height; y++) {
++    const auto* s = reinterpret_cast<const uint32_t*>(
++        static_cast<const uint8_t*>(src) + size_t{y} * buffer.bi.pitches[0]);
++    auto* d = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(copy.map) +
++                                          size_t{y} * copy.bi.pitches[0]);
++    for (uint32_t x = 0; x < buffer.bi.width; x++) {
++      const uint32_t p = s[x];
++      d[x] = (p & 0x0000ff00U) | ((p & 0xffU) << 16U) | ((p >> 16U) & 0xffU);
++    }
++  }
++  sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ;
++  ioctl(buffer.bi.prime_fds[0], DMA_BUF_IOCTL_SYNC, &sync);
++  munmap(src, src_size);
++
++  buffer.bi = copy.bi;
++  buffer.fb = copy.fb;
++  buffer.fence = ::android::drm_hwcomposer::MakeSharedFd(-1);
++}
++
+ static auto GetBufferCache(HwcDisplay* parent, HwcLayer& layer)
+     -> std::shared_ptr<GrallocBufferCache> {
+   auto frontend_private_data = layer.GetFrontendPrivateData();
+@@ -1718,6 +1835,7 @@ void ComposerClient::ExecuteSetDisplayClientTarget(
+      */
+     return;
+   }
++  SwizzleClientTargetForScanout(display, *buffer);
+   HwcLayer::LayerProperties properties = {
+       .buffer = buffer,
+       .color_encoding = AidlToColorEncoding(command.dataspace),
