@@ -1,0 +1,10 @@
+# Tipi di file della grafica.
+
+# Retroilluminazione: /sys/class/backlight (cartella, da genfs_contexts) e i file brightness,
+# max_brightness... della retroilluminazione di ogni schermo (etichettati all'avvio dal servizio
+# chuwi-gpu-scelta, che sa dove sono). Li usa solo drm_hwcomposer.
+type sysfs_backlight, fs_type, sysfs_type;
+
+# Gli attributi sysfs della scheda (uevent, vendor, device...) usano il tipo sysfs_gpu di AOSP:
+# il servizio li etichetta all'avvio e i domini grafici (gpu_sphal_domain: app, SurfaceFlinger,
+# bootanim, gralloc, composer, system_server...) li leggono per regola di AOSP.

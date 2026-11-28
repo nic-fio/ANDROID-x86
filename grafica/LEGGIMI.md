@@ -18,10 +18,10 @@ RenderEngine su `skiagl` -> minigbm (gralloc AIDL + mapper stable-c) -> drm_hwco
 | `compila-mesa.sh` | compila ANV/RADV/NVK fuori da AOSP (meson, clang e rustc di AOSP, sysroot assemblato da `out/soong`); scrive i prodotti in `prebuilt/` (non in git) |
 | `prebuilt/` | generata dallo script: `x86_64/vulkan.<nome>.so`, `Android.bp`, `pacchetti.mk` |
 | `scelta/` | servizio `chuwi-gpu-scelta` (C), suo `.rc` e `Android.bp` |
-| `sepolicy/` | regole SELinux del servizio, proprieta', nodi DRM, gralloc e hwc |
+| `sepolicy/` | regole SELinux del servizio, proprieta', etichette sysfs della grafica, gralloc e hwc (vedi sotto: enforcing) |
 | `frammento-prodotto.mk`, `frammento-board.mk` | pacchetti e proprieta' (PRODUCT_*), valore Soong di minigbm (board) |
-| `patch/`, `applica-patch.sh` | tre patch (due a `external/minigbm`, una a `external/drm_hwcomposer`), idempotenti (`--stato`, `--verifica`, `--elenco`, `--togli`) |
-| `prove/prova-scelta.sh`, `prove/driver-finto.c` | prova del servizio con finte cartelle sysfs e con un driver Vulkan finto (45 casi) |
+| `patch/`, `applica-patch.sh` | quattro patch (tre a `external/minigbm`, una a `external/drm_hwcomposer`), idempotenti (`--stato`, `--verifica`, `--elenco`, `--togli`); la 0004 sceglie il nodo DRM di minigbm da `vendor.chuwi.gpu.card` |
+| `prove/prova-scelta.sh`, `prove/driver-finto.c` | prova del servizio con finte cartelle sysfs e con un driver Vulkan finto (54 casi, comprese le etichette sysfs e `senza_drm`) |
 | `prove/prova-grafica-qemu.sh` | prova d'avvio in QEMU (casi virtio, std, forza, nessuna): driver scelto, launcher, stabilita', crash/ANR, schermata non nera, avc |
 
 ## Scelta della scheda (regola documentata)
@@ -76,6 +76,43 @@ comando del kernel (come goldfish/Cuttlefish) forza il driver; la scheda resta q
 Limite noto: si riconosce il produttore, non il modello; il modello lo giudica la verifica del
 driver. Un driver che parte, trova il dispositivo ma poi si rompe in uso non e' coperto.
 
+## Proprieta' di ANGLE: `debug.angle.feature_overrides_disabled=supportsSwapchainMaintenance1`
+
+Impostata da `scelta/chuwi-gpu-scelta.rc` (in `on init`), per ogni driver. **Causa**: il caricatore
+Vulkan di Android (`libvulkan`) annuncia VK_EXT_swapchain_maintenance1 a ogni driver che importa
+fence sync-fd, e ANGLE, vedendola, crea le swapchain con allocazione differita della memoria.
+`libvulkan` allora lega il buffer di gralloc alla prima `vkAcquireNextImage` con
+`vkBindImageMemory2` senza memoria e con `VkNativeBufferANDROID` in `pNext`: lo sa fare solo ANV
+(`resolve_anb_image`); RADV dereferenzia la memoria nulla e ogni processo con interfaccia grafica
+cade (SIGSEGV a 0x60) sulla RX 6800. **Si toglie quando** il driver Mesa sa fare quel bind
+(controllare `radv_BindImageMemory2` e `vk_android.c` a ogni aggiornamento di Mesa, e NVK prima di
+fidarsene) oppure con una nostra patch a RADV che ricalcola il layout dal buffer di gralloc come
+ANV: allora si cancella la riga dal `.rc` e si ripete `prove/prova-scheda-vera.sh` con la scheda
+(nessun crash `0x60`). Costo della proprieta': ANGLE non ammortizza l'allocazione della swapchain e
+non ricicla i semafori di presentazione (trascurabile alla misura: p99 6,4 ms contro 16,7).
+
+## Nessun dispositivo DRM (vkms)
+
+Se non c'e' nessun nodo DRM (nessun driver di scheda caricato, nessun framebuffer di base), il
+servizio imposta `vendor.chuwi.gpu.senza_drm=1` e una regola del `.rc` carica il modulo `vkms`
+(schermo virtuale, `CONFIG_DRM_VKMS=m` in `kernel/android.config` sezione 18, `blocklist vkms.ko`
+per il caricamento automatico) e rilancia il servizio con `--ripasso`, che trova la scheda e imposta
+`vendor.chuwi.gpu.card`. Il kernel con vkms va ancora ricompilato e la regola provata.
+
+## SELinux: etichette precise invece di regole larghe (verso enforcing)
+
+I domini grafici (app non isolate, SurfaceFlinger, bootanim, system_server, gralloc, composer)
+ricevono da AOSP, come gruppo `gpu_sphal_domain`, l'accesso ai nodi DRM (`gpu_device`) e agli
+attributi sysfs di tipo `sysfs_gpu`. Gli attributi veri della scheda (`uevent`, `vendor`, `device`,
+... del dispositivo PCI, che libdrm legge per ogni scheda) nel kernel sono `sysfs` generico, che le
+app non possono leggere (neverallow di AOSP): all'avvio `chuwi-gpu-scelta` li porta a `sysfs_gpu`
+(`lsetxattr`, capacita' FOWNER) e porta a `sysfs_backlight` i file della retroilluminazione che
+usa drm_hwcomposer. Non serve conoscere in anticipo il percorso PCI della scheda; `vendor.chuwi.gpu.etichette`
+dice "riusciti/trovati". Il servizio stesso, che legge sysfs prima di etichettarlo, e' l'unico con
+una regola larga su `sysfs` (sola lettura). `vendor.chuwi.gpu.*` e' `vendor_public_prop` (la shell di
+adb la legge nelle build debuggable); le righe `denied ... vendor_default_prop` sono il mappaggio
+delle aree delle proprieta' fatto da ogni processo e non hanno proprieta' vere dietro: nessuna regola.
+
 ## Come si rifa tutto sul server
 
     ./compila-mesa.sh            # tutte le fasi, in background; --stato per seguirlo
@@ -100,3 +137,46 @@ poi copiare la cartella (compresa `prebuilt/`, esclusa dalla sincronizzazione `-
    QEMU con le funzioni in vfio-pci e senza scheda emulata.
 3. `grafica/prove/prova-scheda-vera.sh [--atteso radeon]`: driver scelto, DRM, renderer, crash,
    schermata, misura dei fotogrammi (stessa misura con `--atteso pastel` dopo un avvio con `--vulkan pastel`).
+
+## Verso enforcing: come si prova
+
+Oggi `androidboot.selinux=permissive` e' in `device/cmdline.txt` e `device/moduli/cmdline.txt`; il
+predefinito non cambia finche' non lo decide l'utente. Per provare in enforcing senza toccare le
+immagini: `scheda-vera-avvia.sh <BDF> --selinux enforcing` (immagine UEFI di prova, scheda vera),
+oppure `QEMU_SELINUX=enforcing prova-grafica-qemu.sh <caso>` / `avvio-qemu.sh` (avvio diretto).
+Android legge il primo `androidboot.selinux`: il banco sostituisce quello dei prodotti, non lo
+aggiunge. `prova-scheda-vera.sh` stampa la modalita' (`getenforce`), `vendor.chuwi.gpu.etichette`
+(attesa `N/N`) e le voci `BLOCCA` di `avc-dettaglio.txt` (rifiuti con `permissive=0`, da
+`prove/avc-unici.py`); un rifiuto "BLOCCA" su tipi della grafica e' un problema. Controllo diretto
+delle etichette: `ls -Z /sys/class/drm/card0/device/uevent` (deve essere `sysfs_gpu`).
+Regole del resto (non grafica) in `device/sepolicy/`.
+
+## Prove in sospeso (VM libera)
+
+- **Risveglio dopo S3 su virtio, schermo spento senza sospensione (gate 1.1, sospetto (a))**:
+  ipotesi dalla lettura del codice, tutte da provare. `HwcDisplay::SetPowerMode(kOn)` esce subito
+  se `IsActive()` (stato in memoria di drm_hwcomposer), e `CommitFrame` toglie il `power_mode`
+  quando lo stato in memoria dice che e' gia' uguale: se il kernel disattiva la CRTC mentre
+  l'HWC la crede attiva (sospensione senza passare dallo spegnimento dello schermo: virtio-gpu
+  fa `drm_mode_config_helper_suspend/resume`, `virtgpu_freeze/restore`) i fotogrammi falliscono con
+  "Composite failed" e lo schermo non e' piu' attivo; oppure il vblank della CRTC non riparte
+  dopo il resume e il ritmo di SurfaceFlinger si ferma. La patch 0003 non tiene stato fra un
+  fotogramma e l'altro (swizzle senza cache fra spegnimento e accensione): non sembra c'entrare.
+  Prova A (senza sospensione): con adb root `echo chuwi > /sys/power/wake_lock`, `svc power stayon
+  false`, `input keyevent KEYCODE_SLEEP`, poi `KEYCODE_WAKEUP`; dopo ciascun passo `dumpsys power`,
+  `dumpsys SurfaceFlinger | grep -i "power mode"`, `cat /sys/kernel/debug/dri/0/state` (CRTC
+  `active` e framebuffer del piano), `logcat -b all | grep -iE "Failed to set display|Composite
+  failed|hwc"` e una schermata. Se il launcher non risponde a schermo spento qui, il difetto e'
+  nel percorso dello spegnimento (HWC/SurfaceFlinger), non nella sospensione.
+  Prova B (con sospensione): rilasciare il wake lock, sospendere (`echo mem > /sys/power/state` con
+  adb root, oppure KEYCODE_SLEEP con `QEMU_SVEGLIO=0`), `system_wakeup` dal monitor di QEMU, ripetere
+  gli stessi controlli e confrontare `state` prima e dopo; `dmesg | grep -iE "virtio|drm|PM:"`.
+- **vmwgfx**: `prova-grafica-qemu.sh vmware` (QEMU `-vga vmware`, driver `vmwgfx` modulo del kernel).
+  Atteso: vulkan pastel, `minigbm` sul backend "dumb-generic" (patch 0002), launcher stabile e
+  schermo non nero; finora il sistema ciclava. Un solo avvio, si registra l'esito.
+- **Sfondo nero del caso (c)** (una prova con `forza`, Intel forzata senza scheda Intel): un solo
+  avvio con `prova-grafica-qemu.sh forza`, poi `dumpsys window | grep -i wallpaper`, i layer di
+  `dumpsys SurfaceFlinger` (c'e' il layer dello sfondo? ha buffer?) e la schermata; si registra
+  se lo sfondo e' nero anche senza forzare (`std`) per distinguere lo scenario dal caso.
+- **Nessun DRM** (`vkms`): vedi la sezione "Nessun dispositivo DRM"; serve la ricompilazione del
+  kernel con `CONFIG_DRM_VKMS=m` e una VM con `QEMU_VGA=none`.

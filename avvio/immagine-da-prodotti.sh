@@ -129,6 +129,22 @@ if [ -f "$prodotti/kernel_cmdline.txt" ]; then
         esac
     done
 fi
+# Android legge il PRIMO androidboot.<chiave> della riga di comando: un parametro androidboot.* dato
+# con --cmdline (es. androidboot.selinux=enforcing per una prova) deve quindi SOSTITUIRE quello
+# letto dal file, non seguirlo.
+for e in "${extra[@]}"; do
+    for w in $e; do
+        case "$w" in
+            androidboot.*=*)
+                nuovo=()
+                for p in "${resto[@]}"; do
+                    [ "${p%%=*}" = "${w%%=*}" ] && say "kernel_cmdline.txt: $p sostituito da $w" || nuovo+=("$p")
+                done
+                resto=("${nuovo[@]}")
+                ;;
+        esac
+    done
+done
 [ -z "$hardware" ] || args+=(--hardware "$hardware")
 [ "${#resto[@]}" -eq 0 ] || args+=(--cmdline "${resto[*]}")
 [ "$console" -eq 0 ] || args+=(--cmdline console=ttyS0)

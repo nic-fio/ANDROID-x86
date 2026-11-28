@@ -10,6 +10,7 @@
 # tiene in cache) un'immagine DI PROVA, a partire dai prodotti, con in piu' i parametri:
 #   video=<connettore>:<modo>e      forza il connettore come collegato (e = enabled) con quel modo
 #   [androidboot.hardware.vulkan=<nome>]   con --vulkan, per il confronto col software
+#   [androidboot.selinux=<modo>]           con --selinux (sostituisce quello dei prodotti)
 # Un EDID non serve con amdgpu: per un connettore forzato senza sink il driver crea un sink finto
 # (create_fake_sink in amdgpu_dm_connector.c) e il modo dato da video= entra fra i modi del
 # connettore (drm_helper_probe_add_cmdline_mode). ATTENZIONE ai connettori DisplayPort: senza EDID
@@ -42,6 +43,9 @@ VM accesa (spegnere con avvio-qemu.sh --ferma); adb sulla porta 5575 del server.
   --modo LxA[@R]     risoluzione e frequenza dell'uscita forzata (predefinito 1920x1080@60)
   --senza-forzatura  non forzare nessuna uscita (se c'e' un monitor vero)
   --vulkan NOME      aggiunge androidboot.hardware.vulkan=NOME (es. pastel per il confronto)
+  --selinux MODO     enforcing | permissive: sostituisce androidboot.selinux del kernel_cmdline.txt dei
+                     prodotti (che oggi e' permissive) solo in questa immagine di prova; i prodotti e
+                     il predefinito non cambiano. Senza l'opzione si avvia come i prodotti.
   --cmdline TESTO    altri parametri del kernel (ripetibile)
   --mem MB           RAM del guest (predefinito 4096); il limite memlock dell'utente deve essere
                      almeno RAM + 1 GiB (lo fissa scheda-vera-prepara.sh)
@@ -73,6 +77,7 @@ CONNETTORI=()
 MODO=1920x1080@60
 FORZA=1
 VULKAN=""
+SELINUX=""
 EXTRA=()
 MEM=4096
 SMP=4
@@ -87,6 +92,11 @@ while [ $# -gt 0 ]; do
         --modo) [ $# -ge 2 ] || errore_uso "manca il valore di $1"; MODO=$2; shift 2 ;;
         --senza-forzatura) FORZA=0; shift ;;
         --vulkan) [ $# -ge 2 ] || errore_uso "manca il valore di $1"; VULKAN=$2; shift 2 ;;
+        --selinux)
+            [ $# -ge 2 ] || errore_uso "manca il valore di $1"
+            case $2 in enforcing | permissive) SELINUX=$2 ;; *) errore_uso "--selinux vuole enforcing o permissive" ;; esac
+            shift 2
+            ;;
         --cmdline) [ $# -ge 2 ] || errore_uso "manca il valore di $1"; EXTRA+=("$2"); shift 2 ;;
         --mem) [ $# -ge 2 ] || errore_uso "manca il valore di $1"; MEM=$2; shift 2 ;;
         --smp) [ $# -ge 2 ] || errore_uso "manca il valore di $1"; SMP=$2; shift 2 ;;
@@ -173,6 +183,7 @@ if [ "$FORZA" -eq 1 ]; then
     done
 fi
 [ -z "$VULKAN" ] || CMD+=("androidboot.hardware.vulkan=$VULKAN")
+[ -z "$SELINUX" ] || CMD+=("androidboot.selinux=$SELINUX")
 CMD+=("${EXTRA[@]}")
 
 mkdir -p "$AREA"

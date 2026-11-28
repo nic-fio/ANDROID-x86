@@ -1,0 +1,6 @@
+# Prove da adb (solo build debuggable): getprop vendor.chuwi.gpu.* e cat degli attributi della
+# scheda in /sys/class/drm. Nessun accesso in piu' sulle build "user".
+userdebug_or_eng(`
+  get_prop(shell, vendor_chuwi_gpu_prop)
+  r_dir_file(shell, sysfs_gpu)
+')

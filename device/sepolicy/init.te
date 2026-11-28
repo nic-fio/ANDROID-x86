@@ -1,0 +1,22 @@
+# init (dispositivo generico). Stesse esigenze che ha cuttlefish
+# (device/google/cuttlefish/shared/sepolicy/vendor/init.te), una per riga con il motivo.
+
+# console seriale: init apre /dev/ttyS0 (androidboot.console, 8250.nr_uarts=1)
+allow init serial_device:chr_file rw_file_perms;
+
+# init.rc limita il discard a 128 MB: scrive queue/discard_max_bytes del disco dei dati
+# (etichettato sysfs_devices_block da file_contexts + restorecon in init.chuwiandroid.rc)
+allow init sysfs_devices_block:file w_file_perms;
+
+# init.rc prepara l'istanza di tracefs "bootreceiver" e scrive events/error_report/.../enable: sul
+# nostro kernel l'evento non c'e' e la write tenta di creare il file (add_name), senza effetto.
+# Niente da permettere: si silenzia solo il rifiuto.
+dontaudit init debugfs_bootreceiver_tracing:dir { write add_name };
+
+# Il kernel crea con kdevtmpfs i nodi /dev/loopN, /dev/watchdog... (CONFIG_DEVTMPFS=y) e AOSP li
+# lascia a ueventd: in enforcing il kernel non puo' crearli e i nodi li crea ueventd come sempre
+# (IPOTESI, da verificare nella prova in enforcing: se un nodo manca, tornare qui). Si silenzia il
+# rifiuto; la causa si toglie spegnendo CONFIG_DEVTMPFS alla prossima ricompilazione del kernel.
+dontaudit kernel device:dir { write add_name };
+dontaudit kernel device:blk_file { create setattr };
+dontaudit kernel device:chr_file { create setattr };

@@ -20,6 +20,18 @@ on property:sys.boot_completed=1
 on sys-boot-completed-set && property:persist.sys.zram_enabled=1
     swapon_all /vendor/etc/fstab.${ro.hardware}
 
+# Etichette SELinux di alcuni file di sysfs (discard_max_bytes dei dischi, sorgenti di risveglio):
+# sepolicy/file_contexts le descrive con espressioni regolari, qui si applicano alle radici di
+# /sys/devices dove stanno (i dispositivi esistono gia': il disco dei dati e' montato da
+# first_stage_mount). restorecon non cambia i file senza voce in file_contexts (ad es. quelli della
+# grafica, etichettati da chuwi-gpu-scelta). Un percorso assente (pnp0 su alcune macchine) da' solo
+# un avviso nel registro.
+on init
+    restorecon_recursive /sys/devices/pci0000:00
+    restorecon_recursive /sys/devices/LNXSYSTM:00
+    restorecon_recursive /sys/devices/platform
+    restorecon_recursive /sys/devices/pnp0
+
 on early-init
     # Il kernel mainline (7.x) non ha più ashmem: libcutils usa memfd. Va detto prima dello
     # zygote (analisi/g-kernel.md). Con il kernel pronto di AOSP non cambia nulla di visibile.

@@ -244,6 +244,121 @@ else
     FALLITI=$((FALLITI + 1))
 fi
 
+# 8. etichette SELinux di sysfs: quali file il servizio porta a sysfs_gpu / sysfs_backlight.
+# Struttura come nel kernel: class/drm/cardN e class/backlight/<nome> sono collegamenti ai
+# dispositivi sotto devices/, card/device e' un collegamento al dispositivo PCI (o virtio).
+# etichette_prova <nome> <radice> <attesi: "<contesto> <percorso relativo>", uno per riga> <vietati>
+etichette_prova() {
+    local nome=$1 r=$2 atteso=$3 vietato=$4 out riga mancanti="" presenti=""
+    TOTALE=$((TOTALE + 1))
+    out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_FORZA= "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica 2>"$TMP/err") || true
+    out=${out//$r\//}
+    while IFS= read -r riga; do
+        [ -z "$riga" ] || grep -qxF "ETICHETTA $riga" <<<"$out" || mancanti="$mancanti [$riga]"
+    done <<<"$atteso"
+    while IFS= read -r riga; do
+        [ -z "$riga" ] || ! grep -qxF "ETICHETTA $riga" <<<"$out" || presenti="$presenti [$riga]"
+    done <<<"$vietato"
+    if [ -z "$mancanti" ] && [ -z "$presenti" ] && [ "$(tail -n 1 <<<"$out")" = "vendor.chuwi.gpu.pronto=1" ]; then
+        printf 'OK     %-58s %s\n' "$nome" "$(sed -n 's/^vendor.chuwi.gpu.etichette=/etichette=/p' <<<"$out")"
+    else
+        printf 'FALLITO %-57s mancano:%s non attese:%s\n' "$nome" "${mancanti:- nessuna}" "${presenti:- nessuna}"
+        sed 's/^/        uscita: /' <<<"$out"
+        FALLITI=$((FALLITI + 1))
+    fi
+}
+GPU=u:object_r:sysfs_gpu:s0
+RETRO=u:object_r:sysfs_backlight:s0
+# a) dGPU PCI dietro una porta, con connettore e retroilluminazione
+r=$(nuovo); r=$(cd "$r" && pwd -P)
+D=devices/pci0000:00/0000:00:01.1/0000:01:00.0
+mkdir -p "$r/bus/pci" "$r/$D/drm/card0" "$r/$D/drm/card0-eDP-1" "$r/$D/backlight/amdgpu_bl0" "$r/class/drm" "$r/class/backlight"
+for f in uevent vendor device class boot_vga subsystem_vendor subsystem_device revision resource; do echo x >"$r/$D/$f"; done
+ln -s ../../../../bus/pci "$r/$D/subsystem"
+ln -s ../../../0000:01:00.0 "$r/$D/drm/card0/device"
+ln -s "../../$D/drm/card0" "$r/class/drm/card0"
+ln -s "../../$D/drm/card0-eDP-1" "$r/class/drm/card0-eDP-1"
+for f in status modes enabled edid; do echo x >"$r/$D/drm/card0-eDP-1/$f"; done
+ln -s "../../$D/backlight/amdgpu_bl0" "$r/class/backlight/amdgpu_bl0"
+for f in brightness max_brightness actual_brightness type scale bl_power power; do echo 1 >"$r/$D/backlight/amdgpu_bl0/$f"; done
+etichette_prova "PCI: attributi, connettore e retroilluminazione" "$r" \
+"$GPU $D/uevent
+$GPU $D/vendor
+$GPU $D/device
+$GPU $D/class
+$GPU $D/boot_vga
+$GPU $D/subsystem_vendor
+$GPU $D/subsystem_device
+$GPU $D/revision
+$GPU $D/drm/card0-eDP-1/status
+$GPU $D/drm/card0-eDP-1/modes
+$GPU $D/drm/card0-eDP-1/enabled
+$RETRO $D/backlight/amdgpu_bl0/brightness
+$RETRO $D/backlight/amdgpu_bl0/max_brightness
+$RETRO $D/backlight/amdgpu_bl0/actual_brightness" \
+"$GPU $D/resource
+$GPU $D/drm/card0-eDP-1/edid
+$RETRO $D/backlight/amdgpu_bl0/power"
+# b) virtio-gpu: la scheda e' un dispositivo virtio, il genitore e' il dispositivo PCI
+r=$(nuovo); r=$(cd "$r" && pwd -P)
+P=devices/pci0000:00/0000:00:02.0
+mkdir -p "$r/bus/pci" "$r/bus/virtio" "$r/$P/virtio0/drm/card0" "$r/class/drm"
+for f in uevent vendor device class; do echo x >"$r/$P/$f"; done
+echo x >"$r/$P/virtio0/uevent"
+echo x >"$r/$P/virtio0/vendor"
+ln -s ../../../bus/pci "$r/$P/subsystem"
+ln -s ../../../../bus/virtio "$r/$P/virtio0/subsystem"
+ln -s ../../../virtio0 "$r/$P/virtio0/drm/card0/device"
+ln -s "../../$P/virtio0/drm/card0" "$r/class/drm/card0"
+etichette_prova "virtio-gpu: uevent del virtio e attributi del PCI genitore" "$r" \
+"$GPU $P/virtio0/uevent
+$GPU $P/uevent
+$GPU $P/vendor
+$GPU $P/device" \
+"$GPU $P/virtio0/vendor"
+# c) schermo di base (dispositivo di piattaforma): solo uevent
+r=$(nuovo); r=$(cd "$r" && pwd -P)
+F=devices/platform/simple-framebuffer.0
+mkdir -p "$r/bus/platform" "$r/$F/drm/card0" "$r/class/drm"
+echo x >"$r/$F/uevent"
+echo x >"$r/$F/vendor"
+ln -s ../../../bus/platform "$r/$F/subsystem"
+ln -s ../../../simple-framebuffer.0 "$r/$F/drm/card0/device"
+ln -s "../../$F/drm/card0" "$r/class/drm/card0"
+etichette_prova "schermo di base: solo uevent" "$r" "$GPU $F/uevent" "$GPU $F/vendor"
+# d) senza schede ne' retroilluminazioni non si etichetta nulla
+r=$(nuovo); r=$(cd "$r" && pwd -P)
+TOTALE=$((TOTALE + 1))
+out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_FORZA= "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica 2>/dev/null) || true
+if ! grep -q '^ETICHETTA' <<<"$out" && grep -qx 'vendor.chuwi.gpu.etichette=0/0' <<<"$out"; then
+    printf 'OK     %-58s etichette=0/0\n' "senza schede: nessuna etichetta"
+else
+    printf 'FALLITO senza schede: nessuna etichetta\n'
+    FALLITI=$((FALLITI + 1))
+fi
+
+# 9. nessun dispositivo DRM: senza_drm=1 (e il .rc carica vkms); con una scheda senza_drm=0;
+# nel ripasso (--ripasso) la proprieta' non si rimette e pronto=1 resta l'ultima riga.
+senza_drm_prova() {
+    local nome=$1 r=$2 atteso=$3 out v ultimo
+    shift 3
+    TOTALE=$((TOTALE + 1))
+    out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_FORZA= "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica "$@" 2>/dev/null) || true
+    v=$(sed -n 's/^vendor.chuwi.gpu.senza_drm=//p' <<<"$out")
+    ultimo=$(tail -n 1 <<<"$out")
+    if [ "$v" = "$atteso" ] && [ "$ultimo" = "vendor.chuwi.gpu.pronto=1" ]; then
+        printf 'OK     %-58s senza_drm=%s\n' "$nome" "${v:-assente}"
+    else
+        printf 'FALLITO %-57s atteso senza_drm=%s, ottenuto "%s", ultima riga=%s\n' "$nome" "${atteso:-assente}" "$v" "$ultimo"
+        FALLITI=$((FALLITI + 1))
+    fi
+}
+r=$(nuovo); senza_drm_prova "nessuna scheda: senza_drm=1" "$r" 1
+r=$(nuovo); scheda "$r" 0 $INTEL $VGA 1 eDP-1:connected; senza_drm_prova "una scheda: senza_drm=0" "$r" 0
+r=$(nuovo); scheda "$r" 0 - - - Virtual-1:connected; senza_drm_prova "schermo di base (simpledrm): senza_drm=0" "$r" 0
+r=$(nuovo); senza_drm_prova "ripasso senza scheda: la proprieta' non si rimette" "$r" "" --ripasso
+r=$(nuovo); scheda "$r" 0 - - - Virtual-1:connected; senza_drm_prova "ripasso con la scheda vkms: nessuna proprieta'" "$r" "" --ripasso
+
 echo "casi: $TOTALE, falliti: $FALLITI"
 if [ "$FALLITI" -eq 0 ]; then
     echo "PROVA SCELTA: SI"

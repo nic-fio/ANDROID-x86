@@ -1,0 +1,9 @@
+# HAL di sicurezza software (gatekeeper_nonsecure, keymint_default) e keystore. Dal registro di
+# avvio in permissive (prove 1.5): il gatekeeper registra il servizio sharedsecret con il nome
+# ".../ISharedSecret/gatekeeper", che AOSP non conosce (diventa default_android_service) e
+# keystore2 non puo' trovarlo ne' chiamare il gatekeeper. Come cuttlefish
+# (device/google/cuttlefish/shared/sepolicy/vendor/{service_contexts,keystore.te}).
+hal_client_domain(keystore, hal_gatekeeper)
+
+# keymint legge ro.boot.serialno (numero di serie per l'attestazione)
+get_prop(hal_keymint_default, serialno_prop)

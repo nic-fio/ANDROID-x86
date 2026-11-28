@@ -25,11 +25,14 @@ Casi (ognuno con il driver Vulkan atteso e il frammento atteso in vendor.chuwi.g
   std       scheda predefinita (bochs) atteso pastel, motivo "produttore non riconosciuto"
   forza     bochs + androidboot.hardware.vulkan=intel
                                        atteso pastel, motivo "vulkan.intel.so: ... ripiego software"
+  vmware    QEMU_VGA=vmware            atteso pastel, motivo "produttore non riconosciuto"; prova del
+                                       ripiego "dumb-generic" di minigbm con vmwgfx (che finora ciclava)
   nessuna   QEMU_VGA=none              atteso pastel, nessuna scheda; solo l'avvio (adb), niente schermo
 Controlli (tranne "nessuna"): AVVIO: SI, launcher in primo piano, stesso pid di system_server e
 launcher dopo il tempo di stabilita' (predefinito 300 s), 0 crash/ANR/watchdog, schermata non nera.
 Registri in /media/CHUWI-ANDROID/log/prova-grafica-<caso>-<data>/ (proprieta', avc, logcat, schermata).
-Variabili: PRODOTTI (cartella dei prodotti), QEMU_PORTA_ADB, e quelle del banco (QEMU_*).
+Variabili: PRODOTTI (cartella dei prodotti), QEMU_PORTA_ADB, e quelle del banco (QEMU_*); in
+particolare QEMU_SELINUX=enforcing avvia in enforcing senza cambiare i prodotti (che sono permissive).
 EOF
 }
 
@@ -39,8 +42,9 @@ case $caso in
     virtio) export QEMU_VGA=virtio; ATTESO_MOTIVO="virtio-gpu" ;;
     std) ATTESO_MOTIVO="produttore non riconosciuto" ;;
     forza) export QEMU_CMDLINE="${QEMU_CMDLINE:-} androidboot.hardware.vulkan=intel"; ATTESO_MOTIVO="vulkan.intel.so" ;;
+    vmware) export QEMU_VGA=vmware; ATTESO_MOTIVO="produttore non riconosciuto" ;;
     nessuna) export QEMU_VGA=none; ATTESO_MOTIVO="nessuna scheda" ;;
-    *) echo "prova-grafica-qemu.sh: caso sconosciuto '$caso' (virtio std forza nessuna)" >&2; exit 2 ;;
+    *) echo "prova-grafica-qemu.sh: caso sconosciuto '$caso' (virtio std forza vmware nessuna)" >&2; exit 2 ;;
 esac
 STAB=${2:-300}
 ATTESA=${3:-300}

@@ -113,6 +113,10 @@ Variabili d'ambiente (valore predefinito fra parentesi):
                           e' lo stesso nome con .stato
   QEMU_EXTRA              argomenti QEMU in piu' (separati da spazi), es. periferiche virtuali
   QEMU_CMDLINE            parametri in piu' per il kernel (modo 1)
+  QEMU_SELINUX            enforcing | permissive (modo 1): sostituisce androidboot.selinux del
+                          kernel_cmdline.txt dei prodotti (oggi permissive), senza cambiare i prodotti.
+                          Con --disco --uefi la riga di comando e' dentro l'immagine: usare
+                          scheda-vera-avvia.sh --selinux o ricreare l'immagine con --cmdline.
   QEMU_DATA_MB            schema a): dimensione del disco dei dati se maggiore di quella
                           dell'immagine; schema b): dimensione minima della partizione userdata (1024)
   QEMU_METADATA_MB (16)   schema b): dimensione della partizione metadata
@@ -659,6 +663,15 @@ else
         cmdline="$cmdline $(sed -n 's/^param: *"\(.*\)"$/\1/p' "$cartella/VerifiedBootParams.textproto" | tr '\n' ' ')"
     fi
     cmdline="$cmdline ${QEMU_CMDLINE:-}"
+    # Android legge il PRIMO androidboot.selinux: per cambiarlo si toglie quello dei prodotti
+    case "${QEMU_SELINUX:-}" in
+        "") ;;
+        enforcing | permissive)
+            cmdline=$(sed -E 's/(^| )androidboot\.selinux=[^ ]*//g' <<<"$cmdline")
+            cmdline="$cmdline androidboot.selinux=$QEMU_SELINUX"
+            ;;
+        *) motivo="QEMU_SELINUX deve essere enforcing o permissive (non \"$QEMU_SELINUX\")"; exit 1 ;;
+    esac
     say "Parametri del kernel: $cmdline"
     args+=(-kernel "$kernel" -initrd "$ramdisk" -append "$cmdline" "${dischi[@]}")
 fi

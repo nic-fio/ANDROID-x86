@@ -9,6 +9,17 @@
 service chuwi_gpu_scelta /vendor/bin/chuwi-gpu-scelta
     user system
     group system
+    # per etichettare gli attributi di sysfs (di root) con lsetxattr: il kernel chiede
+    # proprietario o CAP_FOWNER (regola SELinux: chuwi_gpu_scelta.te)
+    capabilities FOWNER
+    oneshot
+    disabled
+
+# Stesso programma, lanciato una seconda volta (--ripasso) dopo il caricamento di vkms.
+service chuwi_gpu_scelta_ripasso /vendor/bin/chuwi-gpu-scelta --ripasso
+    user system
+    group system
+    capabilities FOWNER
     oneshot
     disabled
 
@@ -48,3 +59,15 @@ on init
 # se la regola scattasse piu' volte non sarebbe un errore.)
 on property:vendor.chuwi.gpu.card=*
     setprop vendor.hwc.drm.device ${vendor.chuwi.gpu.card}
+
+# Nessun dispositivo DRM (caso "d": nessun driver di scheda caricato e nessun framebuffer di
+# base): il servizio imposta senza_drm=1 e questa regola carica il modulo vkms (schermo virtuale,
+# nel kernel solo se CONFIG_DRM_VKMS=m: kernel/android.config sezione 17; senza il modulo il
+# comando fallisce e il resto resta com'e') e rilancia il servizio, che ora trova la scheda vkms
+# e imposta vendor.chuwi.gpu.card. vkms e' in blocklist.txt: non lo carica ueventd per modalias
+# (non ne ha), lo carichiamo noi, solo qui. Le proprieta' ro.* del primo passaggio restano valide:
+# senza scheda il driver e' gia' il software, e con vkms (nessun PCI) sarebbe lo stesso.
+# Il modulo non ha dipendenze: DRM e gli helper sono fissi nel kernel (simpledrm).
+on property:vendor.chuwi.gpu.senza_drm=1 && property:vendor.chuwi.gpu.pronto=1
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -d /vendor/lib/modules vkms
+    exec_start chuwi_gpu_scelta_ripasso
