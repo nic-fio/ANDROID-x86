@@ -88,3 +88,15 @@ Le patch vanno applicate solo subito prima di una compilazione che le usa e tolt
 
 poi copiare la cartella (compresa `prebuilt/`, esclusa dalla sincronizzazione `--delete`) in
 `aosp/vendor/chuwiandroid/grafica/`.
+
+## Prova con una scheda vera (passthrough in QEMU)
+
+1. `sudo bash script/prove/scheda-vera-prepara.sh <BDF> --utente <utente>` (unica parte da root; lega
+   tutte le funzioni a vfio-pci, accesso a /dev/vfio, limite memlock; `--prova` e `--stato` senza
+   root; `--ripristina` a fine prova). Riaprire poi la sessione ssh (limite memlock).
+2. `script/prove/scheda-vera-avvia.sh <BDF> [--connettore HDMI-A-1] [--modo 1920x1080@60]`: costruisce
+   un'immagine UEFI di prova con `video=<connettore>:<modo>e` (uscita forzata senza monitor: amdgpu crea
+   un sink finto; evitare i connettori DisplayPort, il kernel senza EDID preferisce 640x480) e avvia
+   QEMU con le funzioni in vfio-pci e senza scheda emulata.
+3. `grafica/prove/prova-scheda-vera.sh [--atteso radeon]`: driver scelto, DRM, renderer, crash,
+   schermata, misura dei fotogrammi (stessa misura con `--atteso pastel` dopo un avvio con `--vulkan pastel`).
