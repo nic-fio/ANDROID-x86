@@ -14,55 +14,13 @@ In piu' cros_gralloc_driver.cc: con questi schermi non esiste un nodo di renderi
 il nodo primario card* e, se e' il primo ad aprirlo, ne diventa master: drm_hwcomposer (utente
 normale) non poteva piu' diventarlo ("DRM/KMS master access required", display nullo in modalita'
 headless, VM nera con -vga std). Ora il gralloc lascia subito il master (drmDropMaster).
+In piu' drv.c/dumb_driver.c: un driver DRM il cui nome non e' in lista (vmwgfx, qxl, ast, ...) non fa
+piu' fallire drv_create e quindi il gralloc: si ripiega sul backend lineare generico "dumb-generic"
+(buffer dumb). Senza, SurfaceFlinger cade in ciclo con qualunque scheda non prevista.
 Per aggiungere un altro schermo di base basta una riga INIT_DUMB_DRIVER in dumb_driver.c e
 la sua voce in drv.c.
 Per toglierla: grafica/applica-patch.sh --togli
 
-diff -ruN a/external/minigbm/drv.c b/external/minigbm/drv.c
---- a/external/minigbm/drv.c
-+++ b/external/minigbm/drv.c
-@@ -45,6 +45,11 @@
- #endif
- 
- // Dumb / generic drivers
-+#ifndef DRV_AMDGPU
-+extern const struct backend backend_amdgpu;
-+#endif
-+extern const struct backend backend_bochs;
-+extern const struct backend backend_simpledrm;
- extern const struct backend backend_evdi;
- extern const struct backend backend_marvell;
- extern const struct backend backend_mediatek;
-@@ -77,6 +82,10 @@
- #ifdef DRV_XE
- 	&backend_xe,
- #endif
-+#ifndef DRV_AMDGPU
-+	&backend_amdgpu,
-+#endif
-+	&backend_bochs,	    &backend_simpledrm,
- 	&backend_evdi,	    &backend_komeda,	&backend_marvell, &backend_mediatek,
- 	&backend_meson,	    &backend_nouveau,	&backend_radeon,  &backend_rockchip,
- 	&backend_sun4i_drm, &backend_synaptics, &backend_udl,	  &backend_virtgpu,
-diff -ruN a/external/minigbm/dumb_driver.c b/external/minigbm/dumb_driver.c
---- a/external/minigbm/dumb_driver.c
-+++ b/external/minigbm/dumb_driver.c
-@@ -76,6 +76,15 @@
- INIT_DUMB_DRIVER(udl)
- INIT_DUMB_DRIVER(vkms)
- 
-+// CHUWI: amdgpu con buffer lineari (senza DRV_AMDGPU, che richiederebbe il driver DRI di Mesa
-+// radeonsi_dri.so), e schermo di base senza driver della scheda: simpledrm (framebuffer UEFI) e
-+// bochs (QEMU -vga std). Il nome e' quello restituito da drmGetVersion().
-+#ifndef DRV_AMDGPU
-+INIT_DUMB_DRIVER(amdgpu)
-+#endif
-+INIT_DUMB_DRIVER(simpledrm)
-+INIT_DUMB_DRIVER_WITH_NAME(bochs, "bochs-drm")
-+
- #ifndef DRV_ROCKCHIP
- INIT_DUMB_DRIVER(rockchip)
- #endif
 diff --git a/external/minigbm/cros_gralloc/cros_gralloc_driver.cc b/external/minigbm/cros_gralloc/cros_gralloc_driver.cc
 --- a/external/minigbm/cros_gralloc/cros_gralloc_driver.cc
 +++ b/external/minigbm/cros_gralloc/cros_gralloc_driver.cc
@@ -79,3 +37,63 @@ diff --git a/external/minigbm/cros_gralloc/cros_gralloc_driver.cc b/external/min
  	drv = drv_create(fd, NULL);
  	if (!drv)
  		close(fd);
+diff --git a/external/minigbm/drv.c b/external/minigbm/drv.c
+--- a/external/minigbm/drv.c
++++ b/external/minigbm/drv.c
+@@ -45,6 +45,12 @@ extern const struct backend backend_vc4;
+ #endif
+ 
+ // Dumb / generic drivers
++#ifndef DRV_AMDGPU
++extern const struct backend backend_amdgpu;
++#endif
++extern const struct backend backend_bochs;
++extern const struct backend backend_dumb_generic;
++extern const struct backend backend_simpledrm;
+ extern const struct backend backend_evdi;
+ extern const struct backend backend_marvell;
+ extern const struct backend backend_mediatek;
+@@ -77,6 +83,10 @@ static const struct backend *drv_backend_list[] = {
+ #ifdef DRV_XE
+ 	&backend_xe,
+ #endif
++#ifndef DRV_AMDGPU
++	&backend_amdgpu,
++#endif
++	&backend_bochs,	    &backend_simpledrm,
+ 	&backend_evdi,	    &backend_komeda,	&backend_marvell, &backend_mediatek,
+ 	&backend_meson,	    &backend_nouveau,	&backend_radeon,  &backend_rockchip,
+ 	&backend_sun4i_drm, &backend_synaptics, &backend_udl,	  &backend_virtgpu,
+@@ -111,8 +121,10 @@ static const struct backend *drv_get_backend(int fd)
+ 		}
+ 	}
+ 
++	/* CHUWI: nessun backend con questo nome: ripiego sul backend lineare generico (buffer dumb),
++	 * cosi' un driver DRM sconosciuto (vmwgfx, qxl, ast, ...) non impedisce l'avvio del gralloc. */
+ 	drmFreeVersion(drm_version);
+-	return NULL;
++	return &backend_dumb_generic;
+ }
+ 
+ struct driver *drv_create(int fd, const struct backend *backend)
+diff --git a/external/minigbm/dumb_driver.c b/external/minigbm/dumb_driver.c
+--- a/external/minigbm/dumb_driver.c
++++ b/external/minigbm/dumb_driver.c
+@@ -76,6 +76,17 @@ INIT_DUMB_DRIVER(synaptics)
+ INIT_DUMB_DRIVER(udl)
+ INIT_DUMB_DRIVER(vkms)
+ 
++// CHUWI: amdgpu con buffer lineari (senza DRV_AMDGPU, che richiederebbe il driver DRI di Mesa
++// radeonsi_dri.so), e schermo di base senza driver della scheda: simpledrm (framebuffer UEFI) e
++// bochs (QEMU -vga std). Il nome e' quello restituito da drmGetVersion().
++#ifndef DRV_AMDGPU
++INIT_DUMB_DRIVER(amdgpu)
++#endif
++INIT_DUMB_DRIVER(simpledrm)
++INIT_DUMB_DRIVER_WITH_NAME(bochs, "bochs-drm")
++// backend di ripiego per i driver DRM sconosciuti (vedi drv_get_backend): il nome non si cerca
++INIT_DUMB_DRIVER_WITH_NAME(dumb_generic, "dumb-generic")
++
+ #ifndef DRV_ROCKCHIP
+ INIT_DUMB_DRIVER(rockchip)
+ #endif
