@@ -198,7 +198,7 @@ lavoratore() {
     passo="installazione dei moduli"
     echo "=== installazione dei moduli in $MODULI ==="
     rm -rf "$MODULI"
-    nice -n 10 make -C "$SRC" O="$OUT" -j"$lavori" INSTALL_MOD_PATH="$MODULI" modules_install
+    nice -n 10 make -C "$SRC" O="$OUT" -j"$lavori" INSTALL_MOD_PATH="$MODULI" INSTALL_MOD_STRIP=1 modules_install
 
     passo="verifica dei prodotti"
     local compressi nmoduli

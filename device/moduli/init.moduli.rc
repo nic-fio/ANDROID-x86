@@ -1,0 +1,12 @@
+# Componente "moduli" (binario 1-D): azioni di avvio legate al caricamento dei moduli per modalias.
+#
+# prng_seeder (system/security/prng_seeder/prng_seeder.rc) parte in early-init, apre
+# /dev/hw_random UNA volta sola (timeout 0) e, se non c'e', resta appeso per sempre (src/main.rs,
+# "Hanging forever because setup failed"). Il nodo /dev/hw_random lo crea ueventd durante il
+# coldboot, che coi moduli per modalias dura da 0,2 a 0,4 s invece di 0,01: prng_seeder lo apre
+# prima e perde la gara anche se il driver e' fisso nel kernel (provato in QEMU: "Timed out opening
+# hwrng /dev/hw_random"). Col kernel provvisorio, senza moduli da caricare, la gara non c'era.
+# Quando init e' arrivato al trigger "init" il coldboot e' finito (wait_for_coldboot_done): si
+# riavvia il servizio, che ora trova il nodo. Se un hwrng non c'e' proprio, si riappende come prima.
+on init
+    restart prng_seeder

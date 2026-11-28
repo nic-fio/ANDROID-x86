@@ -1,0 +1,27 @@
+psi: trigger senza privilegi con finestre di 1 s (come si aspetta Android)
+
+LowMemDetector (system_server, uid 1000, senza CAP_SYS_RESOURCE) registra un trigger su
+/proc/pressure/memory con finestra di 1 s (frameworks/base/services/core/jni/
+com_android_server_am_LowMemDetector.cpp, PSI_WINDOW_SIZE_US = 1000000). Il kernel mainline
+(psi_trigger_create) accetta ai processi senza CAP_SYS_RESOURCE solo finestre multiple di 2 s:
+la scrittura fallisce con EINVAL ("libpsi: /proc/pressure/memory write failed ... errno=22",
+"LowMemDetector: Failed to register psi trigger") e il sistema non riceve gli avvisi di memoria.
+Si accettano finestre multiple di 1 s. I trigger senza privilegi restano sull'aggregazione delle
+medie (nessun thread RT in piu'), valutati a ogni aggiornamento delle medie.
+
+--- a/kernel/sched/psi.c
++++ b/kernel/sched/psi.c
+@@ -1373,10 +1373,10 @@
+ 		return ERR_PTR(-EINVAL);
+
+ 	/*
+-	 * Unprivileged users can only use 2s windows so that averages aggregation
+-	 * work is used, and no RT threads need to be spawned.
++	 * Unprivileged users can only use windows that are a multiple of 1s so that
++	 * averages aggregation work is used, and no RT threads need to be spawned.
+ 	 */
+-	if (!privileged && window_us % 2000000)
++	if (!privileged && window_us % 1000000)
+ 		return ERR_PTR(-EINVAL);
+
+ 	/* Check threshold */
