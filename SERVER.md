@@ -24,7 +24,24 @@ Scansione fatta il 2026-11-25 via SSH, in sola lettura.
 - Dal 2026-11-27 (modifica dell'utente) dopo un riavvio il server torna raggiungibile via ssh da solo (prima la rete andava attivata a mano). La sessione di lavoro può riavviarlo solo quando è concordato con l'utente e mai con una compilazione in corso.
 - Dopo un riavvio i dischi non si montano da soli (non c'è `fstab`): la sessione di lavoro monta solo la partizione del progetto, prima di `dopo-riavvio.sh`: `mount UUID=53daf650-6732-4c2a-b7b6-ad0b868bf361 /media` (NVMe, partizione 2, ext4). Le altre (`/srv`, disco da 7,3 TB; `/mnt`, partizione di avvio) non servono al lavoro e non si toccano (decisione dell'utente del 2026-11-27). La swap (`/media/swapfile`) la attiva `dopo-riavvio.sh`.
 - Sequenza dopo un riavvio, provata il 2026-11-27 (dal riavvio a `SERVER PRONTO` circa 3 minuti): il server torna in rete in un minuto; cambia la sua chiave di host (sul tablet: `ssh-keygen -R 192.168.0.2`); primo accesso con utente e password (sul tablet non c'è `sshpass`: si usa `SSH_ASKPASS` con `SSH_ASKPASS_REQUIRE=force`); si rimette la chiave pubblica in `~/.ssh/authorized_keys`; si monta `/media`; si lancia `dopo-riavvio.sh`. Dopo il riavvio il nome del server risulta `lubuntu` invece di `NIC-OS`.
-- **Emulatore di AOSP: avvio non sempre affidabile.** Il 2026-11-27, su 8 avvii del riferimento, 6 riusciti in 18-20 secondi e 2 bloccati (uno subito dopo il riavvio del server, uno più tardi). Nel caso esaminato Android restava fermo con un processore virtuale bloccato (`rcu_preempt detected stalls` sul processore 3, QEMU al 100% su un core). Rilanciando parte. Da indagare all'apertura del capitolo 1, perché le prove in QEMU devono essere ripetibili.
+- **Emulatore di AOSP: avvio non sempre affidabile.** Il 2026-11-27, su 8 avvii del riferimento, 6 riusciti in 18-20 secondi e 2 bloccati (uno subito dopo il riavvio del server, uno più tardi). Nel caso esaminato Android restava fermo con un processore virtuale bloccato (`rcu_preempt detected stalls` sul processore 3, QEMU al 100% su un core). Rilanciando parte. Indagato nella fase 1.0 (voce seguente).
+- **Blocco saltuario dell'emulatore: causa e rimedio (fase 1.0, 2026-11-28).** Rapporto completo in `analisi/1.0-blocco-emulatore.md`; registri in `/media/CHUWI-ANDROID/log/indagine-1.0/`. Misure, serie da 40 avvii (24 la prima):
+
+  | Server adb | CPU concesse all'emulatore | Riusciti |
+  |---|---|---|
+  | già attivo | tutte (`serie-base`, `serie-nokill-ctrl`) | 24/24 e 40/40 |
+  | riavviato a ogni avvio | tutte (`serie-killadb`) | 36/40 |
+  | riavviato a ogni avvio | tutte, 2 processori virtuali (`serie-kill-cores2`) | 32/40 |
+  | riavviato a ogni avvio | misto, 0-3 e 12-15 (`serie-kill-mix`) | 35/40 |
+  | riavviato a ogni avvio | solo core veloci, 0-11 (`serie-kill-P`) | 40/40 |
+  | riavviato a ogni avvio | solo core a basso consumo, 12-19 (`serie-kill-E`) | 40/40 |
+
+  - *Con il rimedio* (adb riavviato a ogni avvio, `script/prove/avvii-di-fila.sh`): prima serie 19/20 (`avvii-di-fila-2026-11-28-0922.log`; fallito il secondo avvio, tempo scaduto, senza diagnosi: `avvia-emulatore-2026-11-28-0923.log` non mostra differenze da un avvio riuscito fino allo scadere), seconda serie 40/40 (`avvii-di-fila-2026-11-28-0936.log`). Il rimedio quindi abbassa il tasso di blocco (da circa 14% a 1 su 60) ma non è dimostrato che lo azzeri. Da allora lo script salva da sé le diagnosi di ogni avvio fallito (`avvia-emulatore-<data>.diag/`).
+  - *Dimostrato, nelle serie senza rimedio*: il blocco è comparso solo quando si verificavano insieme due condizioni: il server adb parte da zero durante l'avvio, e l'emulatore può muoversi fra i due tipi di core del processore ibrido del server (17 blocchi su 120 avvii; 0 su 80 con un solo tipo di core; 0 su 64 con adb già attivo).
+  - *Dove si incastra*: nei due blocchi con i registri di Android leggibili (`serie-killadb/avvio-30.diag/logcat.txt`, righe 13669 e 13881; `serie-kill-mix/avvio-04.diag/logcat.txt`, righe 11992-12353, stesso schema) un processore virtuale gira a vuoto in attesa di un lucchetto dentro `goldfish_sync`, un driver che esiste solo nell'emulatore di Android (kernel 6.12 fornito con l'emulatore). Negli altri blocchi adb non rispondeva: stesso quadro visto dall'host, non verificato dall'interno.
+  - *Non dimostrato*: il meccanismo preciso (perché servano proprio quelle due condizioni). È un difetto di tempi nell'emulatore o nel suo kernel, non del nostro codice; non lo si corregge, lo si evita.
+  - *Rimedio* (in `script/avvia-emulatore.sh`): adb viene acceso prima dell'emulatore, e su un host ibrido l'emulatore parte vincolato con `taskset` ai soli core veloci, letti da `/sys/devices/cpu_core/cpus` (nessun elenco fisso; `EMULATORE_CPU=libero` toglie il vincolo). Prova: `script/prove/avvii-di-fila.sh`, che riavvia adb a ogni avvio.
+  - *Per le prove in QEMU normale* (capitolo 1 in poi): quel driver non c'è, ma per prudenza anche il banco di prova vincola QEMU a un solo tipo di core.
 
 ## Misure reali
 
