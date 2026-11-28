@@ -9,7 +9,7 @@ set -Eeuo pipefail
 SELF=$(readlink -f "$0")
 DIR=$(dirname "$SELF")
 ELENCO_PREDEFINITO=$DIR/../../device/pacchetti/elenco-approvato.txt
-[ -f "$ELENCO_PREDEFINITO" ] || ELENCO_PREDEFINITO=/media/CHUWI-ANDROID/aosp/device/pacchetti/elenco-approvato.txt
+[ -f "$ELENCO_PREDEFINITO" ] || ELENCO_PREDEFINITO=/media/CHUWI-ANDROID/aosp/device/chuwiandroid/x86_64/pacchetti/elenco-approvato.txt
 LOG_DIR=${LOG_DIR:-/media/CHUWI-ANDROID/log}
 
 usage() {
