@@ -1,0 +1,15 @@
+// Servizio di scelta della grafica all'avvio (vedi gpu_scelta.c e ../LEGGIMI.md).
+// Dipende solo da libc e liblog, entrambe visibili ai moduli vendor.
+
+cc_binary {
+    name: "chuwi-gpu-scelta",
+    vendor: true,
+    srcs: ["gpu_scelta.c"],
+    shared_libs: ["liblog"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    init_rc: ["chuwi-gpu-scelta.rc"],
+}

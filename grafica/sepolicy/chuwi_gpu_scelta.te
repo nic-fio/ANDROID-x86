@@ -1,0 +1,14 @@
+# Servizio di scelta della grafica (chuwi-gpu-scelta). Parte da init (exec_start in
+# chuwi-gpu-scelta.rc), legge sysfs, imposta vendor.chuwi.gpu.*.
+type chuwi_gpu_scelta, domain;
+type chuwi_gpu_scelta_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(chuwi_gpu_scelta)
+
+# /sys/class/drm/cardN, .../device/{vendor,class,boot_vga} e i connettori .../status
+r_dir_file(chuwi_gpu_scelta, sysfs)
+r_dir_file(chuwi_gpu_scelta, sysfs_gpu)
+
+# androidboot.hardware.vulkan dalla riga di comando del kernel (ro.boot.*)
+get_prop(chuwi_gpu_scelta, bootloader_prop)
+
+set_prop(chuwi_gpu_scelta, vendor_chuwi_gpu_prop)
