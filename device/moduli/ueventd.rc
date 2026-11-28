@@ -1,0 +1,7 @@
+# Caricamento automatico dei moduli del kernel per hardware trovato (analisi/a-moduli.md).
+# ueventd riceve il MODALIAS di ogni dispositivo (all'avvio per quelli già presenti, poi a ogni
+# collegamento), lo confronta con /vendor/lib/modules/modules.alias e carica il modulo con le
+# sue dipendenze. Vale solo per /odm/lib/modules e /vendor/lib/modules (system/core/init/ueventd.cpp:216-218).
+# Il ueventd.rc di sistema importa questo file (system/core/rootdir/ueventd.rc:1).
+# Nessun elenco di moduli legato a un modello: l'unico elenco è modules.alias, prodotto da depmod.
+modalias_handling enabled
