@@ -49,7 +49,9 @@ dove li leggono i frammenti del componente device/moduli:
                   con "make install" del pacchetto, non compresso, con i suoi alias (symlink)
   firmware.stamp  marcatore: versione, impronta e numero di file del pacchetto
   firmware.list   elenco dei file e degli alias da installare (uno per riga; firmware.esclusi: quelli
-                  con spazi nel nome, che PRODUCT_COPY_FILES non puo' portare)
+                  con spazi nel nome, che PRODUCT_COPY_FILES non puo' portare); firmware.moduli-aosp:
+                  moduli prebuilt_firmware di external/linux-firmware (da mettere in PRODUCT_PACKAGES),
+                  i cui file non stanno in firmware.list
   .find-ignore    perche' Soong non scorra migliaia di file alla ricerca di Android.bp
 Prima verifica che depmod (quello di AOSP, se c'e') legga la cartella piatta e produca modules.alias.
 Il pacchetto dei firmware si scarica una volta in /media/CHUWI-ANDROID/kernel/esterni/linux-firmware
@@ -227,10 +229,28 @@ lavoratore() {
         # occupano lo spazio una volta sola (ext4_share_dup_blocks). I nomi con spazi o due punti
         # non possono stare in una coppia: restano fuori e sono elencati in firmware.esclusi.
         (cd "$DEST/firmware" && find . \( -type f -o -type l \) | sed 's|^\./||' | LC_ALL=C sort) >"$DEST/firmware.tutti"
-        LC_ALL=C grep -v '[[:space:]:]' "$DEST/firmware.tutti" >"$DEST/firmware.list"
+        # AOSP ha gia' dei moduli prebuilt_firmware (external/linux-firmware, un sottoinsieme scelto
+        # da Google per le macchine comuni): i loro file escono da questa lista (kati rifiuta due
+        # regole per lo stesso file) e i moduli si aggiungono a PRODUCT_PACKAGES (firmware.moduli-aosp).
+        python3 -I - "$LAVORO/aosp/external/linux-firmware" "$DEST/firmware.tutti" "$DEST/firmware.moduli-aosp" "$DEST/firmware.di-aosp" <<'PYEOF'
+import glob, re, sys
+dir_aosp, tutti, out_moduli, out_file = sys.argv[1:5]
+moduli, file_aosp = [], set()
+for bp in sorted(glob.glob(dir_aosp + "/*/Android.bp")):
+    for blocco in re.findall(r"prebuilt_firmware\s*\{(.*?)\n\}", open(bp).read(), re.S):
+        m = re.search(r'name:\s*"([^"]+)"', blocco)
+        srcs = re.search(r"srcs:\s*\[(.*?)\]", blocco, re.S)
+        if not m or not srcs or m.group(1).endswith("_recovery"):
+            continue
+        moduli.append(m.group(1))
+        file_aosp.update(re.findall(r'"([^"]+)"', srcs.group(1)))
+open(out_moduli, "w").write("\n".join(moduli) + ("\n" if moduli else ""))
+open(out_file, "w").write("\n".join(sorted(file_aosp)) + ("\n" if file_aosp else ""))
+PYEOF
+        LC_ALL=C grep -vxFf "$DEST/firmware.di-aosp" "$DEST/firmware.tutti" | LC_ALL=C grep -v '[[:space:]:]' >"$DEST/firmware.list" || true
         LC_ALL=C grep '[[:space:]:]' "$DEST/firmware.tutti" >"$DEST/firmware.esclusi" || true
         rm -f "$DEST/firmware.tutti"
-        echo "Firmware in PRODUCT_COPY_FILES: $(wc -l <"$DEST/firmware.list") voci; fuori ($(wc -l <"$DEST/firmware.esclusi")): nomi con spazi, vedere firmware.esclusi"
+        echo "Firmware in PRODUCT_COPY_FILES: $(wc -l <"$DEST/firmware.list") voci; $(wc -l <"$DEST/firmware.di-aosp") file da $(wc -l <"$DEST/firmware.moduli-aosp") moduli di AOSP; fuori ($(wc -l <"$DEST/firmware.esclusi")): nomi con spazi (firmware.esclusi)"
         passo="marcatore dei firmware"
         local nfile nlink dim
         nfile=$(find "$DEST/firmware" -type f | wc -l)

@@ -38,6 +38,9 @@ CHUWI_FIRMWARE_ELENCO := $(shell cat $(CHUWI_MODULI_PREBUILT)/firmware.list)
 ifeq ($(CHUWI_FIRMWARE_ELENCO),)
 $(error Componente "moduli": $(CHUWI_MODULI_PREBUILT)/firmware.list vuoto o assente (lanciare kernel/prepara-per-aosp.sh, senza --senza-firmware))
 endif
+# I file che AOSP installa gia' coi suoi moduli di external/linux-firmware (sottoinsieme per le
+# macchine comuni: i915, iwlwifi, mt79xx, rtl, ...) non sono in firmware.list: si prendono quei moduli.
+PRODUCT_PACKAGES += $(shell cat $(CHUWI_MODULI_PREBUILT)/firmware.moduli-aosp)
 PRODUCT_COPY_FILES += \
     $(CHUWI_MODULI_PREBUILT)/firmware.stamp:$(TARGET_COPY_OUT_VENDOR)/firmware/.chuwi-linux-firmware \
     $(foreach f,$(CHUWI_FIRMWARE_ELENCO),$(CHUWI_MODULI_PREBUILT)/firmware/$(f):$(TARGET_COPY_OUT_VENDOR)/firmware/$(f))
