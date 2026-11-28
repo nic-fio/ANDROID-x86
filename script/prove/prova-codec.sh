@@ -9,7 +9,7 @@ LAVORO=/media/CHUWI-ANDROID
 LOG=$LAVORO/log
 PORTA=${QEMU_PORTA_ADB:-5575}
 SECONDI=3
-DIM=""
+DIM=1280x720 # il codificatore H.264 software e' molto lento a 1920x1080 (vedi --help)
 
 usage() {
     cat <<'EOF'
@@ -20,13 +20,16 @@ Su una VM gia' avviata (adb 127.0.0.1:<porta>, predefinita 5575) controlla:
   1. "dumpsys media.player": devono esserci il decodificatore e il codificatore H.264
      (c2.android.avc.decoder / c2.android.avc.encoder) e il codificatore Opus (c2.android.opus.encoder);
      un elenco vuoto (solo AAC "inproc") vuol dire che manca /vendor/etc/media_codecs.xml;
-  2. "screenrecord --time-limit N" (predefinito 3 s) produce un file MP4 non vuoto con un flusso
+  2. "screenrecord --time-limit N" (predefinito 3 s, con lo schermo che scorre: senza cambiamenti
+     non codifica nulla) produce un file MP4 non vuoto con un flusso
      H.264: scatola ftyp, moov con avc1 + avcC, mdat con dati (letto con python3; se c'e' ffprobe
      si controlla anche con lui, e si confronta il codec).
+A 1920x1080 il codificatore software (c2.android.avc.encoder, un solo thread) produce
+un fotogramma ogni molti secondi: la prova usa 1280x720; per scrcpy conviene "-m1280".
 Il file e i registri restano in /media/CHUWI-ANDROID/log/prova-codec-<data>/.
   --porta P         porta adb della VM
   --secondi N       durata della registrazione (predefinita 3)
-  --dimensione LxA  passa --size a screenrecord (predefinita: quella dello schermo)
+  --dimensione LxA  passa --size a screenrecord (predefinita 1280x720; "" = quella dello schermo)
 EOF
 }
 
@@ -72,7 +75,13 @@ OPZ=(--time-limit "$SECONDI")
 [ -z "$DIM" ] || OPZ+=(--size "$DIM")
 # l'MP4 si scrive sul guest e si legge con exec-out (niente conversione di fine riga)
 A shell "rm -f /data/local/tmp/prova-codec.mp4" >/dev/null 2>&1 || true
-A shell "screenrecord ${OPZ[*]} /data/local/tmp/prova-codec.mp4" >"$D/screenrecord.txt" 2>&1 || true
+# screenrecord codifica solo quando lo schermo cambia (con una schermata ferma il file resta vuoto):
+# durante la registrazione si fa scorrere lo schermo con "input swipe"
+LD=$(A shell "wm size" | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)
+LARG=${LD% *}
+ALT=${LD#* }
+[[ "$LARG" =~ ^[0-9]+$ ]] || { LARG=1280; ALT=800; }
+A shell "(i=0; while [ \$i -lt $((SECONDI * 3)) ]; do input swipe $((LARG / 2)) $((ALT * 3 / 4)) $((LARG / 2)) $((ALT / 4)) 250; i=\$((i + 1)); done) >/dev/null 2>&1 & screenrecord ${OPZ[*]} /data/local/tmp/prova-codec.mp4; wait" >"$D/screenrecord.txt" 2>&1 || true
 sed 's/^/    screenrecord: /' "$D/screenrecord.txt" | head -5
 A exec-out "cat /data/local/tmp/prova-codec.mp4" >"$D/prova.mp4" 2>/dev/null || true
 A shell "rm -f /data/local/tmp/prova-codec.mp4" >/dev/null 2>&1 || true

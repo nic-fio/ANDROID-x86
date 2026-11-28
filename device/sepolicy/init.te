@@ -17,6 +17,6 @@ dontaudit init debugfs_bootreceiver_tracing:dir { write add_name };
 # lascia a ueventd: in enforcing il kernel non puo' crearli e i nodi li crea ueventd come sempre
 # (IPOTESI, da verificare nella prova in enforcing: se un nodo manca, tornare qui). Si silenzia il
 # rifiuto; la causa si toglie spegnendo CONFIG_DEVTMPFS alla prossima ricompilazione del kernel.
-dontaudit kernel device:dir { write add_name };
+dontaudit kernel device:dir { write add_name create };
 dontaudit kernel device:blk_file { create setattr };
 dontaudit kernel device:chr_file { create setattr };
