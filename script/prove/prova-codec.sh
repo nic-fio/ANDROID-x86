@@ -9,6 +9,7 @@ LAVORO=/media/CHUWI-ANDROID
 LOG=$LAVORO/log
 PORTA=${QEMU_PORTA_ADB:-5575}
 SECONDI=3
+FPS_MIN=30
 DIM=1280x720 # il codificatore H.264 software e' molto lento a 1920x1080 (vedi --help)
 
 usage() {
@@ -23,12 +24,15 @@ Su una VM gia' avviata (adb 127.0.0.1:<porta>, predefinita 5575) controlla:
   2. "screenrecord --time-limit N" (predefinito 3 s, con lo schermo che scorre: senza cambiamenti
      non codifica nulla) produce un file MP4 non vuoto con un flusso
      H.264: scatola ftyp, moov con avc1 + avcC, mdat con dati (letto con python3; se c'e' ffprobe
-     si controlla anche con lui, e si confronta il codec).
+     si controlla anche con lui, e si confronta il codec). Si conta anche il numero di fotogrammi
+     codificati (scatola stsz): fotogrammi / secondi di registrazione deve raggiungere la soglia
+     --fps-min (predefinita 30) con lo schermo che scorre di continuo.
 A 1920x1080 il codificatore software (c2.android.avc.encoder, un solo thread) produce
 un fotogramma ogni molti secondi: la prova usa 1280x720; per scrcpy conviene "-m1280".
 Il file e i registri restano in /media/CHUWI-ANDROID/log/prova-codec-<data>/.
   --porta P         porta adb della VM
   --secondi N       durata della registrazione (predefinita 3)
+  --fps-min N       soglia di fotogrammi codificati al secondo (predefinita 30; 0 = non controllare)
   --dimensione LxA  passa --size a screenrecord (predefinita 1280x720; "" = quella dello schermo)
 EOF
 }
@@ -38,6 +42,7 @@ while [ $# -gt 0 ]; do
         -h | --help) usage; exit 0 ;;
         --porta) [ $# -ge 2 ] || { echo "prova-codec.sh: manca il valore di $1" >&2; exit 2; }; PORTA=$2; shift 2 ;;
         --secondi) [ $# -ge 2 ] || { echo "prova-codec.sh: manca il valore di $1" >&2; exit 2; }; SECONDI=$2; shift 2 ;;
+        --fps-min) [ $# -ge 2 ] || { echo "prova-codec.sh: manca il valore di $1" >&2; exit 2; }; FPS_MIN=$2; shift 2 ;;
         --dimensione) [ $# -ge 2 ] || { echo "prova-codec.sh: manca il valore di $1" >&2; exit 2; }; DIM=$2; shift 2 ;;
         *) echo "prova-codec.sh: argomento sconosciuto: $1" >&2; exit 2 ;;
     esac
@@ -123,10 +128,22 @@ if b"moov" in radice:
 if esito:
     print("MP4: NO (%s)" % ", ".join(esito))
     sys.exit(1)
+corpo = dati[radice[b"moov"][0]:radice[b"moov"][1]]
+i = corpo.find(b"stsz")
+campioni = struct.unpack(">I", corpo[i + 12:i + 16])[0] if i >= 0 else 0
 print("MP4: valido, ftyp+moov+mdat (%d byte di dati), flusso H.264 (avc1+avcC)" % (radice[b"mdat"][1] - radice[b"mdat"][0]))
+print("FOTOGRAMMI: %d" % campioni)
 PYEOF
     cat "$D/mp4.txt"
     [ "$MP4_OK" -eq 0 ] || problema "l'MP4 non e' valido: $(cat "$D/mp4.txt")"
+    FOTOGRAMMI=$(sed -n 's/^FOTOGRAMMI: //p' "$D/mp4.txt")
+    if [ -n "$FOTOGRAMMI" ] && [ "$FPS_MIN" != 0 ]; then
+        FPS=$(awk -v n="$FOTOGRAMMI" -v t="$SECONDI" 'BEGIN{printf "%.1f", n / t}')
+        echo "codifica: $FOTOGRAMMI fotogrammi in $SECONDI s = $FPS fps (soglia $FPS_MIN)"
+        if awk -v f="$FPS" -v m="$FPS_MIN" 'BEGIN{exit !(f < m)}'; then
+            problema "codifica lenta: $FPS fps, soglia $FPS_MIN (codificatore H.264 software o lettura dei buffer)"
+        fi
+    fi
     if command -v ffprobe >/dev/null 2>&1; then
         CODEC=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$D/prova.mp4" 2>/dev/null || true)
         echo "ffprobe: codec video ${CODEC:-(nessuno)}"
