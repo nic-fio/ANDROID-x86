@@ -23,7 +23,7 @@ Confronta la configurazione con:
      (predefinita: /media/CHUWI-ANDROID/aosp/kernel/configs/b/android-6.12);
   2. le decisioni del progetto che si leggono dal .config: opzioni fisse nel kernel, Binder,
      SELinux come LSM principale, moduli non compressi e senza firma obbligatoria, CPUSETS_V1,
-     numero di versione a tre numeri, fotocamere (sensori GC5035/GC8034 e catena IPU6) come moduli.
+     schermo di base (DRM e simpledrm fissi), disco dietro Intel VMD, numero di versione a tre numeri, fotocamere (sensori GC5035/GC8034 e catena IPU6) come moduli.
 Le opzioni elencate in eccezioni.txt (stessa cartella dello script) vengono ignorate e stampate a parte.
 Ultima riga: "CONFIG: OK" oppure "CONFIG: MANCANO n opzioni". Uscita 0 se ok, 1 se mancano.
 EOF
@@ -142,7 +142,8 @@ for k in EXT4_FS EROFS_FS F2FS_FS VFAT_FS OVERLAY_FS SQUASHFS BLK_DEV_LOOP BLK_D
     USB_STORAGE USB_UAS USB_XHCI_HCD USB_EHCI_HCD \
     VIRTIO_PCI VIRTIO_BLK SCSI_VIRTIO VIRTIO_NET VIRTIO_CONSOLE \
     MEMFD_CREATE USERFAULTFD PSI CGROUPS CPUSETS CPUSETS_V1 MEMCG BPF_SYSCALL BPF_JIT \
-    SECURITY_SELINUX CONFIGFS_FS FUSE_FS; do
+    SECURITY_SELINUX CONFIGFS_FS FUSE_FS \
+    VMD USB_XHCI_PCI MMC_SDHCI_ACPI FW_LOADER DRM DRM_SIMPLEDRM SYSFB_SIMPLEFB HW_RANDOM_VIRTIO; do
     verifica "CONFIG_$k" y "decisione 3"
 done
 # Binder: driver C, binderfs, tre nodi.
@@ -159,7 +160,8 @@ fi
 verifica CONFIG_DEFAULT_SECURITY_SELINUX y "decisione 4"
 verifica CONFIG_DEFAULT_SECURITY_APPARMOR n "decisione 4"
 # Il resto dell'hardware resta modulo (decisione 5): se acceso, non deve essere fisso.
-for k in DRM_I915 DRM_XE DRM_AMDGPU DRM_NOUVEAU DRM_SIMPLEDRM DRM_VIRTIO_GPU SND_HDA_INTEL \
+# (DRM_SIMPLEDRM no: dalla fase 1.3 e' fisso, schermo di base; lo controlla l'elenco sopra.)
+for k in DRM_I915 DRM_XE DRM_AMDGPU DRM_NOUVEAU DRM_VIRTIO_GPU DRM_BOCHS SND_HDA_INTEL \
     CFG80211 BT IIO; do
     if [ "${VAL[CONFIG_$k]:-m}" = y ]; then
         segnala "CONFIG_$k: deve restare modulo, trovato y (decisione 5)"

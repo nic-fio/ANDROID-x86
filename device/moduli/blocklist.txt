@@ -1,0 +1,10 @@
+# Moduli che ueventd non deve caricare (BOARD_VENDOR_KERNEL_MODULES_BLOCKLIST_FILE: vale anche
+# per il caricamento per modalias, analisi/a-moduli.md punto 5). Un modulo entra qui solo con un
+# motivo provato; non c'è nessun elenco per modello di macchina.
+# vkms creerebbe un secondo dispositivo grafico e potrebbe diventare card0.
+blocklist vkms.ko
+# Se acceso si prenderebbe la prima scheda audio.
+blocklist snd-aloop.ko
+# Il cicalino del PC: Android non lo usa e gli alias lo caricano due volte (in registro:
+# "Driver 'pcspkr' is already registered", visto nella prova di isolamento del 2026-11-28).
+blocklist pcspkr.ko
