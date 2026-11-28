@@ -87,7 +87,9 @@ BOARD_USERDATAIMAGE_PARTITION_SIZE := 1073741824
 BOARD_FLASH_BLOCK_SIZE := 512
 
 # vendor_boot (intestazione versione 4): ramdisk del fornitore con fstab e moduli di avvio.
-BOARD_INCLUDE_DTB_IN_BOOTIMG := false
+# BOARD_INCLUDE_DTB_IN_BOOTIMG NON va definita, nemmeno a "false": build/make/core/Makefile:1038-1040
+# usa "ifdef" e, se definita, pretende out/.../dtb.img (su x86 non c'è device tree) come
+# dipendenza di vendor_boot.img (Makefile:1740). Non definita, il dtb non entra mai nel grafo.
 BOARD_BOOT_HEADER_VERSION := 4
 BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
 BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := 0x06000000
