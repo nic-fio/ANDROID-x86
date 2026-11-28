@@ -102,9 +102,11 @@ fi
 grep -q -E "^GLES:" "$D/renderer.txt" || problema "dumpsys SurfaceFlinger non dichiara il renderer (riga GLES:)"
 
 echo "== 4. Crash, ANR, watchdog"
-CRASH=$(grep -c -E "[F]ATAL EXCEPTION|[A]NR in|[W]ATCHDOG KILLING|[F]atal signal" "$D/logcat.txt" || true)
+# si scartano le righe di adbd, che riportano per intero i comandi lanciati (anche i grep di altre prove)
+EVENTI='[F]ATAL EXCEPTION|[A]NR in|[W]ATCHDOG KILLING|[F]atal signal'
+CRASH=$(grep -v " adbd " "$D/logcat.txt" | grep -c -E "$EVENTI" || true)
 echo "eventi: $CRASH"
-grep -E "[F]ATAL EXCEPTION|[A]NR in|[W]ATCHDOG KILLING|[F]atal signal" "$D/logcat.txt" | cut -c1-200 | head -8 || true
+grep -v " adbd " "$D/logcat.txt" | grep -E "$EVENTI" | cut -c1-200 | head -8 || true
 [ "$CRASH" -eq 0 ] || problema "$CRASH crash/ANR/watchdog nel registro"
 echo "avc denied distinti (ultimi in $D/avc.txt): $(grep -c 'avc: *denied' "$D/logcat.txt" || true) righe"
 grep 'avc: *denied' "$D/logcat.txt" | sed -E 's/.*avc: +denied +\{ ([a-z_ ]+) \}.*scontext=u:r:([a-z_0-9]+):s0 tcontext=u:object_r:([a-z_0-9]+):s0 tclass=([a-z_]+).*/\2 {\1} -> \3:\4/' | sort | uniq -c | sort -rn >"$D/avc.txt" || true

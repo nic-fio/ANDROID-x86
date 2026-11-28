@@ -35,6 +35,13 @@ on init
     setprop ro.hardware.gralloc minigbm
     setprop debug.hwui.renderer skiagl
     setprop debug.renderengine.backend skiaglthreaded
+    # ANGLE chiede al caricatore Vulkan la "allocazione differita" delle immagini della swapchain
+    # (VK_EXT_swapchain_maintenance1, che libvulkan di Android annuncia sempre se il driver importa
+    # fence sync-fd). Il caricatore poi lega il buffer di gralloc con vkBindImageMemory2 senza
+    # memoria e con VkNativeBufferANDROID: lo sa fare solo ANV; RADV no (NVK non verificato): dereferenzia
+    # memoria nulla e ogni processo con interfaccia grafica cade (SIGSEGV, indirizzo 0x60) alla
+    # prima immagine. Con questa funzione spenta ANGLE alloca subito i buffer, via normale.
+    setprop debug.angle.feature_overrides_disabled supportsSwapchainMaintenance1
 
 # vendor.chuwi.gpu.card esiste solo se c'e' almeno una scheda DRM: senza scheda questa regola
 # non scatta e non c'e' nessun setprop con valore vuoto. (vendor.hwc.drm.device non e' ro:
