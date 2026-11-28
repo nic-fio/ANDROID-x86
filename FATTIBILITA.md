@@ -56,6 +56,7 @@ Fattibile. I motivi:
    - Tutti gli altri driver restano moduli, caricati automaticamente in base all'hardware trovato (Android lo prevede come opzione: da verificare su Android 17).
    - Firmware: il pacchetto completo dei firmware Linux.
    - Fotocamere del Chuwi: patch dal progetto dell'utente `../INTEL-CAMERA`, pubblicato in `https://github.com/nic-fio/chuwi-hi10x1-cameras` (driver dei sensori GC5035 e GC8034, voci in ipu-bridge). Si integrano nel kernel fin da subito (decisione del 2026-11-27).
+   - Patch alla grafica del kernel (decisione dell'utente del 2026-11-28): `kernel/patch/drm/0001`, tre righe, permette i buffer semplici sui nodi di rendering come fanno i kernel di Android; senza, il gestore della memoria grafica di AOSP (minigbm) non alloca nulla con la grafica senza driver proprio. Si tiene; l'alternativa (correggere minigbm e lasciare intatto il kernel) si rivaluta alla fase 1.5.
    - Progetto locale collegato: `../CHUWI-KERNEL`.
 3. **HAL** (i ponti fra Android e l'hardware), tutti nella variante generica:
    - grafica: driver Vulkan di Mesa (Intel, AMD, Nvidia) + ANGLE + drm_hwcomposer, con ripiego software;
