@@ -256,6 +256,8 @@ command -v emulator >/dev/null 2>&1 && command -v adb >/dev/null 2>&1 || exit 1
 # --- Avvio emulatore, staccato dalla sessione; il pid va nel file (exec mantiene lo stesso pid) ---
 # taskset fa exec dell'emulatore, quindi il pid nel file resta quello di emulator; il vincolo
 # di CPU è ereditato dai processi figli (qemu-system).
+# -feature -GLAsyncSwap: spegne la funzione dell'emulatore che usa il driver goldfish_sync, dove
+# l'avvio si incastrava ogni tanto (causa del blocco saltuario, fase 1.0: misure in SERVER.md).
 motivo="avvio dell'emulatore non riuscito"
 say "CPU dell'emulatore: $cpu_descr"
 # Il server adb deve essere già attivo prima dell'emulatore: i blocchi misurati (SERVER.md) sono
@@ -267,6 +269,7 @@ lanciato=1
 setsid bash -c 'echo $$ >"$1"; shift; exec "$@"' _ "$PIDFILE" \
     "${vincolo[@]}" emulator -port "$PORTA" -no-window -no-audio -no-snapshot -no-boot-anim -no-metrics \
     -accel on -gpu swiftshader_indirect -netdelay none -netspeed full \
+    -feature -GLAsyncSwap \
     >>"$REG" 2>&1 </dev/null &
 sleep 2
 say "Emulatore avviato (pid $(cat "$PIDFILE" 2>/dev/null || echo '?')), attendo il completamento dell'avvio..."

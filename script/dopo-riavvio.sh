@@ -9,7 +9,7 @@ ESSENZIALI=(
     fontconfig rsync python3 ca-certificates openssh-client acl
 )
 MACCHINA_VIRTUALE=(
-    qemu-system-x86 qemu-utils ovmf libpulse0 libnss3 libxkbfile1 libxcomposite1
+    qemu-system-x86 qemu-utils ovmf mtools dosfstools gdisk systemd-boot-efi libpulse0 libnss3 libxkbfile1 libxcomposite1
     libxcursor1 libxi6 libxtst6 libasound2t64 libgl1
 )
 COMODITA=(tmux htop less pciutils shellcheck)
