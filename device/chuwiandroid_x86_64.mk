@@ -10,9 +10,11 @@
 # Alla fine di questo file vengono incluse da sole, in ordine alfabetico, tutte le copie di
 #     device/chuwiandroid/x86_64/*/frammento-prodotto.mk
 #     vendor/chuwiandroid/*/frammento-prodotto.mk
-# Sono incluse con "include" (non con inherit-product), alla fine, dopo tutto ciò che ereditiamo:
-# un frammento può quindi aggiungere (PRODUCT_PACKAGES += ...) e anche togliere
-# (PRODUCT_PACKAGES := $(filter-out ...)) pacchetti già ereditati.
+# Sono incluse con "include" alla fine. Un frammento può solo AGGIUNGERE (PRODUCT_PACKAGES += ...,
+# inherit-product): in questo AOSP ciò che arriva da inherit-product è un'etichetta espansa dopo
+# (build/make/core/product.mk:532-546), quindi un filter-out non toglie nulla di ereditato; per
+# questo il prodotto base è minimo (vedi sotto).
+# Componenti da lasciar fuori: CHUWI_COMPONENTI_ESCLUSI (vedi raccolta.mk).
 # Un frammento contiene solo assegnazioni di variabili PRODUCT_* (e inherit-product se serve),
 # niente regole. Lo stesso per le variabili BOARD_* nel file frammento-board.mk (vedi
 # chuwiandroid_x86_64/BoardConfig.mk).
@@ -26,7 +28,7 @@
 # proprio vintf_fragments nel modulo non hanno bisogno di nulla.
 #
 
-CHUWI_DEVICE_DIR := device/chuwiandroid/x86_64
+include device/chuwiandroid/x86_64/raccolta.mk
 
 PRODUCT_USE_DYNAMIC_PARTITIONS := true
 
@@ -98,12 +100,12 @@ $(call inherit-product, $(CHUWI_DEVICE_DIR)/hal.mk)
 # del componente vero (binario 1-F per la grafica, 3-C per l'audio), che allora se ne occupa
 # per intero. Il nome della cartella del componente è quello di sincronizza.sh:
 # grafica/ -> vendor/chuwiandroid/grafica, hal/audio/ -> vendor/chuwiandroid/audio.
-ifeq ($(wildcard vendor/chuwiandroid/grafica/frammento-prodotto.mk),)
+ifeq ($(call chuwi-ha-frammento,grafica),)
 $(call inherit-product, $(CHUWI_DEVICE_DIR)/grafica-software.mk)
 endif
-ifeq ($(wildcard vendor/chuwiandroid/audio/frammento-prodotto.mk),)
+ifeq ($(call chuwi-ha-frammento,audio),)
 $(call inherit-product, $(CHUWI_DEVICE_DIR)/audio-stub.mk)
 endif
 
 # --- Frammenti degli altri componenti (sempre per ultimi) --------------------------------
-include $(sort $(wildcard $(CHUWI_DEVICE_DIR)/*/frammento-prodotto.mk vendor/chuwiandroid/*/frammento-prodotto.mk))
+include $(call chuwi-raccogli,frammento-prodotto.mk)

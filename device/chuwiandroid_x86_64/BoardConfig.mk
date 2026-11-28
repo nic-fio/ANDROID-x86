@@ -8,10 +8,11 @@
 # Frammenti: alla fine vengono incluse da sole, in ordine alfabetico, le copie di
 #     device/chuwiandroid/x86_64/*/frammento-board.mk
 #     vendor/chuwiandroid/*/frammento-board.mk
-# (variabili BOARD_*; stesso schema di frammento-prodotto.mk, vedi chuwiandroid_x86_64.mk).
+# (variabili BOARD_*; stesso schema di frammento-prodotto.mk, vedi chuwiandroid_x86_64.mk;
+# CHUWI_COMPONENTI_ESCLUSI vale anche qui, vedi raccolta.mk).
 #
 
-CHUWI_DEVICE_DIR := device/chuwiandroid/x86_64
+include device/chuwiandroid/x86_64/raccolta.mk
 
 # --- Processore: x86-64 di base, senza istruzioni opzionali (generico per costruzione) ----
 TARGET_CPU_ABI := x86_64
@@ -103,9 +104,9 @@ include $(CHUWI_DEVICE_DIR)/kernel-aosp-board.mk
 
 # --- Manifest VINTF, regole SELinux, frammenti --------------------------------------------
 DEVICE_MANIFEST_FILE += $(CHUWI_DEVICE_DIR)/manifest.xml
-DEVICE_MANIFEST_FILE += $(sort $(wildcard $(CHUWI_DEVICE_DIR)/*/manifest/*.xml vendor/chuwiandroid/*/manifest/*.xml))
+DEVICE_MANIFEST_FILE += $(call chuwi-raccogli,manifest/*.xml)
 
 BOARD_VENDOR_SEPOLICY_DIRS += $(CHUWI_DEVICE_DIR)/sepolicy
-BOARD_VENDOR_SEPOLICY_DIRS += $(sort $(wildcard $(CHUWI_DEVICE_DIR)/*/sepolicy vendor/chuwiandroid/*/sepolicy))
+BOARD_VENDOR_SEPOLICY_DIRS += $(call chuwi-raccogli,sepolicy)
 
-include $(sort $(wildcard $(CHUWI_DEVICE_DIR)/*/frammento-board.mk vendor/chuwiandroid/*/frammento-board.mk))
+include $(call chuwi-raccogli,frammento-board.mk)
