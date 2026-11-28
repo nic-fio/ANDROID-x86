@@ -7,6 +7,9 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 ## Punto di ripresa
 
 - **Capitolo 0 chiuso il 2026-11-28** con l'OK dell'utente. Prossimo passo: apertura del capitolo 1, che comincia dalla fase 1.0 (blocco saltuario dell'emulatore), aggiunta su indicazione dell'utente e approvata il 2026-11-28.
+- **Stato alla chiusura della sessione del 2026-11-28**: la fase 1.0 era appena partita, affidata a un agente ricercatore che la chiusura della sessione interrompe. La prossima sessione, prima di tutto: (1) controlla sul server che non sia rimasto acceso un emulatore (`script/avvia-emulatore.sh --ferma`); (2) guarda cosa ha lasciato l'indagine: prove in `/media/CHUWI-ANDROID/log/indagine-1.0/`, rapporto (se è stato scritto) in `analisi/1.0-blocco-emulatore.md`; (3) riprende la 1.0 da lì con un agente nuovo, poi apre il resto del capitolo 1 con l'utente (rilettura di fasi e gate, schede di lavoro). Nessuna casella del capitolo 1 è stata spuntata in questa sessione.
+- Accesso al server: la chiave ssh del tablet è installata e vale fino al prossimo riavvio del server; dopo un riavvio servono utente e password, che non sono scritti nei documenti (chiederli all'utente).
+- In coda per quando la build è libera: compilare e provare la maschera di primo avvio (binario 4-D) e provare il browser in QEMU (binario 4-A).
 - Capitolo 0 aperto il 2026-11-27. Fase 0.1 chiusa: server pronto, progetto sotto git.
 - Prima ondata conclusa: le sei analisi (parte in rete) sono consegnate in `analisi/`. Manca, per ciascuna, la verifica sui sorgenti scaricati (seconda ondata, dopo la 0.3) e il verdetto in `FATTIBILITA.md`.
 - Decisioni dell'utente già prese (2026-11-27): firmware, si riusano quelli di Linux (pacchetto linux-firmware); chiavi di sicurezza solo in software, accettato.
