@@ -20,8 +20,9 @@ RenderEngine su `skiagl` -> minigbm (gralloc AIDL + mapper stable-c) -> drm_hwco
 | `scelta/` | servizio `chuwi-gpu-scelta` (C), suo `.rc` e `Android.bp` |
 | `sepolicy/` | regole SELinux del servizio, proprieta', nodi DRM, gralloc e hwc |
 | `frammento-prodotto.mk`, `frammento-board.mk` | pacchetti e proprieta' (PRODUCT_*), valore Soong di minigbm (board) |
-| `patch/`, `applica-patch.sh` | due patch a `external/minigbm`, applicate in modo idempotente (`--stato`, `--elenco`, `--togli`) |
+| `patch/`, `applica-patch.sh` | tre patch (due a `external/minigbm`, una a `external/drm_hwcomposer`), idempotenti (`--stato`, `--verifica`, `--elenco`, `--togli`) |
 | `prove/prova-scelta.sh`, `prove/driver-finto.c` | prova del servizio con finte cartelle sysfs e con un driver Vulkan finto (45 casi) |
+| `prove/prova-grafica-qemu.sh` | prova d'avvio in QEMU (casi virtio, std, forza, nessuna): driver scelto, launcher, stabilita', crash/ANR, schermata non nera, avc |
 
 ## Scelta della scheda (regola documentata)
 
@@ -50,12 +51,24 @@ Vale anche per il driver forzato. Cosi' una scheda di un produttore noto ma trop
 Mesa ricade sul software senza elenchi di modelli. Non si verifica `pastel`.
 
 Proprieta' scritte dal servizio: `vendor.chuwi.gpu.{vulkan,card,motivo,cpuvulkan,
-fence_inaffidabile,pronto}` (`card` solo se c'e' una scheda). Init le copia, una volta sola, in
+fence_inaffidabile,sfocatura,pronto}` (`card` solo se c'e' una scheda). Init le copia, una volta sola, in
 `ro.hardware.vulkan`, `ro.cpuvulkan.version` (4206592 = Vulkan 1.3 solo per `pastel`, 0 con una
-scheda), `ro.vendor.hwc.drm.present_fence_not_reliable` (true solo per `pastel`) e
-`vendor.hwc.drm.device` (regola `on property:vendor.chuwi.gpu.card=*`, non scatta senza scheda).
+scheda), `ro.vendor.hwc.drm.present_fence_not_reliable` e `debug.sf.vsync_reactor_ignore_present_fences`
+(true solo per `pastel`), `ro.surface_flinger.supports_background_blur` (0 per `pastel`, 1 con una
+scheda: da verificare in 2.4) e `vendor.hwc.drm.device` (regola `on property:vendor.chuwi.gpu.card=*`, non scatta senza scheda).
 Il frammento di prodotto dichiara Vulkan livello 1 / versione 1.3 / compute 0 (minimo comune dei
-quattro driver), `PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER`, `service.sf.prime_shader_cache=0`.
+quattro driver), `PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER`, `service.sf.prime_shader_cache=0`,
+`ro.surface_flinger.{has_HDR_display,has_wide_color_display,use_color_management,protected_contents}=false`
+(per ogni scheda: configurazione piu' semplice).
+
+## Schermi di base (virtio-gpu, bochs, simpledrm)
+
+SurfaceFlinger compone in RGBA_8888 (DRM ABGR8888) e Skia/ANGLE non importano altri formati
+(provato: con BGRA_8888 RenderEngine aborta). Il piano primario di questi schermi ha solo XRGB8888
+(le schede vere hanno ABGR8888): ADDFB2 falliva e lo schermo restava nero. La patch 0003 a
+drm_hwcomposer, solo se il piano primario non ha ne' ABGR8888 ne' XBGR8888 ma ha XRGB8888, copia
+dal HWC il client target (R e B riordinati) in un buffer dumb XRGB8888 prima della scansione: una
+copia dello schermo per fotogramma, solo nel ripiego software su schermo di base.
 
 Uscita di sicurezza: `androidboot.hardware.vulkan=<intel|radeon|nouveau|pastel>` sulla riga di
 comando del kernel (come goldfish/Cuttlefish) forza il driver; la scheda resta quella scelta.
