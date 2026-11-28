@@ -23,6 +23,7 @@ Una distribuzione Android per PC e tablet x86_64, costruita direttamente dai sor
 - **Progetto personale e privato** (2026-11-25): nessuna pubblicazione prevista per ora.
 - **Lingua**: l'immagine parte in inglese; al primo schermo della live una maschera chiede lingua, tastiera e fuso orario. È una piccola app nostra (la procedura guidata di Android è di Google e non la usiamo).
 - **Tablet e desktop, in automatico** (decisione del 2026-11-27, sostituisce le due voci al menu di avvio): una sola immagine; Android passa da solo a finestre quando trova tastiera fisica con touchpad o mouse, uno schermo esterno o un portatile, e torna a tutto schermo quando spariscono.
+- **Schermata di blocco** (decisione dell'utente del 2026-11-28): resta, come in un tablet Android qualunque (senza PIN: si sblocca scorrendo), anche nella live.
 - **Requisiti minimi**: x86_64, UEFI (Secure Boot spento), 4 GB di RAM, scheda grafica con un driver Vulkan in Mesa.
 - **Grafica basata su Vulkan**: driver Vulkan di Mesa per Intel, AMD e Nvidia (quest'ultima con il driver libero NVK), e sopra ANGLE, il componente di AOSP che fornisce OpenGL ES appoggiandosi a Vulkan. Da verificare nella fase 0; ripiego: driver OpenGL di Mesa per Intel e AMD.
 - **Scelte tecniche di partenza**: solo 64 bit; build "da sviluppo" con accesso completo via adb; SELinux prima in modalità che registra senza bloccare, poi bloccante; sistema caricato in RAM all'avvio se la memoria basta.
