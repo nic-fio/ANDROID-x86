@@ -1,0 +1,27 @@
+// Valori nostri dei flag aconfig per il rilascio aosp_current (= cp2a). La mappa
+// release_config_map.textproto di questa cartella viene trovata da sola da
+// build/make/core/release_config.mk (device/*/*/release/release_config_map.textproto).
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// com.android.wm.shell / enable_bubble_bar: spenta. La barra delle bolle non serve alla
+// distribuzione e il launcher (Launcher3QuickStep) cade con un NullPointerException nella taskbar
+// quando l'aggiornamento della barra arriva dopo la ricreazione della taskbar
+// (TaskbarNavButtonController.java:289). In build/release/aconfig/cp2a il valore AOSP è
+// ENABLED, READ_ONLY: va quindi spento alla compilazione, con la stessa permission.
+aconfig_values {
+    name: "aconfig-values-chuwiandroid-com.android.wm.shell",
+    package: "com.android.wm.shell",
+    srcs: ["enable_bubble_bar_flag_values.textproto"],
+}
+
+aconfig_value_set {
+    name: "aconfig_value_set-chuwiandroid",
+    values: ["aconfig-values-chuwiandroid-com.android.wm.shell"],
+}
+
+release_config_contributions {
+    name: "release_config_contributions-chuwiandroid",
+    srcs: ["release_configs/*.textproto"],
+}

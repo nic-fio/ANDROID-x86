@@ -27,3 +27,5 @@ PRODUCT_COPY_FILES += \
 # servono per virtio-gpu, virtio-net, virtio-input, ...). Passa al caricamento automatico
 # per hardware trovato con la fase 1.3.
 PRODUCT_PACKAGES += dlkm_loader
+PRODUCT_COPY_FILES += \
+    $(CHUWI_DEVICE_DIR)/kernel-aosp.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/kernel-aosp.rc

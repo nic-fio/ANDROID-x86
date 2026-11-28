@@ -1,0 +1,8 @@
+# Scelte esplicite del disegno per la grafica software di partenza (come goldfish e cuttlefish,
+# init.ranchu.rc:25-31): HWUI e RenderEngine su Skia/OpenGL ES (cioè ANGLE sopra SwiftShader),
+# RenderEngine su un thread a parte; fence di presentazione ignorate dal ritmo di vsync.
+# Entra con grafica-software.mk, quindi solo se non c'è il componente grafica.
+on early-init
+    setprop debug.hwui.renderer skiagl
+    setprop debug.renderengine.backend skiaglthreaded
+    setprop debug.sf.vsync_reactor_ignore_present_fences true

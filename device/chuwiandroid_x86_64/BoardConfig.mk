@@ -102,7 +102,9 @@ BOARD_HOSTAPD_DRIVER := NL80211
 WPA_SUPPLICANT_VERSION := VER_0_8_X
 
 # --- Kernel: per ora quello già pronto di AOSP (sostituito dalla fase 1.2) -----------------
+ifeq ($(call chuwi-ha-frammento,moduli),)
 include $(CHUWI_DEVICE_DIR)/kernel-aosp-board.mk
+endif
 
 # --- Manifest VINTF, regole SELinux, frammenti --------------------------------------------
 DEVICE_MANIFEST_FILE += $(CHUWI_DEVICE_DIR)/manifest.xml
@@ -110,5 +112,9 @@ DEVICE_MANIFEST_FILE += $(call chuwi-raccogli,manifest/*.xml)
 
 BOARD_VENDOR_SEPOLICY_DIRS += $(CHUWI_DEVICE_DIR)/sepolicy
 BOARD_VENDOR_SEPOLICY_DIRS += $(call chuwi-raccogli,sepolicy)
+# Etichette della grafica software di partenza: stessa condizione di grafica-software.mk.
+ifeq ($(call chuwi-ha-frammento,grafica),)
+BOARD_VENDOR_SEPOLICY_DIRS += $(CHUWI_DEVICE_DIR)/sepolicy-grafica-software
+endif
 
 include $(call chuwi-raccogli,frammento-board.mk)

@@ -3,6 +3,23 @@
 # Niente che dipenda da un modello di macchina: le scelte per hardware trovato (grafica, audio,
 # moduli, schermo) stanno nei componenti che le fanno.
 
+# Montaggio delle partizioni del fstab del dispositivo: init.rc (late-init) fa solo scattare i
+# trigger fs/late-fs e lascia il mount_all a questo file (system/core/rootdir/init.rc:521-531).
+# Senza, /metadata e /data restano non montati (prova 1.1: keystore2, zygote e credstore
+# cadono per "No such file or directory" su /data e /metadata).
+on fs
+    mount_all /vendor/etc/fstab.${ro.hardware} --early
+
+on late-fs
+    mount_all /vendor/etc/fstab.${ro.hardware} --late
+
+# Swap compresso in RAM (fstab: zram0), una volta per avvio, a sistema avviato.
+on property:sys.boot_completed=1
+    trigger sys-boot-completed-set
+
+on sys-boot-completed-set && property:persist.sys.zram_enabled=1
+    swapon_all /vendor/etc/fstab.${ro.hardware}
+
 on early-init
     # Il kernel mainline (7.x) non ha più ashmem: libcutils usa memfd. Va detto prima dello
     # zygote (analisi/g-kernel.md). Con il kernel pronto di AOSP non cambia nulla di visibile.

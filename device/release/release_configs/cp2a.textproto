@@ -1,0 +1,5 @@
+# Contributo di CHUWI-ANDROID al rilascio cp2a (= aosp_current, build/release/release_config_map.textproto):
+# aggiunge il nostro insieme di valori dei flag aconfig, dopo quello di AOSP
+# (build/soong/cmd/release_config/release_config_lib/release_config.go:283-296).
+name: "cp2a"
+aconfig_value_sets: "aconfig_value_set-chuwiandroid"
