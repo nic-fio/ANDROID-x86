@@ -1,6 +1,7 @@
 Patch 0002 - minigbm: backend lineari per amdgpu e per lo schermo di base
 =====================================================================
-File toccati: external/minigbm/dumb_driver.c, external/minigbm/drv.c.
+File toccati: external/minigbm/dumb_driver.c, external/minigbm/drv.c,
+external/minigbm/cros_gralloc/cros_gralloc_driver.cc.
 
 Perche': minigbm sceglie il backend dal nome del driver DRM (drmGetVersion). Mancano:
  - amdgpu: il backend nativo richiede -DDRV_AMDGPU, carica radeonsi_dri.so e usa dri.c, che
@@ -9,6 +10,10 @@ Perche': minigbm sceglie il backend dal nome del driver DRM (drmGetVersion). Man
  - schermo di base senza driver della scheda: "simpledrm" (framebuffer UEFI/BIOS) e
    "bochs-drm" (QEMU -vga std). Servono per il ripiego software e per la prova in QEMU.
 Senza questa patch, con quei driver drv_create() fallisce e non parte il gralloc.
+In piu' cros_gralloc_driver.cc: con questi schermi non esiste un nodo di rendering, il gralloc apre
+il nodo primario card* e, se e' il primo ad aprirlo, ne diventa master: drm_hwcomposer (utente
+normale) non poteva piu' diventarlo ("DRM/KMS master access required", display nullo in modalita'
+headless, VM nera con -vga std). Ora il gralloc lascia subito il master (drmDropMaster).
 Per aggiungere un altro schermo di base basta una riga INIT_DUMB_DRIVER in dumb_driver.c e
 la sua voce in drv.c.
 Per toglierla: grafica/applica-patch.sh --togli
@@ -58,3 +63,19 @@ diff -ruN a/external/minigbm/dumb_driver.c b/external/minigbm/dumb_driver.c
  #ifndef DRV_ROCKCHIP
  INIT_DUMB_DRIVER(rockchip)
  #endif
+diff --git a/external/minigbm/cros_gralloc/cros_gralloc_driver.cc b/external/minigbm/cros_gralloc/cros_gralloc_driver.cc
+--- a/external/minigbm/cros_gralloc/cros_gralloc_driver.cc
++++ b/external/minigbm/cros_gralloc/cros_gralloc_driver.cc
+@@ -109,6 +109,12 @@ static struct driver *init_try_node(int idx, char const *str)
+ 	if (fd < 0)
+ 		return NULL;
+ 
++	/* CHUWI: il primo a aprire un nodo primario (card*) ne diventa master. Il gralloc lo apre
++	 * quando non c e un nodo di rendering (bochs, simpledrm, vkms) e non deve tenere il master:
++	 * drm_hwcomposer, che gira come utente normale, deve poterlo diventare. */
++	if (drmIsMaster(fd))
++		drmDropMaster(fd);
++
+ 	drv = drv_create(fd, NULL);
+ 	if (!drv)
+ 		close(fd);
