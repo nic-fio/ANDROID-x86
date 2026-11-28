@@ -1,0 +1,23 @@
+# fstab del dispositivo generico (nome = androidboot.hardware=chuwiandroid).
+# Nessun disco è indicato per percorso del bus: le partizioni si cercano per nome in
+# /dev/block/by-name/, che init crea per il disco di avvio. Perciò l'avvio (banco di prova di
+# QEMU o bootloader) deve dire quale è il disco di avvio con androidboot.boot_devices=<percorso
+# del disco in sysfs> oppure androidboot.boot_part_uuid=<UUID della partizione di avvio>.
+# Nomi di partizione attesi, TUTTE sullo stesso disco di avvio (disco GPT unico): super
+# (contiene system, system_ext, product, vendor, system_dlkm), metadata, userdata.
+# Senza questa condizione init non crea i collegamenti by-name per i dischi diversi da quello di avvio.
+#
+# <src>  <mnt_point>  <type>  <mnt_flags and options>  <fs_mgr_flags>
+system       /system      erofs  ro            wait,logical,first_stage_mount
+system       /system      ext4   ro,barrier=1  wait,logical,first_stage_mount
+vendor       /vendor      erofs  ro            wait,logical,first_stage_mount
+vendor       /vendor      ext4   ro,barrier=1  wait,logical,first_stage_mount
+product      /product     erofs  ro            wait,logical,first_stage_mount
+product      /product     ext4   ro,barrier=1  wait,logical,first_stage_mount
+system_ext   /system_ext  erofs  ro            wait,logical,first_stage_mount
+system_ext   /system_ext  ext4   ro,barrier=1  wait,logical,first_stage_mount
+system_dlkm  /system_dlkm erofs  ro            wait,logical,first_stage_mount
+/dev/block/by-name/metadata  /metadata  ext4  noatime,nosuid,nodev  wait,formattable,first_stage_mount
+/dev/block/by-name/userdata  /data      ext4  noatime,nosuid,nodev,errors=remount-ro  wait,check,quota,formattable
+# Swap compresso in RAM: metà della memoria.
+/dev/block/zram0  none  swap  defaults  zramsize=50%

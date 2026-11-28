@@ -1,0 +1,5 @@
+# Capability per memfd al posto di ashmem (kernel 7.3, fase 1.2); stessa forma di cuttlefish.
+# Se il kernel pronto di AOSP non la conoscesse, svuotare il blocco fino alla fase 1.2.
+starting_at_board_api(202604, `
+  policycap memfd_class;
+')

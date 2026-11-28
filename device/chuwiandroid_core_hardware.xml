@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Funzioni SOFTWARE dichiarate dal dispositivo generico. Le funzioni hardware (touchscreen,
+  sensori, Wi-Fi, Bluetooth, fotocamere, ...) NON stanno qui: le dichiara ogni componente col
+  proprio frammento, perché dipendono da ciò che il componente porta.
+  Elenco ricavato da frameworks/native/data/etc/pc_core_hardware.xml, senza le voci
+  hardware (bluetooth, microfono, posizione), senza android.hardware.type.pc e senza
+  android.software.cts.
+-->
+<permissions>
+    <feature name="android.hardware.screen.portrait" />
+    <feature name="android.hardware.screen.landscape" />
+    <feature name="android.hardware.security.model.compatible" />
+
+    <feature name="android.software.app_widgets" />
+    <feature name="android.software.voice_recognizers" />
+    <feature name="android.software.backup" />
+    <feature name="android.software.home_screen" />
+    <feature name="android.software.input_methods" />
+    <feature name="android.software.picture_in_picture" />
+    <feature name="android.software.activities_on_secondary_displays" />
+    <feature name="android.software.companion_device_setup" />
+    <feature name="android.software.autofill" />
+    <feature name="android.software.cant_save_state" />
+    <feature name="android.software.secure_lock_screen" />
+    <feature name="android.software.window_magnification" />
+    <feature name="android.software.device_admin" />
+    <feature name="android.software.controls" />
+</permissions>

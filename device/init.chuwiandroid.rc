@@ -1,0 +1,15 @@
+# Azioni di avvio del dispositivo generico. Letto da init perché androidboot.hardware=chuwiandroid
+# (import /vendor/etc/init/hw/init.${ro.hardware}.rc in init.rc).
+# Niente che dipenda da un modello di macchina: le scelte per hardware trovato (grafica, audio,
+# moduli, schermo) stanno nei componenti che le fanno.
+
+on early-init
+    # Il kernel mainline (7.x) non ha più ashmem: libcutils usa memfd. Va detto prima dello
+    # zygote (analisi/g-kernel.md). Con il kernel pronto di AOSP non cambia nulla di visibile.
+    setprop sys.use_memfd true
+
+# adb in rete per le prove (solo build debuggable: userdebug/eng), sulla porta standard,
+# senza USB. Su un dispositivo "user" questa regola non scatta.
+on boot && property:ro.debuggable=1
+    setprop service.adb.tcp.port 5555
+    start adbd

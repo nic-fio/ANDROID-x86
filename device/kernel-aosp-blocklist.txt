@@ -1,0 +1,5 @@
+# Moduli del kernel pronto di AOSP che non devono essere caricati automaticamente.
+# vkms creerebbe un secondo dispositivo grafico e potrebbe diventare card0.
+blocklist vkms.ko
+# Se acceso si prende la prima scheda audio, che in QEMU è quella virtio-snd.
+blocklist snd-aloop.ko

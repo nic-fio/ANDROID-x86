@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Manifest VINTF del dispositivo (parte comune). Livello 202604 = Android 17.
+  I servizi HAL dichiarano se stessi con vintf_fragments nel proprio modulo; i componenti
+  nostri aggiungono file <nome>/manifest/*.xml (radice <manifest version="1.0" type="device">,
+  senza target-level), raccolti da soli da BoardConfig.mk. Non aggiungere HAL qui.
+-->
+<manifest version="1.0" type="device" target-level="202604">
+</manifest>
