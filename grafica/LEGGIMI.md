@@ -21,7 +21,7 @@ RenderEngine su `skiagl` -> minigbm (gralloc AIDL + mapper stable-c) -> drm_hwco
 | `sepolicy/` | regole SELinux del servizio, proprieta', nodi DRM, gralloc e hwc |
 | `frammento-prodotto.mk`, `frammento-board.mk` | pacchetti e proprieta' (PRODUCT_*), valore Soong di minigbm (board) |
 | `patch/`, `applica-patch.sh` | due patch a `external/minigbm`, applicate in modo idempotente (`--stato`, `--elenco`, `--togli`) |
-| `prove/prova-scelta.sh` | prova del servizio con finte cartelle sysfs |
+| `prove/prova-scelta.sh`, `prove/driver-finto.c` | prova del servizio con finte cartelle sysfs e con un driver Vulkan finto (45 casi) |
 
 ## Scelta della scheda (regola documentata)
 
@@ -38,16 +38,30 @@ Il driver Vulkan e' quello del produttore della scheda scelta; se non ha un driv
 (virtio-gpu, schermo di base senza PCI come simpledrm, produttore sconosciuto) o non c'e'
 nessuna scheda: `pastel`. drm_hwcomposer riceve sempre la scheda scelta
 (`vendor.hwc.drm.device`), anche in ripiego. Il resto della grafica non dipende dalla scheda.
-Proprieta' scritte: `vendor.chuwi.gpu.{vulkan,card,motivo,pronto}`; init le copia in
-`ro.hardware.vulkan` e `vendor.hwc.drm.device`.
+
+**Verifica del driver.** Scelto il driver di un produttore, un processo figlio del servizio lo
+carica come HAL (`/vendor/lib64/hw/vulkan.<nome>.so`, simbolo `HMI`, `open("vk0")`), crea
+un'istanza Vulkan 1.0 ed enumera i dispositivi fisici: deve trovarne uno con il produttore atteso
+(Intel 0x8086, AMD 0x1002, Nvidia 0x10de). Altrimenti (libreria non caricabile, istanza non
+creata, nessun dispositivo, dispositivo di un altro produttore, crash del driver, nessuna risposta
+entro 8 s: il figlio viene ucciso) il ripiego e' `pastel` e il motivo e' in
+`vendor.chuwi.gpu.motivo` (es. `vulkan.intel.so: nessun dispositivo trovato, ripiego software`).
+Vale anche per il driver forzato. Cosi' una scheda di un produttore noto ma troppo vecchia per
+Mesa ricade sul software senza elenchi di modelli. Non si verifica `pastel`.
+
+Proprieta' scritte dal servizio: `vendor.chuwi.gpu.{vulkan,card,motivo,cpuvulkan,
+fence_inaffidabile,pronto}` (`card` solo se c'e' una scheda). Init le copia, una volta sola, in
+`ro.hardware.vulkan`, `ro.cpuvulkan.version` (4206592 = Vulkan 1.3 solo per `pastel`, 0 con una
+scheda), `ro.vendor.hwc.drm.present_fence_not_reliable` (true solo per `pastel`) e
+`vendor.hwc.drm.device` (regola `on property:vendor.chuwi.gpu.card=*`, non scatta senza scheda).
+Il frammento di prodotto dichiara Vulkan livello 1 / versione 1.3 / compute 0 (minimo comune dei
+quattro driver), `PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER`, `service.sf.prime_shader_cache=0`.
 
 Uscita di sicurezza: `androidboot.hardware.vulkan=<intel|radeon|nouveau|pastel>` sulla riga di
 comando del kernel (come goldfish/Cuttlefish) forza il driver; la scheda resta quella scelta.
 
-Limite noto: si riconosce il produttore, non il modello. Una scheda di un produttore noto ma troppo
-vecchia per il driver Mesa (es. Intel precedente alla 9a generazione, Nvidia anteriore a Kepler)
-non e' distinguibile da sysfs: il driver parte e non trova dispositivi. Rimedio futuro: elenco
-di identificativi di modello nel servizio, o prova di `vkEnumeratePhysicalDevices`.
+Limite noto: si riconosce il produttore, non il modello; il modello lo giudica la verifica del
+driver. Un driver che parte, trova il dispositivo ma poi si rompe in uso non e' coperto.
 
 ## Come si rifa tutto sul server
 

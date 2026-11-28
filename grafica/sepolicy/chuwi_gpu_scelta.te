@@ -12,3 +12,11 @@ r_dir_file(chuwi_gpu_scelta, sysfs_gpu)
 get_prop(chuwi_gpu_scelta, bootloader_prop)
 
 set_prop(chuwi_gpu_scelta, vendor_chuwi_gpu_prop)
+
+# Verifica del driver Vulkan (processo figlio, stesso dominio): carica vulkan.<nome>.so come
+# fanno i processi grafici, quindi apre i nodi DRM e legge sysfs/proc per l'enumerazione.
+allow chuwi_gpu_scelta gpu_device:dir r_dir_perms;
+allow chuwi_gpu_scelta gpu_device:chr_file rw_file_perms;
+allow chuwi_gpu_scelta same_process_hal_file:file { r_file_perms execute map };
+allow chuwi_gpu_scelta vendor_file:dir r_dir_perms;
+r_dir_file(chuwi_gpu_scelta, sysfs_devices_system_cpu)

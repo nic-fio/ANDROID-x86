@@ -26,5 +26,20 @@ PRODUCT_PACKAGES += \
 # Scelta della scheda all'avvio.
 PRODUCT_PACKAGES += chuwi-gpu-scelta
 
+# SwiftShader genera codice macchina al volo: serve memoria eseguibile anonima (system_server
+# compreso; lo abilita questa variabile nella policy di AOSP).
+PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER := true
+
 # Livello di OpenGL ES dichiarato: 3.1 (ANGLE sopra SwiftShader, il caso piu' limitato).
 PRODUCT_VENDOR_PROPERTIES += ro.opengles.version=196609
+
+PRODUCT_SYSTEM_EXT_PROPERTIES += service.sf.prime_shader_cache=0
+
+# Vulkan dichiarato come il minimo comune dei quattro driver (decisione della sessione
+# principale): livello 1, versione 1.3, compute 0. ro.cpuvulkan.version e
+# ro.vendor.hwc.drm.present_fence_not_reliable dipendono dal driver scelto: le imposta init
+# all'avvio (scelta/chuwi-gpu-scelta.rc).
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.vulkan.level-1.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.level.xml \
+    frameworks/native/data/etc/android.hardware.vulkan.compute-0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.compute.xml \
+    frameworks/native/data/etc/android.hardware.vulkan.version-1_3.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.version.xml

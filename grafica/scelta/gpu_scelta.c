@@ -17,15 +17,25 @@
  * nessuna scheda, resta il ripiego software (SwiftShader, "pastel"), che disegna sulla stessa
  * scheda dello schermo.
  *
+ * Verifica del driver: scelto un driver Vulkan di un produttore (non il software), un processo
+ * figlio lo carica come HAL (vulkan.<nome>.so, simbolo HMI), crea un'istanza ed enumera i
+ * dispositivi fisici: deve trovarne uno del produttore atteso. Il figlio e' isolato (se il driver
+ * si pianta o crasha non trascina il servizio) e ha un tempo limite. Se la verifica fallisce il
+ * ripiego e' "pastel" e il motivo va in vendor.chuwi.gpu.motivo. Vale anche per il driver
+ * forzato dalla riga di comando del kernel. Nessun elenco di modelli.
+ *
  * Prova fuori da Android: compilato con -DCHUWI_PROVA legge la radice di sysfs dalla variabile
- * CHUWI_SYSFS_RADICE e stampa le proprieta' su stdout invece di impostarle. Il binario di
- * Android non contiene questo ramo (il preprocessore lo esclude).
+ * CHUWI_SYSFS_RADICE, la cartella dei driver da CHUWI_PROVA_DIR_DRIVER e stampa le proprieta'
+ * su stdout invece di impostarle. Il binario di Android non contiene questo ramo (il
+ * preprocessore lo esclude).
  *
  * Uscita: sempre 0 (init non deve bloccarsi); in ogni caso vendor.chuwi.gpu.vulkan e
  * vendor.chuwi.gpu.pronto vengono impostate.
  */
 #define _GNU_SOURCE
+#define VK_NO_PROTOTYPES /* i driver si usano via HAL, non si linka libvulkan */
 #include <ctype.h>
+#include <dlfcn.h>
 #include <dirent.h>
 #include <errno.h>
 #include <stdarg.h>
@@ -33,8 +43,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+
+#include <hardware/hwvulkan.h>
+#include <vulkan/vulkan.h>
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -51,6 +66,8 @@
 #define ATTESA_MAX_PREDEFINITA_MS 10000
 #define ASSESTAMENTO_PREDEFINITO_MS 1000
 #define PASSO_MS 100
+#define VERIFICA_MAX_PREDEFINITA_MS 8000
+#define DIR_DRIVER_ANDROID "/vendor/lib64/hw"
 
 #define PCI_CLASSE_DISPLAY 0x03 /* byte alto della classe PCI: controller di display */
 
@@ -393,14 +410,176 @@ static int attendi_schede(struct scheda *s, long attesa_max_ms, long assestament
     }
 }
 
+/* ---------- verifica che il driver scelto trovi davvero un dispositivo ---------- */
+
+/* Esiti della prova (anche codici d'uscita del processo figlio). */
+enum prova {
+    PROVA_OK = 0,
+    PROVA_NON_CARICABILE = 10,
+    PROVA_SENZA_HAL = 11,
+    PROVA_APERTURA = 12,
+    PROVA_ISTANZA = 13,
+    PROVA_NESSUN_DISPOSITIVO = 14,
+    PROVA_ALTRO_PRODUTTORE = 15,
+    PROVA_SEGNALE = 100,  /* il figlio e' stato terminato da un segnale */
+    PROVA_TEMPO = 101,    /* tempo scaduto, figlio ucciso */
+    PROVA_FORK = 102,
+};
+
+static unsigned vendor_del_driver(const char *vk)
+{
+    if (!strcmp(vk, VK_INTEL))
+        return PCI_INTEL;
+    if (!strcmp(vk, VK_AMD))
+        return PCI_AMD;
+    if (!strcmp(vk, VK_NVIDIA))
+        return PCI_NVIDIA;
+    return 0;
+}
+
+static const char *dir_driver(void)
+{
+#ifdef CHUWI_PROVA
+    const char *d = getenv("CHUWI_PROVA_DIR_DRIVER");
+    if (d && *d)
+        return d;
+#endif
+    return DIR_DRIVER_ANDROID;
+}
+
+/* Eseguita nel processo figlio: carica il driver come fa il loader Vulkan di Android
+ * (hw_get_module: dlopen, simbolo HMI, open("vk0")), crea un'istanza ed enumera i dispositivi
+ * fisici. Ritorna un valore di enum prova. */
+static int prova_driver(const char *percorso, unsigned vendor)
+{
+    void *h = dlopen(percorso, RTLD_NOW | RTLD_LOCAL);
+    const hwvulkan_module_t *m;
+    hw_device_t *dev = NULL;
+    hwvulkan_device_t *d;
+    VkApplicationInfo app;
+    VkInstanceCreateInfo ci;
+    VkInstance inst = NULL;
+    PFN_vkEnumeratePhysicalDevices enumera;
+    PFN_vkGetPhysicalDeviceProperties proprieta;
+    VkPhysicalDevice fisici[8];
+    uint32_t n = 0, i;
+
+    if (!h) {
+        registra("dlopen %s: %s", percorso, dlerror());
+        return PROVA_NON_CARICABILE;
+    }
+    m = (const hwvulkan_module_t *)dlsym(h, HAL_MODULE_INFO_SYM_AS_STR);
+    if (!m || !m->common.methods || !m->common.methods->open) {
+        registra("%s: simbolo %s assente", percorso, HAL_MODULE_INFO_SYM_AS_STR);
+        return PROVA_SENZA_HAL;
+    }
+    if (m->common.methods->open(&m->common, HWVULKAN_DEVICE_0, &dev) != 0 || !dev) {
+        registra("%s: open(%s) fallita", percorso, HWVULKAN_DEVICE_0);
+        return PROVA_APERTURA;
+    }
+    d = (hwvulkan_device_t *)dev;
+    memset(&app, 0, sizeof(app));
+    app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+    app.pApplicationName = "chuwi-gpu-scelta";
+    app.apiVersion = VK_API_VERSION_1_0;
+    memset(&ci, 0, sizeof(ci));
+    ci.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    ci.pApplicationInfo = &app;
+    if (d->CreateInstance(&ci, NULL, &inst) != VK_SUCCESS || !inst) {
+        registra("%s: vkCreateInstance fallita", percorso);
+        return PROVA_ISTANZA;
+    }
+    enumera = (PFN_vkEnumeratePhysicalDevices)d->GetInstanceProcAddr(inst, "vkEnumeratePhysicalDevices");
+    proprieta = (PFN_vkGetPhysicalDeviceProperties)d->GetInstanceProcAddr(inst, "vkGetPhysicalDeviceProperties");
+    if (!enumera || !proprieta || enumera(inst, &n, NULL) != VK_SUCCESS || n == 0) {
+        registra("%s: nessun dispositivo fisico", percorso);
+        return PROVA_NESSUN_DISPOSITIVO;
+    }
+    if (n > 8)
+        n = 8;
+    if (enumera(inst, &n, fisici) < 0) /* VK_INCOMPLETE (positivo) va bene */
+        return PROVA_NESSUN_DISPOSITIVO;
+    for (i = 0; i < n; i++) {
+        VkPhysicalDeviceProperties p;
+        memset(&p, 0, sizeof(p));
+        proprieta(fisici[i], &p);
+        registra("%s: dispositivo %u: produttore 0x%04x \"%s\"", percorso, i, p.vendorID, p.deviceName);
+        if (p.vendorID == vendor)
+            return PROVA_OK;
+    }
+    return PROVA_ALTRO_PRODUTTORE;
+}
+
+/* Lancia prova_driver in un processo figlio con tempo limite. Ritorna un valore di enum prova;
+ * in *segnale il numero del segnale se PROVA_SEGNALE. */
+static int verifica_driver(const char *vk, long limite_ms, int *segnale)
+{
+    char percorso[PERCORSO_MAX];
+    pid_t pid;
+    long inizio;
+    int stato = 0;
+
+    snprintf(percorso, sizeof(percorso), "%s/vulkan.%s.so", dir_driver(), vk);
+    fflush(NULL);
+    pid = fork();
+    if (pid < 0)
+        return PROVA_FORK;
+    if (pid == 0)
+        _exit(prova_driver(percorso, vendor_del_driver(vk))); /* _exit: niente distruttori del driver */
+    inizio = ms_ora();
+    for (;;) {
+        pid_t r = waitpid(pid, &stato, WNOHANG);
+        if (r == pid)
+            break;
+        if (r < 0 && errno != EINTR)
+            return PROVA_FORK;
+        if (ms_ora() - inizio >= limite_ms) {
+            kill(pid, SIGKILL);
+            waitpid(pid, &stato, 0);
+            return PROVA_TEMPO;
+        }
+        usleep(PASSO_MS * 1000 / 2);
+    }
+    if (WIFSIGNALED(stato)) {
+        *segnale = WTERMSIG(stato);
+        return PROVA_SEGNALE;
+    }
+    return WIFEXITED(stato) ? WEXITSTATUS(stato) : PROVA_SEGNALE;
+}
+
+/* Frase per vendor.chuwi.gpu.motivo quando la verifica fallisce. */
+static void motivo_verifica(const char *vk, int esito, int segnale, char *out, size_t n)
+{
+    const char *causa;
+    char buf[48];
+    switch (esito) {
+    case PROVA_NON_CARICABILE: causa = "non caricabile"; break;
+    case PROVA_SENZA_HAL: causa = "HAL assente"; break;
+    case PROVA_APERTURA: causa = "apertura fallita"; break;
+    case PROVA_ISTANZA: causa = "istanza Vulkan non creata"; break;
+    case PROVA_NESSUN_DISPOSITIVO: causa = "nessun dispositivo trovato"; break;
+    case PROVA_ALTRO_PRODUTTORE: causa = "dispositivo di un altro produttore"; break;
+    case PROVA_TEMPO: causa = "tempo scaduto"; break;
+    case PROVA_SEGNALE:
+        snprintf(buf, sizeof(buf), "terminato dal segnale %d", segnale);
+        causa = buf;
+        break;
+    default: causa = "errore nella verifica"; break;
+    }
+    snprintf(out, n, "vulkan.%s.so: %s, ripiego software", vk, causa);
+}
+
 /* ---------- principale ---------- */
 
 static void aiuto(void)
 {
-    puts("uso: chuwi-gpu-scelta [--attesa-ms N] [--assestamento-ms N]\n"
+    puts("uso: chuwi-gpu-scelta [--attesa-ms N] [--assestamento-ms N] [--verifica-ms N] [--senza-verifica]\n"
          "  --attesa-ms N        attesa massima della comparsa delle schede (predefinito 10000)\n"
          "  --assestamento-ms N  tempo senza cambiamenti prima di decidere (predefinito 1000)\n"
-         "Imposta vendor.chuwi.gpu.{vulkan,card,motivo,pronto}; vedi grafica/LEGGIMI.md.");
+         "  --verifica-ms N      tempo limite della verifica del driver Vulkan (predefinito 8000)\n"
+         "  --senza-verifica     non verifica che il driver trovi un dispositivo (solo per prove)\n"
+         "Imposta vendor.chuwi.gpu.{vulkan,card,motivo,cpuvulkan,fence_inaffidabile,pronto};\n"
+         "vedi grafica/LEGGIMI.md.");
 }
 
 static int numero_ms(const char *testo, long *out)
@@ -413,13 +592,19 @@ static int numero_ms(const char *testo, long *out)
     return 0;
 }
 
+/* Valori per il ripiego software: Vulkan 1.3 (VK_MAKE_API_VERSION(0,1,3,0)) di SwiftShader, e
+ * nessun fence di presentazione affidabile. Con una scheda vera: 0 e false (valori neutri). */
+#define CPUVULKAN_SOFTWARE "4206592"
+
 int main(int argc, char **argv)
 {
     long attesa = ATTESA_MAX_PREDEFINITA_MS, assestamento = ASSESTAMENTO_PREDEFINITO_MS;
+    long verifica_ms = VERIFICA_MAX_PREDEFINITA_MS;
+    int con_verifica = 1;
     struct scheda schede[SCHEDE_MAX];
     struct esito e;
     char card[32];
-    int n, i;
+    int n, i, software;
 
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
@@ -435,6 +620,13 @@ int main(int argc, char **argv)
                 fprintf(stderr, "chuwi-gpu-scelta: valore non valido per --assestamento-ms\n");
                 return 2;
             }
+        } else if (!strcmp(argv[i], "--verifica-ms") && i + 1 < argc) {
+            if (numero_ms(argv[++i], &verifica_ms) != 0) {
+                fprintf(stderr, "chuwi-gpu-scelta: valore non valido per --verifica-ms\n");
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--senza-verifica")) {
+            con_verifica = 0;
         } else {
             fprintf(stderr, "chuwi-gpu-scelta: argomento sconosciuto: %s\n", argv[i]);
             return 2;
@@ -449,6 +641,19 @@ int main(int argc, char **argv)
                  schede[i].boot_vga ? ", boot_vga" : "");
     scegli(schede, n, valore_forzato(), &e);
 
+    /* il driver di un produttore deve trovare davvero un dispositivo, altrimenti ripiego */
+    if (con_verifica && strcmp(e.vulkan, VK_SOFTWARE) != 0) {
+        int segnale = 0, esito = verifica_driver(e.vulkan, verifica_ms, &segnale);
+        if (esito == PROVA_OK) {
+            registra("verifica: vulkan.%s.so ha trovato un dispositivo", e.vulkan);
+        } else {
+            motivo_verifica(e.vulkan, esito, segnale, e.motivo, sizeof(e.motivo));
+            registra("verifica fallita: %s", e.motivo);
+            e.vulkan = VK_SOFTWARE;
+        }
+    }
+    software = strcmp(e.vulkan, VK_SOFTWARE) == 0;
+
     if (e.card >= 0)
         snprintf(card, sizeof(card), "/dev/dri/card%d", e.card);
     else
@@ -456,8 +661,11 @@ int main(int argc, char **argv)
 
     registra("scelta: vulkan=%s card=%s (%s)", e.vulkan, card[0] ? card : "-", e.motivo);
     imposta("vulkan", e.vulkan);
-    imposta("card", card);
+    if (card[0]) /* senza scheda la proprieta' non esiste: init non prova a copiarla */
+        imposta("card", card);
     imposta("motivo", e.motivo);
+    imposta("cpuvulkan", software ? CPUVULKAN_SOFTWARE : "0");
+    imposta("fence_inaffidabile", software ? "true" : "false");
     imposta("pronto", "1"); /* sempre per ultima */
     return 0;
 }

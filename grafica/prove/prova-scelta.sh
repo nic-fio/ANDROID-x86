@@ -9,19 +9,29 @@ set -Eeuo pipefail
 SELF=$(readlink -f "$0")
 DIR=$(dirname "$SELF")
 SORGENTE=$DIR/../scelta/gpu_scelta.c
+FINTO=$DIR/driver-finto.c
 CC=${CC:-gcc}
+AOSP=${AOSP:-/media/CHUWI-ANDROID/aosp} # solo per le intestazioni hwvulkan e Vulkan (sola lettura)
+INC=("-I$AOSP/frameworks/native/vulkan/include" "-I$AOSP/hardware/libhardware/include"
+    "-I$AOSP/system/core/libcutils/include" "-I$AOSP/system/core/libsystem/include"
+    "-I$AOSP/external/vulkan-headers/include")
 
 usage() {
     cat <<'EOF'
 uso: prova-scelta.sh
      prova-scelta.sh --help
 
-Compila gpu_scelta.c per il computer di compilazione (-DCHUWI_PROVA -Wall -Wextra -Werror) e lo
+Compila gpu_scelta.c per il computer di compilazione (-DCHUWI_PROVA -Wall -Wextra -Werror; le
+intestazioni hwvulkan e Vulkan si prendono da $AOSP, predefinito /media/CHUWI-ANDROID/aosp) e lo
 esegue su finte cartelle sysfs, una per caso: nessuna scheda, Intel, AMD, Nvidia, virtio-gpu,
 produttore sconosciuto, schermo di base (simpledrm), due schede con ogni regola di scelta,
 uscita di sicurezza (androidboot.hardware.vulkan), scheda che compare in ritardo, nessuna
 scheda per tutto il tempo di attesa. Per ogni caso confronta vendor.chuwi.gpu.vulkan e
-vendor.chuwi.gpu.card con l'atteso e controlla che pronto=1 sia l'ultima riga.
+vendor.chuwi.gpu.card con l'atteso (e cpuvulkan / fence_inaffidabile, coerenti col driver) e
+controlla che pronto=1 sia l'ultima riga; la scelta si prova senza verifica del driver.
+Poi la verifica del driver con un driver Vulkan FINTO (prove/driver-finto.c, compilato qui):
+trova un dispositivo, nessuno, di un altro produttore, istanza che fallisce, apertura che fallisce,
+crash (SIGSEGV), blocco (tempo scaduto), libreria assente, driver forzato senza dispositivo.
 Il binario di prova non e' quello di Android: il ramo CHUWI_PROVA non e' compilato in Android.
 EOF
 }
@@ -36,8 +46,12 @@ esac
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 BIN=$TMP/chuwi-gpu-scelta
-"$CC" -std=gnu11 -Wall -Wextra -Werror -DCHUWI_PROVA -o "$BIN" "$SORGENTE"
+[ -f "$AOSP/frameworks/native/vulkan/include/hardware/hwvulkan.h" ] || { echo "prova-scelta.sh: mancano le intestazioni hwvulkan in $AOSP" >&2; exit 2; }
+"$CC" -std=gnu11 -Wall -Wextra -Werror -DCHUWI_PROVA "${INC[@]}" -o "$BIN" "$SORGENTE" -ldl
 echo "compilato: $BIN"
+FINTODIR=$TMP/driver
+mkdir -p "$FINTODIR"
+"$CC" -std=gnu11 -Wall -Wextra -Werror -shared -fPIC "${INC[@]}" -o "$FINTODIR/finto.so" "$FINTO"
 
 FALLITI=0
 TOTALE=0
@@ -60,15 +74,21 @@ scheda() {
 # prova <nome> <radice> <vulkan atteso> <card atteso o -> [argomenti del programma]
 # Variabile d'ambiente FORZA (facoltativa) = valore di androidboot.hardware.vulkan.
 prova() {
-    local nome=$1 r=$2 vk=$3 card=$4 out ultimo v c
+    local nome=$1 r=$2 vk=$3 card=$4 out ultimo v c cpu fence
     shift 4
     TOTALE=$((TOTALE + 1))
-    out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_FORZA=${FORZA:-} "$BIN" --attesa-ms 0 --assestamento-ms 0 "$@" 2>"$TMP/err") || true
+    out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_FORZA=${FORZA:-} "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica "$@" 2>"$TMP/err") || true
     v=$(sed -n 's/^vendor.chuwi.gpu.vulkan=//p' <<<"$out")
     c=$(sed -n 's/^vendor.chuwi.gpu.card=//p' <<<"$out")
     ultimo=$(tail -n 1 <<<"$out")
     [ "$card" = "-" ] && card=""
-    if [ "$v" = "$vk" ] && [ "$c" = "$card" ] && [ "$ultimo" = "vendor.chuwi.gpu.pronto=1" ]; then
+    # valori coerenti col driver: software -> Vulkan 1.3 e fence inaffidabili; scheda -> neutri
+    cpu=0; fence=false
+    if [ "$vk" = pastel ]; then cpu=4206592; fence=true; fi
+    # senza scheda la proprieta' card non deve esistere (init non deve copiare un valore vuoto)
+    if [ -z "$card" ] && grep -q '^vendor.chuwi.gpu.card=' <<<"$out"; then c="PRESENTE"; fi
+    if [ "$v" = "$vk" ] && [ "$c" = "$card" ] && [ "$ultimo" = "vendor.chuwi.gpu.pronto=1" ] &&
+        grep -qx "vendor.chuwi.gpu.cpuvulkan=$cpu" <<<"$out" && grep -qx "vendor.chuwi.gpu.fence_inaffidabile=$fence" <<<"$out"; then
         printf 'OK     %-58s vulkan=%s card=%s\n' "$nome" "$v" "${c:--}"
     else
         printf 'FALLITO %-57s atteso vulkan=%s card=%s, ottenuto vulkan=%s card=%s ultima riga=%s\n' \
@@ -143,7 +163,7 @@ r=$(nuovo)
 ( sleep 0.6; scheda "$r" 0 $AMD $VGA 1 DP-1:connected ) &
 inizio=$(date +%s%N)
 TOTALE=$((TOTALE + 1))
-out=$(CHUWI_SYSFS_RADICE=$r "$BIN" --attesa-ms 5000 --assestamento-ms 300 2>/dev/null)
+out=$(CHUWI_SYSFS_RADICE=$r "$BIN" --attesa-ms 5000 --assestamento-ms 300 --senza-verifica 2>/dev/null)
 fine=$(( ($(date +%s%N) - inizio) / 1000000 ))
 wait
 if grep -qx 'vendor.chuwi.gpu.vulkan=radeon' <<<"$out" && [ "$fine" -ge 600 ] && [ "$fine" -lt 4000 ]; then
@@ -155,7 +175,7 @@ fi
 r=$(nuovo)
 inizio=$(date +%s%N)
 TOTALE=$((TOTALE + 1))
-out=$(CHUWI_SYSFS_RADICE=$r "$BIN" --attesa-ms 700 --assestamento-ms 300 2>/dev/null)
+out=$(CHUWI_SYSFS_RADICE=$r "$BIN" --attesa-ms 700 --assestamento-ms 300 --senza-verifica 2>/dev/null)
 fine=$(( ($(date +%s%N) - inizio) / 1000000 ))
 if grep -qx 'vendor.chuwi.gpu.vulkan=pastel' <<<"$out" && [ "$fine" -ge 700 ] && [ "$fine" -lt 3000 ]; then
     printf 'OK     %-58s vulkan=pastel dopo %d ms\n' "nessuna scheda per tutta l'attesa" "$fine"
@@ -164,7 +184,55 @@ else
     FALLITI=$((FALLITI + 1))
 fi
 
-# 6. argomenti non validi: errore d'uso (codice 2) e nessuna proprieta'
+# 6. verifica del driver con un driver Vulkan finto
+# verifica <nome> <radice> <vulkan atteso> <frammento del motivo> <nome driver finto> [modo [vendor]]
+# Crea una cartella con vulkan.<driver>.so = driver finto (se il nome e' "-" la cartella e' vuota).
+verifica() {
+    local nome=$1 r=$2 vk=$3 frase=$4 driver=$5 modo=${6:-ok} vendor=${7:-8086} d out v m inizio fine
+    TOTALE=$((TOTALE + 1))
+    d=$(mktemp -d "$TMP/drv.XXXXXX")
+    [ "$driver" = "-" ] || cp "$FINTODIR/finto.so" "$d/vulkan.$driver.so"
+    inizio=$(date +%s%N)
+    out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_DIR_DRIVER=$d CHUWI_PROVA_FORZA=${FORZA:-} FINTO_MODO=$modo FINTO_VENDOR=$vendor \
+        "$BIN" --attesa-ms 0 --assestamento-ms 0 --verifica-ms "${LIMITE:-3000}" 2>"$TMP/err") || true
+    fine=$(( ($(date +%s%N) - inizio) / 1000000 ))
+    v=$(sed -n 's/^vendor.chuwi.gpu.vulkan=//p' <<<"$out")
+    m=$(sed -n 's/^vendor.chuwi.gpu.motivo=//p' <<<"$out")
+    if [ "$v" = "$vk" ] && [[ "$m" == *"$frase"* ]] && [ "$(tail -n 1 <<<"$out")" = "vendor.chuwi.gpu.pronto=1" ]; then
+        printf 'OK     %-58s vulkan=%s (%d ms) motivo="%s"\n' "$nome" "$v" "$fine" "$m"
+    else
+        printf 'FALLITO %-57s atteso vulkan=%s con "%s", ottenuto vulkan=%s motivo="%s"\n' "$nome" "$vk" "$frase" "$v" "$m"
+        sed 's/^/        stderr: /' "$TMP/err"
+        FALLITI=$((FALLITI + 1))
+    fi
+}
+r=$(nuovo); scheda "$r" 0 $INTEL $VGA 1 eDP-1:connected
+verifica "Intel, il driver trova un dispositivo Intel: resta intel" "$r" intel "card0 Intel" intel ok 8086
+verifica "Intel, il driver non trova dispositivi" "$r" pastel "nessun dispositivo trovato" intel nessuno
+verifica "Intel, il dispositivo e' di un altro produttore" "$r" pastel "altro produttore" intel ok 1002
+verifica "Intel, vkCreateInstance fallisce" "$r" pastel "istanza Vulkan non creata" intel istanza
+verifica "Intel, open() dell'HAL fallisce" "$r" pastel "apertura fallita" intel apertura
+verifica "Intel, il driver crasha (SIGSEGV): il servizio sopravvive" "$r" pastel "segnale 11" intel crash
+LIMITE=800 verifica "Intel, il driver si pianta: tempo limite 0,8 s" "$r" pastel "tempo scaduto" intel blocco
+verifica "Intel, libreria del driver assente" "$r" pastel "non caricabile" -
+r=$(nuovo); scheda "$r" 0 $AMD $VGA 1 DP-1:connected
+verifica "AMD, il driver radeon trova un dispositivo AMD" "$r" radeon "card0 AMD" radeon ok 1002
+verifica "AMD, driver radeon che mostra un dispositivo Intel" "$r" pastel "altro produttore" radeon ok 8086
+r=$(nuovo); scheda "$r" 0 $NVIDIA $VGA 1 DP-1:connected
+verifica "Nvidia, il driver nouveau trova un dispositivo Nvidia" "$r" nouveau "card0 Nvidia" nouveau ok 10de
+# prova richiesta: driver forzato intel su una macchina senza scheda Intel (qui AMD)
+r=$(nuovo); scheda "$r" 0 $AMD $VGA 1 DP-1:connected
+FORZA=intel verifica "forzato intel su una AMD: il driver Intel non trova nulla" "$r" pastel "vulkan.intel.so: nessun dispositivo trovato, ripiego software" intel nessuno
+FORZA=intel verifica "forzato intel su una AMD, driver che trova un AMD: altro produttore" "$r" pastel "altro produttore" intel ok 1002
+r=$(nuovo)
+FORZA=intel verifica "forzato intel senza nessuna scheda: ripiego" "$r" pastel "nessun dispositivo trovato" intel nessuno
+# con il driver software non si verifica nulla (e senza cartella dei driver non si ricade in errori)
+r=$(nuovo); scheda "$r" 0 0x1af4 $VGA - Virtual-1:connected
+verifica "virtio-gpu: software, nessuna verifica" "$r" pastel "ripiego software" -
+r=$(nuovo); scheda "$r" 0 $INTEL $VGA 1 eDP-1:connected
+FORZA=pastel verifica "forzato pastel su Intel: nessuna verifica" "$r" pastel "forzato" -
+
+# 7. argomenti non validi: errore d'uso (codice 2) e nessuna proprieta'
 TOTALE=$((TOTALE + 1))
 rc=0
 out=$("$BIN" --attesa-ms abc 2>/dev/null) || rc=$?
