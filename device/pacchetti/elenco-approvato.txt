@@ -1,0 +1,153 @@
+# STATO: PROPOSTA
+#
+# Elenco dei pacchetti dell'immagine CHUWI-ANDROID, in forma leggibile da macchina.
+# È la verità per script/prove/controllo-pacchetti.sh (gate 1.6). Spiegazioni in ELENCO.md.
+# Finché la riga STATO dice PROPOSTA l'elenco non è approvato dall'utente.
+#
+# Sintassi (una voce per riga, commenti con #):
+#   apk:<nome>    nome del file senza .apk (overlay compresi)
+#   apex:<nome>   nome del file senza .apex/.capex
+#   hal:<nome>    eseguibile in */bin/hw/ (servizio HAL)
+#   ... @opz      voce ammessa ma non richiesta (previsto ma non ancora in build, o transitorio)
+#   un * nel nome vale "qualunque testo" (fnmatch)
+#   eccezione <CRITERIO> <tipo>:<nome>   # motivo
+#                 ammette un componente che il controllo altrimenti segnalerebbe come Google,
+#                 proprietario, senza sorgente, firmware o non libero. CRITERI: GOOGLE
+#                 PROPRIETARIO SENZA-SORGENTE FIRMWARE LICENZA; tipi: apk apex hal firmware modulo.
+#                 Approvare l'elenco vuol dire approvare anche le eccezioni.
+
+# ---------------------------------------------------------------- APK: app visibili e servizi di interfaccia
+apk:Chromium                 @opz   # org.chromium.chrome: il nostro Chromium (app/browser/); nome del modulo da confermare
+apk:webview                         # com.android.webview: WebView di sistema (precompilato di AOSP, provvisorio)
+apk:DocumentsUI                     # com.android.documentsui: file manager (anche Downloads: VIEW_DOWNLOADS)
+apk:PackageInstaller                # com.android.packageinstaller: installer di APK
+apk:LatinIME                        # com.android.inputmethod.latin: tastiera a schermo
+apk:Settings                        # com.android.settings: Impostazioni
+apk:Launcher3QuickStep              # com.android.launcher3: launcher con modalità a finestre e Recenti
+apk:SystemUI                        # com.android.systemui: barra di stato, notifiche, Recenti
+apk:PrimoAvvio               @opz   # org.chuwiandroid.primoavvio: maschera di primo avvio (app/primo-avvio/)
+
+# ---------------------------------------------------------------- APK: servizi di sistema indispensabili
+apk:framework-res                   # android: risorse del framework
+apk:SettingsProvider                # com.android.providers.settings
+apk:SettingsIntelligence            # com.android.settings.intelligence: ricerca e suggerimenti delle Impostazioni
+apk:ExternalStorageProvider         # com.android.externalstorage: memoria interna per DocumentsUI
+apk:DownloadProvider                # com.android.providers.downloads (base_system.mk:100)
+apk:ContactsProvider                # com.android.providers.contacts (base_system.mk:91, resta: nessuna app lo usa)
+apk:E2eeContactKeysProvider         # com.android.providers.contactkeys (base_system.mk:105)
+apk:UserDictionaryProvider          # com.android.providers.userdictionary: dizionario della tastiera
+apk:Shell                           # com.android.shell: shell di adb (base_system.mk:285)
+apk:InputDevices                    # com.android.inputdevices: disposizioni di tastiera fisica
+apk:KeyChain                        # com.android.keychain
+apk:CertInstaller                   # com.android.certinstaller
+apk:FusedLocation                   # com.android.location.fused
+apk:NetworkStack                    # com.android.networkstack (base_system.mk:246)
+apk:CaptivePortalLogin              # com.android.captiveportallogin: accesso alle reti Wi-Fi con portale
+apk:VpnDialogs                      # com.android.vpndialogs
+apk:PacProcessor                    # com.android.pacprocessor: proxy automatico
+apk:ProxyHandler                    # com.android.proxyhandler: proxy HTTP di rete
+apk:MtpService                      # com.android.mtp: trasferimento file via USB
+apk:SoundPicker                     # com.android.soundpicker: scelta suoni per le Impostazioni
+apk:StorageManager                  # com.android.storagemanager
+apk:CredentialManager               # com.android.credentialmanager
+apk:IntentResolver                  # com.android.intentresolver (base_system.mk:143)
+apk:TelecomShim                     # com.android.server.telecom: serve anche senza telefono (HFP del Bluetooth)
+apk:ModuleMetadata                  # base_product.mk
+apk:StatementService                # media_system_ext.mk
+apk:CompanionDeviceManager          # media_system.mk
+apk:HTMLViewer                      # media_system.mk
+apk:SecureElement                   # base_system.mk:653
+apk:ExtShared                       # base_system.mk:109
+apk:BackupRestoreConfirmation       # base_system.mk:44
+apk:LocalTransport                  # base_system.mk:225
+apk:WallpaperBackup                 # base_system.mk:490
+apk:DynamicSystemInstallationService # base_system.mk:354
+apk:AppSearchAiSealConfig           # base_system.mk:659
+apk:NavigationBarMode3ButtonOverlay    # navigazione a tre tasti (richiesta dalle Impostazioni)
+apk:NavigationBarModeGesturalOverlay   # navigazione a gesti
+apk:*__auto_generated_*      @opz   # overlay che la build genera da sola per il nostro prodotto
+
+# ---------------------------------------------------------------- APK: telefonia che non si riesce a togliere con certezza
+# Seconda ondata (vedi ELENCO.md): si provano a togliere con CHUWI_SECONDA_ONDATA=true quando
+# la prova d'avvio in QEMU sarà disponibile. Finché non si prova, restano.
+apk:TeleService                     # com.android.phone
+apk:TelephonyProvider               # com.android.providers.telephony
+apk:CarrierConfig                   # com.android.carrierconfig
+
+# ---------------------------------------------------------------- APEX: moduli di sistema aggiornabili (tutti restano)
+apex:com.android.adbd               # adb (acceso in partenza)
+apex:com.android.adservices
+apex:com.android.appsearch
+apex:com.android.art                # runtime Java
+apex:com.android.bt                 # Bluetooth
+apex:com.android.configinfrastructure
+apex:com.android.conscrypt
+apex:com.android.crashrecovery
+apex:com.android.devicelock
+apex:com.android.extservices
+apex:com.android.healthfitness
+apex:com.android.i18n
+apex:com.android.ipsec
+apex:com.android.media
+apex:com.android.media.swcodec
+apex:com.android.mediaprovider
+apex:com.android.neuralnetworks
+apex:com.android.nfcservices
+apex:com.android.npumanager
+apex:com.android.ondevicepersonalization
+apex:com.android.os.statsd
+apex:com.android.permission
+apex:com.android.profiling
+apex:com.android.resolv
+apex:com.android.rkpd
+apex:com.android.runtime
+apex:com.android.scheduling
+apex:com.android.sdkext
+apex:com.android.telephonycore
+apex:com.android.tethering
+apex:com.android.tzdata
+apex:com.android.uprobestats
+apex:com.android.uwb
+apex:com.android.virt
+apex:com.android.webapp
+apex:com.android.wifi
+apex:com.android.apex.cts.shim      # richiesto dai dispositivi con APEX aggiornabili (updatable_apex.mk)
+
+# ---------------------------------------------------------------- APEX di HAL (sistema, vendor)
+apex:com.android.hardware.biometrics.fingerprint.virtual   # base_product.mk
+apex:com.android.hardware.cas                              # base_vendor.mk
+apex:com.android.hardware.power
+apex:com.android.hardware.thermal
+apex:com.android.hardware.vibrator
+apex:com.android.hardware.gatekeeper.nonsecure
+apex:com.android.hardware.dumpstate
+apex:com.android.hardware.contexthub       @opz
+apex:com.android.hardware.rebootescrow     @opz
+apex:com.android.hardware.authsecret       @opz
+apex:com.android.hardware.neuralnetworks   @opz
+
+# ---------------------------------------------------------------- HAL: servizi in */bin/hw/
+hal:android.hardware.wifi-service
+hal:wpa_supplicant
+hal:hostapd
+hal:android.hardware.bluetooth-service.default
+hal:android.hardware.audio.service
+hal:android.hardware.health-service.example
+hal:android.hardware.health.storage-service.default
+hal:android.hardware.security.keymint-service
+hal:android.hardware.drm-service-lazy.clearkey
+hal:android.hardware.usb-service.example
+hal:android.hardware.lights-service.example
+hal:android.hidl.allocator@1.0-service
+hal:android.system.suspend-service                             # sospensione (base_system.mk:31)
+hal:android.hardware.sensors-service.multihal                  @opz   # transitorio, da sostituire con l'HAL IIO
+hal:android.hardware.graphics.composer3-service.ranchu         @opz   # transitorio fino al capitolo 1.5
+hal:android.hardware.graphics.allocator-service.ranchu         @opz   # transitorio fino al capitolo 1.5
+hal:android.hardware.graphics.allocator-service.minigbm        @opz   # transitorio fino al capitolo 1.5
+
+# ---------------------------------------------------------------- eccezioni (componenti segnalati dal controllo ma voluti)
+eccezione SENZA-SORGENTE apk:webview            # WebView precompilato di AOSP (Chromium 145 di Google): provvisorio, sostituito dal nostro
+eccezione SENZA-SORGENTE apk:Chromium           # compilato da noi dai sorgenti ufficiali di Chromium (app/browser/) e importato come precompilato
+eccezione SENZA-SORGENTE apex:com.android.apex.cts.shim   # APEX di prova di AOSP (system/apex/shim/prebuilts), richiesto dal sistema
+eccezione FIRMWARE firmware:*                   # pacchetto completo dei firmware Linux, deciso (FATTIBILITA.md, scelte già prese, capitolo 1.3)
+eccezione LICENZA modulo:linux_firmware_*         # idem (licenze dei produttori dei firmware)
