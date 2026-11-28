@@ -19,6 +19,7 @@ SETTORI_MIB=2048 # settori da 512 byte in 1 MiB
 GUID_ESP=C12A7328-F81F-11D2-BA4B-00A0C93EC93B
 GUID_DATI=0FC63DAF-8483-4772-8E79-3D69D8477DE4
 USERDATA_MIB_PREDEFINITA=1024
+METADATA_MIB_PREDEFINITA=16
 
 usage() {
     cat <<'EOF'
@@ -35,7 +36,9 @@ Costruisce un'immagine disco avviabile da un firmware UEFI (senza Secure Boot), 
                  e le ramdisk (android/)
    2. "super"    partizione dinamica di Android (super.img, non sparsa)
    3. "vbmeta"   se data con --vbmeta
-   4. altre      una per ogni --parte (predefinita: "userdata" vuota da 1024 MiB)
+   4. altre      una per ogni --parte; se non dichiarate si aggiungono "userdata" vuota da
+                 1024 MiB (la formatta Android nel secondo stadio: e' "formattable") e
+                 "metadata" da 16 MiB formattata ext4 qui (il primo stadio non la formatta)
 
 Come Android trova le proprie partizioni: nessun identificativo di disco e' scritto a mano.
 All'immagine si assegna, alla costruzione, un UUID di partizione casuale per la partizione
@@ -47,8 +50,9 @@ su virtio-blk (in QEMU usare -device nvme, virtio-scsi o usb-storage).
 
 Obbligatori:
   --kernel FILE     bzImage con EFI stub (CONFIG_EFI_STUB=y)
-  --initrd FILE     ramdisk, ripetibile; vengono caricate nell'ordine dato (di norma: prima
-                    quella di vendor_boot, poi quella generica di init_boot/boot)
+  --initrd FILE     ramdisk, ripetibile; vengono unite byte per byte nell'ordine dato in un solo
+                    file android/ramdisk.img (di norma: prima quella di vendor_boot, poi quella
+                    generica di init_boot/boot)
   --super FILE      super.img non sparso (se sparso, si converte con simg2img)
   --out FILE        immagine da produrre (se esiste viene sostituita)
 
@@ -57,6 +61,10 @@ Opzionali:
   --parte N=FILE    partizione GPT di nome N con il contenuto di FILE (ripetibile)
   --parte N=MIB     partizione GPT di nome N vuota da MIB mebibyte (ripetibile)
                     Se non si dichiara "userdata", se ne aggiunge una vuota da 1024 MiB.
+                    Se non si dichiara "metadata", se ne aggiunge una da 16 MiB; una "metadata"
+                    vuota (NOME=MIB o automatica) viene formattata ext4, senza root, con mke2fs
+                    (e2fsprogs): la versione 1.47 attiva orphan_file e metadata_csum_seed, che
+                    richiedono un kernel >= 6.5 (il nostro e' 7.3).
   --cmdline TESTO   altri parametri per il kernel, in coda (ripetibile)
   --hardware NOME   aggiunge androidboot.hardware=NOME (nome scelto dal device tree)
   --bootloader FILE binario EFI di systemd-boot
@@ -289,6 +297,28 @@ presente=0
 for n in "${nomi[@]}"; do [ "$n" != "userdata" ] || presente=1; done
 motivo="errore nell'elenco delle partizioni"
 [ "$presente" -eq 1 ] || aggiungi_parte userdata "" "$USERDATA_MIB_PREDEFINITA" || exit 1
+presente=0
+for n in "${nomi[@]}"; do [ "$n" != "metadata" ] || presente=1; done
+[ "$presente" -eq 1 ] || aggiungi_parte metadata "" "$METADATA_MIB_PREDEFINITA" || exit 1
+
+# "metadata" vuota va formattata ext4 qui: il primo stadio di Android non la formatta
+# (first_stage_mount.cpp:375-377 ignora l'errore di una partizione "formattable"). "userdata" vuota
+# invece si lascia vuota: fs_mgr_mount_all (fs_mgr.cpp:1709-1716) la formatta da se' nel secondo
+# stadio se e' "wiped" e il fstab la dichiara formattable.
+trova_mke2fs() {
+    local c
+    for c in "$(command -v mke2fs 2>/dev/null || true)" /sbin/mke2fs /usr/sbin/mke2fs \
+        "${ANDROID_HOST_OUT:+$ANDROID_HOST_OUT/bin/mke2fs}" "$AOSP/out/host/linux-x86/bin/mke2fs"; do
+        if [ -n "$c" ] && [ -x "$c" ]; then echo "$c"; return 0; fi
+    done
+    return 1
+}
+for i in "${!nomi[@]}"; do
+    if [ "${nomi[$i]}" = "metadata" ] && [ -z "${sorgenti[$i]}" ]; then
+        motivo="manca mke2fs (pacchetto Debian e2fsprogs) per formattare la partizione metadata"
+        trova_mke2fs >/dev/null || exit 1
+    fi
+done
 
 # Controllo dei file sparsi prima di cominciare.
 for i in "${!sorgenti[@]}"; do
@@ -395,7 +425,7 @@ mkdir -p "$tmp_dir/loader/entries"
 {
     echo "title   $titolo"
     echo "linux   /android/bzImage"
-    for i in "${!initrd[@]}"; do echo "initrd  /android/ramdisk$((i + 1)).img"; done
+    echo "initrd  /android/ramdisk.img"
     echo "options $cmdline"
 } >"$tmp_dir/loader/entries/android.conf"
 
@@ -405,9 +435,12 @@ MTOOLS_SKIP_CHECK=1 mcopy -i "$mt" "$bootloader" ::/EFI/BOOT/BOOTX64.EFI >>"$REG
 MTOOLS_SKIP_CHECK=1 mcopy -i "$mt" "$tmp_dir/loader/loader.conf" ::/loader/loader.conf >>"$REG" 2>&1
 MTOOLS_SKIP_CHECK=1 mcopy -i "$mt" "$tmp_dir/loader/entries/android.conf" ::/loader/entries/android.conf >>"$REG" 2>&1
 MTOOLS_SKIP_CHECK=1 mcopy -i "$mt" "$kernel" ::/android/bzImage >>"$REG" 2>&1
-for i in "${!initrd[@]}"; do
-    MTOOLS_SKIP_CHECK=1 mcopy -i "$mt" "${initrd[$i]}" "::/android/ramdisk$((i + 1)).img" >>"$REG" 2>&1
-done
+# Le ramdisk si uniscono qui, byte per byte, in un solo file (come fa un bootloader Android) e non
+# con piu' righe "initrd" di systemd-boot: questo le separa con zeri di allineamento, e il
+# decompressore lz4 del kernel, davanti a due flussi lz4 non adiacenti, fallisce
+# ("Initramfs unpacking failed: Decoding failed", misurato).
+cat "${initrd[@]}" >"$tmp_dir/ramdisk.img"
+MTOOLS_SKIP_CHECK=1 mcopy -i "$mt" "$tmp_dir/ramdisk.img" ::/android/ramdisk.img >>"$REG" 2>&1
 
 # Partizioni di Android: si copia il contenuto all'offset giusto (i vuoti restano a zero).
 inizio_mib=$((1 + esp_mib))
@@ -427,6 +460,13 @@ for i in "${!nomi[@]}"; do
         fi
         dd if="$s" of="$tmp_out" bs=1M seek="$inizio_mib" conv=notrunc,sparse status=none >>"$REG" 2>&1
         rm -f "$tmp_dir/${nomi[$i]}.raw"
+    elif [ "${nomi[$i]}" = "metadata" ]; then
+        # ext4 dentro il file all'offset della partizione, senza root. mke2fs 1.47 attiva
+        # orphan_file e metadata_csum_seed: richiedono un kernel >= 6.5 (il nostro e' 7.3).
+        mke2fs=$(trova_mke2fs)
+        motivo="formattazione ext4 di metadata con $mke2fs non riuscita (vedere il registro)"
+        "$mke2fs" -t ext4 -q -F -E "offset=$((inizio_mib * MIB))" "$tmp_out" "${mibs[$i]}M" >>"$REG" 2>&1
+        say "metadata: formattata ext4 con $mke2fs"
     fi
     inizio_mib=$((inizio_mib + mibs[i]))
 done

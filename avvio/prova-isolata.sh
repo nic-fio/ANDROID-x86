@@ -176,7 +176,7 @@ cerca() { # descrizione, espressione: vera se la riga c'e'; scrive l'esito nel r
 esito=0
 cerca "il firmware avvia il disco (BdsDxe starting Boot0001)" 'BdsDxe: starting Boot0001' || esito=1
 cerca "il menu di systemd-boot mostra la voce \"$titolo\"" "$titolo" || esito=1
-cerca "il kernel riceve initrd=\\android\\ramdisk1.img" 'Command line: initrd=\\android\\ramdisk1.img' || esito=1
+cerca "il kernel riceve initrd=\\android\\ramdisk.img" 'Command line: initrd=\\android\\ramdisk.img' || esito=1
 cerca "il kernel riceve androidboot.boot_part_uuid=$uuid" "Command line:.*androidboot.boot_part_uuid=$uuid" || esito=1
 cerca "il kernel riconosce le partizioni GPT (nvme0n1: p1 p2 p3)" 'nvme0n1: p1 p2 p3' || esito=1
 cerca "il kernel disimpacchetta la ramdisk" 'Unpacking initramfs\|Trying to unpack rootfs image as initramfs' || esito=1
