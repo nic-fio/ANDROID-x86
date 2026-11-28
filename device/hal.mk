@@ -39,10 +39,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     android.hardware.drm-service-lazy.clearkey
 
-# Bluetooth: HAL predefinito sopra l'interfaccia standard del kernel, più l'audio A2DP software.
+# Bluetooth: HAL predefinito sopra l'interfaccia standard del kernel. L'audio Bluetooth software
+# (IBluetoothAudioProviderFactory) arriva già dentro com.android.hardware.audio: aggiungere anche
+# android.hardware.bluetooth.audio-impl lo dichiara due volte e il controllo VINTF fallisce.
 PRODUCT_PACKAGES += \
-    android.hardware.bluetooth-service.default \
-    android.hardware.bluetooth.audio-impl
+    android.hardware.bluetooth-service.default
 
 # Wi-Fi: solo i componenti standard.
 PRODUCT_PACKAGES += \
