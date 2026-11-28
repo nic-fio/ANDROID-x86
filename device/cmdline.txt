@@ -1,0 +1,1 @@
+androidboot.hardware=chuwiandroid androidboot.selinux=permissive security=selinux

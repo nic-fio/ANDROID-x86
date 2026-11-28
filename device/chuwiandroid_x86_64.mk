@@ -1,0 +1,109 @@
+#
+# CHUWI-ANDROID - prodotto chuwiandroid_x86_64 (bersaglio: chuwiandroid_x86_64-aosp_current-userdebug).
+#
+# Dispositivo generico x86_64, solo 64 bit, nessun valore legato a un modello di macchina.
+# Punto di partenza: le descrizioni di dispositivo delle macchine virtuali di riferimento di AOSP
+# (device/generic/goldfish, device/google/cuttlefish), da cui si prende solo il necessario.
+#
+# FRAMMENTI (come agganciare un componente senza toccare questo file)
+# -------------------------------------------------------------------
+# Alla fine di questo file vengono incluse da sole, in ordine alfabetico, tutte le copie di
+#     device/chuwiandroid/x86_64/*/frammento-prodotto.mk
+#     vendor/chuwiandroid/*/frammento-prodotto.mk
+# Sono incluse con "include" (non con inherit-product), alla fine, dopo tutto ciò che ereditiamo:
+# un frammento può quindi aggiungere (PRODUCT_PACKAGES += ...) e anche togliere
+# (PRODUCT_PACKAGES := $(filter-out ...)) pacchetti già ereditati.
+# Un frammento contiene solo assegnazioni di variabili PRODUCT_* (e inherit-product se serve),
+# niente regole. Lo stesso per le variabili BOARD_* nel file frammento-board.mk (vedi
+# chuwiandroid_x86_64/BoardConfig.mk).
+# Percorsi: tutti relativi alla radice di AOSP (device/..., vendor/...).
+#
+# Regole SELinux: la cartella "sepolicy/" di ogni componente (stessi percorsi dei frammenti,
+# cioè device/chuwiandroid/x86_64/<nome>/sepolicy e vendor/chuwiandroid/<nome>/sepolicy) viene
+# aggiunta da sola a BOARD_VENDOR_SEPOLICY_DIRS.
+# Manifest VINTF: ogni file <nome>/manifest/*.xml viene aggiunto da solo a DEVICE_MANIFEST_FILE
+# (radice <manifest version="1.0" type="device"> senza target-level); i servizi che portano un
+# proprio vintf_fragments nel modulo non hanno bisogno di nulla.
+#
+
+CHUWI_DEVICE_DIR := device/chuwiandroid/x86_64
+
+PRODUCT_USE_DYNAMIC_PARTITIONS := true
+
+$(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
+
+# --- Prodotto base di AOSP ---------------------------------------------------------------
+# Solo ciò che definisce un prodotto x86_64 a 64 bit (core_64_bit_only.mk sopra). Di proposito
+# NON si ereditano i prodotti monolitici di AOSP (generic_system.mk, handheld_*.mk,
+# aosp_product.mk, telephony_*.mk, né quelli di goldfish): in questo AOSP un pacchetto
+# ereditato non si può più togliere. L'elenco dei pacchetti (strati media_*.mk, app, servizi) lo
+# costruisce in positivo device/pacchetti/frammento-prodotto.mk (binario 1-G, fase 1.6),
+# incluso in fondo a questo file; qui stanno solo HAL, grafica/audio di partenza e proprietà.
+
+# Le partizioni dinamiche prendono la dimensione dal contenuto (come generic_system.mk).
+PRODUCT_USE_DYNAMIC_PARTITION_SIZE := true
+# Ogni pacchetto con risorse deve avere il suo overlay a tempo di compilazione (come generic_system.mk).
+PRODUCT_ENFORCE_RRO_TARGETS := *
+
+# Provisioning: finché la maschera di primo avvio (app/primo-avvio) non è nella build, Provision
+# di AOSP segna il dispositivo come configurato (DEVICE_PROVISIONED / USER_SETUP_COMPLETE).
+# Il frammento di 1-G aggiunge a PRODUCT_PACKAGES il contenuto di CHUWI_PACCHETTI_EXTRA;
+# quando arriva PrimoAvvio si sostituisce qui (o nel frammento di app/primo-avvio).
+CHUWI_PACCHETTI_EXTRA ?= Provision
+
+# Dimensioni dell'heap di ART per la classe di memoria dichiarata (minimo 4 GB di RAM).
+$(call inherit-product-if-exists, frameworks/native/build/phone-xhdpi-4096-dalvik-heap.mk)
+
+# Nome del prodotto: è l'identità della distribuzione, non di una macchina.
+PRODUCT_NAME := chuwiandroid_x86_64
+PRODUCT_DEVICE := chuwiandroid_x86_64
+PRODUCT_BRAND := ChuwiAndroid
+PRODUCT_MODEL := ChuwiAndroid x86_64
+PRODUCT_MANUFACTURER := ChuwiAndroid
+PRODUCT_CHARACTERISTICS := tablet
+
+# Come cuttlefish per Android 17: livello di rilascio 37 (livello VINTF 202604).
+PRODUCT_SHIPPING_API_LEVEL := 37
+VENDOR_SECURITY_PATCH = $(PLATFORM_SECURITY_PATCH)
+
+# Il prodotto installa file di sistema fuori dall'elenco chiuso di generic_system.mk
+# (SystemUI, Launcher e simili stanno in system_ext/product): controllo in modalità "relaxed",
+# come fanno i prodotti goldfish.
+PRODUCT_ENFORCE_ARTIFACT_PATH_REQUIREMENTS := relaxed
+
+TARGET_USES_MKE2FS := true
+PRODUCT_COMPRESSED_APEX := false
+# ART: garbage collector con userfaultfd (il kernel 7.3 lo ha; vedi analisi/g-kernel.md).
+PRODUCT_ENABLE_UFFD_GC := true
+
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.incremental.enable=false \
+    persist.sys.zram_enabled=1 \
+    wifi.interface=wlan0
+
+# Funzioni software dichiarate; quelle hardware (tocco, sensori, Wi-Fi, ...) le dichiara ogni
+# componente col proprio frammento, perché dipendono da ciò che il componente porta.
+PRODUCT_COPY_FILES += \
+    $(CHUWI_DEVICE_DIR)/chuwiandroid_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/chuwiandroid_core_hardware.xml
+
+# Avvio: file init del dispositivo (letto perché androidboot.hardware=chuwiandroid).
+PRODUCT_COPY_FILES += \
+    $(CHUWI_DEVICE_DIR)/init.chuwiandroid.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.chuwiandroid.rc
+
+# --- Pezzi del dispositivo ---------------------------------------------------------------
+$(call inherit-product, $(CHUWI_DEVICE_DIR)/kernel-aosp-prodotto.mk)
+$(call inherit-product, $(CHUWI_DEVICE_DIR)/hal.mk)
+
+# Grafica e audio di partenza (software / stub): si spengono da soli quando esiste il frammento
+# del componente vero (binario 1-F per la grafica, 3-C per l'audio), che allora se ne occupa
+# per intero. Il nome della cartella del componente è quello di sincronizza.sh:
+# grafica/ -> vendor/chuwiandroid/grafica, hal/audio/ -> vendor/chuwiandroid/audio.
+ifeq ($(wildcard vendor/chuwiandroid/grafica/frammento-prodotto.mk),)
+$(call inherit-product, $(CHUWI_DEVICE_DIR)/grafica-software.mk)
+endif
+ifeq ($(wildcard vendor/chuwiandroid/audio/frammento-prodotto.mk),)
+$(call inherit-product, $(CHUWI_DEVICE_DIR)/audio-stub.mk)
+endif
+
+# --- Frammenti degli altri componenti (sempre per ultimi) --------------------------------
+include $(sort $(wildcard $(CHUWI_DEVICE_DIR)/*/frammento-prodotto.mk vendor/chuwiandroid/*/frammento-prodotto.mk))

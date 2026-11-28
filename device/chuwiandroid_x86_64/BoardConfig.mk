@@ -1,0 +1,111 @@
+#
+# CHUWI-ANDROID - configurazione della scheda (BOARD_*) del dispositivo generico x86_64.
+#
+# Questo file sta in una sottocartella col nome di TARGET_DEVICE perché
+# build/make/core/board_config.mk cerca device/*/<TARGET_DEVICE>/BoardConfig.mk (profondità
+# massima 4) e il nome "x86_64" sarebbe ambiguo con device/generic/x86_64.
+#
+# Frammenti: alla fine vengono incluse da sole, in ordine alfabetico, le copie di
+#     device/chuwiandroid/x86_64/*/frammento-board.mk
+#     vendor/chuwiandroid/*/frammento-board.mk
+# (variabili BOARD_*; stesso schema di frammento-prodotto.mk, vedi chuwiandroid_x86_64.mk).
+#
+
+CHUWI_DEVICE_DIR := device/chuwiandroid/x86_64
+
+# --- Processore: x86-64 di base, senza istruzioni opzionali (generico per costruzione) ----
+TARGET_CPU_ABI := x86_64
+TARGET_ARCH := x86_64
+TARGET_ARCH_VARIANT := x86_64
+TARGET_2ND_ARCH_VARIANT := x86_64
+
+# Base comune dei prodotti "generici" di AOSP (stessa di goldfish): sistema ext4, partizione
+# metadata, nessun kernel compilato da AOSP (arriva da kernel-aosp-*.mk, poi dalla fase 1.2).
+include build/make/target/board/BoardConfigGsiCommon.mk
+
+TARGET_BOOTLOADER_BOARD_NAME := chuwiandroid
+NUM_FRAMEBUFFER_SURFACE_BUFFERS := 3
+
+# --- Niente verified boot (analisi/g-kernel.md: "niente AVB al primo giro") ----------------
+BOARD_AVB_ENABLE := false
+BOARD_AVB_ROLLBACK_INDEX :=
+BOARD_AVB_BOOT_KEY_PATH :=
+BOARD_AVB_BOOT_ALGORITHM :=
+BOARD_AVB_BOOT_ROLLBACK_INDEX :=
+BOARD_AVB_BOOT_ROLLBACK_INDEX_LOCATION :=
+BOARD_AVB_SYSTEM_KEY_PATH :=
+BOARD_AVB_SYSTEM_ALGORITHM :=
+BOARD_AVB_SYSTEM_ROLLBACK_INDEX :=
+BOARD_AVB_SYSTEM_ROLLBACK_INDEX_LOCATION :=
+BOARD_AVB_SYSTEM_ADD_HASHTREE_FOOTER_ARGS :=
+
+# --- Immagini ----------------------------------------------------------------------------
+# Le immagini non sono "sparse": QEMU e gli strumenti di scrittura le leggono come sono.
+TARGET_USERIMAGES_SPARSE_EXT_DISABLED := true
+TARGET_USERIMAGES_SPARSE_F2FS_DISABLED := true
+
+# Nessun doppio slot (A/B): la live non ha la doppia serie di partizioni; il boot HAL
+# "da telefono" non si dichiara (FATTIBILITA.md voce b).
+AB_OTA_UPDATER := none
+AB_OTA_PARTITIONS :=
+BOARD_USES_SYSTEM_OTHER_ODEX :=
+
+# Partizioni dinamiche dentro "super". La capienza è una soglia per l'immagine intera di AOSP
+# (il riferimento ne richiede 2,5 GiB), non legata a una macchina; si può alzare dalla riga di
+# comando con CHUWIANDROID_DYNAMIC_PARTITIONS_SIZE (in byte) e va scesa dalla fase 1.6.
+CHUWIANDROID_DYNAMIC_PARTITIONS_SIZE ?= 3221225472
+BOARD_BUILD_SUPER_IMAGE_BY_DEFAULT := true
+# "super" = gruppo + 8 MiB di metadati (stesso schema di goldfish).
+BOARD_SUPER_PARTITION_SIZE := $(shell expr $(CHUWIANDROID_DYNAMIC_PARTITIONS_SIZE) + 8388608)
+BOARD_SUPER_PARTITION_GROUPS := chuwiandroid_dynamic_partitions
+BOARD_CHUWIANDROID_DYNAMIC_PARTITIONS_SIZE := $(CHUWIANDROID_DYNAMIC_PARTITIONS_SIZE)
+BOARD_CHUWIANDROID_DYNAMIC_PARTITIONS_PARTITION_LIST := \
+    system \
+    system_dlkm \
+    system_ext \
+    product \
+    vendor
+
+# File system delle partizioni di sola lettura: ext4 come nel riferimento; erofs (più compatto,
+# utile per caricare tutto in RAM) è da valutare dalla fase 2.1 cambiando solo questa variabile.
+BOARD_EROFS_PCLUSTER_SIZE ?= 16384
+CHUWIANDROID_RO_PARTITION_FS ?= ext4
+BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := $(CHUWIANDROID_RO_PARTITION_FS)
+BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := $(CHUWIANDROID_RO_PARTITION_FS)
+TARGET_COPY_OUT_PRODUCT := product
+BOARD_PRODUCTIMAGE_FILE_SYSTEM_TYPE := $(CHUWIANDROID_RO_PARTITION_FS)
+TARGET_COPY_OUT_SYSTEM_EXT := system_ext
+BOARD_SYSTEM_EXTIMAGE_FILE_SYSTEM_TYPE := $(CHUWIANDROID_RO_PARTITION_FS)
+BOARD_USES_SYSTEM_DLKMIMAGE := true
+BOARD_SYSTEM_DLKMIMAGE_FILE_SYSTEM_TYPE := erofs
+TARGET_COPY_OUT_SYSTEM_DLKM := system_dlkm
+
+# Immagine dei dati preparata (primo avvio dei provini); il file system vero lo crea/controlla
+# l'avvio (fstab: formattable).
+BOARD_USERDATAIMAGE_PARTITION_SIZE := 1073741824
+BOARD_FLASH_BLOCK_SIZE := 512
+
+# vendor_boot (intestazione versione 4): ramdisk del fornitore con fstab e moduli di avvio.
+BOARD_INCLUDE_DTB_IN_BOOTIMG := false
+BOARD_BOOT_HEADER_VERSION := 4
+BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
+BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE := 0x06000000
+BOARD_RAMDISK_USE_LZ4 := true
+
+# --- Wi-Fi: solo i componenti standard (wpa_supplicant, hostapd, wificond) su nl80211, ------
+# nessun HAL Wi-Fi del fornitore (FATTIBILITA.md voce b). Niente BOARD_WLAN_DEVICE.
+BOARD_WPA_SUPPLICANT_DRIVER := NL80211
+BOARD_HOSTAPD_DRIVER := NL80211
+WPA_SUPPLICANT_VERSION := VER_0_8_X
+
+# --- Kernel: per ora quello già pronto di AOSP (sostituito dalla fase 1.2) -----------------
+include $(CHUWI_DEVICE_DIR)/kernel-aosp-board.mk
+
+# --- Manifest VINTF, regole SELinux, frammenti --------------------------------------------
+DEVICE_MANIFEST_FILE += $(CHUWI_DEVICE_DIR)/manifest.xml
+DEVICE_MANIFEST_FILE += $(sort $(wildcard $(CHUWI_DEVICE_DIR)/*/manifest/*.xml vendor/chuwiandroid/*/manifest/*.xml))
+
+BOARD_VENDOR_SEPOLICY_DIRS += $(CHUWI_DEVICE_DIR)/sepolicy
+BOARD_VENDOR_SEPOLICY_DIRS += $(sort $(wildcard $(CHUWI_DEVICE_DIR)/*/sepolicy vendor/chuwiandroid/*/sepolicy))
+
+include $(sort $(wildcard $(CHUWI_DEVICE_DIR)/*/frammento-board.mk vendor/chuwiandroid/*/frammento-board.mk))
