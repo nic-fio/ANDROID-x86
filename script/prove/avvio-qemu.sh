@@ -36,6 +36,7 @@ SLOT_CACHE=4
 SLOT_DATI=5
 SLOT_CHIAVE=6
 SLOT_RETE=10
+SVEGLIO=${QEMU_SVEGLIO:-1} # 1 = tiene sveglio il guest durante la prova (vedere --help)
 
 usage() {
     cat <<'EOF'
@@ -64,11 +65,13 @@ Dischi, due schemi:
  b) altrimenti, se c'e' super.img (il nostro bersaglio), un solo disco GPT che il banco compone
   da se' in .run/avvio.img (sfdisk + dd, senza root) con tre partizioni dai nomi GPT esatti:
   "super" (da super.img; se sparso, convertito con simg2img), "metadata" (vuota, QEMU_METADATA_MB,
-  predefinito 16) e "userdata" (da userdata.img se c'e', altrimenti vuota; almeno QEMU_DATA_MB,
+  predefinito 16, formattata ext4 dal banco) e "userdata" (da userdata.img se c'e', altrimenti vuota; almeno QEMU_DATA_MB,
   predefinito 1024). Collegato allo slot 3 col tipo di QEMU_DISCO_TIPO.
 I prodotti non vengono mai modificati: ogni disco e' un overlay qcow2 in
 /media/CHUWI-ANDROID/log/avvio-qemu-<porta>.run/, cancellato allo spegnimento.
 Il guest deve avere adbd in ascolto su TCP (porta 5555, vedere QEMU_ADB_GUEST).
+Dopo "AVVIO: SI" il registro riporta, se adb risponde, "In primo piano: <attivita'>" (solo
+informativo, non cambia l'esito).
 
 Modo 2 (fase 1.4): --disco <immagine> --uefi avvia una sola immagine disco con firmware UEFI
 (OVMF), senza kernel passato a mano. Cerca /usr/share/OVMF/OVMF_CODE_4M.fd (+ OVMF_VARS_4M.fd),
@@ -97,6 +100,13 @@ Variabili d'ambiente (valore predefinito fra parentesi):
                           vale per il solo disco di sistema (gli altri restano virtio) e con
                           usb o sata androidboot.boot_devices non viene scritto
   QEMU_VGA (std)          scheda video (-vga); "none" per toglierla
+  QEMU_SVEGLIO (1)        1 = tiene sveglio il guest: finche' sys.boot_completed non e' letto, ogni
+                          giro d'attesa (circa 5 s) manda dal monitor di QEMU un tasto ("sendkey
+                          shift", e "system_wakeup" se il guest risulta sospeso), anche se adb non
+                          risponde ancora; poi via adb "svc power stayon true", "input keyevent
+                          KEYCODE_WAKEUP" e "wm dismiss-keyguard", e solo dopo la schermata. E'
+                          un'impostazione della prova, non dell'immagine (vale fino allo spegnimento
+                          del guest). 0 = niente di tutto questo (per provare la sospensione).
   QEMU_PORTA_ADB (5575)   porta locale inoltrata alla porta adb del guest
   QEMU_ADB_GUEST (5555)   porta adb del guest
   QEMU_PIDFILE            file del pid (predefinito: log/avvio-qemu-<porta>.pid); lo stato
@@ -487,6 +497,14 @@ componi_disco_gpt() {
     } >"$RUN/gpt.sfdisk"
     sfdisk --no-reread --no-tell-kernel "$out" <"$RUN/gpt.sfdisk" >>"$REG" 2>&1 ||
         { motivo="scrittura della tabella GPT con sfdisk non riuscita (vedere il registro)"; return 1; }
+    # metadata: il primo stadio di Android non la formatta, quindi la si formatta ext4 qui, dentro il
+    # file all'offset della partizione (senza root). mke2fs del sistema, altrimenti quello di AOSP.
+    mke2fs=$(command -v mke2fs 2>/dev/null || true)
+    [ -n "$mke2fs" ] || mke2fs=$LAVORO/aosp/out/host/linux-x86/bin/mke2fs
+    [ -x "$mke2fs" ] || { motivo="mke2fs non trovato (ne' nel sistema ne' in AOSP): serve a formattare metadata"; return 1; }
+    "$mke2fs" -t ext4 -q -F -E "offset=$(((1 + mib_super) * 1048576))" "$out" "${mib_meta}M" >>"$REG" 2>&1 ||
+        { motivo="formattazione ext4 di metadata con $mke2fs non riuscita (vedere il registro)"; return 1; }
+    say "Partizione metadata formattata ext4 con $mke2fs"
     dd if="$super" of="$out" bs=1M seek=1 conv=notrunc,sparse status=none >>"$REG" 2>&1 ||
         { motivo="copia di super nel disco GPT non riuscita"; return 1; }
     if [ -n "$dati" ]; then
@@ -677,6 +695,13 @@ while [ "$SECONDS" -lt "$attesa" ]; do
         motivo="QEMU si e' fermato prima di completare l'avvio ($(indizio_console); vedere il registro)"
         exit 1
     fi
+    if [ "$SVEGLIO" = 1 ]; then
+        # attivita' utente dal monitor: funziona anche se adb non e' ancora raggiungibile
+        monitor "sendkey shift" >/dev/null 2>&1 || true
+        case "$(monitor "info status" 2>/dev/null || true)" in
+            *suspended*) monitor "system_wakeup" >/dev/null 2>&1 || true; say "Guest sospeso: mandato system_wakeup" ;;
+        esac
+    fi
     timeout 5 "$ADB" connect "$SERIALE_ADB" >/dev/null 2>&1 || true
     if [ "$(timeout 15 "$ADB" -s "$SERIALE_ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n' || true)" = "1" ]; then
         avviato=1
@@ -689,6 +714,14 @@ motivo="tempo scaduto: avvio non completato entro ${attesa}s ($(indizio_console)
 
 # --- Schermata ---
 say "Avvio completato dopo ${SECONDS}s."
+if [ "$SVEGLIO" = 1 ]; then
+    say "Guest tenuto sveglio (QEMU_SVEGLIO=1): stayon, wakeup, dismiss-keyguard"
+    for cmd in "svc power stayon true" "input keyevent KEYCODE_WAKEUP" "wm dismiss-keyguard"; do
+        timeout 20 "$ADB" -s "$SERIALE_ADB" shell "$cmd" >>"$REG" 2>&1 || say "AVVISO: \"$cmd\" non riuscito"
+    done
+else
+    say "Guest lasciato libero di sospendersi (QEMU_SVEGLIO=0)"
+fi
 sleep 10 # lascia assestare la schermata iniziale
 png=$LOG/$NOME-$data.png
 if timeout 30 "$ADB" -s "$SERIALE_ADB" exec-out screencap -p >"$png" 2>>"$REG" && [ -s "$png" ] &&
@@ -700,6 +733,11 @@ else
     rm -f "$png"
     say "AVVISO: schermata non riuscita (l'avvio e' comunque completato)"
 fi
+
+# Informazione, non cambia l'esito: attivita' in primo piano.
+primo_piano=$(timeout 20 "$ADB" -s "$SERIALE_ADB" shell "dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'" 2>/dev/null |
+    tr -d '\r' | sed 's/^ *//' | head -1 || true)
+say "In primo piano: ${primo_piano:-(non rilevata)}"
 
 finale=1
 echo "FINITO OK" >"$STATO"
