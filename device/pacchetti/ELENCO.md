@@ -128,6 +128,11 @@ Totale: 14 + 10 + 6 + 3 + 1 + 4 + 13 + 62 = 113. Il resto del riferimento (233 �
 
 ## 7. Dubbi su cui deve decidere lei
 
+Decisioni dell'utente del 2026-11-28 (l'elenco resta PROPOSTA fino all'approvazione complessiva, gate 1.6):
+- dubbio 1, terminale: si sceglie un terminale libero già esistente (non uno scritto da noi); quale, si decide nel capitolo 4 (fase 4.3) su un confronto fra i candidati;
+- dubbio 6, accessibilità: `AccessibilityMenu` per ora resta fuori;
+- dubbio 3, motore del telefono: d'accordo a provare a toglierlo (`CHUWI_SECONDA_ONDATA=true`) appena c'è un'immagine che si avvia.
+
 1. **Terminale.** Fra le app di base concordate c'era un terminale, ma AOSP non ne ha uno semplice: c'è solo `TerminalApp` in `packages/modules/Virtualization`, che avvia una macchina virtuale Linux (AVF), non adatta. Per ora **fuori**. Strade: scriverne uno nostro (app ad hoc), installarne uno da APK, o accontentarsi di `adb shell`.
 2. **WebView e Chromium.** `webview` è un binario di Google (precompilato) e il controllo lo segnala: l'elenco lo ammette per ora. Va bene tenerlo così fino al nostro Chromium? Il nome del modulo del nostro browser va confermato.
 3. **Seconda ondata della telefonia.** `TeleService`, `TelephonyProvider` e `CarrierConfig` sono il motore del telefono: senza modem non servono, ma senza provare l'avvio non si può dire che il sistema parta senza. Restano; quando c'è la prova d'avvio si impostano `CHUWI_SECONDA_ONDATA=true` e si prova a toglierli (si toglieranno anche dall'elenco).
