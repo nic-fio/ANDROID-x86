@@ -232,11 +232,19 @@ lavoratore() {
         # AOSP ha gia' dei moduli prebuilt_firmware (external/linux-firmware, un sottoinsieme scelto
         # da Google per le macchine comuni): i loro file escono da questa lista (kati rifiuta due
         # regole per lo stesso file) e i moduli si aggiungono a PRODUCT_PACKAGES (firmware.moduli-aosp).
-        python3 -I - "$LAVORO/aosp/external/linux-firmware" "$DEST/firmware.tutti" "$DEST/firmware.moduli-aosp" "$DEST/firmware.di-aosp" <<'PYEOF'
+        python3 -I - "$LAVORO/aosp" "$DEST/firmware.tutti" "$DEST/firmware.moduli-aosp" "$DEST/firmware.di-aosp" <<'PYEOF'
 import glob, re, sys
-dir_aosp, tutti, out_moduli, out_file = sys.argv[1:5]
+radice, tutti, out_moduli, out_file = sys.argv[1:5]
 moduli, file_aosp = [], set()
-for bp in sorted(glob.glob(dir_aosp + "/*/Android.bp")):
+# destinazioni che i moduli Soong installano in vendor/firmware (alcune hanno un nome diverso
+# dal file sorgente, come gli alias di iwlwifi): fonte piu' sicura, esiste dopo una prima
+# configurazione dell'albero; in mancanza, solo i percorsi dei sorgenti dai file Android.bp.
+for mk in glob.glob(radice + "/out/soong/installs-*.mk"):
+    for riga in open(mk, errors="replace"):
+        m = re.match(r"out/target/product/[^/]+/vendor/firmware/(.+?):", riga)
+        if m:
+            file_aosp.add(m.group(1))
+for bp in sorted(glob.glob(radice + "/external/linux-firmware/*/Android.bp")):
     for blocco in re.findall(r"prebuilt_firmware\s*\{(.*?)\n\}", open(bp).read(), re.S):
         m = re.search(r'name:\s*"([^"]+)"', blocco)
         srcs = re.search(r"srcs:\s*\[(.*?)\]", blocco, re.S)
