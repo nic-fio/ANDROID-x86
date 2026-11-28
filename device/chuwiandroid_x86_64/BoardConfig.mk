@@ -67,10 +67,12 @@ BOARD_CHUWIANDROID_DYNAMIC_PARTITIONS_PARTITION_LIST := \
     product \
     vendor
 
-# File system delle partizioni di sola lettura: ext4 come nel riferimento; erofs (più compatto,
-# utile per caricare tutto in RAM) è da valutare dalla fase 2.1 cambiando solo questa variabile.
+# File system delle partizioni di sola lettura: erofs (compresso). Misurato il 2026-11-28 con
+# kernel 7.3, moduli e firmware Linux: con ext4 le partizioni occupano circa 3,6 GiB (non entrano
+# nei 3 GiB di super), con erofs circa 2,9 GiB, e l'avvio regge. Per tornare a ext4 basta questa
+# variabile, insieme a una CHUWIANDROID_DYNAMIC_PARTITIONS_SIZE più grande.
 BOARD_EROFS_PCLUSTER_SIZE ?= 16384
-CHUWIANDROID_RO_PARTITION_FS ?= ext4
+CHUWIANDROID_RO_PARTITION_FS ?= erofs
 BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := $(CHUWIANDROID_RO_PARTITION_FS)
 BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := $(CHUWIANDROID_RO_PARTITION_FS)
 TARGET_COPY_OUT_PRODUCT := product
