@@ -102,7 +102,9 @@ BOARD_HOSTAPD_DRIVER := NL80211
 WPA_SUPPLICANT_VERSION := VER_0_8_X
 
 # --- Kernel: per ora quello già pronto di AOSP (sostituito dalla fase 1.2) -----------------
+ifeq ($(call chuwi-ha-frammento,moduli),)
 include $(CHUWI_DEVICE_DIR)/kernel-aosp-board.mk
+endif
 
 # --- Manifest VINTF, regole SELinux, frammenti --------------------------------------------
 DEVICE_MANIFEST_FILE += $(CHUWI_DEVICE_DIR)/manifest.xml

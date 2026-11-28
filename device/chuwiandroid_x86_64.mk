@@ -93,7 +93,10 @@ PRODUCT_COPY_FILES += \
     $(CHUWI_DEVICE_DIR)/init.chuwiandroid.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.chuwiandroid.rc
 
 # --- Pezzi del dispositivo ---------------------------------------------------------------
+# Kernel provvisorio di AOSP: si spegne da solo quando c'è il componente "moduli" (kernel nostro, fasi 1.2-1.3).
+ifeq ($(call chuwi-ha-frammento,moduli),)
 $(call inherit-product, $(CHUWI_DEVICE_DIR)/kernel-aosp-prodotto.mk)
+endif
 $(call inherit-product, $(CHUWI_DEVICE_DIR)/hal.mk)
 
 # Grafica e audio di partenza (software / stub): si spengono da soli quando esiste il frammento
