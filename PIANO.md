@@ -6,7 +6,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 
 ## Punto di ripresa
 
-- **Capitolo 0 chiuso il 2026-11-28** con l'OK dell'utente. Prossimo passo: apertura del capitolo 1, che comincia dalla fase 1.0 (blocco saltuario dell'emulatore), aggiunta su indicazione dell'utente; il testo del suo gate aspetta l'approvazione.
+- **Capitolo 0 chiuso il 2026-11-28** con l'OK dell'utente. Prossimo passo: apertura del capitolo 1, che comincia dalla fase 1.0 (blocco saltuario dell'emulatore), aggiunta su indicazione dell'utente e approvata il 2026-11-28.
 - Capitolo 0 aperto il 2026-11-27. Fase 0.1 chiusa: server pronto, progetto sotto git.
 - Prima ondata conclusa: le sei analisi (parte in rete) sono consegnate in `analisi/`. Manca, per ciascuna, la verifica sui sorgenti scaricati (seconda ondata, dopo la 0.3) e il verdetto in `FATTIBILITA.md`.
 - Decisioni dell'utente già prese (2026-11-27): firmware, si riusano quelli di Linux (pacchetto linux-firmware); chiavi di sicurezza solo in software, accettato.
@@ -277,7 +277,7 @@ Sei binari partono insieme all'apertura; 1-D li segue. Il kernel (1-C) si compil
 
 **Ordine di integrazione**: 1-A + 1-B → gate 1.1; poi 1-C → gate 1.2; 1-D → 1.3; 1-E → 1.4; 1-F → 1.5 (VM con RX 6800); 1-G → 1.6. Una compilazione incrementale per passo.
 
-### 1.0 Blocco saltuario dell'emulatore (testo proposto, da approvare)
+### 1.0 Blocco saltuario dell'emulatore
 
 - **Cosa si fa**: si indaga perché l'Android di riferimento a volte non completa l'avvio nell'emulatore (2 volte su 8 il 2026-11-27; in un caso un processore virtuale risultava bloccato). Si raccolgono i registri di un avvio bloccato e di uno riuscito, si provano le cause possibili una alla volta (kernel 7.3 del server e KVM, numero di processori virtuali, opzioni dell'emulatore) e si applica il rimedio. Non si scrive codice nostro oltre al ritocco degli script di prova.
 - **Gate**: la causa è scritta in `SERVER.md` con la prova che la dimostra; dopo il rimedio, 20 avvii di fila riescono tutti. Se la causa non si può togliere (per esempio un difetto del kernel del server), la strada si decide con l'utente prima di proseguire e resta scritta.
@@ -690,5 +690,6 @@ Quattro binari insieme.
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-27 — fase 4.5: "Modalità tablet e desktop" sostituita da "Finestre automatiche" (nuovo testo e nuovo gate), in seguito all'analisi 0.6f.
+- 2026-11-28 — capitolo 1: aggiunta la fase 1.0 "Blocco saltuario dell'emulatore" (testo e gate nuovi), in seguito alla riserva del check finale del capitolo 0.
 
 Deroghe concesse dall'utente: nessuna.
