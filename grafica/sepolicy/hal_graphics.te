@@ -1,0 +1,19 @@
+# Gralloc (minigbm) e drm_hwcomposer aprono i nodi DRM della scheda. Stesse regole di goldfish
+# (device/generic/goldfish/sepolicy/vendor), senza la parte vsock che e' solo dell'emulatore.
+allow hal_graphics_allocator_default gpu_device:dir search;
+allow hal_graphics_allocator_default gpu_device:chr_file { ioctl open read write map rw_file_perms };
+
+hal_client_domain(hal_graphics_composer_default, hal_graphics_allocator)
+allow hal_graphics_composer_default gpu_device:dir search;
+allow hal_graphics_composer_default gpu_device:chr_file { ioctl open read write map rw_file_perms };
+# drm_hwcomposer ascolta gli eventi di collegamento dei monitor
+allow hal_graphics_composer_default self:netlink_kobject_uevent_socket { create bind read };
+
+# proprieta' vendor.hwc.drm.device e simili
+get_prop(hal_graphics_composer_default, vendor_chuwi_hwc_prop)
+
+# SurfaceFlinger e animazione di avvio lavorano con ANGLE sopra il driver Vulkan di Mesa
+allow surfaceflinger gpu_device:chr_file { ioctl open read write map };
+allow surfaceflinger self:process execmem;
+allow bootanim gpu_device:chr_file { read ioctl open map };
+allow bootanim self:process execmem;

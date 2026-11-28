@@ -1,0 +1,60 @@
+Patch 0002 - minigbm: backend lineari per amdgpu e per lo schermo di base
+=====================================================================
+File toccati: external/minigbm/dumb_driver.c, external/minigbm/drv.c.
+
+Perche': minigbm sceglie il backend dal nome del driver DRM (drmGetVersion). Mancano:
+ - amdgpu: il backend nativo richiede -DDRV_AMDGPU, carica radeonsi_dri.so e usa dri.c, che
+   non e' in Android.bp (non compilabile cosi'). Per RADV bastano buffer lineari: si aggiunge
+   il backend "dumb" con il nome "amdgpu" (solo se DRV_AMDGPU non e' definito);
+ - schermo di base senza driver della scheda: "simpledrm" (framebuffer UEFI/BIOS) e
+   "bochs-drm" (QEMU -vga std). Servono per il ripiego software e per la prova in QEMU.
+Senza questa patch, con quei driver drv_create() fallisce e non parte il gralloc.
+Per aggiungere un altro schermo di base basta una riga INIT_DUMB_DRIVER in dumb_driver.c e
+la sua voce in drv.c.
+Per toglierla: grafica/applica-patch.sh --togli
+
+diff -ruN a/external/minigbm/drv.c b/external/minigbm/drv.c
+--- a/external/minigbm/drv.c
++++ b/external/minigbm/drv.c
+@@ -45,6 +45,11 @@
+ #endif
+ 
+ // Dumb / generic drivers
++#ifndef DRV_AMDGPU
++extern const struct backend backend_amdgpu;
++#endif
++extern const struct backend backend_bochs;
++extern const struct backend backend_simpledrm;
+ extern const struct backend backend_evdi;
+ extern const struct backend backend_marvell;
+ extern const struct backend backend_mediatek;
+@@ -77,6 +82,10 @@
+ #ifdef DRV_XE
+ 	&backend_xe,
+ #endif
++#ifndef DRV_AMDGPU
++	&backend_amdgpu,
++#endif
++	&backend_bochs,	    &backend_simpledrm,
+ 	&backend_evdi,	    &backend_komeda,	&backend_marvell, &backend_mediatek,
+ 	&backend_meson,	    &backend_nouveau,	&backend_radeon,  &backend_rockchip,
+ 	&backend_sun4i_drm, &backend_synaptics, &backend_udl,	  &backend_virtgpu,
+diff -ruN a/external/minigbm/dumb_driver.c b/external/minigbm/dumb_driver.c
+--- a/external/minigbm/dumb_driver.c
++++ b/external/minigbm/dumb_driver.c
+@@ -76,6 +76,15 @@
+ INIT_DUMB_DRIVER(udl)
+ INIT_DUMB_DRIVER(vkms)
+ 
++// CHUWI: amdgpu con buffer lineari (senza DRV_AMDGPU, che richiederebbe il driver DRI di Mesa
++// radeonsi_dri.so), e schermo di base senza driver della scheda: simpledrm (framebuffer UEFI) e
++// bochs (QEMU -vga std). Il nome e' quello restituito da drmGetVersion().
++#ifndef DRV_AMDGPU
++INIT_DUMB_DRIVER(amdgpu)
++#endif
++INIT_DUMB_DRIVER(simpledrm)
++INIT_DUMB_DRIVER_WITH_NAME(bochs, "bochs-drm")
++
+ #ifndef DRV_ROCKCHIP
+ INIT_DUMB_DRIVER(rockchip)
+ #endif

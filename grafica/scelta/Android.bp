@@ -1,0 +1,20 @@
+// Servizio di scelta della grafica all'avvio (vedi gpu_scelta.c e ../LEGGIMI.md).
+// Dipende da libc (dlopen compreso) e liblog, entrambe visibili ai moduli vendor; le
+// intestazioni Vulkan e hwvulkan servono solo per la verifica dei driver (HAL caricato con dlopen).
+
+cc_binary {
+    name: "chuwi-gpu-scelta",
+    vendor: true,
+    srcs: ["gpu_scelta.c"],
+    shared_libs: ["liblog"],
+    header_libs: [
+        "hwvulkan_headers",
+        "vulkan_headers",
+    ],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    init_rc: ["chuwi-gpu-scelta.rc"],
+}

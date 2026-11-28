@@ -1,0 +1,28 @@
+Patch 0001 - minigbm: valore "x86" per la variabile Soong minigbm.platform
+=====================================================================
+File toccato: external/minigbm/Android.bp (una riga nel select di minigbm_defaults).
+
+Perche': minigbm sceglie i backend a compile time con -DDRV_*. Il valore "generic"
+(predefinito) non ha nessun backend nativo; "intel" ha i915 e xe ma, nel modulo gia' pronto,
+solo per Intel. Per la nostra immagine x86 generica serve i915 + xe nativi insieme ai backend
+lineari sempre presenti (nouveau, virtio, e quelli aggiunti dalla patch 0002).
+Attivazione: vendor/chuwiandroid/grafica/frammento-board.mk imposta minigbm.platform = x86.
+Senza la patch il valore "x86" cade nel default (nessun backend nativo): niente errore, ma
+Intel perderebbe i backend nativi.
+Per toglierla: grafica/applica-patch.sh --togli
+
+diff -ruN a/external/minigbm/Android.bp b/external/minigbm/Android.bp
+--- a/external/minigbm/Android.bp
++++ b/external/minigbm/Android.bp
+@@ -102,6 +102,11 @@
+     ] + select(soong_config_variable("minigbm", "platform"), {
+         "generic": generic_cflags,
+         "intel": intel_cflags,
++        // CHUWI: piattaforma x86 generica, scelta con
++        // $(call soong_config_set,minigbm,platform,x86) in vendor/chuwiandroid/grafica.
++        // Backend nativi Intel (i915 e xe); amdgpu, nouveau, virtio e schermo di base
++        // usano i backend lineari (vedi la patch 0002).
++        "x86": intel_cflags,
+         "meson": meson_cflags,
+         "msm": msm_cflags,
+         "mt8186": mediatek_cflags + ["-DMTK_MT8186"],

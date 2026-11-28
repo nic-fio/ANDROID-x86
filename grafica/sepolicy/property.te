@@ -1,0 +1,5 @@
+# Proprieta' della grafica. Vedi property_contexts.
+# vendor.chuwi.gpu.*: scritte dal servizio di scelta, lette da init.
+vendor_internal_prop(vendor_chuwi_gpu_prop)
+# vendor.hwc.* e ro.vendor.hwc.*: impostate da init (vendor.hwc.drm.device), lette da drm_hwcomposer.
+vendor_internal_prop(vendor_chuwi_hwc_prop)

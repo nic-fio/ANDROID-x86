@@ -1,0 +1,38 @@
+# Scelta della grafica all'avvio (binario 1-F). Vedi grafica/LEGGIMI.md.
+#
+# Il servizio legge da sysfs le schede DRM presenti, verifica che il driver Vulkan scelto trovi
+# davvero un dispositivo e imposta vendor.chuwi.gpu.*; qui init le copia nelle proprieta' che il
+# resto del sistema legge. ro.hardware.vulkan e' quella che il caricatore Vulkan di Android usa
+# per scegliere vulkan.<nome>.so (intel, radeon, nouveau, pastel = SwiftShader). Stesso schema
+# di Cuttlefish (init_graphics.vendor.rc).
+
+service chuwi_gpu_scelta /vendor/bin/chuwi-gpu-scelta
+    user system
+    group system
+    oneshot
+    disabled
+
+# "init" viene dopo il popolamento iniziale di /dev (coldboot): i nodi /dev/dri/* dei driver
+# gia' caricati ci sono. exec_start ferma init finche' il servizio non ha finito (al piu' il
+# tempo di attesa delle schede piu' quello della verifica), cosi' le proprieta' sono pronte
+# prima che parta qualunque processo grafico. Le proprieta' ro.* si scrivono qui, una volta
+# sola, con valori che il servizio ha gia' deciso (software o scheda vera): nessuna regola
+# condizionata, quindi nessun doppio setprop.
+on init
+    exec_start chuwi_gpu_scelta
+    setprop ro.hardware.vulkan ${vendor.chuwi.gpu.vulkan}
+    # ro.cpuvulkan.version: Vulkan 1.3 solo per il ripiego software (SwiftShader), 0 con una scheda
+    setprop ro.cpuvulkan.version ${vendor.chuwi.gpu.cpuvulkan}
+    # il software non da' fence di presentazione affidabili (come Cuttlefish)
+    setprop ro.vendor.hwc.drm.present_fence_not_reliable ${vendor.chuwi.gpu.fence_inaffidabile}
+    # OpenGL ES sempre sopra ANGLE; l'interfaccia di Android parte con OpenGL ES (skiagl).
+    setprop ro.hardware.egl angle
+    setprop ro.hardware.gralloc minigbm
+    setprop debug.hwui.renderer skiagl
+    setprop debug.renderengine.backend skiaglthreaded
+
+# vendor.chuwi.gpu.card esiste solo se c'e' almeno una scheda DRM: senza scheda questa regola
+# non scatta e non c'e' nessun setprop con valore vuoto. (vendor.hwc.drm.device non e' ro:
+# se la regola scattasse piu' volte non sarebbe un errore.)
+on property:vendor.chuwi.gpu.card=*
+    setprop vendor.hwc.drm.device ${vendor.chuwi.gpu.card}
