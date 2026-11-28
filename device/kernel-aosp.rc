@@ -1,0 +1,17 @@
+# Caricamento dei moduli del kernel pronto di AOSP (virtio-gpu, virtio-net, virtio-input, ...),
+# come fanno goldfish e cuttlefish. PROVVISORIO: sparisce con la fase 1.3.
+# Prova 1.1: senza questo file i moduli di /vendor/lib/modules non venivano caricati, quindi
+# niente rete (adb "offline"), niente /dev/dri, niente input.
+
+service vendor.dlkm_loader /vendor/bin/dlkm_loader
+    class main
+    user root
+    group root system
+    disabled
+    oneshot
+
+on early-init
+    # caricamento dei moduli in secondo piano
+    start vendor.dlkm_loader
+    # zram è un modulo "foglia" del kernel: caricato a parte (serve allo swap del fstab)
+    exec u:r:modprobe:s0 -- /system/bin/modprobe -a -d /system/lib/modules zram.ko

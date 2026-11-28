@@ -1,0 +1,10 @@
+# Etichette per la grafica software di partenza (grafica-software.mk); stesse di cuttlefish
+# (device/google/cuttlefish/shared/graphics/sepolicy e shared/swiftshader/sepolicy).
+# Senza l'etichetta del servizio gralloc init rifiuta di avviarlo ("no domain transition"),
+# anche in modalità permissive (prova 1.1).
+/vendor/bin/hw/android\.hardware\.graphics\.allocator-service\.minigbm   u:object_r:hal_graphics_allocator_default_exec:s0
+/vendor/lib(64)?/hw/mapper\.minigbm\.so         u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libminigbm_gralloc\.so         u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libminigbm_gralloc4_utils\.so  u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/libdrm\.so                     u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/hw/vulkan\.pastel\.so          u:object_r:same_process_hal_file:s0

@@ -35,3 +35,6 @@ BOARD_VENDOR_KERNEL_MODULES := \
 
 # Moduli che non vanno caricati da soli (vkms occuperebbe /dev/dri/card0).
 BOARD_VENDOR_KERNEL_MODULES_BLOCKLIST_FILE := $(CHUWI_DEVICE_DIR)/kernel-aosp-blocklist.txt
+
+# Regole SELinux di dlkm_loader (servizio provvisorio che carica i moduli).
+BOARD_VENDOR_SEPOLICY_DIRS += $(CHUWI_DEVICE_DIR)/sepolicy-kernel-aosp

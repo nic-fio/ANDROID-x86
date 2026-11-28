@@ -110,5 +110,9 @@ DEVICE_MANIFEST_FILE += $(call chuwi-raccogli,manifest/*.xml)
 
 BOARD_VENDOR_SEPOLICY_DIRS += $(CHUWI_DEVICE_DIR)/sepolicy
 BOARD_VENDOR_SEPOLICY_DIRS += $(call chuwi-raccogli,sepolicy)
+# Etichette della grafica software di partenza: stessa condizione di grafica-software.mk.
+ifeq ($(call chuwi-ha-frammento,grafica),)
+BOARD_VENDOR_SEPOLICY_DIRS += $(CHUWI_DEVICE_DIR)/sepolicy-grafica-software
+endif
 
 include $(call chuwi-raccogli,frammento-board.mk)
