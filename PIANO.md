@@ -7,7 +7,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 ## Punto di ripresa
 
 - **Capitolo 0 chiuso il 2026-11-28** con l'OK dell'utente. Prossimo passo: apertura del capitolo 1, che comincia dalla fase 1.0 (blocco saltuario dell'emulatore), aggiunta su indicazione dell'utente e approvata il 2026-11-28.
-- **Fase 1.0, stato al 2026-11-28 mattina (seconda sessione)**: indagine ripresa e portata avanti; gate NON superato, nessuna casella spuntata. Fatti: (1) senza rimedio il blocco compare solo con il server adb che riparte da zero durante l'avvio E l'emulatore libero fra i due tipi di core del processore ibrido (17 blocchi su 120; 0 su 80 con un solo tipo di core; 0 su 64 con adb già attivo); nei due blocchi leggibili dall'interno Android è incastrato nel driver `goldfish_sync`, che esiste solo nell'emulatore; (2) rimedio scritto, rivisto (APPROVATO) e installato in `script/avvia-emulatore.sh`: adb acceso prima dell'emulatore, emulatore vincolato ai core veloci rilevati dal sistema, diagnosi salvate a ogni avvio fallito, opzione `--stato`; (3) prova ripetibile `script/prove/avvii-di-fila.sh` (riavvia adb a ogni avvio): 19/20, poi 40/40; un fallimento su 60 senza spiegazione. Una serie lunga di 100 avvii con diagnosi è stata lanciata alle 10:01 (`/media/CHUWI-ANDROID/log/indagine-1.0/lunga-serie.out`). Dettagli in `SERVER.md` e `analisi/1.0-blocco-emulatore.md`. Serie di contorno non fatte (kill-all, kill-cores1, kill-cores2-P): facoltative. Da decidere con l'utente: se il gate vale superato con riserva o se si continua a cercare il fallimento residuo.
+- **Fase 1.0 chiusa il 2026-11-28**: causa = difetto di tempi nella funzione `GLAsyncSwap` dell'emulatore (driver `goldfish_sync`); rimedio = `-feature -GLAsyncSwap` in `script/avvia-emulatore.sh`; gate superato (40/40 a core liberi e 20/20 normali, con adb riavviato a ogni avvio). Dettagli in `SERVER.md` e `analisi/1.0-blocco-emulatore.md`.
 - **Capitolo 1 aperto il 2026-11-28**: fasi e gate confermati dall'utente (ritocchi e systemd-boot, vedi in fondo "Modifiche ai gate"). Prima ondata di scrittura lanciata con cinque binari (1-A, 1-B, 1-E, 1-F, 1-G), ognuno in una propria copia di lavoro git; 1-D parte dopo 1-A; 1-C è già al gate di binario. Le compilazioni sul server aspettano la fine della serie lunga della 1.0. Dopo la chiusura della 1.0, prima delle compilazioni del capitolo: maschera di primo avvio (4-D) e prova del browser (4-A).
 - Accesso al server: la chiave ssh del tablet è installata e vale fino al prossimo riavvio del server; dopo un riavvio servono utente e password, che non sono scritti nei documenti (chiederli all'utente).
 - In coda per quando la build è libera: compilare e provare la maschera di primo avvio (binario 4-D) e provare il browser in QEMU (binario 4-A).
@@ -61,11 +61,11 @@ Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto 
 
 Check finale: ☑ completezza · ☑ ripetizione (con una riserva, vedi registro) · — regressione · ☑ chiusura — **capitolo chiuso il 2026-11-28**
 
-**Capitolo 1 — Il nostro sistema generico** — validate 0 su 7
+**Capitolo 1 — Il nostro sistema generico** — validate 1 su 7
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
-| 1.0 Blocco saltuario dell'emulatore | — | ☐ | ☐ | ☐ |
+| 1.0 Blocco saltuario dell'emulatore | — | ☑ | ☑ | ☑ |
 | 1.1 Device tree e banco di prova | 1-A, 1-B | ☐ | ☐ | ☐ |
 | 1.2 Kernel | 1-C (anticipato) | ☑ | ☑ | ☐ |
 | 1.3 Moduli e firmware | 1-D | ☐ | ☐ | ☐ |
@@ -693,6 +693,7 @@ Quattro binari insieme.
 | Binario 5-A (patch fotocamere, anticipato) | 2026-11-27 | superato | revisione APPROVATO; serie `upstream/driver-v2-invio7` del repository dell'utente (commit 03d4646), 7 patch più un adattamento locale al 7.3 (`0008`, sei righe tolte); righe aggiunte e tolte di 0003 e 0006 identiche agli originali (verificato); kernel compilato, `CONFIG: OK`, moduli `gc5035.ko` e `gc8034.ko` presenti, prova di fumo superata (`log/kernel-qemu-fumo-fotocamere.log`). L'aggancio dei sensori si prova sul tablet (gate 5.1) |
 | Fase 1.0, rimedio in `script/avvia-emulatore.sh` (revisione) | 2026-11-28 | APPROVATO | due consegne dello stesso `programmatore` (vincolo ai core veloci con `EMULATORE_CPU` e `--stato`; poi diagnosi al fallimento), più due ritocchi della sessione principale (frase di aiuto; `adb start-server` prima dell'emulatore); shellcheck senza avvisi sul server; prove in `/media/CHUWI-ANDROID/log/prova-1.0/` |
 | 1.0 Blocco saltuario dell'emulatore | 2026-11-28 | NON superato | causa e misure in `SERVER.md` e `analisi/1.0-blocco-emulatore.md`; 20 avvii di fila con il rimedio: 19/20 (`avvii-di-fila-2026-11-28-0922.log`, fallito il secondo, senza diagnosi); serie successiva 40/40 (`avvii-di-fila-2026-11-28-0936.log`). Resta un fallimento non spiegato su 60 |
+| 1.0 Blocco saltuario dell'emulatore (ripetizione) | 2026-11-28 | superato | causa in `SERVER.md` con la prova: funzione `GLAsyncSwap` dell'emulatore (driver `goldfish_sync`); a funzione spenta 60/60 nella condizione peggiore (`log/indagine-1.0/serie-kill-noasync/`) contro 17 blocchi su 120 a funzione accesa. Dopo il rimedio (`-feature -GLAsyncSwap` in `script/avvia-emulatore.sh`, ritocco della sessione principale), con adb riavviato a ogni avvio e server sotto carico: 40/40 a core liberi (`avvii-di-fila-2026-11-28-1121.log`) e 20 avvii di fila tutti riusciti con lo script predefinito (`avvii-di-fila-2026-11-28-1147.log`). Tentativi precedenti con il solo vincolo ai core e adb acceso prima: 19/20, 40/40, 98/100 (non sufficienti, vedi riga sopra) |
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-27 — fase 4.5: "Modalità tablet e desktop" sostituita da "Finestre automatiche" (nuovo testo e nuovo gate), in seguito all'analisi 0.6f.
