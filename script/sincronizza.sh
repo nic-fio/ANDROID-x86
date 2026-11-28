@@ -103,7 +103,9 @@ elenca() {
 
 copia() {
     local progetto=$1 prova=$2 coppia sorgente destinazione opzioni uscita cambiati totale=0
-    opzioni=(-a --delete --exclude=.git --exclude='*.swp' --exclude='*~' '--out-format=%i %n')
+    # /prebuilt/: binari generati sul server dentro la destinazione (es. i driver di Mesa in
+    # vendor/chuwiandroid/grafica/prebuilt/), non in git: la sincronizzazione non li cancella.
+    opzioni=(-a --delete --exclude=.git --exclude='*.swp' --exclude='*~' --exclude=/prebuilt/ '--out-format=%i %n')
     if [ "$prova" -eq 1 ]; then
         opzioni+=(-n)
     fi
