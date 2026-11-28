@@ -9,6 +9,7 @@
 # nessun vincolo. Variabile QEMU_CPU_HOST: "libero" = nessun vincolo; un elenco = quello.
 # Opzioni --ferma, --stato, --help; per tutto il resto vedere --help.
 set -Eeuo pipefail
+PATH=$PATH:/usr/sbin:/sbin # sfdisk sta li', e non sempre nel PATH di un utente normale
 
 LAVORO=/media/CHUWI-ANDROID
 LOG=$LAVORO/log
@@ -53,11 +54,18 @@ ramdisk direttamente (-kernel/-initrd/-append) e le partizioni da dischi virtio.
 cerca, in ordine (la prima che esiste):
   kernel      QEMU_KERNEL | kernel | kernel-ranchu | bzImage
   ramdisk     QEMU_RAMDISK | ramdisk-qemu.img | ramdisk.img + vendor_ramdisk.img
-  sistema     system-qemu.img (disco GPT con vbmeta + super)   [obbligatorio] -> slot 3 (vda)
+  cmdline     kernel_cmdline.txt e VerifiedBootParams.textproto (se ci sono) + QEMU_CMDLINE
+Dischi, due schemi:
+ a) se c'e' system-qemu.img (bersagli come l'emulatore di Android), quattro dischi:
+  sistema     system-qemu.img (disco GPT con vbmeta + super)                 -> slot 3 (vda)
   cache       cache.img                                        [facoltativo]  -> slot 4 (vdb)
   dati        userdata-qemu.img | userdata.img                 [facoltativo]  -> slot 5 (vdc)
   chiave      encryptionkey.img                                [facoltativo]  -> slot 6 (vdd)
-  cmdline     kernel_cmdline.txt e VerifiedBootParams.textproto (se ci sono) + QEMU_CMDLINE
+ b) altrimenti, se c'e' super.img (il nostro bersaglio), un solo disco GPT che il banco compone
+  da se' in .run/avvio.img (sfdisk + dd, senza root) con tre partizioni dai nomi GPT esatti:
+  "super" (da super.img; se sparso, convertito con simg2img), "metadata" (vuota, QEMU_METADATA_MB,
+  predefinito 16) e "userdata" (da userdata.img se c'e', altrimenti vuota; almeno QEMU_DATA_MB,
+  predefinito 1024). Collegato allo slot 3 col tipo di QEMU_DISCO_TIPO.
 I prodotti non vengono mai modificati: ogni disco e' un overlay qcow2 in
 /media/CHUWI-ANDROID/log/avvio-qemu-<porta>.run/, cancellato allo spegnimento.
 Il guest deve avere adbd in ascolto su TCP (porta 5555, vedere QEMU_ADB_GUEST).
@@ -95,7 +103,9 @@ Variabili d'ambiente (valore predefinito fra parentesi):
                           e' lo stesso nome con .stato
   QEMU_EXTRA              argomenti QEMU in piu' (separati da spazi), es. periferiche virtuali
   QEMU_CMDLINE            parametri in piu' per il kernel (modo 1)
-  QEMU_DATA_MB            dimensione del disco dei dati, se maggiore di quella dell'immagine
+  QEMU_DATA_MB            schema a): dimensione del disco dei dati se maggiore di quella
+                          dell'immagine; schema b): dimensione minima della partizione userdata (1024)
+  QEMU_METADATA_MB (16)   schema b): dimensione della partizione metadata
   QEMU_CPU_HOST           CPU dell'host per QEMU: vuota = automatico; "libero" = nessun
                           vincolo; un elenco per "taskset -c" (es. 0-11, 0-3,12-15)
   QEMU_KERNEL, QEMU_RAMDISK, QEMU_OVMF_CODE, QEMU_OVMF_VARS   percorsi da forzare
@@ -412,6 +422,82 @@ aggiungi_disco() {
     say "Disco $id (slot $slot): $src [$fmt, $tipo]"
 }
 
+# simg2img: cercato solo se serve (stessi posti di avvio/crea-immagine.sh).
+trova_simg2img() {
+    local c
+    for c in "$(command -v simg2img 2>/dev/null || true)" \
+        "${ANDROID_HOST_OUT:+$ANDROID_HOST_OUT/bin/simg2img}" \
+        "$LAVORO/aosp/out/host/linux-x86/bin/simg2img"; do
+        if [ -n "$c" ] && [ -x "$c" ]; then echo "$c"; return 0; fi
+    done
+    return 1
+}
+
+# Vero se il file comincia con la firma dei file Android "sparsi" (3a ff 26 ed).
+e_sparso() {
+    [ "$(od -An -tx1 -N4 "$1" | tr -d ' \n')" = "3aff26ed" ]
+}
+
+# MiB (per eccesso) occupati da un file.
+mib_di_file() { echo $((($(stat -c %s "$1") + 1048575) / 1048576)); }
+
+# Se l'immagine e' sparsa la converte in $RUN/<nome>.raw, altrimenti la lascia com'e'; il percorso
+# da usare resta in $raw_out (variabile e non stampa, cosi' il motivo dell'errore arriva al chiamante).
+raw_out=""
+rendi_raw() {
+    local src=$1 nome=$2 simg
+    raw_out=$src
+    if e_sparso "$src"; then
+        simg=$(trova_simg2img) || { motivo="$src e' un'immagine sparsa e simg2img non e' stato trovato"; return 1; }
+        "$simg" "$src" "$RUN/$nome.raw" >>"$REG" 2>&1 || { motivo="conversione di $src con simg2img non riuscita"; return 1; }
+        raw_out=$RUN/$nome.raw
+    fi
+}
+
+# componi_disco_gpt <super.img> <userdata.img o vuoto>: compone in $RUN/avvio.img un unico disco GPT
+# con le partizioni "super", "metadata" e "userdata" (nomi GPT esatti, come li cerca Android in
+# /dev/block/by-name), senza root: sfdisk su un file e dd con conv=notrunc,sparse. File sparso,
+# in $RUN, cancellato allo spegnimento; le immagini originali non si toccano.
+componi_disco_gpt() {
+    local super=$1 dati=$2 mib_super mib_meta=${QEMU_METADATA_MB:-16} mib_dati=${QEMU_DATA_MB:-1024}
+    local out=$RUN/avvio.img inizio totale s
+    command -v sfdisk >/dev/null 2>&1 || { motivo="sfdisk non installato (util-linux): serve a comporre il disco GPT"; return 1; }
+    [[ "$mib_meta" =~ ^[0-9]+$ ]] && [ "$mib_meta" -ge 1 ] || { motivo="QEMU_METADATA_MB non valida: $mib_meta"; return 1; }
+    [[ "$mib_dati" =~ ^[0-9]+$ ]] && [ "$mib_dati" -ge 1 ] || { motivo="QEMU_DATA_MB non valida: $mib_dati"; return 1; }
+    rendi_raw "$super" super || return 1
+    super=$raw_out
+    mib_super=$(mib_di_file "$super")
+    if [ -n "$dati" ]; then
+        rendi_raw "$dati" userdata || return 1
+        dati=$raw_out
+        [ "$(mib_di_file "$dati")" -le "$mib_dati" ] || mib_dati=$(mib_di_file "$dati")
+    fi
+    totale=$((1 + mib_super + mib_meta + mib_dati + 1)) # 1 MiB iniziale e 1 MiB finale (GPT di riserva)
+    truncate -s "${totale}M" "$out" || { motivo="creazione del disco GPT in $RUN non riuscita"; return 1; }
+    {
+        echo "label: gpt"
+        echo "unit: sectors"
+        echo "first-lba: 2048"
+        inizio=2048
+        echo "start=$inizio, size=$((mib_super * 2048)), type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"super\""
+        inizio=$((inizio + mib_super * 2048))
+        echo "start=$inizio, size=$((mib_meta * 2048)), type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"metadata\""
+        inizio=$((inizio + mib_meta * 2048))
+        echo "start=$inizio, size=$((mib_dati * 2048)), type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=\"userdata\""
+    } >"$RUN/gpt.sfdisk"
+    sfdisk --no-reread --no-tell-kernel "$out" <"$RUN/gpt.sfdisk" >>"$REG" 2>&1 ||
+        { motivo="scrittura della tabella GPT con sfdisk non riuscita (vedere il registro)"; return 1; }
+    dd if="$super" of="$out" bs=1M seek=1 conv=notrunc,sparse status=none >>"$REG" 2>&1 ||
+        { motivo="copia di super nel disco GPT non riuscita"; return 1; }
+    if [ -n "$dati" ]; then
+        dd if="$dati" of="$out" bs=1M seek=$((1 + mib_super + mib_meta)) conv=notrunc,sparse status=none >>"$REG" 2>&1 ||
+            { motivo="copia di userdata nel disco GPT non riuscita"; return 1; }
+    fi
+    for s in "$RUN/super.raw" "$RUN/userdata.raw"; do rm -f "$s"; done
+    sfdisk --verify "$out" >>"$REG" 2>&1 || { motivo="la tabella GPT composta non e' valida (sfdisk --verify)"; return 1; }
+    say "Disco GPT composto: $out (${totale} MiB: super ${mib_super}, metadata ${mib_meta}, userdata ${mib_dati} MiB${dati:+, userdata da immagine})"
+}
+
 # Qualunque uscita dopo questo punto stampa come ultima riga l'esito.
 motivo="errore imprevisto"
 finale=0
@@ -520,18 +606,27 @@ else
     fi
     motivo="ramdisk non trovato: $ramdisk"
     [ -f "$ramdisk" ] || exit 1
-    sistema=$(primo_file system-qemu.img || true)
-    motivo="disco di sistema non trovato in $cartella (serve system-qemu.img: disco GPT con vbmeta e super)"
-    [ -n "$sistema" ] || exit 1
     say "Kernel: $kernel"
     say "Ramdisk: $ramdisk"
-    aggiungi_disco sistema "$SLOT_SISTEMA" "$sistema" "" "$tipo_disco" || exit 1
-    cache=$(primo_file cache.img || true)
-    [ -z "$cache" ] || aggiungi_disco cache "$SLOT_CACHE" "$cache" || exit 1
-    dati=$(primo_file userdata-qemu.img userdata.img || true)
-    [ -z "$dati" ] || aggiungi_disco dati "$SLOT_DATI" "$dati" "${QEMU_DATA_MB:-}" || exit 1
-    chiave=$(primo_file encryptionkey.img || true)
-    [ -z "$chiave" ] || aggiungi_disco chiave "$SLOT_CHIAVE" "$chiave" || exit 1
+    sistema=$(primo_file system-qemu.img || true)
+    if [ -n "$sistema" ]; then
+        # schema a quattro dischi (bersagli come l'emulatore di Android)
+        aggiungi_disco sistema "$SLOT_SISTEMA" "$sistema" "" "$tipo_disco" || exit 1
+        cache=$(primo_file cache.img || true)
+        [ -z "$cache" ] || aggiungi_disco cache "$SLOT_CACHE" "$cache" || exit 1
+        dati=$(primo_file userdata-qemu.img userdata.img || true)
+        [ -z "$dati" ] || aggiungi_disco dati "$SLOT_DATI" "$dati" "${QEMU_DATA_MB:-}" || exit 1
+        chiave=$(primo_file encryptionkey.img || true)
+        [ -z "$chiave" ] || aggiungi_disco chiave "$SLOT_CHIAVE" "$chiave" || exit 1
+    else
+        # schema a disco unico: lo compone il banco da super.img (e userdata.img)
+        super=$(primo_file super.img || true)
+        motivo="disco di sistema non trovato in $cartella (serve system-qemu.img oppure super.img)"
+        [ -n "$super" ] || exit 1
+        dati=$(primo_file userdata.img || true)
+        componi_disco_gpt "$super" "$dati" || exit 1
+        aggiungi_disco sistema "$SLOT_SISTEMA" "$RUN/avvio.img" "" "$tipo_disco" || exit 1
+    fi
     cmdline="console=ttyS0 androidboot.console=ttyS0"
     # boot_devices e' il percorso PCI del disco di sistema: vale per virtio e nvme (stesso slot);
     # con usb o sata il percorso e' un altro, quindi non lo si scrive (indicarlo con QEMU_CMDLINE).
