@@ -66,6 +66,10 @@ Modo 2 (fase 1.4): --disco <immagine> --uefi avvia una sola immagine disco con f
 (OVMF), senza kernel passato a mano. Cerca /usr/share/OVMF/OVMF_CODE_4M.fd (+ OVMF_VARS_4M.fd),
 altrimenti /usr/share/ovmf/OVMF.fd; se manca, fallisce con il motivo (pacchetto ovmf).
 --disco senza --uefi usa il BIOS di QEMU (SeaBIOS). L'immagine non viene modificata (overlay).
+In questo modo la console seriale e adb dipendono da cio' che c'e' dentro l'immagine: la riga
+di comando del kernel (nel bootloader) deve avere console=ttyS0 e il sistema adbd su TCP
+(porta QEMU_ADB_GUEST). Android trova il disco di avvio con androidboot.boot_part_uuid solo se
+e' di tipo mmc, nvme o scsi (non virtio-blk): per questo il tipo predefinito qui e' nvme.
 
   [secondi]    tempo massimo di attesa dell'avvio (predefinito: 300); allo scadere si salvano
                le diagnosi, QEMU viene spento e lo script esce con errore
@@ -79,6 +83,11 @@ Variabili d'ambiente (valore predefinito fra parentesi):
   QEMU_MEM (4096)         MB di RAM del guest
   QEMU_SMP (4)            processori virtuali
   QEMU_MACCHINA (q35)     tipo di macchina QEMU
+  QEMU_DISCO_TIPO         come si collega il disco: virtio | nvme | usb (usb-storage su xhci,
+                          come una chiavetta) | sata (ahci). Predefinito: nvme con --disco,
+                          virtio con la cartella dei prodotti. Nel modo cartella, se impostato,
+                          vale per il solo disco di sistema (gli altri restano virtio) e con
+                          usb o sata androidboot.boot_devices non viene scritto
   QEMU_VGA (std)          scheda video (-vga); "none" per toglierla
   QEMU_PORTA_ADB (5575)   porta locale inoltrata alla porta adb del guest
   QEMU_ADB_GUEST (5555)   porta adb del guest
@@ -236,7 +245,12 @@ esac
 [[ "$PORTA_GUEST" =~ ^[0-9]+$ ]] || errore_uso "QEMU_ADB_GUEST non valida: $PORTA_GUEST"
 [[ "$MEM" =~ ^[0-9]+$ ]] && [ "$MEM" -ge 512 ] || errore_uso "QEMU_MEM non valida (MB, almeno 512): $MEM"
 [[ "$SMP" =~ ^[0-9]+$ ]] && [ "$SMP" -ge 1 ] || errore_uso "QEMU_SMP non valida: $SMP"
+case "${QEMU_DISCO_TIPO:-}" in
+    "" | virtio | nvme | usb | sata) ;;
+    *) errore_uso "QEMU_DISCO_TIPO non valido: ${QEMU_DISCO_TIPO} (atteso virtio, nvme, usb o sata)" ;;
+esac
 if [ -n "$disco" ]; then
+    tipo_disco=${QEMU_DISCO_TIPO:-nvme}
     [ ${#pos[@]} -le 1 ] || errore_uso "con --disco si accetta solo [secondi di attesa]"
     cartella=""
     attesa=${pos[0]:-$ATTESA_PREDEFINITA}
@@ -244,6 +258,7 @@ else
     [ "$uefi" -eq 0 ] || errore_uso "--uefi richiede --disco <immagine>"
     [ ${#pos[@]} -ge 1 ] || errore_uso "manca la cartella dei prodotti"
     [ ${#pos[@]} -le 2 ] || errore_uso "troppi parametri"
+    tipo_disco=${QEMU_DISCO_TIPO:-virtio}
     cartella=${pos[0]}
     attesa=${pos[1]:-$ATTESA_PREDEFINITA}
 fi
@@ -284,7 +299,7 @@ diagnosi() {
             echo
             timeout 10 taskset -cp "$pid" || true
         } >"$d/host-threads.txt" 2>&1 || true
-        { monitor "info status"; monitor "info cpus"; } >"$d/monitor.txt" 2>&1 || true
+        { monitor "info status"; monitor "info cpus"; monitor "info block"; monitor "info qtree"; } >"$d/monitor.txt" 2>&1 || true
         schermata_monitor "$d/schermata-monitor.png" >/dev/null 2>&1 || true
         if [ "$stato_adb" = "device" ]; then # solo se adb risponde davvero (altrimenti i comandi restano appesi)
             salva props.txt 10 "$ADB" -s "$SERIALE_ADB" shell "getprop | grep -E 'boot|init.svc'"
@@ -362,11 +377,13 @@ dimensione_immagine() {
     qemu-img info --output=json "$1" 2>/dev/null | grep -o '"virtual-size": *[0-9]*' | grep -o '[0-9]*$' | head -1
 }
 
-# aggiungi_disco <id> <slot> <immagine> [MB minimi]: overlay qcow2 in $RUN sopra l'immagine
-# (che non viene mai toccata), collegato come virtio-blk allo slot PCI indicato.
+# aggiungi_disco <id> <slot> <immagine> [MB minimi] [tipo]: overlay qcow2 in $RUN sopra l'immagine
+# (che non viene mai toccata), collegato come virtio | nvme | usb | sata (predefinito virtio).
+# virtio e nvme stanno allo slot PCI indicato; usb (usb-storage su xhci) e sata (ahci) no.
 dischi=()
+xhci_aggiunto=0
 aggiungi_disco() {
-    local id=$1 slot=$2 src minimo=${4:-} fmt ov=$RUN/$1.qcow2 byte dim=()
+    local id=$1 slot=$2 src minimo=${4:-} tipo=${5:-virtio} fmt ov=$RUN/$1.qcow2 byte dim=() dev bi=""
     src=$(realpath -- "$3") # il file di appoggio dell'overlay deve avere un percorso assoluto
     fmt=$(formato_immagine "$src")
     [ -n "$fmt" ] || { motivo="immagine illeggibile per qemu-img: $src"; return 1; }
@@ -376,9 +393,23 @@ aggiungi_disco() {
     fi
     qemu-img create -q -f qcow2 -b "$src" -F "$fmt" "$ov" "${dim[@]}" >>"$REG" 2>&1 ||
         { motivo="creazione dell'overlay di $src non riuscita"; return 1; }
-    dischi+=(-drive "file=$ov,if=none,id=$id,format=qcow2,cache=unsafe"
-        -device "virtio-blk-pci,drive=$id,addr=$(printf '0x%x' "$slot")")
-    say "Disco $id (slot $slot): $src [$fmt]"
+    [ "$id" != disco0 ] || bi=",bootindex=0" # il disco di avvio del modo --disco
+    dischi+=(-drive "file=$ov,if=none,id=$id,format=qcow2,cache=unsafe")
+    case "$tipo" in
+        virtio) dev="virtio-blk-pci,drive=$id,addr=$(printf '0x%x' "$slot")" ;;
+        nvme) dev="nvme,drive=$id,serial=$id,addr=$(printf '0x%x' "$slot")" ;;
+        usb)
+            if [ "$xhci_aggiunto" -eq 0 ]; then
+                dischi+=(-device "qemu-xhci,id=xhci")
+                xhci_aggiunto=1
+            fi
+            dev="usb-storage,drive=$id,bus=xhci.0"
+            ;;
+        sata) dev="ide-hd,drive=$id,bus=ide.0" ;;
+        *) motivo="tipo di disco non valido: $tipo"; return 1 ;;
+    esac
+    dischi+=(-device "$dev$bi")
+    say "Disco $id (slot $slot): $src [$fmt, $tipo]"
 }
 
 # Qualunque uscita dopo questo punto stampa come ultima riga l'esito.
@@ -444,7 +475,7 @@ args=(-machine "$MACCHINA,accel=kvm" -cpu host -smp "$SMP" -m "$MEM"
 if [ -n "$disco" ]; then
     motivo="immagine disco non trovata: $disco"
     [ -f "$disco" ] || exit 1
-    aggiungi_disco disco0 "$SLOT_SISTEMA" "$disco" || exit 1
+    aggiungi_disco disco0 "$SLOT_SISTEMA" "$disco" "" "$tipo_disco" || exit 1
     if [ "$uefi" -eq 1 ]; then
         codice=${QEMU_OVMF_CODE:-}
         vars=${QEMU_OVMF_VARS:-}
@@ -494,14 +525,19 @@ else
     [ -n "$sistema" ] || exit 1
     say "Kernel: $kernel"
     say "Ramdisk: $ramdisk"
-    aggiungi_disco sistema "$SLOT_SISTEMA" "$sistema" || exit 1
+    aggiungi_disco sistema "$SLOT_SISTEMA" "$sistema" "" "$tipo_disco" || exit 1
     cache=$(primo_file cache.img || true)
     [ -z "$cache" ] || aggiungi_disco cache "$SLOT_CACHE" "$cache" || exit 1
     dati=$(primo_file userdata-qemu.img userdata.img || true)
     [ -z "$dati" ] || aggiungi_disco dati "$SLOT_DATI" "$dati" "${QEMU_DATA_MB:-}" || exit 1
     chiave=$(primo_file encryptionkey.img || true)
     [ -z "$chiave" ] || aggiungi_disco chiave "$SLOT_CHIAVE" "$chiave" || exit 1
-    cmdline="console=ttyS0 androidboot.console=ttyS0 androidboot.boot_devices=pci0000:00/0000:00:$(printf '%02x' "$SLOT_SISTEMA").0"
+    cmdline="console=ttyS0 androidboot.console=ttyS0"
+    # boot_devices e' il percorso PCI del disco di sistema: vale per virtio e nvme (stesso slot);
+    # con usb o sata il percorso e' un altro, quindi non lo si scrive (indicarlo con QEMU_CMDLINE).
+    case "$tipo_disco" in
+        virtio | nvme) cmdline="$cmdline androidboot.boot_devices=pci0000:00/0000:00:$(printf '%02x' "$SLOT_SISTEMA").0" ;;
+    esac
     if [ -s "$cartella/kernel_cmdline.txt" ]; then
         cmdline="$cmdline $(tr '\n' ' ' <"$cartella/kernel_cmdline.txt")"
     fi
