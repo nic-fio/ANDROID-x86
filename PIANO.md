@@ -8,7 +8,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 
 - **Capitolo 0 chiuso il 2026-11-28** con l'OK dell'utente. Prossimo passo: apertura del capitolo 1, che comincia dalla fase 1.0 (blocco saltuario dell'emulatore), aggiunta su indicazione dell'utente e approvata il 2026-11-28.
 - **Fase 1.0, stato al 2026-11-28 mattina (seconda sessione)**: indagine ripresa e portata avanti; gate NON superato, nessuna casella spuntata. Fatti: (1) senza rimedio il blocco compare solo con il server adb che riparte da zero durante l'avvio E l'emulatore libero fra i due tipi di core del processore ibrido (17 blocchi su 120; 0 su 80 con un solo tipo di core; 0 su 64 con adb già attivo); nei due blocchi leggibili dall'interno Android è incastrato nel driver `goldfish_sync`, che esiste solo nell'emulatore; (2) rimedio scritto, rivisto (APPROVATO) e installato in `script/avvia-emulatore.sh`: adb acceso prima dell'emulatore, emulatore vincolato ai core veloci rilevati dal sistema, diagnosi salvate a ogni avvio fallito, opzione `--stato`; (3) prova ripetibile `script/prove/avvii-di-fila.sh` (riavvia adb a ogni avvio): 19/20, poi 40/40; un fallimento su 60 senza spiegazione. Una serie lunga di 100 avvii con diagnosi è stata lanciata alle 10:01 (`/media/CHUWI-ANDROID/log/indagine-1.0/lunga-serie.out`). Dettagli in `SERVER.md` e `analisi/1.0-blocco-emulatore.md`. Serie di contorno non fatte (kill-all, kill-cores1, kill-cores2-P): facoltative. Da decidere con l'utente: se il gate vale superato con riserva o se si continua a cercare il fallimento residuo.
-- **Apertura del capitolo 1, proposta all'utente e in attesa di risposta**: tre ritocchi al testo (banco di prova con il vincolo ai core; Mesa compilata a parte e non dentro AOSP; conteggio delle fasi 7) e la scelta del bootloader (proposto systemd-boot); chiesto anche se far partire la scrittura dei binari in parallelo alla 1.0.
+- **Capitolo 1 aperto il 2026-11-28**: fasi e gate confermati dall'utente (ritocchi e systemd-boot, vedi in fondo "Modifiche ai gate"). Prima ondata di scrittura lanciata con cinque binari (1-A, 1-B, 1-E, 1-F, 1-G), ognuno in una propria copia di lavoro git; 1-D parte dopo 1-A; 1-C è già al gate di binario. Le compilazioni sul server aspettano la fine della serie lunga della 1.0. Dopo la chiusura della 1.0, prima delle compilazioni del capitolo: maschera di primo avvio (4-D) e prova del browser (4-A).
 - Accesso al server: la chiave ssh del tablet è installata e vale fino al prossimo riavvio del server; dopo un riavvio servono utente e password, che non sono scritti nei documenti (chiederli all'utente).
 - In coda per quando la build è libera: compilare e provare la maschera di primo avvio (binario 4-D) e provare il browser in QEMU (binario 4-A).
 - Capitolo 0 aperto il 2026-11-27. Fase 0.1 chiusa: server pronto, progetto sotto git.
@@ -239,7 +239,7 @@ Questo piano riguarda solo la versione live. La versione installabile è fuori d
 | Cap. | Traguardo | Dove si prova | Fasi |
 |---|---|---|---|
 | 0 | Fondamenta: AOSP generico avviato, e le risposte su cui costruire | emulatore sul server | 8 |
-| 1 | Il nostro sistema generico | QEMU sul server | 6 |
+| 1 | Il nostro sistema generico | QEMU sul server | 7 |
 | 2 | Live su chiavetta: primo avvio sul Chuwi con grafica e tocco | QEMU, poi Chuwi | 6 |
 | 3 | Periferiche | Chuwi | 7 |
 | 4 | Browser e app | Chuwi | 6 |
@@ -270,11 +270,11 @@ Le prove di ogni gate sono nel registro in fondo.
 | Binario | Fase | Chi | File propri | Prova in isolamento | Parte |
 |---|---|---|---|---|---|
 | 1-A Scheletro del device tree | 1.1 | `programmatore` | `device/` | il nostro bersaglio compare nell'elenco e la build supera la fase di controllo | apertura |
-| 1-B Banco di prova QEMU | 1.1 | `programmatore` | `script/prove/avvio-qemu.sh` | su un'immagine che non parte risponde "no" entro il tempo limite, senza restare appeso | apertura |
+| 1-B Banco di prova QEMU | 1.1 | `programmatore` | `script/prove/avvio-qemu.sh` | su un'immagine che non parte risponde "no" entro il tempo limite, senza restare appeso; su un host con core di due tipi QEMU parte vincolato a un tipo solo (rimedio della 1.0) | apertura |
 | 1-C Kernel | 1.2 | `programmatore` | `kernel/` | il kernel si compila; confronto con le opzioni obbligatorie: zero mancanze | apertura |
 | 1-D Moduli e firmware | 1.3 | `programmatore` | `device/moduli/` | il frammento si compila dentro lo scheletro | dopo 1-A |
 | 1-E Avvio UEFI | 1.4 | `programmatore` | `avvio/` | un'immagine disco di prova, sotto UEFI in QEMU, arriva a caricare un kernel | apertura |
-| 1-F Grafica | 1.5 | `programmatore` (codice delicato) | `grafica/` | Mesa, ANGLE e drm_hwcomposer si compilano dentro AOSP | apertura |
+| 1-F Grafica | 1.5 | `programmatore` (codice delicato) | `grafica/` | i driver Vulkan di Mesa si compilano a parte (strumento di Mesa e kit di sviluppo nativo di Android) e risultano installati nell'immagine; ANGLE e drm_hwcomposer si compilano dentro AOSP | apertura |
 | 1-G Elenco dei pacchetti | 1.6 | `programmatore` | `device/pacchetti/`, `script/prove/controllo-pacchetti.sh` | sull'immagine di riferimento il controllo segnala i componenti estranei (prova che sa dire "no") | apertura |
 
 Sei binari partono insieme all'apertura; 1-D li segue. Il kernel (1-C) si compila fuori da AOSP e non occupa la coda.
@@ -307,13 +307,13 @@ Sei binari partono insieme all'apertura; 1-D li segue. Il kernel (1-C) si compil
 
 ### 1.4 Avvio UEFI
 
-- **Cosa si fa**: si sceglie un bootloader libero per UEFI (candidati: GRUB, systemd-boot; scelta motivata all'apertura della fase) e si costruisce un'immagine disco completa: partizione di avvio, kernel, sistema. I parametri di avvio che Android si aspetta vengono passati dal bootloader.
+- **Cosa si fa**: il bootloader è systemd-boot (decisione dell'utente del 2026-11-28: solo UEFI come il nostro requisito, configurazione in due file di testo, menu già pronto per la live); si costruisce un'immagine disco completa: partizione di avvio, kernel, sistema. I parametri di avvio che Android si aspetta vengono passati dal bootloader.
 - **Gate**: QEMU con firmware UEFI, partendo dalla sola immagine disco e senza passargli il kernel a mano, arriva alla home (prova automatica).
 - **Obiettivo del gate**: fino alla 1.3 QEMU carica il kernel direttamente, cosa che nessun PC reale fa. Il gate verifica la catena d'avvio vera, quella che servirà su chiavetta.
 
 ### 1.5 Grafica
 
-- **Cosa si fa**: si compilano dentro AOSP i driver Vulkan di Mesa (Intel, AMD, NVK), ANGLE sopra di essi e drm_hwcomposer per portare l'immagine allo schermo; il sistema sceglie il driver all'avvio in base alla scheda trovata e ripiega sulla grafica software se non ne trova. La prova si fa in una VM con la RX 6800 in passthrough, dopo aver controllato che Remotix non la stia usando.
+- **Cosa si fa**: si compilano a parte i driver Vulkan di Mesa (Intel, AMD, NVK), come stabilito dall'analisi 0.6e, e si portano nell'immagine; dentro AOSP si compilano ANGLE sopra di essi e drm_hwcomposer per portare l'immagine allo schermo; il sistema sceglie il driver all'avvio in base alla scheda trovata e ripiega sulla grafica software se non ne trova. La prova si fa in una VM con la RX 6800 in passthrough, dopo aver controllato che Remotix non la stia usando.
 - **Gate**: nella VM con la RX 6800 il sistema dichiara in uso il driver della scheda e non quello software; l'utente giudica fluida l'interfaccia vista da remoto; nella VM senza scheda il ripiego software arriva comunque alla home; nessuna parte della scelta del driver è scritta a mano per un modello.
 - **Obiettivo del gate**: la grafica è il punto in cui un Android su PC di solito si rompe. Provarla su AMD qui, e su Intel al capitolo 2, dimostra che la scelta del driver è davvero automatica e non funziona per caso su una sola scheda.
 
@@ -325,7 +325,7 @@ Sei binari partono insieme all'apertura; 1-D li segue. Il kernel (1-C) si compil
 
 ### Check finale del capitolo 1
 
-- *Completezza*: i sei gate nel registro.
+- *Completezza*: i sette gate nel registro.
 - *Ripetizione*: su un'immagine compilata da zero, le prove 1.1-1.6 rieseguite in sequenza.
 - *Regressione*: il riferimento del capitolo 0 si avvia ancora nell'emulatore.
 - *Chiusura*: comandi di build e prova aggiornati in `CLAUDE.md`; revisore APPROVATO; OK dell'utente.
@@ -696,6 +696,7 @@ Quattro binari insieme.
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-27 — fase 4.5: "Modalità tablet e desktop" sostituita da "Finestre automatiche" (nuovo testo e nuovo gate), in seguito all'analisi 0.6f.
+- 2026-11-28 — apertura del capitolo 1, fasi e gate riletti e confermati dall'utente con tre ritocchi al testo, gate invariati (banco di prova vincolato a un solo tipo di core; Mesa compilata a parte; fasi del capitolo 7) e la scelta di systemd-boot per la 1.4. Autorizzata la scrittura dei binari in parallelo alla fase 1.0.
 - 2026-11-28 — capitolo 1: aggiunta la fase 1.0 "Blocco saltuario dell'emulatore" (testo e gate nuovi), in seguito alla riserva del check finale del capitolo 0.
 
 Deroghe concesse dall'utente: nessuna.
