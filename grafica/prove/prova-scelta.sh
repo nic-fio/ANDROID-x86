@@ -74,7 +74,7 @@ scheda() {
 # prova <nome> <radice> <vulkan atteso> <card atteso o -> [argomenti del programma]
 # Variabile d'ambiente FORZA (facoltativa) = valore di androidboot.hardware.vulkan.
 prova() {
-    local nome=$1 r=$2 vk=$3 card=$4 out ultimo v c cpu fence
+    local nome=$1 r=$2 vk=$3 card=$4 out ultimo v c cpu fence sfocatura
     shift 4
     TOTALE=$((TOTALE + 1))
     out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_FORZA=${FORZA:-} "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica "$@" 2>"$TMP/err") || true
@@ -83,12 +83,13 @@ prova() {
     ultimo=$(tail -n 1 <<<"$out")
     [ "$card" = "-" ] && card=""
     # valori coerenti col driver: software -> Vulkan 1.3 e fence inaffidabili; scheda -> neutri
-    cpu=0; fence=false
-    if [ "$vk" = pastel ]; then cpu=4206592; fence=true; fi
+    cpu=0; fence=false; sfocatura=1
+    if [ "$vk" = pastel ]; then cpu=4206592; fence=true; sfocatura=0; fi
     # senza scheda la proprieta' card non deve esistere (init non deve copiare un valore vuoto)
     if [ -z "$card" ] && grep -q '^vendor.chuwi.gpu.card=' <<<"$out"; then c="PRESENTE"; fi
     if [ "$v" = "$vk" ] && [ "$c" = "$card" ] && [ "$ultimo" = "vendor.chuwi.gpu.pronto=1" ] &&
-        grep -qx "vendor.chuwi.gpu.cpuvulkan=$cpu" <<<"$out" && grep -qx "vendor.chuwi.gpu.fence_inaffidabile=$fence" <<<"$out"; then
+        grep -qx "vendor.chuwi.gpu.cpuvulkan=$cpu" <<<"$out" && grep -qx "vendor.chuwi.gpu.fence_inaffidabile=$fence" <<<"$out" &&
+        grep -qx "vendor.chuwi.gpu.sfocatura=$sfocatura" <<<"$out"; then
         printf 'OK     %-58s vulkan=%s card=%s\n' "$nome" "$v" "${c:--}"
     else
         printf 'FALLITO %-57s atteso vulkan=%s card=%s, ottenuto vulkan=%s card=%s ultima riga=%s\n' \

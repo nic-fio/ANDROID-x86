@@ -17,11 +17,13 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/angle_default.mk)
 PRODUCT_PACKAGES += vulkan.pastel
 -include $(GRAFICA_PATH)/prebuilt/pacchetti.mk
 
-# Memoria grafica (gralloc AIDL + mapper stable-c) e schermo (drm_hwcomposer HWC3).
+# Memoria grafica (gralloc AIDL + mapper stable-c) e schermo (drm_hwcomposer HWC3, nell'APEX
+# com.android.hardware.graphics.composer.drm_hwcomposer come in Cuttlefish: porta con se' rc,
+# manifest VINTF e file_contexts; provata nella fase 1.1).
 PRODUCT_PACKAGES += \
     android.hardware.graphics.allocator-service.minigbm \
     mapper.minigbm \
-    android.hardware.composer.hwc3-service.drm
+    com.android.hardware.graphics.composer.drm_hwcomposer
 
 # Scelta della scheda all'avvio.
 PRODUCT_PACKAGES += chuwi-gpu-scelta
@@ -29,6 +31,17 @@ PRODUCT_PACKAGES += chuwi-gpu-scelta
 # SwiftShader genera codice macchina al volo: serve memoria eseguibile anonima (system_server
 # compreso; lo abilita questa variabile nella policy di AOSP).
 PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER := true
+
+# Schermo senza colore esteso, HDR, gestione del colore ne' contenuti protetti (come goldfish):
+# valgono per ogni scheda, sono la configurazione piu' semplice e portabile. Senza queste
+# proprieta' drm_hwcomposer dichiara il colore esteso e HWUI scrive "Device claims wide gamut
+# support, cannot find matching config" (prova 1.1). La sfocatura dello sfondo dipende dal
+# driver (su CPU e' costosa e blocca SurfaceFlinger): la imposta init (scelta/chuwi-gpu-scelta.rc).
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.surface_flinger.has_HDR_display=false \
+    ro.surface_flinger.has_wide_color_display=false \
+    ro.surface_flinger.use_color_management=false \
+    ro.surface_flinger.protected_contents=false
 
 # Livello di OpenGL ES dichiarato: 3.1 (ANGLE sopra SwiftShader, il caso piu' limitato).
 PRODUCT_VENDOR_PROPERTIES += ro.opengles.version=196609

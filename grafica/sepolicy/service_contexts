@@ -1,0 +1,2 @@
+# Mapper stable-c di minigbm (VINTF mapper/minigbm); senza questa etichetta il servizio non si trova.
+mapper/minigbm      u:object_r:hal_graphics_mapper_service:s0

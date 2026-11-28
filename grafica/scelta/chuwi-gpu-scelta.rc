@@ -23,8 +23,13 @@ on init
     setprop ro.hardware.vulkan ${vendor.chuwi.gpu.vulkan}
     # ro.cpuvulkan.version: Vulkan 1.3 solo per il ripiego software (SwiftShader), 0 con una scheda
     setprop ro.cpuvulkan.version ${vendor.chuwi.gpu.cpuvulkan}
-    # il software non da' fence di presentazione affidabili (come Cuttlefish)
+    # il software non da' fence di presentazione affidabili (come Cuttlefish): ne' il HWC ne' il
+    # ritmo di vsync di SurfaceFlinger devono fidarsene
     setprop ro.vendor.hwc.drm.present_fence_not_reliable ${vendor.chuwi.gpu.fence_inaffidabile}
+    setprop debug.sf.vsync_reactor_ignore_present_fences ${vendor.chuwi.gpu.fence_inaffidabile}
+    # sfocatura dello sfondo: spenta sul software (su CPU blocca SurfaceFlinger), accesa con una
+    # scheda (da verificare nella fase 2.4)
+    setprop ro.surface_flinger.supports_background_blur ${vendor.chuwi.gpu.sfocatura}
     # OpenGL ES sempre sopra ANGLE; l'interfaccia di Android parte con OpenGL ES (skiagl).
     setprop ro.hardware.egl angle
     setprop ro.hardware.gralloc minigbm

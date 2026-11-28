@@ -13,6 +13,7 @@ usage() {
     cat <<'EOF'
 uso: applica-patch.sh [--aosp DIR]            applica le patch non ancora applicate
      applica-patch.sh [--aosp DIR] --stato    dice per ogni patch se e' applicata
+     applica-patch.sh [--aosp DIR] --verifica esce con 0 solo se TUTTE sono applicate (non tocca nulla)
      applica-patch.sh [--aosp DIR] --elenco   elenca i file dell'albero AOSP che le patch toccano
      applica-patch.sh [--aosp DIR] --togli    toglie le patch applicate (in ordine inverso)
      applica-patch.sh --help
@@ -25,7 +26,11 @@ errori) e viene saltata. Se una patch non si applica ne' si toglie (sorgenti cam
 script si ferma con errore senza toccare le successive.
 
   --aosp DIR   albero AOSP (predefinito /media/CHUWI-ANDROID/aosp)
-Codice d'uscita: 0 = fatto; 1 = una patch non si applica; 2 = uso errato.
+Uso consigliato nei comandi di build (le patch servono a ogni immagine con la grafica nostra):
+  vendor/chuwiandroid/grafica/applica-patch.sh && ... lunch ... && m ...
+lo script e' idempotente e si ferma con errore (1) se una patch non si applica (sorgenti
+cambiati da un repo sync): la build non parte con patch a meta'. --verifica serve ai controlli.
+Codice d'uscita: 0 = fatto; 1 = una patch non si applica / non tutte applicate; 2 = uso errato.
 Per tornare all'originale: --togli, oppure git checkout -- <file dell'elenco> nel repository
 interessato (--elenco stampa i file toccati da ogni patch).
 EOF
@@ -60,6 +65,7 @@ while [ $# -gt 0 ]; do
         -h | --help) usage; exit 0 ;;
         --aosp) [ $# -ge 2 ] || errore_uso "manca il valore di --aosp"; AOSP=$2; shift 2 ;;
         --stato) AZIONE=stato; shift ;;
+        --verifica) AZIONE=verifica; shift ;;
         --elenco) AZIONE=elenco; shift ;;
         --togli) AZIONE=togli; shift ;;
         *) errore_uso "argomento sconosciuto: $1" ;;
@@ -81,6 +87,18 @@ case $AZIONE in
         for p in "${PATCHES[@]}"; do
             echo "$(stato_patch "$p")  $(basename "$p")"
         done
+        ;;
+    verifica)
+        mancano=0
+        for p in "${PATCHES[@]}"; do
+            s=$(stato_patch "$p")
+            if [ "$s" != applicata ]; then
+                echo "$s  $(basename "$p")" >&2
+                mancano=$((mancano + 1))
+            fi
+        done
+        [ "$mancano" -eq 0 ] || { echo "applica-patch.sh: $mancano patch non applicate" >&2; exit 1; }
+        echo "tutte le ${#PATCHES[@]} patch sono applicate"
         ;;
     applica)
         for p in "${PATCHES[@]}"; do

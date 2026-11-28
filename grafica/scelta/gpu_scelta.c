@@ -578,7 +578,7 @@ static void aiuto(void)
          "  --assestamento-ms N  tempo senza cambiamenti prima di decidere (predefinito 1000)\n"
          "  --verifica-ms N      tempo limite della verifica del driver Vulkan (predefinito 8000)\n"
          "  --senza-verifica     non verifica che il driver trovi un dispositivo (solo per prove)\n"
-         "Imposta vendor.chuwi.gpu.{vulkan,card,motivo,cpuvulkan,fence_inaffidabile,pronto};\n"
+         "Imposta vendor.chuwi.gpu.{vulkan,card,motivo,cpuvulkan,fence_inaffidabile,sfocatura,pronto};\n"
          "vedi grafica/LEGGIMI.md.");
 }
 
@@ -666,6 +666,7 @@ int main(int argc, char **argv)
     imposta("motivo", e.motivo);
     imposta("cpuvulkan", software ? CPUVULKAN_SOFTWARE : "0");
     imposta("fence_inaffidabile", software ? "true" : "false");
+    imposta("sfocatura", software ? "0" : "1"); /* ro.surface_flinger.supports_background_blur */
     imposta("pronto", "1"); /* sempre per ultima */
     return 0;
 }
