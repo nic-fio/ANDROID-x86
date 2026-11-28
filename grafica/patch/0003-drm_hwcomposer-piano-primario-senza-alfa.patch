@@ -1,20 +1,19 @@
-Patch 0003 - drm_hwcomposer: formato del buffer di composizione per piani senza ABGR8888
+Patch 0003 - drm_hwcomposer: piano primario con formato senza alfa
 =====================================================================
 File toccati (external/drm_hwcomposer): drm/DrmPlane.{h,cpp}, drm/DrmDevice.{h,cpp},
-drm/DrmFbImporter.cpp, hwc3/CommandResultWriter.h, hwc3/ComposerClient.cpp.
+drm/DrmFbImporter.cpp.
 
-Perche': SurfaceFlinger compone nel client target in RGBA_8888, che minigbm/drm_hwcomposer
-traducono in DRM_FORMAT_ABGR8888. Il piano primario di virtio-gpu, bochs e simpledrm accetta solo
-XRGB8888 (a volte ARGB8888): DRM_IOCTL_MODE_ADDFB2 fallisce ("could not create drm fb") e lo
-schermo resta nero, anche se le schermate prese da adb sono giuste. Le GPU vere (i915, amdgpu,
-nouveau) accettano ABGR8888 e non cambia nulla per loro.
-Cosa fa, senza nessun caso per nome di scheda:
- 1. il HWC dichiara a SurfaceFlinger (ClientTargetPropertyWithBrightness, dopo ogni validate) il
-    client target in BGRA_8888/sRGB quando il piano primario non ha ne' ABGR8888 ne' XBGR8888 ma
-    ha ARGB8888 o XRGB8888 (SurfaceFlinger rialloca i buffer: colori giusti, stessi byte);
- 2. sul piano primario un buffer con alfa vale come lo stesso senza alfa (ARGB8888 -> XRGB8888,
-    ABGR8888 -> XBGR8888) se il piano non ha il formato esatto: DrmPlane::ResolveFormat per
-    decidere se il layer e' piazzabile, DrmDevice::ResolveFbFormat per registrare il framebuffer.
+Perche': il piano primario di virtio-gpu, bochs e simpledrm accetta XRGB8888 (a volte anche
+ARGB8888) ma non ABGR8888/XBGR8888. SurfaceFlinger compone in un buffer che per questo
+prodotto e' BGRA_8888 (DRM ARGB8888, vedi ro.surface_flinger.default_composition_pixel_format in
+frammento-prodotto.mk) e drm_hwcomposer lo scarta o fallisce DRM_IOCTL_MODE_ADDFB2 ("could not
+create drm fb") quando il piano ha XRGB8888 ma non ARGB8888: lo schermo resta nero, anche se le
+schermate prese da adb sono giuste. La scheda non conta, conta cio' che il piano dichiara.
+Cosa fa: sul piano primario un buffer con alfa vale come lo stesso senza alfa (ARGB8888 ->
+XRGB8888, ABGR8888 -> XBGR8888) se il piano non ha il formato esatto (il client target e'
+opaco, l'alfa non serve): DrmPlane::ResolveFormat per decidere se il layer e' piazzabile,
+DrmDevice::ResolveFbFormat per registrare il framebuffer. Con piani che hanno il formato esatto
+(i915, amdgpu, nouveau) non cambia nulla.
 Per toglierla: grafica/applica-patch.sh --togli
 
 diff -ruN a/external/drm_hwcomposer/drm/DrmDevice.cpp b/external/drm_hwcomposer/drm/DrmDevice.cpp
@@ -141,73 +140,3 @@ diff -ruN a/external/drm_hwcomposer/drm/DrmPlane.h b/external/drm_hwcomposer/drm
    bool HasNonRgbFormat() const;
  
    auto AtomicSetState(drmModeAtomicReq &pset, LayerData &layer, uint32_t zpos,
-diff -ruN a/external/drm_hwcomposer/hwc3/CommandResultWriter.h b/external/drm_hwcomposer/hwc3/CommandResultWriter.h
---- a/external/drm_hwcomposer/hwc3/CommandResultWriter.h
-+++ b/external/drm_hwcomposer/hwc3/CommandResultWriter.h
-@@ -18,6 +18,7 @@
- #include <vector>
- 
- #include <aidl/android/hardware/graphics/composer3/CommandError.h>
-+#include <aidl/android/hardware/graphics/composer3/ClientTargetPropertyWithBrightness.h>
- #include <aidl/android/hardware/graphics/composer3/CommandResultPayload.h>
- #include <aidl/android/hardware/graphics/composer3/PresentFence.h>
- #include <aidl/android/hardware/graphics/composer3/PresentOrValidate.h>
-@@ -127,6 +128,21 @@
-     }
-   }
- 
-+  // CHUWI: formato e spazio colore che il client target deve avere (SurfaceFlinger rialloca i
-+  // buffer di composizione di conseguenza).
-+  void AddClientTargetProperty(
-+      int64_t display_handle,
-+      aidl::android::hardware::graphics::common::PixelFormat format,
-+      aidl::android::hardware::graphics::common::Dataspace dataspace) {
-+    ClientTargetPropertyWithBrightness property;
-+    property.display = display_handle;
-+    property.clientTargetProperty.pixelFormat = format;
-+    property.clientTargetProperty.dataspace = dataspace;
-+    property.brightness = 1.0F;
-+    property.dimmingStage = DimmingStage::NONE;
-+    results_->emplace_back(property);
-+  }
-+
-   void AddPresentOrValidateResult(int64_t display_handle,
-                                   const PresentOrValidate::Result& pov_result) {
-     PresentOrValidate pov_command;
-diff -ruN a/external/drm_hwcomposer/hwc3/ComposerClient.cpp b/external/drm_hwcomposer/hwc3/ComposerClient.cpp
---- a/external/drm_hwcomposer/hwc3/ComposerClient.cpp
-+++ b/external/drm_hwcomposer/hwc3/ComposerClient.cpp
-@@ -39,6 +39,7 @@
- #include <android/binder_auto_utils.h>
- #include <android/binder_ibinder_platform.h>
- #include <cutils/native_handle.h>
-+#include <drm_fourcc.h>
- #include <ui/GraphicBufferMapper.h>
- #include <utils/Trace.h>
- 
-@@ -797,6 +798,25 @@
-                                             composition_type));
-     }
-     cmd_result_writer_->AddChanges(changes);
-+
-+    // CHUWI: SurfaceFlinger compone in un buffer RGBA_8888 (DRM ABGR8888). Se il piano primario
-+    // non sa mostrare ne' ABGR8888 ne' XBGR8888 (virtio-gpu, bochs, simpledrm, ...) ma sa
-+    // mostrare ARGB8888 o XRGB8888, si chiede il client target in BGRA_8888 (DRM ARGB8888, che
-+    // DrmPlane::ResolveFormat e DrmDevice::ResolveFbFormat riportano a XRGB8888 se serve):
-+    // stessi byte, ordine dei canali giusto per lo schermo. Nessuna dipendenza dalla scheda.
-+    if (!display->IsInHeadlessMode()) {
-+      auto *primary = display->GetPipe().primary_plane->Get();
-+      const bool has_abgr = primary->IsFormatSupported(DRM_FORMAT_ABGR8888) ||
-+                            primary->IsFormatSupported(DRM_FORMAT_XBGR8888);
-+      const bool has_argb = primary->IsFormatSupported(DRM_FORMAT_ARGB8888) ||
-+                            primary->IsFormatSupported(DRM_FORMAT_XRGB8888);
-+      if (!has_abgr && has_argb) {
-+        cmd_result_writer_->AddClientTargetProperty(
-+            command.display, common::PixelFormat::BGRA_8888,
-+            common::Dataspace::SRGB);
-+      }
-+    }
-+
-     auto hwc3_display = DrmHwcThree::GetHwc3Display(*display);
-     hwc_->ClearMustValidateDisplay(display_handle);
-     hwc3_display->desired_present_time = AidlToPresentTimeNs(

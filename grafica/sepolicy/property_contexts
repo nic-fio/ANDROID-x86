@@ -1,3 +1,4 @@
 vendor.chuwi.gpu.   u:object_r:vendor_chuwi_gpu_prop:s0
 vendor.hwc.         u:object_r:vendor_chuwi_hwc_prop:s0
 ro.vendor.hwc.      u:object_r:vendor_chuwi_hwc_prop:s0
+vendor.chuwi.hwc.   u:object_r:vendor_chuwi_hwc_prop:s0

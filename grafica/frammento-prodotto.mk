@@ -37,11 +37,17 @@ PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER := true
 # proprieta' drm_hwcomposer dichiara il colore esteso e HWUI scrive "Device claims wide gamut
 # support, cannot find matching config" (prova 1.1). La sfocatura dello sfondo dipende dal
 # driver (su CPU e' costosa e blocca SurfaceFlinger): la imposta init (scelta/chuwi-gpu-scelta.rc).
+# Formato del buffer di composizione: 5 = BGRA_8888 (DRM ARGB8888), il formato che ogni piano KMS
+# accetta (virtio-gpu, bochs e simpledrm non hanno ABGR8888, che sarebbe il RGBA_8888 predefinito:
+# ADDFB2 fallisce e lo schermo resta nero). Vale per ogni scheda; il resto lo fa la patch 0003
+# (ARGB8888 -> XRGB8888 sui piani senza alfa). Provato: SurfaceFlinger aborta se e' il HWC a
+# cambiare il formato a meta' avvio (ClientTargetProperty); questa proprieta' vale da subito.
 PRODUCT_VENDOR_PROPERTIES += \
     ro.surface_flinger.has_HDR_display=false \
     ro.surface_flinger.has_wide_color_display=false \
     ro.surface_flinger.use_color_management=false \
-    ro.surface_flinger.protected_contents=false
+    ro.surface_flinger.protected_contents=false \
+    ro.surface_flinger.default_composition_pixel_format=5
 
 # Livello di OpenGL ES dichiarato: 3.1 (ANGLE sopra SwiftShader, il caso piu' limitato).
 PRODUCT_VENDOR_PROPERTIES += ro.opengles.version=196609

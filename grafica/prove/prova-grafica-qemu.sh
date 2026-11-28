@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# Prova d'avvio della grafica nostra in QEMU (fase 1.5, senza scheda vera). Da lanciare sul server.
+# Usa il banco script/prove/avvio-qemu.sh, poi controlla che il driver scelto sia quello atteso,
+# che il launcher resti in primo piano e system_server e launcher non cambino pid per il tempo di
+# stabilita', che non ci siano crash/ANR/watchdog e che lo schermo (screendump dal monitor di
+# QEMU) non sia nero. Registra gli avc: denied. Spegne QEMU alla fine (avvio-qemu.sh --ferma).
+# Ultima riga: "PROVA GRAFICA <caso>: SI" oppure "PROVA GRAFICA <caso>: NO (<motivo>)".
+set -Eeuo pipefail
+
+LAVORO=/media/CHUWI-ANDROID
+LOG=$LAVORO/log
+BANCO=$LAVORO/script/prove/avvio-qemu.sh
+PRODOTTI=${PRODOTTI:-$LAVORO/aosp/out/target/product/chuwiandroid_x86_64}
+PORTA=${QEMU_PORTA_ADB:-5575}
+SERIALE=127.0.0.1:$PORTA
+MON=$LOG/avvio-qemu-$PORTA.run/monitor.sock
+
+usage() {
+    cat <<'EOF'
+uso: prova-grafica-qemu.sh <caso> [secondi di stabilita'] [secondi di attesa dell'avvio]
+     prova-grafica-qemu.sh --help
+
+Casi (ognuno con il driver Vulkan atteso e il frammento atteso in vendor.chuwi.gpu.motivo):
+  virtio    QEMU_VGA=virtio            atteso pastel, motivo "virtio-gpu"
+  std       scheda predefinita (bochs) atteso pastel, motivo "produttore non riconosciuto"
+  forza     bochs + androidboot.hardware.vulkan=intel
+                                       atteso pastel, motivo "vulkan.intel.so: ... ripiego software"
+  nessuna   QEMU_VGA=none              atteso pastel, nessuna scheda; solo l'avvio (adb), niente schermo
+Controlli (tranne "nessuna"): AVVIO: SI, launcher in primo piano, stesso pid di system_server e
+launcher dopo il tempo di stabilita' (predefinito 300 s), 0 crash/ANR/watchdog, schermata non nera.
+Registri in /media/CHUWI-ANDROID/log/prova-grafica-<caso>-<data>/ (proprieta', avc, logcat, schermata).
+Variabili: PRODOTTI (cartella dei prodotti), QEMU_PORTA_ADB, e quelle del banco (QEMU_*).
+EOF
+}
+
+caso=${1:-}
+case $caso in
+    -h | --help) usage; exit 0 ;;
+    virtio) export QEMU_VGA=virtio; ATTESO_MOTIVO="virtio-gpu" ;;
+    std) ATTESO_MOTIVO="produttore non riconosciuto" ;;
+    forza) export QEMU_CMDLINE="${QEMU_CMDLINE:-} androidboot.hardware.vulkan=intel"; ATTESO_MOTIVO="vulkan.intel.so" ;;
+    nessuna) export QEMU_VGA=none; ATTESO_MOTIVO="nessuna scheda" ;;
+    *) echo "prova-grafica-qemu.sh: caso sconosciuto '$caso' (virtio std forza nessuna)" >&2; exit 2 ;;
+esac
+STAB=${2:-300}
+ATTESA=${3:-300}
+D=$LOG/prova-grafica-$caso-$(date +%F-%H%M%S)
+mkdir -p "$D"
+ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
+[ -x "$ADB" ] || ADB=$(command -v adb)
+A() { timeout 60 "$ADB" -s "$SERIALE" "$@"; }
+esito() { # esito <SI|NO> [motivo]
+    "$BANCO" --ferma >/dev/null 2>&1 || true
+    if [ "$1" = SI ]; then echo "PROVA GRAFICA $caso: SI"; exit 0; fi
+    echo "PROVA GRAFICA $caso: NO ($2)"; exit 1
+}
+
+monitor() {
+    [ -S "$MON" ] || return 1
+    timeout 20 python3 -I -c '
+import socket, sys
+s = socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect(sys.argv[1])
+def leggi():
+    out = b""
+    try:
+        while True:
+            d = s.recv(65536)
+            if not d: break
+            out += d
+            if b"(qemu)" in out[-32:]: break
+    except socket.timeout: pass
+    return out
+leggi(); s.sendall(sys.argv[2].encode() + b"\n"); sys.stdout.write(leggi().decode("utf-8", "replace"))
+' "$MON" "$1"
+}
+
+# Frazione di pixel non neri e numero di colori distinti di un file PPM (P6).
+analizza_ppm() {
+    python3 -I -c '
+import sys
+d = open(sys.argv[1], "rb").read()
+parti = d.split(None, 4)
+w, h = int(parti[1]), int(parti[2])
+px = d[len(d) - w * h * 3:]
+n = w * h
+non_neri = sum(1 for i in range(0, len(px), 3 * 97) if px[i] or px[i + 1] or px[i + 2])
+campioni = len(range(0, len(px), 3 * 97))
+colori = len({px[i:i + 3] for i in range(0, len(px), 3 * 97)})
+print("%dx%d non_neri=%.3f colori=%d" % (w, h, non_neri / campioni, colori))
+' "$1"
+}
+
+echo "== caso $caso: avvio ($PRODOTTI)"
+if ! "$BANCO" "$PRODOTTI" "$ATTESA" >"$D/avvio.txt" 2>&1; then
+    tail -5 "$D/avvio.txt"
+    esito NO "il banco ha risposto AVVIO: NO ($(tail -n 1 "$D/avvio.txt"))"
+fi
+tail -n 3 "$D/avvio.txt"
+
+A shell getprop >"$D/proprieta.txt" 2>&1 || true
+for p in vendor.chuwi.gpu.vulkan vendor.chuwi.gpu.card vendor.chuwi.gpu.motivo vendor.chuwi.gpu.cpuvulkan \
+    vendor.chuwi.gpu.pronto ro.hardware.vulkan vendor.hwc.drm.device ro.surface_flinger.supports_background_blur; do
+    printf '%s=%s\n' "$p" "$(A shell getprop "$p" | tr -d '\r')"
+done | tee "$D/grafica.txt"
+vk=$(sed -n 's/^vendor.chuwi.gpu.vulkan=//p' "$D/grafica.txt")
+motivo=$(sed -n 's/^vendor.chuwi.gpu.motivo=//p' "$D/grafica.txt")
+[ "$vk" = pastel ] || esito NO "vendor.chuwi.gpu.vulkan='$vk', atteso pastel"
+[[ "$motivo" == *"$ATTESO_MOTIVO"* ]] || esito NO "motivo '$motivo' senza '$ATTESO_MOTIVO'"
+
+pid_di() { A shell pidof "$1" 2>/dev/null | tr -d '\r' | awk '{print $1}'; }
+primo_piano() {
+    A shell dumpsys activity activities 2>/dev/null | tr -d '\r' | sed -n 's/.*topResumedActivity=ActivityRecord{[^ ]* [^ ]* \([^ /]*\)\/.*/\1/p' | head -n 1
+}
+controlli() { # etichetta
+    local ss lau pk
+    ss=$(pid_di system_server)
+    pk=$(primo_piano)
+    lau=$([ -n "$pk" ] && pid_di "$pk" || true)
+    echo "[$1] system_server=$ss primo_piano=${pk:-?} pid=${lau:-?}" | tee -a "$D/stabilita.txt"
+    PID_SS=$ss PID_LAU=$lau PK=$pk
+}
+
+if [ "$caso" = nessuna ]; then
+    A shell getprop sys.boot_completed | grep -q 1 || esito NO "boot non completato"
+    sleep 20
+    A shell dumpsys activity activities 2>/dev/null | grep -c "ActivityRecord" >/dev/null || true
+    A logcat -b all -d >"$D/logcat.txt" 2>&1 || true
+    crash=$(grep -c -E "FATAL EXCEPTION|ANR in|WATCHDOG KILLING|Process .* has died" "$D/logcat.txt" || true)
+    echo "avvio senza scheda: crash/ANR/watchdog nel registro = $crash"
+    esito SI
+fi
+
+controlli inizio
+ss0=$PID_SS lau0=$PID_LAU pk0=$PK
+case ${pk0:-} in *launcher*) ;; *) esito NO "primo piano '${pk0:-?}' non e' il launcher" ;; esac
+mon_png=$D/schermata.ppm
+monitor "screendump $mon_png" >/dev/null 2>&1 || true
+if [ -s "$mon_png" ]; then
+    r=$(analizza_ppm "$mon_png"); echo "schermata iniziale: $r"
+    echo "$r" >"$D/schermata.txt"
+fi
+echo "== stabilita': $STAB s"
+sleep "$STAB"
+controlli fine
+A logcat -b all -d >"$D/logcat.txt" 2>&1 || true
+A shell dmesg 2>/dev/null | grep -i "avc" >"$D/avc-dmesg.txt" || true
+grep "avc:  *denied" "$D/logcat.txt" "$D/avc-dmesg.txt" 2>/dev/null | sed 's/^[^:]*://' | sort | uniq -c | sort -rn >"$D/avc.txt" || true
+echo "avc: denied distinti: $(wc -l <"$D/avc.txt") (vedi $D/avc.txt)"
+crash=$(grep -c -E "FATAL EXCEPTION|ANR in|WATCHDOG KILLING" "$D/logcat.txt" || true)
+echo "crash/ANR/watchdog: $crash"
+monitor "screendump $D/schermata-fine.ppm" >/dev/null 2>&1 || true
+[ -s "$D/schermata-fine.ppm" ] && { r=$(analizza_ppm "$D/schermata-fine.ppm"); echo "schermata finale: $r"; echo "$r" >"$D/schermata.txt"; }
+[ "$PID_SS" = "$ss0" ] || esito NO "system_server ha cambiato pid ($ss0 -> $PID_SS)"
+[ "$PID_LAU" = "$lau0" ] || esito NO "il launcher ha cambiato pid ($lau0 -> $PID_LAU)"
+[ "$crash" -eq 0 ] || esito NO "$crash crash/ANR/watchdog nel registro"
+[ -s "$D/schermata.txt" ] || esito NO "schermata non ottenuta dal monitor"
+nn=$(sed -n 's/.*non_neri=\([0-9.]*\).*/\1/p' "$D/schermata.txt")
+awk -v n="$nn" 'BEGIN{exit !(n > 0.05)}' || esito NO "schermo nero (non_neri=$nn)"
+esito SI
