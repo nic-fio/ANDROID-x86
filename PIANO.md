@@ -6,6 +6,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 
 ## Punto di ripresa
 
+- **Capitolo 0 chiuso il 2026-11-28** con l'OK dell'utente. Prossimo passo: apertura del capitolo 1, che comincia dalla fase 1.0 (blocco saltuario dell'emulatore), aggiunta su indicazione dell'utente; il testo del suo gate aspetta l'approvazione.
 - Capitolo 0 aperto il 2026-11-27. Fase 0.1 chiusa: server pronto, progetto sotto git.
 - Prima ondata conclusa: le sei analisi (parte in rete) sono consegnate in `analisi/`. Manca, per ciascuna, la verifica sui sorgenti scaricati (seconda ondata, dopo la 0.3) e il verdetto in `FATTIBILITA.md`.
 - Decisioni dell'utente già prese (2026-11-27): firmware, si riusano quelli di Linux (pacchetto linux-firmware); chiavi di sicurezza solo in software, accettato.
@@ -54,12 +55,13 @@ Le caselle le aggiorna solo la sessione principale, nel momento in cui il fatto 
 | 0.7 Touchscreen del Chuwi | 0-L | — | — | ☑ |
 | 0.8 Decisioni e documenti | — | — | — | ☑ |
 
-Check finale: ☑ completezza · ☑ ripetizione (con una riserva, vedi registro) · — regressione · ☐ chiusura (manca l'OK dell'utente)
+Check finale: ☑ completezza · ☑ ripetizione (con una riserva, vedi registro) · — regressione · ☑ chiusura — **capitolo chiuso il 2026-11-28**
 
-**Capitolo 1 — Il nostro sistema generico** — validate 0 su 6
+**Capitolo 1 — Il nostro sistema generico** — validate 0 su 7
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
+| 1.0 Blocco saltuario dell'emulatore | — | ☐ | ☐ | ☐ |
 | 1.1 Device tree e banco di prova | 1-A, 1-B | ☐ | ☐ | ☐ |
 | 1.2 Kernel | 1-C (anticipato) | ☑ | ☑ | ☐ |
 | 1.3 Moduli e firmware | 1-D | ☐ | ☐ | ☐ |
@@ -242,90 +244,16 @@ Questo piano riguarda solo la versione live. La versione installabile è fuori d
 
 ---
 
-# Capitolo 0 — Fondamenta
+# Capitolo 0 — Fondamenta (chiuso il 2026-11-28)
 
-**Traguardo**: sul server un ambiente che compila AOSP e un Android generico x86_64 che si avvia in macchina virtuale. Niente di nostro: è il riferimento sicuro con cui confrontare tutto il lavoro successivo. In più, le risposte scritte alle domande da cui dipendono i capitoli seguenti.
+**Traguardo raggiunto**: sul server c'è un ambiente che compila AOSP (Android 17, ramo `android17-release`) e un Android generico x86_64 di riferimento che si avvia nell'emulatore in una ventina di secondi. Le sette analisi sono chiuse, con i verdetti in `FATTIBILITA.md`.
 
-### Sviluppo in parallelo
+- **Cosa resta in mano**: gli script in `script/` (comandi in `CLAUDE.md`), le misure in `SERVER.md`, le analisi in `analisi/`, le schermate in `prove/`.
+- **Scelte**: Android 17; browser Chromium compilato da noi con i codec; kernel 7.3; ambiente allestito da `dopo-riavvio.sh`, senza contenitore; il riferimento si compila con `BOARD_EMULATOR_DYNAMIC_PARTITIONS_SIZE=2684354560`.
+- **Lavori anticipati già arrivati al gate di binario o quasi**: kernel (1-C), Chromium compilato (4-A, manca la prova in QEMU), maschera di primo avvio (4-D, scritta e mai compilata), patch delle fotocamere nel kernel (5.1).
+- **Riserva portata al capitolo 1**: l'emulatore si blocca all'avvio in modo saltuario (2 avvii su 8); è la fase 1.0.
 
-| Binario | Fase | Chi | File propri | Prova in isolamento | Parte |
-|---|---|---|---|---|---|
-| 0-A Server e git | 0.1 | sessione principale | — | è il gate di fase | subito |
-| 0-B Ricontrolli | 0.2 | ricercatore | `analisi/ricontrolli.md` | rapporto con fonti | subito |
-| 0-C Script | 0.3-0.5 | `programmatore` | `script/scarica.sh`, `compila.sh`, `avvia-emulatore.sh`, `coda-build.sh` | controllo della sintassi; la coda rifiuta due build insieme | subito |
-| 0-D … 0-I Analisi | 0.6 a-f | sei ricercatori, uno per domanda | `analisi/<domanda>.md` | rapporto con fonti e verdetto proposto | la parte in rete subito; la parte sui sorgenti dopo la 0.3 |
-| 0-L Touchscreen | 0.7 | utente e sessione principale | — | è il gate di fase | subito |
-
-In questo capitolo il passo lento è la macchina, non la scrittura: scaricamento (0.3), compilazione (0.4) e avvio (0.5) sono per forza in fila. Tutto il resto corre accanto. Fino a nove agenti insieme nel momento di punta (ricontrolli, script, sei analisi), quota permettendo.
-
-**Ordine di integrazione**: 0.1 → 0.2 → 0.3 → 0.4 → 0.5; i gate 0.6 e 0.7 si chiudono quando sono pronti; 0.8 per ultimo.
-
-### 0.1 Server pronto
-
-- **Cosa si fa**: la sessione principale lancia sul server `sudo bash /media/CHUWI-ANDROID/dopo-riavvio.sh` (sudo: vedi `SERVER.md`), che installa i pacchetti richiesti da AOSP, lo strumento `repo` e dà l'accesso a KVM. Si controlla che sul server non sia rimasto acceso nulla di Remotix; se c'è, si avvisa l'utente senza spegnere. Il progetto viene messo sotto git in locale, sul tablet, senza pubblicarlo.
-- **Gate**: l'ultima riga dello script è `SERVER PRONTO`; l'utente `nicfio` apre `/dev/kvm`; nessun processo o VM di Remotix attivo; primo salvataggio git fatto.
-- **Obiettivo del gate**: non cominciare uno scaricamento di ore su un server incompleto o conteso con un altro progetto; dare al revisore differenze vere su cui lavorare da qui in avanti.
-
-### 0.2 Ricontrolli alla ripresa
-
-- **Cosa si fa**: ricerca in rete su due punti lasciati aperti il 25 novembre: se è uscita la pubblicazione AOSP di fine 2026 (aggiornamenti di Android 17) e se la voce sulla chiusura dei sorgenti da gennaio 2027 ha una fonte attendibile.
-- **Gate**: le due risposte sono scritte in `FATTIBILITA.md` con la fonte; il ramo da scaricare è indicato per nome.
-- **Obiettivo del gate**: non scaricare 100 GB del ramo sbagliato; sapere subito se c'è una scadenza esterna che obbliga a mettere al sicuro i sorgenti prima di ogni altra cosa.
-
-### 0.3 Scaricamento dei sorgenti
-
-- **Cosa si fa**: `script/scarica.sh` scarica AOSP in `/media/CHUWI-ANDROID/aosp`, in forma ridotta (solo l'ultima versione di ogni file, senza storia), in background, con registro su file. Lo scaricamento è riprendibile se si interrompe.
-- **Gate**: lo scaricamento si conclude senza errori (rapporto del `meccanico` sul registro); il controllo di integrità dello strumento `repo` non segnala progetti mancanti; tempo impiegato e spazio occupato sono annotati.
-- **Obiettivo del gate**: evitare che una compilazione fallisca ore dopo per un pezzo di sorgente mancante, con un errore difficile da ricondurre alla causa.
-
-### 0.4 Compilazione del riferimento
-
-- **Cosa si fa**: si legge dall'elenco dei bersagli il nome esatto di quello generico x86_64 per l'emulatore; `script/compila.sh` lo compila in background, con registro su file e lavori paralleli limitati per non esaurire i 31 GB di memoria.
-- **Gate**: la compilazione finisce senza errori; le immagini prodotte esistono; tempo, picco di memoria e spazio sono annotati.
-- **Obiettivo del gate**: dimostrare che il server, con Debian 13 e questa memoria, è in grado di compilare AOSP. Se non lo è, si scopre qui, dove il ripiego (contenitore Ubuntu) costa poco.
-
-### 0.5 Avvio nell'emulatore
-
-- **Cosa si fa**: `script/avvia-emulatore.sh` avvia l'immagine nell'emulatore incluso in AOSP, con KVM e senza finestra; si cattura una schermata della home e la si copia sul tablet.
-- **Gate**: il sistema dichiara l'avvio completato (interrogato via adb); la schermata della home è sul tablet e l'utente l'ha vista.
-- **Obiettivo del gate**: avere un Android funzionante "di sicuro" sul nostro server. Da qui in poi, se qualcosa non va, il confronto con il riferimento dice se la colpa è nostra.
-
-### 0.6 Analisi (in parallelo a 0.3-0.5)
-
-- **Cosa si fa**: sei ricerche sui sorgenti scaricati e in rete, senza scrivere codice, ognuna con un rapporto:
-  - a. *caricamento automatico dei moduli*: se esiste in questa versione, come si accende;
-  - b. *HAL generici*: per grafica, Wi-Fi, Bluetooth, sensori, audio, batteria: quali fornisce AOSP e quali vanno presi da progetti esterni, con licenza e stato di salute di ciascuno;
-  - c. *fotocamere*: stato dell'integrazione di libcamera in AOSP;
-  - d. *Chromium e WebView*: quale versione già pronta scegliere per x86_64, come tenerla aggiornata, quale WebView affiancarle;
-  - e. *grafica via Vulkan*: se i driver Vulkan di Mesa (Intel, AMD, NVK) si compilano dentro AOSP e se ANGLE regge l'interfaccia di sistema;
-  - f. *modalità desktop*: quanto è matura la modalità a finestre e se si sceglie con un parametro di avvio.
-- **Gate**: ogni ricerca ha in `FATTIBILITA.md` una risposta con fonte (file dei sorgenti o indirizzo) e un verdetto netto: "si fa così" oppure "ripiego su…". Nessuna risposta "da vedere". Nessun componente proposto dipende da Android-x86 o BlissOS, né è proprietario.
-- **Obiettivo del gate**: impedire che i capitoli 1-5 partano da supposizioni. Ogni scelta tecnica successiva deve poter indicare la riga di questa analisi su cui poggia.
-
-### 0.7 Touchscreen del Chuwi (in parallelo)
-
-- **Cosa si fa**: l'utente prova il tocco su Debian a tablet scollegato da hub, monitor e base. Si raccolgono in sola lettura l'elenco dei dispositivi di ingresso e i dati sui due dispositivi ACPI senza driver (`INT33D3`, `INT33D4`) e sul dispositivo Realtek `0bda:1100`.
-- **Gate**: il dispositivo di tocco è identificato e il suo driver è noto, scritto in `ANALISI-TABLET.md`. Se il tocco non funziona nemmeno su Debian: il problema è descritto e la strada è decisa con l'utente prima di chiudere il capitolo.
-- **Obiettivo del gate**: il tocco è il componente da cui dipende l'uso del tablet. Scoprire al capitolo 2 che manca il driver vorrebbe dire aver costruito due capitoli su una base incerta.
-
-### 0.8 Decisioni e documenti
-
-- **Cosa si fa**: si decidono la versione di Android (17, o 16 se il capitolo ha mostrato inciampi) e il browser; si scrivono i comandi di build e di prova in `CLAUDE.md` e le misure reali in `SERVER.md`; il revisore controlla gli script.
-- **Gate**: revisore APPROVATO sugli script; le due decisioni sono scritte in `FATTIBILITA.md` e confermate dall'utente.
-- **Obiettivo del gate**: chiudere le scelte di fondo prima di costruirci sopra, così che non vengano rimesse in discussione a metà del capitolo 1.
-
-### Check finale del capitolo 0
-
-- *Completezza*: gli otto gate nel registro.
-- *Ripetizione*: a server appena riavviato, usando solo i comandi scritti in `CLAUDE.md`, si arriva di nuovo alla home dell'emulatore (senza riscaricare).
-- *Regressione*: non applicabile.
-- *Chiusura*: in `FATTIBILITA.md` nessuna questione aperta che blocchi il capitolo 1; OK dell'utente.
-
-**Scelte del capitolo** (dal 2026-11-25): Android 17 con ripiego sulla 16; ambiente allestito da `dopo-riavvio.sh`, niente contenitore; emulatore incluso in AOSP, Cuttlefish scartato.
-
-**Rischi**: memoria sotto il consigliato (lavori ridotti, swap); Debian 13 non provata da Google (ripiego: contenitore Ubuntu LTS); scaricamento lungo (riprendibile); sorgenti chiusi da gennaio 2027 (si verifica in 0.2).
-
-**Serve dall'utente**: la prova del tocco. Lo script dopo ogni riavvio del server lo lancia la sessione principale.
+Le prove di ogni gate sono nel registro in fondo.
 
 ---
 
@@ -348,6 +276,12 @@ In questo capitolo il passo lento è la macchina, non la scrittura: scaricamento
 Sei binari partono insieme all'apertura; 1-D li segue. Il kernel (1-C) si compila fuori da AOSP e non occupa la coda.
 
 **Ordine di integrazione**: 1-A + 1-B → gate 1.1; poi 1-C → gate 1.2; 1-D → 1.3; 1-E → 1.4; 1-F → 1.5 (VM con RX 6800); 1-G → 1.6. Una compilazione incrementale per passo.
+
+### 1.0 Blocco saltuario dell'emulatore (testo proposto, da approvare)
+
+- **Cosa si fa**: si indaga perché l'Android di riferimento a volte non completa l'avvio nell'emulatore (2 volte su 8 il 2026-11-27; in un caso un processore virtuale risultava bloccato). Si raccolgono i registri di un avvio bloccato e di uno riuscito, si provano le cause possibili una alla volta (kernel 7.3 del server e KVM, numero di processori virtuali, opzioni dell'emulatore) e si applica il rimedio. Non si scrive codice nostro oltre al ritocco degli script di prova.
+- **Gate**: la causa è scritta in `SERVER.md` con la prova che la dimostra; dopo il rimedio, 20 avvii di fila riescono tutti. Se la causa non si può togliere (per esempio un difetto del kernel del server), la strada si decide con l'utente prima di proseguire e resta scritta.
+- **Obiettivo del gate**: tutti i gate dei capitoli seguenti si fondano su prove d'avvio in macchina virtuale. Se la prova fallisce a caso, un "no" non dice più nulla e si perde tempo a inseguire errori che non sono nostri; peggio, ci si abitua a rilanciare finché passa.
 
 ### 1.1 Device tree e banco di prova
 
@@ -749,6 +683,7 @@ Quattro binari insieme.
 | Check finale cap. 0 — completezza | 2026-11-27 | superato | le 14 righe del capitolo 0 (0.1–0.8, con le sette analisi 0.6a–g) sono in questo registro, tutte `superato` |
 | Check finale cap. 0 — ripetizione | 2026-11-27 | superato con riserva | server riavviato alle 22:57; rientro via ssh, montaggio di `/media`, `dopo-riavvio.sh` → `SERVER PRONTO` (`dopo-riavvio-2026-11-27-2300.log`); `avvia-emulatore.sh` senza ricompilare né riscaricare: primo tentativo bloccato (`avvia-emulatore-2026-11-27-2259.log`), secondo `AVVIO: SI` in 19 s con il launcher in primo piano (`avvia-emulatore-2026-11-27-2310.log`, `home-2026-11-27-2310.png`). Riserva: l'emulatore si blocca in modo saltuario (2 avvii su 8), descritto in `SERVER.md`. I comandi in `CLAUDE.md` sono stati corretti dopo la prova (montaggio del disco, sudo con password) |
 | Check finale cap. 0 — regressione | 2026-11-27 | non applicabile | primo capitolo |
+| Check finale cap. 0 — chiusura | 2026-11-28 | superato | in `FATTIBILITA.md` nessuna questione aperta che blocchi il capitolo 1; OK dell'utente ("chiudiamo il capitolo 0"), con la riserva sull'emulatore portata nel capitolo 1 come fase 1.0 |
 | Binario 1-C (kernel, anticipato) | 2026-11-27 | superato | revisione APPROVATO; kernel `7.3.0-chuwi-android` compilato in 33 min 32 s con 6 lavori (`/media/CHUWI-ANDROID/log/compila-kernel-2026-11-27-1820.log`); `controlla-config.sh`: `CONFIG: OK` con 14 eccezioni motivate in `kernel/eccezioni.txt`; 3511 moduli non compressi; prova di fumo in QEMU fino al montaggio della radice (`log/kernel-qemu-fumo.log`); ricontrollato dalla sessione principale sul server |
 | Binario 4-A, prima parte (Chromium, anticipato) | 2026-11-27 | superato per la parte di scaricamento e configurazione | sorgenti 159.0.8154.33 (46 GB), `gn gen` accettato, bersagli presenti, shellcheck pulito; compilazione di misura in coda (`log/chromium-compila-2026-11-27-1852.log`) |
 | Binario 5-A (patch fotocamere, anticipato) | 2026-11-27 | superato | revisione APPROVATO; serie `upstream/driver-v2-invio7` del repository dell'utente (commit 03d4646), 7 patch più un adattamento locale al 7.3 (`0008`, sei righe tolte); righe aggiunte e tolte di 0003 e 0006 identiche agli originali (verificato); kernel compilato, `CONFIG: OK`, moduli `gc5035.ko` e `gc8034.ko` presenti, prova di fumo superata (`log/kernel-qemu-fumo-fotocamere.log`). L'aggancio dei sensori si prova sul tablet (gate 5.1) |
