@@ -140,10 +140,10 @@ poi copiare la cartella (compresa `prebuilt/`, esclusa dalla sincronizzazione `-
 
 ## Verso enforcing: come si prova
 
-Oggi `androidboot.selinux=permissive` e' in `device/cmdline.txt` e `device/moduli/cmdline.txt`; il
-predefinito non cambia finche' non lo decide l'utente. Per provare in enforcing senza toccare le
-immagini: `scheda-vera-avvia.sh <BDF> --selinux enforcing` (immagine UEFI di prova, scheda vera),
-oppure `QEMU_SELINUX=enforcing prova-grafica-qemu.sh <caso>` / `avvio-qemu.sh` (avvio diretto).
+Dal 2026-11-29 `androidboot.selinux=enforcing` e' il predefinito (`device/cmdline.txt` e
+`device/moduli/cmdline.txt`). Per avviare in permissive (diagnosi) senza toccare le immagini:
+`scheda-vera-avvia.sh <BDF> --selinux permissive` (immagine UEFI di prova, scheda vera), oppure
+`QEMU_SELINUX=permissive prova-grafica-qemu.sh <caso>` / `avvio-qemu.sh` (avvio diretto).
 Android legge il primo `androidboot.selinux`: il banco sostituisce quello dei prodotti, non lo
 aggiunge. `prova-scheda-vera.sh` stampa la modalita' (`getenforce`), `vendor.chuwi.gpu.etichette`
 (attesa `N/N`) e le voci `BLOCCA` di `avc-dettaglio.txt` (rifiuti con `permissive=0`, da
@@ -216,10 +216,8 @@ la shell di adb su `vendor_chuwi_hwc_prop`): identici su AOSP, il processo prose
 Per leggere file di /vendor (moduli, mappe dei tasti) la shell di adb in enforcing non basta (neverallow di
 AOSP): le prove usano `adb root`.
 
-Passare il predefinito a enforcing (PREPARATO, non applicato): `git apply
-device/preparati/selinux-enforcing-predefinito.patch` cambia `androidboot.selinux` in `device/cmdline.txt`
-e `device/moduli/cmdline.txt`; poi rifare l'immagine. Per avviare in permissive (diagnosi) anche dopo il
-cambio: `scheda-vera-avvia.sh ... --selinux permissive`, `QEMU_SELINUX=permissive` con `avvio-qemu.sh`,
+Il predefinito e' enforcing (applicato in `device/cmdline.txt` e `device/moduli/cmdline.txt`). Per avviare in
+permissive (diagnosi): `scheda-vera-avvia.sh ... --selinux permissive`, `QEMU_SELINUX=permissive` con `avvio-qemu.sh`,
 `prova-grafica-qemu.sh`, `moduli-automatici.sh`; con `avvio/immagine-da-prodotti.sh --cmdline
 androidboot.selinux=permissive` per una chiavetta; da dispositivo acceso (build debuggable): `adb root` e
 `setenforce 0`. Android legge il PRIMO `androidboot.selinux`: l'override dei parametri `androidboot.*` sostituisce

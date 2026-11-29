@@ -33,7 +33,8 @@ launcher dopo il tempo di stabilita' (predefinito 300 s), 0 crash/ANR/watchdog, 
 codec (script/prove/prova-codec.sh: elenco con avc/opus e MP4 H.264 da screenrecord).
 Registri in /media/CHUWI-ANDROID/log/prova-grafica-<caso>-<data>/ (proprieta', avc, logcat, schermata).
 Variabili: PRODOTTI (cartella dei prodotti), QEMU_PORTA_ADB, e quelle del banco (QEMU_*); in
-particolare QEMU_SELINUX=enforcing avvia in enforcing senza cambiare i prodotti (che sono permissive).
+particolare QEMU_SELINUX=permissive avvia in permissive (diagnosi) senza cambiare i prodotti, che sono
+in enforcing.
 EOF
 }
 
