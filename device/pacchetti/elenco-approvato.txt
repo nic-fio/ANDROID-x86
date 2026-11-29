@@ -1,8 +1,8 @@
-# STATO: PROPOSTA
+# STATO: APPROVATO (utente, 2026-11-29)
 #
 # Elenco dei pacchetti dell'immagine CHUWI-ANDROID, in forma leggibile da macchina.
 # È la verità per script/prove/controllo-pacchetti.sh (gate 1.6). Spiegazioni in ELENCO.md.
-# Finché la riga STATO dice PROPOSTA l'elenco non è approvato dall'utente.
+# Approvato dall'utente il 2026-11-29 (gate 1.6). Ogni modifica successiva richiede una nuova approvazione.
 #
 # Sintassi (una voce per riga, commenti con #):
 #   apk:<nome>    nome del file senza .apk (overlay compresi)

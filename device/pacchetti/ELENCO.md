@@ -1,6 +1,6 @@
 # Elenco dei pacchetti di CHUWI-ANDROID — proposta da approvare
 
-Stato: **PROPOSTA** (il file `elenco-approvato.txt` ha in testa `# STATO: PROPOSTA`).
+Stato: **APPROVATO dall'utente il 2026-11-29** (il file `elenco-approvato.txt` ha in testa `# STATO: APPROVATO`).
 Serve alla fase 1.6: «l'elenco dei pacchetti installati coincide con un elenco scritto e approvato dall'utente; un controllo automatico non trova componenti Google né proprietari».
 
 Come leggerlo: la proposta parte dall'Android di riferimento già compilato (233 voci fra app, moduli aggiornabili e servizi HAL; 872 moduli in tutto) e tiene solo ciò che serve. Le tabelle dicono che cosa **resta**; in fondo c'è ciò che si **toglie** e le **domande** su cui deve decidere lei.
@@ -140,7 +140,7 @@ Decisioni dell'utente del 2026-11-29 (applicate in questo file e nell'elenco):
 - dubbio 7 (`SettingsIntelligence`, `StorageManager`, `SoundPicker`, `CertInstaller`, `CredentialManager`): restano;
 - dubbio 9, avvio guidato: `Provision` di AOSP sta nell'immagine ora (già così: `CHUWI_PACCHETTI_EXTRA ?= Provision` in `device/chuwiandroid_x86_64.mk`, il dispositivo risulta configurato per quella via, nessun doppione) ed è sostituito da `PrimoAvvio` quando questo sarà integrato; in elenco è voce normale, non più opzionale;
 - dubbio 11, firmware Linux: eccezione confermata;
-- dubbio 3, telefonia: in sospeso, decide dopo le misure prima/dopo (sotto, §10);
+- dubbio 3, telefonia: **resta** (decisione del 2026-11-29: guadagno minimo, app che interrogano il telefono non provate); se ne riparla al capitolo 4 con il browser nostro (misure sotto, §10);
 - già decisi e invariati: 1, 6, 8, sfondo fisso.
 
 1. **Terminale.** Fra le app di base concordate c'era un terminale, ma AOSP non ne ha uno semplice: c'è solo `TerminalApp` in `packages/modules/Virtualization`, che avvia una macchina virtuale Linux (AVF), non adatta. Per ora **fuori**. Strade: scriverne uno nostro (app ad hoc), installarne uno da APK, o accontentarsi di `adb shell`.
