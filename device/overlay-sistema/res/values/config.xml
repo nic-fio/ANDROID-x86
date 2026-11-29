@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Barra di navigazione (su un tablet: la "taskbar" del launcher con i tasti indietro, home e
+         recenti). Il valore predefinito di AOSP e' false, perche' i telefoni con tasti fisici non la
+         vogliono: senza questo, WindowManager risponde hasNavigationBar() = false, SystemUI segna
+         SYSUI_STATE_NAVIGATION_BAR_DISABLED e il launcher scrive "No taskbar due to
+         SYSUI_STATE_NAVIGATION_BAR_DISABLED": nella home non compare nessuna barra. Il dispositivo
+         e' un tablet a tocco, senza tasti fisici (device/chuwiandroid_x86_64.mk,
+         PRODUCT_CHARACTERISTICS := tablet): la barra serve. Come fanno cuttlefish (shared/phone/
+         overlays). Con una tastiera fisica la barra resta: Esc,
+         Alt+Tab e le altre scorciatoie funzionano comunque. -->
+    <bool name="config_showNavigationBar" translatable="false">true</bool>
+</resources>

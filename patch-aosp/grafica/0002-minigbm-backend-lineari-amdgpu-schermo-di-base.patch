@@ -33,7 +33,7 @@ Ora lo stesso schema, senza il driver DRI di Mesa che amdgpu.c richiederebbe: pe
 BO_USE_SW_READ_OFTEN e senza BO_USE_SCANOUT si usa DRM_AMDGPU_GEM_CREATE con dominio GTT e senza
 USWC; tutti gli altri restano dumb come prima (composizione e scanout invariati). Mappatura e
 distruzione sono quelle dei dumb. Se la creazione GEM fallisce si ripiega sul dumb.
-Per toglierla: grafica/applica-patch.sh --togli
+Per toglierla: patch-aosp/applica-patch.sh --componente grafica --togli
 
 diff --git a/external/minigbm/cros_gralloc/cros_gralloc_driver.cc b/external/minigbm/cros_gralloc/cros_gralloc_driver.cc
 --- a/external/minigbm/cros_gralloc/cros_gralloc_driver.cc

@@ -20,7 +20,7 @@ RenderEngine su `skiagl` -> minigbm (gralloc AIDL + mapper stable-c) -> drm_hwco
 | `scelta/` | servizio `chuwi-gpu-scelta` (C), suo `.rc` e `Android.bp` |
 | `sepolicy/` | regole SELinux del servizio, proprieta', etichette sysfs della grafica, gralloc e hwc (vedi sotto: enforcing) |
 | `frammento-prodotto.mk`, `frammento-board.mk` | pacchetti e proprieta' (PRODUCT_*), valore Soong di minigbm (board) |
-| `patch/`, `applica-patch.sh` | quattro patch (tre a `external/minigbm`, una a `external/drm_hwcomposer`), idempotenti (`--stato`, `--verifica`, `--elenco`, `--togli`); la 0004 sceglie il nodo DRM di minigbm da `vendor.chuwi.gpu.card`, la 0002 comprende l'allocazione in memoria di sistema in cache dei buffer amdgpu letti dalla CPU |
+| (fuori da questa cartella: `patch-aosp/grafica/`, `patch-aosp/applica-patch.sh`) | quattro patch (tre a `external/minigbm`, una a `external/drm_hwcomposer`), idempotenti (`--stato`, `--verifica`, `--elenco`, `--togli`); la 0004 sceglie il nodo DRM di minigbm da `vendor.chuwi.gpu.card`, la 0002 comprende l'allocazione in memoria di sistema in cache dei buffer amdgpu letti dalla CPU |
 | `prove/prova-scelta.sh`, `prove/driver-finto.c` | prova del servizio con finte cartelle sysfs e con un driver Vulkan finto (54 casi, comprese le etichette sysfs e `senza_drm`) |
 | `prove/prova-grafica-qemu.sh` | prova d'avvio in QEMU (casi virtio, std, forza, nessuna): driver scelto, launcher, stabilita', crash/ANR, schermata non nera, avc |
 
@@ -116,11 +116,11 @@ delle aree delle proprieta' fatto da ogni processo e non hanno proprieta' vere d
 ## Come si rifa tutto sul server
 
     ./compila-mesa.sh            # tutte le fasi, in background; --stato per seguirlo
-    ./applica-patch.sh           # patch a external/minigbm (una volta)
+    ../patch-aosp/applica-patch.sh --componente grafica   # patch a external/minigbm e drm_hwcomposer (una volta)
     prove/prova-scelta.sh        # prova del servizio, senza Android
 
 Le patch vanno applicate solo subito prima di una compilazione che le usa e tolte subito dopo
-(`applica-patch.sh --togli`): nell'albero condiviso non devono restare. Gli `Android.bp` di
+(`patch-aosp/applica-patch.sh --componente grafica --togli`): nell'albero condiviso non devono restare. Gli `Android.bp` di
 `scelta/` e `prebuilt/` restano nell'albero e devono sempre essere analizzabili.
 
 poi copiare la cartella (compresa `prebuilt/`, esclusa dalla sincronizzazione `--delete`) in
@@ -140,10 +140,10 @@ poi copiare la cartella (compresa `prebuilt/`, esclusa dalla sincronizzazione `-
 
 ## Verso enforcing: come si prova
 
-Oggi `androidboot.selinux=permissive` e' in `device/cmdline.txt` e `device/moduli/cmdline.txt`; il
-predefinito non cambia finche' non lo decide l'utente. Per provare in enforcing senza toccare le
-immagini: `scheda-vera-avvia.sh <BDF> --selinux enforcing` (immagine UEFI di prova, scheda vera),
-oppure `QEMU_SELINUX=enforcing prova-grafica-qemu.sh <caso>` / `avvio-qemu.sh` (avvio diretto).
+Dal 2026-11-29 `androidboot.selinux=enforcing` e' il predefinito (`device/cmdline.txt` e
+`device/moduli/cmdline.txt`). Per avviare in permissive (diagnosi) senza toccare le immagini:
+`scheda-vera-avvia.sh <BDF> --selinux permissive` (immagine UEFI di prova, scheda vera), oppure
+`QEMU_SELINUX=permissive prova-grafica-qemu.sh <caso>` / `avvio-qemu.sh` (avvio diretto).
 Android legge il primo `androidboot.selinux`: il banco sostituisce quello dei prodotti, non lo
 aggiunge. `prova-scheda-vera.sh` stampa la modalita' (`getenforce`), `vendor.chuwi.gpu.etichette`
 (attesa `N/N`) e le voci `BLOCCA` di `avc-dettaglio.txt` (rifiuti con `permissive=0`, da
@@ -213,13 +213,15 @@ virtio-gpu, schermo `std` (bochs), driver forzato (`forza`), schermo di base sim
 rifiuti che non sono permessi mancanti: il mappaggio delle aree delle proprieta' che ogni processo fa
 all'avvio (`mediaswcodec`/`system_server` su `vendor_default_prop`, `platform_app` su `bluetooth_lea_prop`,
 la shell di adb su `vendor_chuwi_hwc_prop`): identici su AOSP, il processo prosegue senza quelle proprieta'.
+Decisione dell'utente del 2026-11-29: `com.android.se` (SecureElement) resta nell'immagine, quindi il suo rifiuto
+fa parte del rumore noto: `secure_element` (thread `HeapTaskDaemon`) non puo' creare la cartella `oat_primary`
+della cache di compilazione ART in `system_data_file` (`add_name`, `create` su `dir`); l'app parte e funziona
+senza quella cache, e non si scrive nessuna regola (ne' larga ne' stretta).
 Per leggere file di /vendor (moduli, mappe dei tasti) la shell di adb in enforcing non basta (neverallow di
 AOSP): le prove usano `adb root`.
 
-Passare il predefinito a enforcing (PREPARATO, non applicato): `git apply
-device/preparati/selinux-enforcing-predefinito.patch` cambia `androidboot.selinux` in `device/cmdline.txt`
-e `device/moduli/cmdline.txt`; poi rifare l'immagine. Per avviare in permissive (diagnosi) anche dopo il
-cambio: `scheda-vera-avvia.sh ... --selinux permissive`, `QEMU_SELINUX=permissive` con `avvio-qemu.sh`,
+Il predefinito e' enforcing (applicato in `device/cmdline.txt` e `device/moduli/cmdline.txt`). Per avviare in
+permissive (diagnosi): `scheda-vera-avvia.sh ... --selinux permissive`, `QEMU_SELINUX=permissive` con `avvio-qemu.sh`,
 `prova-grafica-qemu.sh`, `moduli-automatici.sh`; con `avvio/immagine-da-prodotti.sh --cmdline
 androidboot.selinux=permissive` per una chiavetta; da dispositivo acceso (build debuggable): `adb root` e
 `setenforce 0`. Android legge il PRIMO `androidboot.selinux`: l'override dei parametri `androidboot.*` sostituisce
@@ -231,10 +233,14 @@ quello del file, non lo aggiunge.
 BACK }` e li installa in /vendor/usr/keychars (che il sistema cerca prima di /system). Da sole non bastano: in
 Android 17 un Esc non gestito arriva a `InputManagerService.dispatchUnhandledKey`, che chiama prima
 `KeyGestureController.interceptUnhandledShortcuts`; per Esc senza modificatori quella esegue "chiudi i dialoghi
-di sistema" e consuma l'evento, quindi il ripiego della mappa non viene mai consultato. Serve la patch opzionale
-`device/tastiera/patch-opzionali/0001-frameworks-esc-indietro.patch` (5 righe in frameworks/base, NON applicata:
-tocca AOSP). Alternativa senza toccare AOSP: mappare il tasto Esc su BACK in un layout (`Generic.kl`), ma le app
-non riceverebbero piu' ESCAPE. `script/prove/prova-esc.sh` verifica le mappe, Esc e Alt+Esc.
+di sistema" e consuma l'evento, quindi il ripiego della mappa non viene mai consultato. Serve la patch
+`patch-aosp/tastiera/0001-frameworks-esc-indietro.patch` (frameworks/base, approvata dall'utente il 2026-11-29: Esc
+non gestito smette di chiudere i dialoghi qui e passa alla mappa, che lo trasforma in BACK; BACK chiude comunque
+pannelli e dialoghi). Si applica con `patch-aosp/applica-patch.sh` (come le patch di grafica; `--componente tastiera`
+per le sole sue, `--verifica`, `--togli`). Un Esc che l'app gestisce da se' non diventa BACK. Scartata: mappare il
+tasto Esc su BACK in un layout (`Generic.kl`), perche' le app non riceverebbero piu' ESCAPE.
+`script/prove/prova-esc.sh` verifica le mappe, Esc = indietro, Alt+Esc = HOME, Esc consumato dall'app e Esc che
+chiude pannello delle notifiche e dialoghi di sistema.
 
 ## Diagnosi: schermo spento, S3, vmware, sfondo nero
 

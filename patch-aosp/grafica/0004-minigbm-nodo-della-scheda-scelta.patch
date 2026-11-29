@@ -10,7 +10,7 @@ una scheda, disegno su un'altra. Ora, se la proprieta' vendor.chuwi.gpu.card (es
 reale di /sys/class/drm/<nodo>/device) o, se la scheda non ne ha (bochs, simpledrm, vkms), il suo
 nodo primario. Vale per l'allocatore e per il mapper dentro ai processi client (stessa scelta).
 Senza la proprieta', o se il nodo non si trova, il comportamento e' quello di prima.
-Per toglierla: grafica/applica-patch.sh --togli
+Per toglierla: patch-aosp/applica-patch.sh --componente grafica --togli
 
 diff --git a/external/minigbm/cros_gralloc/cros_gralloc_driver.cc b/external/minigbm/cros_gralloc/cros_gralloc_driver.cc
 --- a/external/minigbm/cros_gralloc/cros_gralloc_driver.cc

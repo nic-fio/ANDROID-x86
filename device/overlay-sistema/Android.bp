@@ -1,0 +1,11 @@
+// Impostazioni del framework di Android (framework-res) proprie del dispositivo, come overlay
+// statico (RRO) nella partizione vendor. Vedi res/values/config.xml per ogni valore e il perche'.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+runtime_resource_overlay {
+    name: "chuwi_overlay_framework",
+    soc_specific: true,
+    sdk_version: "current",
+}

@@ -133,6 +133,16 @@ Decisioni dell'utente del 2026-11-28 (l'elenco resta PROPOSTA fino all'approvazi
 - dubbio 6, accessibilità: `AccessibilityMenu` per ora resta fuori;
 - dubbio 3, motore del telefono: d'accordo a provare a toglierlo (`CHUWI_SECONDA_ONDATA=true`) appena c'è un'immagine che si avvia.
 
+Decisioni dell'utente del 2026-11-29 (applicate in questo file e nell'elenco):
+- dubbio 2, WebView precompilato: resta, provvisorio fino al nostro Chromium (capitolo 4);
+- dubbio 4, cuore di AOSP (`ContactsProvider`, `HTMLViewer`, `SecureElement`, `WallpaperBackup` e simili): restano, nessun cuore nostro; quindi `com.android.se` resta e il suo rifiuto sulla cache di compilazione è fra il rumore noto del registro SELinux (`grafica/LEGGIMI.md`), senza regole;
+- dubbio 5, moduli aggiornabili inutili: restano ora; si riguardano dopo le misure di dimensione (peso: 96,6 MB, 94 MiB, circa l'1,8 % dei 5269 MiB di file installati);
+- dubbio 7 (`SettingsIntelligence`, `StorageManager`, `SoundPicker`, `CertInstaller`, `CredentialManager`): restano;
+- dubbio 9, avvio guidato: `Provision` di AOSP sta nell'immagine ora (già così: `CHUWI_PACCHETTI_EXTRA ?= Provision` in `device/chuwiandroid_x86_64.mk`, il dispositivo risulta configurato per quella via, nessun doppione) ed è sostituito da `PrimoAvvio` quando questo sarà integrato; in elenco è voce normale, non più opzionale;
+- dubbio 11, firmware Linux: eccezione confermata;
+- dubbio 3, telefonia: in sospeso, decide dopo le misure prima/dopo (sotto, §10);
+- già decisi e invariati: 1, 6, 8, sfondo fisso.
+
 1. **Terminale.** Fra le app di base concordate c'era un terminale, ma AOSP non ne ha uno semplice: c'è solo `TerminalApp` in `packages/modules/Virtualization`, che avvia una macchina virtuale Linux (AVF), non adatta. Per ora **fuori**. Strade: scriverne uno nostro (app ad hoc), installarne uno da APK, o accontentarsi di `adb shell`.
 2. **WebView e Chromium.** `webview` è un binario di Google (precompilato) e il controllo lo segnala: l'elenco lo ammette per ora. Va bene tenerlo così fino al nostro Chromium? Il nome del modulo del nostro browser va confermato.
 3. **Seconda ondata della telefonia.** `TeleService`, `TelephonyProvider` e `CarrierConfig` sono il motore del telefono: senza modem non servono, ma senza provare l'avvio non si può dire che il sistema parta senza. Restano; quando c'è la prova d'avvio si impostano `CHUWI_SECONDA_ONDATA=true` e si prova a toglierli (si toglieranno anche dall'elenco).
@@ -141,7 +151,7 @@ Decisioni dell'utente del 2026-11-28 (l'elenco resta PROPOSTA fino all'approvazi
 6. **Accessibilità.** Ho tolto `AccessibilityMenu` (menu per chi ha difficoltà motorie): è invisibile ma è accessibilità. Lo rimettiamo?
 7. **Verifica delle Impostazioni.** Ho tenuto `SettingsIntelligence`, `StorageManager`, `SoundPicker`, `CertInstaller`, `CredentialManager` perché le Impostazioni vi rimandano. Se vuole il minimo assoluto si tolgono, e si controlla che le voci relative non provochino errori (gate del capitolo 4).
 8. **Navigazione.** Restano i due stili «tre tasti» e «gesti»; tolto il «due tasti».
-9. **Avvio guidato.** Finché `PrimoAvvio` non è in build, nessuno segna il dispositivo come configurato: al momento dell'integrazione serve `Provision` (AOSP) o `PrimoAvvio` in `CHUWI_PACCHETTI_EXTRA`. Non l'ho messo nell'elenco per non avere due voci per lo stesso compito.
+9. **Avvio guidato.** *(Deciso il 2026-11-29.)* Finché `PrimoAvvio` non è in build, `Provision` (AOSP) segna il dispositivo come configurato: sta già nell'immagine tramite `CHUWI_PACCHETTI_EXTRA` ed è voce dell'elenco; sarà sostituito da `PrimoAvvio` all'integrazione (una voce al posto dell'altra, mai due insieme).
 10. **Aggiornamenti.** Non ho incluso `update_engine`, `update_verifier` e simili (aggiornamenti A/B di un telefono): la live non li usa. Se l'immagine installabile li vorrà, tornano.
 11. **Firmware.** Approvando l'elenco approva anche l'eccezione per i firmware Linux (blob senza sorgente): è già nelle scelte, ma il controllo li segnalerebbe.
 12. **HAL.** La tabella 4 va allineata con il device tree (1-A): i servizi transitori `@opz` (grafica dell'emulatore, sensori) escono quando arrivano quelli nostri.
@@ -152,3 +162,57 @@ Decisioni dell'utente del 2026-11-28 (l'elenco resta PROPOSTA fino all'approvazi
 (a) confronta app, moduli e HAL installati con `elenco-approvato.txt` nei due versi («estranei» e «mancanti»);
 (b) segnala componenti Google (nomi `com.google.*`, `com.android.vending`, GMS e simili), proprietari (prefissi di produttori), senza sorgente (moduli precompilati, cartelle `vendor/` e `prebuilts/`), firmware e licenze registrate dalla build come proprietarie.
 Con `--richiedi-approvato` risponde NO finché l'elenco è in stato PROPOSTA (è il modo per il gate 1.6). `--autoprova` verifica che la prova sappia dire sì e no.
+
+## 9. Allineamento fra elenco e immagine (2026-11-29, preparazione della 1.6)
+
+Sull'immagine compilata il controllo dava 8 voci installate e non nell'elenco («estranei») e 8 nell'elenco e non installate («mancanti»). Decise così, con il motivo; non sono dubbi, sono scelte tecniche (lei le può rivedere):
+
+| Voce | Esito del controllo | Decisione | Motivo |
+|---|---|---|---|
+| `Provision` | estraneo | **aggiunta all'elenco** (voce normale, decisione dell'utente del 2026-11-29) | segna il tablet come «già configurato» finché non c'è la nostra maschera di primo avvio (`PrimoAvvio`); poi esce al suo posto |
+| `com.android.hardware.audio` (APEX) | estraneo | **aggiunta** | è l'audio: il sistema non parte senza un servizio audio |
+| `...graphics.composer.drm_hwcomposer` (APEX) | estraneo | **aggiunta** | è la nostra grafica (composizione dello schermo) |
+| `...keymint.rust_nonsecure` (APEX) | estraneo | **aggiunta** | chiavi custodite in software, già accettato il 2026-11-27 |
+| `...hardware.memtrack` (APEX) | estraneo | **aggiunta** | contabilità della memoria grafica (la chiede il sistema) |
+| `...security.authgraph`, `...security.secretkeeper` (APEX) | estranei | **aggiunte** | servizi di sicurezza di cui keymint e gatekeeper hanno bisogno |
+| `...hardware.usb` (APEX) | estraneo | **aggiunta** | USB |
+| `...hardware.vibrator` (APEX) | mancante | **tolta dall'elenco** | il tablet non ha il motorino di vibrazione; il sistema parte senza |
+| `...hardware.dumpstate` (APEX) | mancante | **tolta dall'elenco** | serve solo ai rapporti d'errore completi (bugreport); il sistema parte senza (non provato `adb bugreport`) |
+| `android.hardware.audio.service`, `...keymint-service`, `...usb-service.example` (HAL) | mancanti | **tolte dall'elenco** | sono i vecchi nomi: l'immagine ha gli stessi servizi dentro agli APEX qui sopra |
+| `android.hardware.wifi-service` (HAL) | mancante | **resta, ma opzionale** | arriva con il Wi-Fi (capitolo 3); oggi l'immagine ha solo `wpa_supplicant` e `hostapd` |
+| `android.hardware.lights-service.example` (HAL) | mancante | **resta, ma opzionale** | arriva con l'HAL vero della luminosità (capitolo 3) |
+| `android.hardware.health.storage-service.default` (HAL) | mancante | **resta, ma opzionale** | stato di salute della memoria: non serve all'avvio |
+
+Dopo questi cambi: 0 estranei, 0 mancanti.
+
+## 10. Pacchetti dubbi: misure e decisioni
+
+Nessuno di questi è stato tolto o aggiunto: li ho misurati e descritti (che cosa fa, quanto pesa, che cosa si perde togliendolo). **Decisioni dell'utente del 2026-11-29: restano tutti nell'immagine** (`SecureElement` e il cuore di AOSP, i moduli aggiornabili per ora, `webview` fino al nostro Chromium, gli strumenti `userdebug`); **resta in sospeso solo la telefonia**, che decide dopo le misure prima/dopo qui sotto. Spazio totale dell'immagine: misure di `script/prove/misure-gate.sh` (sotto e nel rapporto della sessione).
+
+| Pacchetto | Che cos'è, in parole semplici | Peso | Che cosa si perde togliendolo | Altri effetti |
+|---|---|---|---|---|
+| **`SecureElement`** (`com.android.se`) | gestisce i «chip di sicurezza» (pagamenti con il telefono, carte intelligenti) | 164 KB | niente, finché non c'è un lettore NFC o una carta: il tablet non ha nulla del genere in programma | in `userdebug` parte da solo ad ogni avvio e prova a scrivere una cache di compilazione che SELinux non gli permette: nessun errore visibile, solo una riga nel registro |
+| **`TeleService`, `TelephonyProvider`, `CarrierConfig`** («seconda ondata») | il motore del telefono: chiamate, SMS, SIM | circa 10,6 MB | niente su un tablet senza modem; le Impostazioni non mostrano più le voci del telefono | misurato e provato in enforcing: vedi sotto, «seconda ondata» |
+| `ContactsProvider`, `E2eeContactKeysProvider` | archivio dei contatti e delle loro chiavi; nessuna app lo usa | 0,96 MB | se un giorno si vuole una rubrica, bisogna rimetterli | sono nel «cuore» di AOSP: per toglierli si cambia il cuore |
+| `HTMLViewer` | mostra file HTML locali (aprire un `.html` dal file manager) | 276 KB | si apre il file con il browser nostro (Chromium) o non si apre | |
+| `LocalTransport`, `WallpaperBackup`, `BackupRestoreConfirmation` | copia di sicurezza e ripristino delle app e dello sfondo | 0,7 MB | niente backup dei dati delle app | la live non ha backup |
+| `StatementService` | controlla che un sito «appartenga» a un'app (collegamenti diretti) | 2,0 MB | i link dei siti non aprono l'app giusta; con un solo browser nessuna differenza | |
+| `CompanionDeviceManager` | associa accessori (orologi, cuffie, tastiere) con un permesso unico | 1,6 MB | alcune app di accessori non possono associarli | il Bluetooth normale funziona uguale |
+| `DynamicSystemInstallationService` | installa un sistema Android di prova accanto al principale | 180 KB | niente prove di sistemi alternativi | |
+| `AppSearchAiSealConfig` | configurazione di una ricerca interna del sistema | 16 KB | niente di visibile | |
+| Moduli aggiornabili inutili: `adservices` (22 MB), `healthfitness` (17 MB), `ondevicepersonalization` (16 MB), `nfcservices` (10 MB), `uwb` (7 MB), `devicelock` (6 MB), `npumanager` (6 MB), `neuralnetworks` (6 MB), `telephonycore` (5 MB), `virt` (1 MB) | pubblicità, salute, personalizzazione, NFC, ultra-banda, blocco finanziato, acceleratori di calcolo, telefonia, macchine virtuali | circa 96 MB in tutto | niente di ciò che il tablet fa oggi | sono nelle liste di avvio del sistema: togliere un modulo vuol dire cambiare quelle liste |
+| `webview` | il motore con cui le app mostrano pagine web (binario di Google) | 326 MB nell'immagine | le app che mostrano pagine web smetterebbero di farlo | provvisorio: lo sostituisce il nostro Chromium (dubbio 2) |
+| Strumenti di sviluppo nella build `userdebug` (librerie dei controlli di memoria `libclang_rt.asan/ubsan`, `adb root`, `su`) | servono a provare e a trovare errori | alcuni MB | in una build «user» non ci sono | il controllo li ammette come eccezioni documentate |
+
+### Seconda ondata della telefonia: misure prima/dopo
+
+Prova del 2026-11-29: immagine compilata con `CHUWI_SECONDA_ONDATA=true` (tolti `TeleService`, `TelephonyProvider`, `CarrierConfig`), avviata in QEMU con SELinux enforcing. **Proposta, non attiva**: l'elenco e il predefinito restano con la telefonia.
+
+| Misura (`script/prove/misure-gate.sh`, mediana di 3 avvii) | Con telefonia (predefinita) | Senza telefonia |
+|---|---|---|
+| File installati + kernel + ramdisk | 5269 MiB | 5258 MiB (-11 MiB) |
+| Immagini di partizione compresse | 2873 MiB | 2868 MiB (-5 MiB) |
+| Memoria occupata a riposo | 1040 MiB (1040 / 1039 / 1040) | 1019 MiB (1010 / 1019 / 1027): -21 MiB |
+| Tempo fino alla home | 5,5 s (5,4 / 5,5 / 5,5) | 7,6 s (8,5 / 7,6 / 5,4) |
+
+Il tempo di avvio oscilla di qualche secondo da un avvio all'altro (la VM gira su un server condiviso): la differenza di tempo non e' significativa e quella di memoria (21 MiB) e' dello stesso ordine della variazione fra avvii (1010-1027 MiB); quella di spazio e' certa ma piccola. Esiti senza telefonia: `avvio-qemu.sh` AVVIO: SI, `moduli-automatici.sh` MODULI: SI, nessuna `FATAL EXCEPTION` ne' ANR nel registro, `getenforce` = Enforcing; `controllo-pacchetti.sh` dice 3 mancanti (esattamente i tre tolti: si toglierebbero anche dall'elenco). Si perde: un tablet senza modem non perde nulla di visibile; non sono state provate app che interrogano il servizio telefonico (`TelephonyManager`), che senza il motore del telefono possono rispondere «nessun servizio». Guadagno piccolo (5 MiB di immagine compressa su 2,9 GiB, 11 MiB di file): decide l'utente se vale il rischio.

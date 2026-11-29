@@ -52,10 +52,12 @@ Componenti Google o proprietari (b), criteri dichiarati:
   PROPRIETARIO   pacchetto APK con prefisso com.qualcomm./com.qti./com.samsung./com.sec./
                  com.huawei./com.mediatek./com.nvidia./com.motorola./com.oneplus./com.xiaomi./
                  com.miui./com.oppo./com.vivo.
-  SENZA-SORGENTE APK, APEX, HAL ed eseguibili installati da un modulo precompilato (tipo
-                 android_app_import, webview_app_import, prebuilt_apex, cc_prebuilt_binary,
-                 prebuilt_firmware, prebuilt_bin) o la cui cartella sorgente sta sotto vendor/
-                 o prebuilts/ (dal database di conformità).
+  SENZA-SORGENTE APK, APEX, HAL, eseguibili e librerie condivise (.so) installati da un modulo
+                 precompilato (tipo android_app_import, webview_app_import, prebuilt_apex,
+                 cc_prebuilt_binary, cc_prebuilt_library_shared, prebuilt_firmware, prebuilt_bin) o la
+                 cui cartella sorgente sta sotto vendor/ (tranne vendor/chuwiandroid, codice nostro) o
+                 prebuilts/ (dal database di conformità). Tipi di eccezione: apk apex hal firmware
+                 modulo bin lib.
   FIRMWARE       file installati in */firmware/ (blob binari senza sorgente).
   LICENZA        modulo installato con una licenza registrata dalla build come legacy_proprietary.
   (avviso, non blocca) licenza legacy_by_exception_only senza alcun identificatore libero.
@@ -118,7 +120,7 @@ MODO, SELF, ELENCO, DB, REGISTRO, SENZA_META, RICHIEDI_APPROVATO, CARTELLA = sys
 SENZA_META = SENZA_META == "1"
 RICHIEDI_APPROVATO = RICHIEDI_APPROVATO == "1"
 
-TIPI = ("apk", "apex", "hal", "firmware", "modulo")
+TIPI = ("apk", "apex", "hal", "firmware", "modulo", "bin", "lib")
 CRITERI = ("GOOGLE", "PROPRIETARIO", "SENZA-SORGENTE", "FIRMWARE", "LICENZA")
 LISTE_INSTALLATI = [
     "installed-files.txt",
@@ -140,7 +142,12 @@ PROP_PKG = re.compile(
 TIPI_PRECOMPILATI = re.compile(
     r"^(android_app_import|webview_app_import|prebuilt_apex|apex_set|cc_prebuilt_binary|prebuilt_firmware|prebuilt_bin)$"
 )
-CARTELLA_SORGENTE_ESTERNA = re.compile(r"^(vendor|prebuilts)/")
+# vendor/chuwiandroid e' codice nostro (sorgenti compilati dalla build); le sue parti PRECOMPILATE sono
+# comunque prese dal tipo di modulo (TIPI_PRECOMPILATI*), non dalla cartella.
+CARTELLA_SORGENTE_ESTERNA = re.compile(r"^(vendor/(?!chuwiandroid(/|$))|prebuilts/)")
+# librerie condivise installate da moduli precompilati (es. i driver Vulkan di Mesa compilati fuori dalla build)
+TIPI_PRECOMPILATI_LIB = re.compile(r"^(cc_prebuilt_library_shared|cc_prebuilt_library|cc_prebuilt_library_static|cc_prebuilt_object)$")
+LIBRERIA = re.compile(r"^/(system|system_ext|product|vendor|odm)/lib(64)?/(.*/)?[^/]+\.so$")
 CARTELLA_FIRMWARE = re.compile(r"^/(system|system_ext|product|vendor|odm)(/etc)?/firmware/[^/]+$")
 
 
@@ -371,6 +378,16 @@ def controlla():
                         violazioni.append(("SENZA-SORGENTE", "bin", p.rsplit("/", 1)[-1],
                                            "modulo %s (%s, %s)" % (nome, tipo_mod, pacchetto)))
                         break
+        # librerie condivise (.so): si controlla la provenienza (precompilate, o da vendor/ e prebuilts/ esterni)
+        n_lib = 0
+        for p in immagine:
+            if LIBRERIA.match(p):
+                n_lib += 1
+                for nome, tipo_mod, pacchetto, _ in per_file.get(p, []):
+                    if TIPI_PRECOMPILATI_LIB.match(tipo_mod) or CARTELLA_SORGENTE_ESTERNA.match(pacchetto):
+                        violazioni.append(("SENZA-SORGENTE", "lib", p.rsplit("/", 1)[-1],
+                                           "modulo %s (%s, %s)" % (nome, tipo_mod, pacchetto)))
+                        break
         for nome, (_, tipo_mod, pacchetto, lic) in moduli.items():
             for l in lic:
                 k = kinds.get(l, set())
@@ -422,6 +439,14 @@ def controlla():
     r("Immagine : %s" % cartella)
     r("Elenco   : %s (STATO: %s)" % (ELENCO, stato))
     r("Database : %s (moduli toccati dall'immagine: %d)" % (metadati, n_moduli))
+    cmd = ""
+    try:
+        cmd = open(os.path.join(cartella, "kernel_cmdline.txt"), encoding="utf-8").read()
+    except OSError:
+        pass
+    m_selinux = re.search(r"androidboot\.selinux=(\S+)", cmd)
+    r("SELinux  : %s (androidboot.selinux in kernel_cmdline.txt; il controllo e' statico, getenforce lo stampano le prove d'avvio)" % (
+        m_selinux.group(1) if m_selinux else "non indicato"))
     r("Installati: apk %d, apex %d, hal %d, firmware %d | nell'elenco: %d voci (%d opzionali)" % (
         conti["apk"], conti["apex"], conti["hal"], conti["firmware"], len(voci), sum(1 for v in voci if v[2])))
     r("")
@@ -432,6 +457,13 @@ def controlla():
     for t, n, riga in mancanti:
         r("    %s:%s    (elenco, riga %d)" % (t, n, riga))
     r("    opzionali assenti (ammessi): %d" % len(opz_assenti))
+    r("")
+    n_ko = sum(1 for p in immagine if p.endswith(".ko"))
+    r("Coperto: apk, apex, servizi HAL (bin/hw), eseguibili in bin/, librerie condivise (.so) e firmware (provenienza,")
+    r("          nomi Google/proprietari, licenze registrate dalla build).")
+    r("NON coperto (da controllare a parte): %d moduli del kernel (.ko, prodotti dal nostro kernel in kernel/, non dalla" % n_ko)
+    r("          build di AOSP: sorgenti Linux, nessun database di conformita'); il kernel e le ramdisk; i file di")
+    r("          configurazione e i dati (init .rc, sepolicy, mappe dei tasti, XML); i contenuti dei firmware (blob).")
     r("")
     r("(b) Componenti Google/proprietari/senza sorgente/non liberi: %d (ammessi per eccezione: %d)" % (len(reali), len(attive)))
     for crit, t, n, dett in reali:

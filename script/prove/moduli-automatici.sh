@@ -123,6 +123,10 @@ prova_caso() {
     timeout 40 "$ADB" connect "$SERIALE_ADB" >/dev/null 2>&1 || true
     timeout 40 "$ADB" -s "$SERIALE_ADB" wait-for-device >/dev/null 2>&1 || true
 
+    enf=$(adb_sh getenforce | tr -d ' ')
+    echo "  SELinux: ${enf:-?}"
+    [ "$enf" = "Enforcing" ] || echo "  (attenzione: non e' Enforcing)"
+
     # 1. moduli caricati e non caricati
     moduli=$(adb_sh cat /proc/modules | cut -d' ' -f1)
     echo "  moduli caricati: $(echo "$moduli" | wc -l)"

@@ -9,7 +9,7 @@ lineari sempre presenti (nouveau, virtio, e quelli aggiunti dalla patch 0002).
 Attivazione: vendor/chuwiandroid/grafica/frammento-board.mk imposta minigbm.platform = x86.
 Senza la patch il valore "x86" cade nel default (nessun backend nativo): niente errore, ma
 Intel perderebbe i backend nativi.
-Per toglierla: grafica/applica-patch.sh --togli
+Per toglierla: patch-aosp/applica-patch.sh --componente grafica --togli
 
 diff -ruN a/external/minigbm/Android.bp b/external/minigbm/Android.bp
 --- a/external/minigbm/Android.bp

@@ -44,8 +44,8 @@ VM accesa (spegnere con avvio-qemu.sh --ferma); adb sulla porta 5575 del server.
   --senza-forzatura  non forzare nessuna uscita (se c'e' un monitor vero)
   --vulkan NOME      aggiunge androidboot.hardware.vulkan=NOME (es. pastel per il confronto)
   --selinux MODO     enforcing | permissive: sostituisce androidboot.selinux del kernel_cmdline.txt dei
-                     prodotti (che oggi e' permissive) solo in questa immagine di prova; i prodotti e
-                     il predefinito non cambiano. Senza l'opzione si avvia come i prodotti.
+                     prodotti (predefinito: enforcing) solo in questa immagine di prova; i prodotti non
+                     cambiano. Per la diagnosi: --selinux permissive. Senza l'opzione si avvia come i prodotti.
   --cmdline TESTO    altri parametri del kernel (ripetibile)
   --qemu TESTO       argomenti QEMU in piu' (es. "-device virtio-gpu-pci" per avere accanto alla scheda
                      in passthrough una seconda scheda grafica emulata: prova della scelta fra due schede)

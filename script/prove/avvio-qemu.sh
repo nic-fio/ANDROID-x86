@@ -114,7 +114,8 @@ Variabili d'ambiente (valore predefinito fra parentesi):
   QEMU_EXTRA              argomenti QEMU in piu' (separati da spazi), es. periferiche virtuali
   QEMU_CMDLINE            parametri in piu' per il kernel (modo 1)
   QEMU_SELINUX            enforcing | permissive (modo 1): sostituisce androidboot.selinux del
-                          kernel_cmdline.txt dei prodotti (oggi permissive), senza cambiare i prodotti.
+                          kernel_cmdline.txt dei prodotti (predefinito: enforcing), senza cambiare i prodotti;
+                          QEMU_SELINUX=permissive per la diagnosi.
                           Con --disco --uefi la riga di comando e' dentro l'immagine: usare
                           scheda-vera-avvia.sh --selinux o ricreare l'immagine con --cmdline.
   QEMU_DATA_MB            schema a): dimensione del disco dei dati se maggiore di quella
@@ -727,6 +728,7 @@ motivo="tempo scaduto: avvio non completato entro ${attesa}s ($(indizio_console)
 
 # --- Schermata ---
 say "Avvio completato dopo ${SECONDS}s."
+say "SELinux: $(timeout 20 "$ADB" -s "$SERIALE_ADB" shell getenforce 2>/dev/null | tr -d '\r' || echo ?)"
 if [ "$SVEGLIO" = 1 ]; then
     say "Guest tenuto sveglio (QEMU_SVEGLIO=1): stayon, wakeup, dismiss-keyguard"
     for cmd in "svc power stayon true" "input keyevent KEYCODE_WAKEUP" "wm dismiss-keyguard"; do
