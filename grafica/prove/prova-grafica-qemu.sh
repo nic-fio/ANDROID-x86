@@ -31,7 +31,11 @@ Casi (ognuno con il driver Vulkan atteso e il frammento atteso in vendor.chuwi.g
                                        atteso pastel, motivo "vulkan.intel.so: ... ripiego software"
   vmware    QEMU_VGA=vmware            atteso pastel, motivo "produttore non riconosciuto"; prova del
                                        ripiego "dumb-generic" di minigbm con vmwgfx (che finora ciclava)
-  nessuna   QEMU_VGA=none              atteso pastel, nessuna scheda; solo l'avvio (adb), niente schermo
+  nessuna   QEMU_VGA=none              nessun dispositivo DRM: il servizio carica il modulo vkms (schermo
+                                       virtuale). Atteso pastel, motivo "schermo di base" (card0 e' vkms),
+                                       vendor.chuwi.gpu.senza_drm=1, modulo vkms caricato (lsmod) e card0
+                                       presente in /sys/class/drm: se vkms non si carica la prova da NO.
+                                       Solo l'avvio (adb), niente schermo
   simpledrm UEFI con schermo di base   atteso pastel, motivo "schermo di base": avvia da un'immagine disco
                                        UEFI (variabile DISCO, da avvio/immagine-da-prodotti.sh) con
                                        QEMU_VGA=none e uno schermo ramfb (nessun dispositivo PCI: il kernel
@@ -55,7 +59,7 @@ case $caso in
     std) ATTESO_MOTIVO="produttore non riconosciuto" ;;
     forza) export QEMU_CMDLINE="${QEMU_CMDLINE:-} androidboot.hardware.vulkan=intel"; ATTESO_MOTIVO="vulkan.intel.so" ;;
     vmware) export QEMU_VGA=vmware; ATTESO_MOTIVO="produttore non riconosciuto" ;;
-    nessuna) export QEMU_VGA=none; ATTESO_MOTIVO="nessuna scheda" ;;
+    nessuna) export QEMU_VGA=none; ATTESO_MOTIVO="schermo di base" ;;
     simpledrm)
         [ -n "${DISCO:-}" ] && [ -f "${DISCO:-}" ] || { echo "prova-grafica-qemu.sh: il caso simpledrm vuole DISCO=<immagine UEFI> (avvio/immagine-da-prodotti.sh)" >&2; exit 2; }
         export QEMU_VGA=none QEMU_EXTRA="${QEMU_EXTRA:-} -device ramfb"
@@ -150,6 +154,19 @@ controlli() { # etichetta
 if [ "$caso" = nessuna ]; then
     A shell getprop sys.boot_completed | grep -q 1 || esito NO "boot non completato"
     sleep 20
+    # senza scheda deve esserci vkms: senza_drm=1, modulo caricato (serve root: in enforcing la shell di adb non
+    # legge /proc/modules), card0 presente. Prima di questa prova l'attesa era "nessuna scheda" (anteriore a vkms).
+    timeout 40 "$ADB" -s "$SERIALE" root >/dev/null 2>&1 || true
+    timeout 40 "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
+    timeout 40 "$ADB" -s "$SERIALE" wait-for-device >/dev/null 2>&1 || true
+    sleep 2
+    senza=$(A shell getprop vendor.chuwi.gpu.senza_drm | tr -d '\r')
+    mods=$(A shell "grep -c '^vkms ' /proc/modules" 2>/dev/null | tr -d '\r' || true)
+    drm=$(A shell "ls /sys/class/drm" 2>/dev/null | tr -d '\r' | tr '\n' ' ')
+    echo "senza_drm=$senza modulo vkms caricato=${mods:-0} /sys/class/drm: $drm" | tee "$D/vkms.txt"
+    [ "$senza" = 1 ] || esito NO "senza_drm='$senza', atteso 1 (nessun dispositivo DRM)"
+    [ "${mods:-0}" = 1 ] || esito NO "il modulo vkms non risulta caricato (/proc/modules)"
+    case " $drm" in *" card0 "*) ;; *) esito NO "card0 assente in /sys/class/drm ($drm)" ;; esac
     A shell dumpsys activity activities 2>/dev/null | grep -c "ActivityRecord" >/dev/null || true
     A logcat -b all -d >"$D/logcat.txt" 2>&1 || true
     crash=$(grep -c -E "FATAL EXCEPTION|ANR in|WATCHDOG KILLING|Process .* has died" "$D/logcat.txt" || true)

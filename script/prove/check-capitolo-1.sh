@@ -30,6 +30,10 @@ uso: check-capitolo-1.sh <cartella dei prodotti> [--stabilita S] [--config FILE]
 
 Rilancia in sequenza, sulla cartella dei prodotti data (<uscita>/target/product/<nome>, per esempio
 aosp/out-zero/target/product/chuwiandroid_x86_64), le prove del check finale del capitolo 1:
+  0    le copie in uso sul server (sorgenti AOSP: device/, grafica/, avvio/, patch-aosp/, app/...; script/,
+       kernel/, dopo-riavvio.sh) coincidono nei CONTENUTI con la copia del progetto (progetto/):
+       sincronizza.sh --verifica -> COPIE: SI. Se differiscono il check da NO (si lancia comunque il resto,
+       ma i risultati non valgono): allinearle con sincronizza.sh (o script/invia-progetto.sh dal tablet)
   1.1  avvio-qemu.sh sui prodotti: AVVIO: SI; poi, sullo stesso avvio, impronta ChuwiAndroid, driver
        Vulkan pastel (grafica software), stessi pid di system_server e launcher dopo S secondi
        (predefinito 300), nessun crash/ANR/watchdog nel registro
@@ -40,8 +44,9 @@ aosp/out-zero/target/product/chuwiandroid_x86_64), le prove del check finale del
   1.3  moduli-automatici.sh -> MODULI: SI
   1.4  immagine-da-prodotti.sh -> IMMAGINE: OK, poi avvio-qemu.sh --disco --uefi da disco NVMe e da
        disco USB -> AVVIO: SI senza kernel passato a mano
-  1.5  prova-grafica-qemu.sh nei casi virtio, std, forza, nessuna (vkms) e simpledrm (UEFI con
-       schermo ramfb dall'immagine del punto 1.4), e prova-scelta.sh
+  1.5  prova-grafica-qemu.sh nei casi virtio, std, forza, nessuna (vkms: motivo "schermo di base",
+       senza_drm=1, modulo vkms caricato, card0) e simpledrm (UEFI con schermo ramfb dall'immagine del
+       punto 1.4), e prova-scelta.sh
   1.6  controllo-pacchetti.sh --richiedi-approvato -> PACCHETTI: SI; misure-gate.sh (le tre misure)
   extra  prova-esc.sh (Esc = indietro, Alt+Esc = HOME, app che consuma Esc, pannelli) e prova-codec.sh
 Ogni prova che avvia Android deve mostrare SELinux: Enforcing (si legge dal suo registro).
@@ -150,6 +155,18 @@ prova() { # id nome regex_ultima_riga controlla_selinux(0/1) timeout comando...
 echo "=== check-capitolo-1.sh: prodotti $PRODOTTI, inizio $(date '+%F %T') ==="
 echo "Registri in $D"
 ferma
+
+# ---- 0: le copie in uso coincidono con il progetto (contenuti, non date)
+t0=$SECONDS
+echo "== 0 copie di lavoro = copia del progetto ($(date +%T))"
+if [ -f "$LAVORO/progetto/.versione" ]; then echo "progetto/.versione: $(cat "$LAVORO/progetto/.versione")"; fi
+timeout 600 "$LAVORO/script/sincronizza.sh" --verifica >"$D/0-copie.log" 2>&1 || true
+det=$(ultima_riga "$D/0-copie.log" | cut -c1-140)
+if [ "$det" = "COPIE: SI" ]; then
+    registra 0 "copie in uso = copia del progetto (sincronizza.sh --verifica)" SI "$det" "$D/0-copie.log" "$t0"
+else
+    registra 0 "copie in uso = copia del progetto (sincronizza.sh --verifica)" NO "$det; differenze in 0-copie.log" "$D/0-copie.log" "$t0"
+fi
 
 # ---- 1.1 e 1.2: un solo avvio, cinque minuti di stabilita'
 echo "== 1.1/1.2 avvio e stabilita' ($(date +%T))"

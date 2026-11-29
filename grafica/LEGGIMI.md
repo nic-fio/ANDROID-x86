@@ -97,7 +97,10 @@ Se non c'e' nessun nodo DRM (nessun driver di scheda caricato, nessun framebuffe
 servizio imposta `vendor.chuwi.gpu.senza_drm=1` e una regola del `.rc` carica il modulo `vkms`
 (schermo virtuale, `CONFIG_DRM_VKMS=m` in `kernel/android.config` sezione 18, `blocklist vkms.ko`
 per il caricamento automatico) e rilancia il servizio con `--ripasso`, che trova la scheda e imposta
-`vendor.chuwi.gpu.card`. Il kernel con vkms va ancora ricompilato e la regola provata.
+`vendor.chuwi.gpu.card`. Provato (kernel con vkms, QEMU senza scheda video: `prova-grafica-qemu.sh nessuna`): vkms caricato
+da init, `card0` e' vkms, `vendor.chuwi.gpu.senza_drm=1`, motivo "card0 schermo di base: nessun driver Vulkan, ripiego
+software", driver pastel, avvio completo. La prova richiede tutto questo (motivo "schermo di base", `senza_drm=1`,
+modulo `vkms` in `/proc/modules`, `card0` in `/sys/class/drm`) e da NO se vkms non si carica.
 
 ## SELinux: etichette precise invece di regole larghe (verso enforcing)
 
