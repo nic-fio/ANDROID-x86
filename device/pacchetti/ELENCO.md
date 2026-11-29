@@ -152,3 +152,48 @@ Decisioni dell'utente del 2026-11-28 (l'elenco resta PROPOSTA fino all'approvazi
 (a) confronta app, moduli e HAL installati con `elenco-approvato.txt` nei due versi («estranei» e «mancanti»);
 (b) segnala componenti Google (nomi `com.google.*`, `com.android.vending`, GMS e simili), proprietari (prefissi di produttori), senza sorgente (moduli precompilati, cartelle `vendor/` e `prebuilts/`), firmware e licenze registrate dalla build come proprietarie.
 Con `--richiedi-approvato` risponde NO finché l'elenco è in stato PROPOSTA (è il modo per il gate 1.6). `--autoprova` verifica che la prova sappia dire sì e no.
+
+## 9. Allineamento fra elenco e immagine (2026-11-29, preparazione della 1.6)
+
+Sull'immagine compilata il controllo dava 8 voci installate e non nell'elenco («estranei») e 8 nell'elenco e non installate («mancanti»). Decise così, con il motivo; non sono dubbi, sono scelte tecniche (lei le può rivedere):
+
+| Voce | Esito del controllo | Decisione | Motivo |
+|---|---|---|---|
+| `Provision` | estraneo | **aggiunta all'elenco** (opzionale) | segna il telefono come «già configurato» finché non c'è la nostra maschera di primo avvio; poi esce |
+| `com.android.hardware.audio` (APEX) | estraneo | **aggiunta** | è l'audio: il sistema non parte senza un servizio audio |
+| `...graphics.composer.drm_hwcomposer` (APEX) | estraneo | **aggiunta** | è la nostra grafica (composizione dello schermo) |
+| `...keymint.rust_nonsecure` (APEX) | estraneo | **aggiunta** | chiavi custodite in software, già accettato il 2026-11-27 |
+| `...hardware.memtrack` (APEX) | estraneo | **aggiunta** | contabilità della memoria grafica (la chiede il sistema) |
+| `...security.authgraph`, `...security.secretkeeper` (APEX) | estranei | **aggiunte** | servizi di sicurezza di cui keymint e gatekeeper hanno bisogno |
+| `...hardware.usb` (APEX) | estraneo | **aggiunta** | USB |
+| `...hardware.vibrator` (APEX) | mancante | **tolta dall'elenco** | il tablet non ha il motorino di vibrazione; il sistema parte senza |
+| `...hardware.dumpstate` (APEX) | mancante | **tolta dall'elenco** | serve solo ai rapporti d'errore completi (bugreport); il sistema parte senza (non provato `adb bugreport`) |
+| `android.hardware.audio.service`, `...keymint-service`, `...usb-service.example` (HAL) | mancanti | **tolte dall'elenco** | sono i vecchi nomi: l'immagine ha gli stessi servizi dentro agli APEX qui sopra |
+| `android.hardware.wifi-service` (HAL) | mancante | **resta, ma opzionale** | arriva con il Wi-Fi (capitolo 3); oggi l'immagine ha solo `wpa_supplicant` e `hostapd` |
+| `android.hardware.lights-service.example` (HAL) | mancante | **resta, ma opzionale** | arriva con l'HAL vero della luminosità (capitolo 3) |
+| `android.hardware.health.storage-service.default` (HAL) | mancante | **resta, ma opzionale** | stato di salute della memoria: non serve all'avvio |
+
+Dopo questi cambi: 0 estranei, 0 mancanti.
+
+## 10. Tabella per l'utente: pacchetti dubbi (da decidere)
+
+Nessuno di questi è stato tolto o aggiunto: li ho solo misurati e descritti. Per ognuno: che cosa fa, quanto pesa, che cosa si perde togliendolo. Spazio totale dell'immagine (misure in `script/prove/misure-gate.sh`): vedi `SERVER.md` quando le riporta la sessione principale.
+
+| Pacchetto | Che cos'è, in parole semplici | Peso | Che cosa si perde togliendolo | Altri effetti |
+|---|---|---|---|---|
+| **`SecureElement`** (`com.android.se`) | gestisce i «chip di sicurezza» (pagamenti con il telefono, carte intelligenti) | 164 KB | niente, finché non c'è un lettore NFC o una carta: il tablet non ha nulla del genere in programma | in `userdebug` parte da solo ad ogni avvio e prova a scrivere una cache di compilazione che SELinux non gli permette: nessun errore visibile, solo una riga nel registro |
+| **`TeleService`, `TelephonyProvider`, `CarrierConfig`** («seconda ondata») | il motore del telefono: chiamate, SMS, SIM | circa 10,6 MB | niente su un tablet senza modem; le Impostazioni non mostrano più le voci del telefono | misurato e provato in enforcing: vedi sotto, «seconda ondata» |
+| `ContactsProvider`, `E2eeContactKeysProvider` | archivio dei contatti e delle loro chiavi; nessuna app lo usa | 0,96 MB | se un giorno si vuole una rubrica, bisogna rimetterli | sono nel «cuore» di AOSP: per toglierli si cambia il cuore |
+| `HTMLViewer` | mostra file HTML locali (aprire un `.html` dal file manager) | 276 KB | si apre il file con il browser nostro (Chromium) o non si apre | |
+| `LocalTransport`, `WallpaperBackup`, `BackupRestoreConfirmation` | copia di sicurezza e ripristino delle app e dello sfondo | 0,7 MB | niente backup dei dati delle app | la live non ha backup |
+| `StatementService` | controlla che un sito «appartenga» a un'app (collegamenti diretti) | 2,0 MB | i link dei siti non aprono l'app giusta; con un solo browser nessuna differenza | |
+| `CompanionDeviceManager` | associa accessori (orologi, cuffie, tastiere) con un permesso unico | 1,6 MB | alcune app di accessori non possono associarli | il Bluetooth normale funziona uguale |
+| `DynamicSystemInstallationService` | installa un sistema Android di prova accanto al principale | 180 KB | niente prove di sistemi alternativi | |
+| `AppSearchAiSealConfig` | configurazione di una ricerca interna del sistema | 16 KB | niente di visibile | |
+| Moduli aggiornabili inutili: `adservices` (22 MB), `healthfitness` (17 MB), `ondevicepersonalization` (16 MB), `nfcservices` (10 MB), `uwb` (7 MB), `devicelock` (6 MB), `npumanager` (6 MB), `neuralnetworks` (6 MB), `telephonycore` (5 MB), `virt` (1 MB) | pubblicità, salute, personalizzazione, NFC, ultra-banda, blocco finanziato, acceleratori di calcolo, telefonia, macchine virtuali | circa 96 MB in tutto | niente di ciò che il tablet fa oggi | sono nelle liste di avvio del sistema: togliere un modulo vuol dire cambiare quelle liste |
+| `webview` | il motore con cui le app mostrano pagine web (binario di Google) | 326 MB nell'immagine | le app che mostrano pagine web smetterebbero di farlo | provvisorio: lo sostituisce il nostro Chromium (dubbio 2) |
+| Strumenti di sviluppo nella build `userdebug` (librerie dei controlli di memoria `libclang_rt.asan/ubsan`, `adb root`, `su`) | servono a provare e a trovare errori | alcuni MB | in una build «user» non ci sono | il controllo li ammette come eccezioni documentate |
+
+### Seconda ondata della telefonia: misure prima/dopo
+
+Vedi la sezione «Seconda ondata» qui sotto, aggiornata dopo la prova (immagine compilata con `CHUWI_SECONDA_ONDATA=true`, avviata in enforcing).

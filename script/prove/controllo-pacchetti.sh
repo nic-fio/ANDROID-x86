@@ -439,6 +439,14 @@ def controlla():
     r("Immagine : %s" % cartella)
     r("Elenco   : %s (STATO: %s)" % (ELENCO, stato))
     r("Database : %s (moduli toccati dall'immagine: %d)" % (metadati, n_moduli))
+    cmd = ""
+    try:
+        cmd = open(os.path.join(cartella, "kernel_cmdline.txt"), encoding="utf-8").read()
+    except OSError:
+        pass
+    m_selinux = re.search(r"androidboot\.selinux=(\S+)", cmd)
+    r("SELinux  : %s (androidboot.selinux in kernel_cmdline.txt; il controllo e' statico, getenforce lo stampano le prove d'avvio)" % (
+        m_selinux.group(1) if m_selinux else "non indicato"))
     r("Installati: apk %d, apex %d, hal %d, firmware %d | nell'elenco: %d voci (%d opzionali)" % (
         conti["apk"], conti["apex"], conti["hal"], conti["firmware"], len(voci), sum(1 for v in voci if v[2])))
     r("")

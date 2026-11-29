@@ -26,6 +26,7 @@ apk:Settings                        # com.android.settings: Impostazioni
 apk:Launcher3QuickStep              # com.android.launcher3: launcher con modalità a finestre e Recenti
 apk:SystemUI                        # com.android.systemui: barra di stato, notifiche, Recenti
 apk:PrimoAvvio               @opz   # org.chuwiandroid.primoavvio: maschera di primo avvio (app/primo-avvio/)
+apk:Provision                @opz   # com.android.provision: segna il dispositivo come configurato finche' PrimoAvvio non e' in build (device/chuwiandroid_x86_64.mk, CHUWI_PACCHETTI_EXTRA)
 
 # ---------------------------------------------------------------- APK: servizi di sistema indispensabili
 apk:framework-res                   # android: risorse del framework
@@ -114,30 +115,33 @@ apex:com.android.wifi
 apex:com.android.apex.cts.shim      # richiesto dai dispositivi con APEX aggiornabili (updatable_apex.mk)
 
 # ---------------------------------------------------------------- APEX di HAL (sistema, vendor)
+# Allineamento del 2026-11-29 (gate 1.6): HAL gia' nell'immagine e voluti, aggiunti all'elenco.
+apex:com.android.hardware.audio                                # audio (audio-stub.mk; il componente 3-C lo sostituira')
+apex:com.android.hardware.graphics.composer.drm_hwcomposer     # composizione e schermo (grafica, componente 1-F)
+apex:com.android.hardware.keymint.rust_nonsecure               # chiavi custodite in software (accettato 2026-11-27)
+apex:com.android.hardware.memtrack                             # contabilita' della memoria grafica
+apex:com.android.hardware.security.authgraph                   # autenticazione fra servizi di sicurezza (serve a keymint)
+apex:com.android.hardware.security.secretkeeper                # custodia di segreti (serve a keymint/gatekeeper)
+apex:com.android.hardware.usb                                  # USB
 apex:com.android.hardware.biometrics.fingerprint.virtual   # base_product.mk
 apex:com.android.hardware.cas                              # base_vendor.mk
 apex:com.android.hardware.power
 apex:com.android.hardware.thermal
-apex:com.android.hardware.vibrator
 apex:com.android.hardware.gatekeeper.nonsecure
-apex:com.android.hardware.dumpstate
 apex:com.android.hardware.contexthub       @opz
 apex:com.android.hardware.rebootescrow     @opz
 apex:com.android.hardware.authsecret       @opz
 apex:com.android.hardware.neuralnetworks   @opz
 
 # ---------------------------------------------------------------- HAL: servizi in */bin/hw/
-hal:android.hardware.wifi-service
+hal:android.hardware.wifi-service                     @opz   # arriva con il Wi-Fi (capitolo 3): ora l'immagine ha solo wpa_supplicant e hostapd
 hal:wpa_supplicant
 hal:hostapd
 hal:android.hardware.bluetooth-service.default
-hal:android.hardware.audio.service
 hal:android.hardware.health-service.example
-hal:android.hardware.health.storage-service.default
-hal:android.hardware.security.keymint-service
+hal:android.hardware.health.storage-service.default    @opz   # stato di salute della memoria: non serve all'avvio, da riprendere con la memoria interna
 hal:android.hardware.drm-service-lazy.clearkey
-hal:android.hardware.usb-service.example
-hal:android.hardware.lights-service.example
+hal:android.hardware.lights-service.example            @opz   # luminosita': arriva con l'HAL vero della retroilluminazione (capitolo 3)
 hal:android.hidl.allocator@1.0-service
 hal:android.system.suspend-service                             # sospensione (base_system.mk:31)
 hal:android.hardware.sensors-service.multihal                  @opz   # transitorio, da sostituire con l'HAL IIO

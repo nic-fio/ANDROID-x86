@@ -728,6 +728,7 @@ motivo="tempo scaduto: avvio non completato entro ${attesa}s ($(indizio_console)
 
 # --- Schermata ---
 say "Avvio completato dopo ${SECONDS}s."
+say "SELinux: $(timeout 20 "$ADB" -s "$SERIALE_ADB" shell getenforce 2>/dev/null | tr -d '\r' || echo ?)"
 if [ "$SVEGLIO" = 1 ]; then
     say "Guest tenuto sveglio (QEMU_SVEGLIO=1): stayon, wakeup, dismiss-keyguard"
     for cmd in "svc power stayon true" "input keyevent KEYCODE_WAKEUP" "wm dismiss-keyguard"; do
