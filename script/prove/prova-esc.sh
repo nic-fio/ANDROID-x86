@@ -30,7 +30,8 @@ Su una VM gia' avviata (adb 127.0.0.1:<porta>, predefinita 5575):
   5. Esc chiude il pannello delle notifiche e quello delle impostazioni rapide (la finestra con il
      fuoco torna al launcher), cioe' passa ancora da "indietro".
   --apk FILE   APK di ProvaEsc (predefinito: quello trovato sotto aosp/out/soong, compilato con
-               "m ProvaEsc"; senza APK il punto 4 non si puo' fare e la prova da NO)
+               "m ProvaEsc"; senza APK il punto 4 non si puo' fare e la prova da NO). Dopo
+               "m ProvaEsc" togliere out/target/product/<nome>/system/app/ProvaEsc (vedi app/prova-esc)
 Registri in /media/CHUWI-ANDROID/log/prova-esc-<data>/.
 EOF
 }

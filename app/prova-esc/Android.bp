@@ -1,16 +1,19 @@
 // App di prova minima per script/prove/prova-esc.sh: un'attivita' che GESTISCE Esc (lo consuma) e
-// scrive nel registro quando riceve Esc e quando riceve "indietro". NON e' nell'immagine
-// (installable: false, in nessun PRODUCT_PACKAGES): si compila a parte con "m ProvaEsc" e la prova
-// la installa con adb sulla VM.
+// scrive nel registro quando riceve Esc e quando riceve "indietro". NON e' nell'immagine: e' un
+// "test helper app" (si installa solo nella cartella testcases di out/, non in system/) e non e' in
+// nessun PRODUCT_PACKAGES; si compila a parte con "m ProvaEsc" e la prova la installa con adb sulla VM.
+// Attenzione: "m ProvaEsc" lascia una copia anche in out/target/product/<nome>/system/app/ProvaEsc
+// (cartella di preparazione, non nell'immagine gia' fatta): toglierla dopo la compilazione
+// (rm -rf), prima di ricostruire l'immagine.
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
 
-android_app {
+android_test_helper_app {
     name: "ProvaEsc",
     srcs: ["src/**/*.java"],
     sdk_version: "current",
-    installable: false,
+    test_suites: ["general-tests"],
     dex_preopt: {
         enabled: false,
     },
