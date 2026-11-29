@@ -211,8 +211,8 @@ Prova del 2026-11-29: immagine compilata con `CHUWI_SECONDA_ONDATA=true` (tolti 
 | Misura (`script/prove/misure-gate.sh`, mediana di 3 avvii) | Con telefonia (predefinita) | Senza telefonia |
 |---|---|---|
 | File installati + kernel + ramdisk | 5269 MiB | 5258 MiB (-11 MiB) |
-| Immagini di partizione compresse | 2879 MiB | 2868 MiB (-11 MiB) |
-| Memoria occupata a riposo | 1033 MiB | 1019 MiB (-14 MiB) |
-| Tempo fino alla home | 5,5 s (5,5 / 7,7 / 5,4) | 7,6 s (8,5 / 7,6 / 5,4) |
+| Immagini di partizione compresse | 2873 MiB | 2868 MiB (-5 MiB) |
+| Memoria occupata a riposo | 1040 MiB (1040 / 1039 / 1040) | 1019 MiB (1010 / 1019 / 1027): -21 MiB |
+| Tempo fino alla home | 5,5 s (5,4 / 5,5 / 5,5) | 7,6 s (8,5 / 7,6 / 5,4) |
 
-Il tempo di avvio oscilla di qualche secondo da un avvio all'altro (la VM gira su un server condiviso): la differenza di tempo non e' significativa, quella di spazio e memoria si'. Esiti senza telefonia: `avvio-qemu.sh` AVVIO: SI, `moduli-automatici.sh` MODULI: SI, nessuna `FATAL EXCEPTION` ne' ANR nel registro, `getenforce` = Enforcing; `controllo-pacchetti.sh` dice 3 mancanti (esattamente i tre tolti: si toglierebbero anche dall'elenco). Si perde: un tablet senza modem non perde nulla di visibile; non sono state provate app che interrogano il servizio telefonico (`TelephonyManager`), che senza il motore del telefono possono rispondere «nessun servizio». Guadagno piccolo (11 MiB su 2,9 GiB): decide l'utente se vale il rischio.
+Il tempo di avvio oscilla di qualche secondo da un avvio all'altro (la VM gira su un server condiviso): la differenza di tempo non e' significativa e quella di memoria (21 MiB) e' dello stesso ordine della variazione fra avvii (1010-1027 MiB); quella di spazio e' certa ma piccola. Esiti senza telefonia: `avvio-qemu.sh` AVVIO: SI, `moduli-automatici.sh` MODULI: SI, nessuna `FATAL EXCEPTION` ne' ANR nel registro, `getenforce` = Enforcing; `controllo-pacchetti.sh` dice 3 mancanti (esattamente i tre tolti: si toglierebbero anche dall'elenco). Si perde: un tablet senza modem non perde nulla di visibile; non sono state provate app che interrogano il servizio telefonico (`TelephonyManager`), che senza il motore del telefono possono rispondere «nessun servizio». Guadagno piccolo (5 MiB di immagine compressa su 2,9 GiB, 11 MiB di file): decide l'utente se vale il rischio.
