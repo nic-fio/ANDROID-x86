@@ -24,7 +24,7 @@ Cosa fa:
     fotogramma, solo dove non c'e' alternativa (grafica software su schermo di base).
  4. il messaggio "could not create drm fb" riporta formato originale e usato, dimensioni,
     modificatore e handle.
-Per toglierla: grafica/applica-patch.sh --togli
+Per toglierla: patch-aosp/applica-patch.sh --componente grafica --togli
 
 diff --git a/external/drm_hwcomposer/drm/DrmDevice.cpp b/external/drm_hwcomposer/drm/DrmDevice.cpp
 --- a/external/drm_hwcomposer/drm/DrmDevice.cpp

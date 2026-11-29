@@ -1,8 +1,10 @@
-Patch OPZIONALE - frameworks/base: Esc non gestito dall'app vale "indietro"
-==========================================================================
-File toccato: frameworks/base/services/core/java/com/android/server/input/KeyGestureController.java.
-NON e' fra le patch applicate dalle build (non sta in grafica/patch): tocca i sorgenti di AOSP e va
-approvata. Si applica a mano: patch -p1 -d <radice AOSP> < questo file; si toglie con patch -R.
+Patch 0001 (tastiera) - frameworks/base: Esc non gestito dall'app vale "indietro"
+=================================================================================
+File toccato: frameworks/base/services/core/java/com/android/server/input/KeyGestureController.java
+(un caso del switch di interceptUnhandledShortcuts: si toglie il blocco che chiudeva i dialoghi e
+consumava l'evento). Approvata dall'utente il 2026-11-29 (strada A). Si applica con
+patch-aosp/applica-patch.sh (--componente tastiera); per toglierla: --componente tastiera --togli.
+Serve insieme alla mappa dei tasti di device/tastiera (key ESCAPE { base: fallback BACK }).
 
 Perche': le mappe dei tasti generate da device/tastiera (key ESCAPE { base: fallback BACK }) da sole non
 bastano. In Android 17 un Esc non gestito dall'app arriva a InputManagerService.dispatchUnhandledKey, che

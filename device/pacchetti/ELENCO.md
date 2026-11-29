@@ -196,4 +196,13 @@ Nessuno di questi è stato tolto o aggiunto: li ho solo misurati e descritti. Pe
 
 ### Seconda ondata della telefonia: misure prima/dopo
 
-Vedi la sezione «Seconda ondata» qui sotto, aggiornata dopo la prova (immagine compilata con `CHUWI_SECONDA_ONDATA=true`, avviata in enforcing).
+Prova del 2026-11-29: immagine compilata con `CHUWI_SECONDA_ONDATA=true` (tolti `TeleService`, `TelephonyProvider`, `CarrierConfig`), avviata in QEMU con SELinux enforcing. **Proposta, non attiva**: l'elenco e il predefinito restano con la telefonia.
+
+| Misura (`script/prove/misure-gate.sh`, mediana di 3 avvii) | Con telefonia (predefinita) | Senza telefonia |
+|---|---|---|
+| File installati + kernel + ramdisk | 5269 MiB | 5258 MiB (-11 MiB) |
+| Immagini di partizione compresse | 2879 MiB | 2868 MiB (-11 MiB) |
+| Memoria occupata a riposo | 1033 MiB | 1019 MiB (-14 MiB) |
+| Tempo fino alla home | 5,5 s (5,5 / 7,7 / 5,4) | 7,6 s (8,5 / 7,6 / 5,4) |
+
+Il tempo di avvio oscilla di qualche secondo da un avvio all'altro (la VM gira su un server condiviso): la differenza di tempo non e' significativa, quella di spazio e memoria si'. Esiti senza telefonia: `avvio-qemu.sh` AVVIO: SI, `moduli-automatici.sh` MODULI: SI, nessuna `FATAL EXCEPTION` ne' ANR nel registro, `getenforce` = Enforcing; `controllo-pacchetti.sh` dice 3 mancanti (esattamente i tre tolti: si toglierebbero anche dall'elenco). Si perde: un tablet senza modem non perde nulla di visibile; non sono state provate app che interrogano il servizio telefonico (`TelephonyManager`), che senza il motore del telefono possono rispondere «nessun servizio». Guadagno piccolo (11 MiB su 2,9 GiB): decide l'utente se vale il rischio.

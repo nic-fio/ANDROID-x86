@@ -23,7 +23,7 @@ Copia con rsync dal progetto ai sorgenti AOSP (cartella-progetto predefinita:
 /media/CHUWI-ANDROID/progetto, cioè la copia del progetto sul server):
 
   device/               ->  aosp/device/chuwiandroid/x86_64/
-  grafica/  avvio/      ->  aosp/vendor/chuwiandroid/grafica/  e  .../avvio/
+  grafica/  avvio/  patch-aosp/  ->  aosp/vendor/chuwiandroid/grafica/, .../avvio/ e .../patch-aosp/
   hal/<nome>/           ->  aosp/vendor/chuwiandroid/<nome>/
   app/<nome>/           ->  aosp/vendor/chuwiandroid/<nome>/
 
@@ -31,7 +31,7 @@ Ogni destinazione è uno specchio della sua sorgente (rsync --delete limitato a 
 cartella): ciò che manca nel progetto sparisce da lì, ma nessun'altra cartella di
 aosp/vendor/chuwiandroid/ o dell'albero AOSP viene toccata. Le cartelle assenti nel progetto
 vengono saltate (e la loro destinazione resta com'è). Un <nome> deve essere unico tra hal/ e app/
-e diverso da "grafica" e "avvio". Il resto del progetto (kernel/, script/, ...) non si copia.
+e diverso da "grafica", "avvio" e "patch-aosp". Il resto del progetto (kernel/, script/, ...) non si copia.
 
   --prova     mostra che cosa cambierebbe senza copiare nulla (rsync -n)
   --stato     stampa l'esito dell'ultima sincronizzazione e le ultime righe del registro
@@ -84,7 +84,7 @@ elenca() {
     if [ -d "$progetto/device" ]; then
         aggiungi "$progetto/device" "$DEST_DEVICE" "device/"
     fi
-    for nome in grafica avvio; do
+    for nome in grafica avvio patch-aosp; do
         if [ -d "$progetto/$nome" ]; then
             aggiungi "$progetto/$nome" "$DEST_VENDOR/$nome" "$nome/"
         fi
@@ -172,7 +172,7 @@ trap 'rc=$?
 
 elenca "$progetto"
 if [ "${#coppie[@]}" -eq 0 ]; then
-    echo "sincronizza.sh: niente da copiare in $progetto (mancano device/, grafica/, avvio/, hal/<nome>/, app/<nome>/)" >&2
+    echo "sincronizza.sh: niente da copiare in $progetto (mancano device/, grafica/, avvio/, patch-aosp/, hal/<nome>/, app/<nome>/)" >&2
     exit 1
 fi
 
