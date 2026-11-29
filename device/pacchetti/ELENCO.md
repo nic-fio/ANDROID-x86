@@ -133,6 +133,16 @@ Decisioni dell'utente del 2026-11-28 (l'elenco resta PROPOSTA fino all'approvazi
 - dubbio 6, accessibilità: `AccessibilityMenu` per ora resta fuori;
 - dubbio 3, motore del telefono: d'accordo a provare a toglierlo (`CHUWI_SECONDA_ONDATA=true`) appena c'è un'immagine che si avvia.
 
+Decisioni dell'utente del 2026-11-29 (applicate in questo file e nell'elenco):
+- dubbio 2, WebView precompilato: resta, provvisorio fino al nostro Chromium (capitolo 4);
+- dubbio 4, cuore di AOSP (`ContactsProvider`, `HTMLViewer`, `SecureElement`, `WallpaperBackup` e simili): restano, nessun cuore nostro; quindi `com.android.se` resta e il suo rifiuto sulla cache di compilazione è fra il rumore noto del registro SELinux (`grafica/LEGGIMI.md`), senza regole;
+- dubbio 5, moduli aggiornabili inutili: restano ora; si riguardano dopo le misure di dimensione (peso: 96,6 MB, 94 MiB, circa l'1,8 % dei 5269 MiB di file installati);
+- dubbio 7 (`SettingsIntelligence`, `StorageManager`, `SoundPicker`, `CertInstaller`, `CredentialManager`): restano;
+- dubbio 9, avvio guidato: `Provision` di AOSP sta nell'immagine ora (già così: `CHUWI_PACCHETTI_EXTRA ?= Provision` in `device/chuwiandroid_x86_64.mk`, il dispositivo risulta configurato per quella via, nessun doppione) ed è sostituito da `PrimoAvvio` quando questo sarà integrato; in elenco è voce normale, non più opzionale;
+- dubbio 11, firmware Linux: eccezione confermata;
+- dubbio 3, telefonia: in sospeso, decide dopo le misure prima/dopo (sotto, §10);
+- già decisi e invariati: 1, 6, 8, sfondo fisso.
+
 1. **Terminale.** Fra le app di base concordate c'era un terminale, ma AOSP non ne ha uno semplice: c'è solo `TerminalApp` in `packages/modules/Virtualization`, che avvia una macchina virtuale Linux (AVF), non adatta. Per ora **fuori**. Strade: scriverne uno nostro (app ad hoc), installarne uno da APK, o accontentarsi di `adb shell`.
 2. **WebView e Chromium.** `webview` è un binario di Google (precompilato) e il controllo lo segnala: l'elenco lo ammette per ora. Va bene tenerlo così fino al nostro Chromium? Il nome del modulo del nostro browser va confermato.
 3. **Seconda ondata della telefonia.** `TeleService`, `TelephonyProvider` e `CarrierConfig` sono il motore del telefono: senza modem non servono, ma senza provare l'avvio non si può dire che il sistema parta senza. Restano; quando c'è la prova d'avvio si impostano `CHUWI_SECONDA_ONDATA=true` e si prova a toglierli (si toglieranno anche dall'elenco).
@@ -141,7 +151,7 @@ Decisioni dell'utente del 2026-11-28 (l'elenco resta PROPOSTA fino all'approvazi
 6. **Accessibilità.** Ho tolto `AccessibilityMenu` (menu per chi ha difficoltà motorie): è invisibile ma è accessibilità. Lo rimettiamo?
 7. **Verifica delle Impostazioni.** Ho tenuto `SettingsIntelligence`, `StorageManager`, `SoundPicker`, `CertInstaller`, `CredentialManager` perché le Impostazioni vi rimandano. Se vuole il minimo assoluto si tolgono, e si controlla che le voci relative non provochino errori (gate del capitolo 4).
 8. **Navigazione.** Restano i due stili «tre tasti» e «gesti»; tolto il «due tasti».
-9. **Avvio guidato.** Finché `PrimoAvvio` non è in build, nessuno segna il dispositivo come configurato: al momento dell'integrazione serve `Provision` (AOSP) o `PrimoAvvio` in `CHUWI_PACCHETTI_EXTRA`. Non l'ho messo nell'elenco per non avere due voci per lo stesso compito.
+9. **Avvio guidato.** *(Deciso il 2026-11-29.)* Finché `PrimoAvvio` non è in build, `Provision` (AOSP) segna il dispositivo come configurato: sta già nell'immagine tramite `CHUWI_PACCHETTI_EXTRA` ed è voce dell'elenco; sarà sostituito da `PrimoAvvio` all'integrazione (una voce al posto dell'altra, mai due insieme).
 10. **Aggiornamenti.** Non ho incluso `update_engine`, `update_verifier` e simili (aggiornamenti A/B di un telefono): la live non li usa. Se l'immagine installabile li vorrà, tornano.
 11. **Firmware.** Approvando l'elenco approva anche l'eccezione per i firmware Linux (blob senza sorgente): è già nelle scelte, ma il controllo li segnalerebbe.
 12. **HAL.** La tabella 4 va allineata con il device tree (1-A): i servizi transitori `@opz` (grafica dell'emulatore, sensori) escono quando arrivano quelli nostri.
@@ -159,7 +169,7 @@ Sull'immagine compilata il controllo dava 8 voci installate e non nell'elenco (�
 
 | Voce | Esito del controllo | Decisione | Motivo |
 |---|---|---|---|
-| `Provision` | estraneo | **aggiunta all'elenco** (opzionale) | segna il telefono come «già configurato» finché non c'è la nostra maschera di primo avvio; poi esce |
+| `Provision` | estraneo | **aggiunta all'elenco** (voce normale, decisione dell'utente del 2026-11-29) | segna il tablet come «già configurato» finché non c'è la nostra maschera di primo avvio (`PrimoAvvio`); poi esce al suo posto |
 | `com.android.hardware.audio` (APEX) | estraneo | **aggiunta** | è l'audio: il sistema non parte senza un servizio audio |
 | `...graphics.composer.drm_hwcomposer` (APEX) | estraneo | **aggiunta** | è la nostra grafica (composizione dello schermo) |
 | `...keymint.rust_nonsecure` (APEX) | estraneo | **aggiunta** | chiavi custodite in software, già accettato il 2026-11-27 |
@@ -175,9 +185,9 @@ Sull'immagine compilata il controllo dava 8 voci installate e non nell'elenco (�
 
 Dopo questi cambi: 0 estranei, 0 mancanti.
 
-## 10. Tabella per l'utente: pacchetti dubbi (da decidere)
+## 10. Pacchetti dubbi: misure e decisioni
 
-Nessuno di questi è stato tolto o aggiunto: li ho solo misurati e descritti. Per ognuno: che cosa fa, quanto pesa, che cosa si perde togliendolo. Spazio totale dell'immagine (misure in `script/prove/misure-gate.sh`): vedi `SERVER.md` quando le riporta la sessione principale.
+Nessuno di questi è stato tolto o aggiunto: li ho misurati e descritti (che cosa fa, quanto pesa, che cosa si perde togliendolo). **Decisioni dell'utente del 2026-11-29: restano tutti nell'immagine** (`SecureElement` e il cuore di AOSP, i moduli aggiornabili per ora, `webview` fino al nostro Chromium, gli strumenti `userdebug`); **resta in sospeso solo la telefonia**, che decide dopo le misure prima/dopo qui sotto. Spazio totale dell'immagine: misure di `script/prove/misure-gate.sh` (sotto e nel rapporto della sessione).
 
 | Pacchetto | Che cos'è, in parole semplici | Peso | Che cosa si perde togliendolo | Altri effetti |
 |---|---|---|---|---|

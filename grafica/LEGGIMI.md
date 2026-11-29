@@ -213,6 +213,10 @@ virtio-gpu, schermo `std` (bochs), driver forzato (`forza`), schermo di base sim
 rifiuti che non sono permessi mancanti: il mappaggio delle aree delle proprieta' che ogni processo fa
 all'avvio (`mediaswcodec`/`system_server` su `vendor_default_prop`, `platform_app` su `bluetooth_lea_prop`,
 la shell di adb su `vendor_chuwi_hwc_prop`): identici su AOSP, il processo prosegue senza quelle proprieta'.
+Decisione dell'utente del 2026-11-29: `com.android.se` (SecureElement) resta nell'immagine, quindi il suo rifiuto
+fa parte del rumore noto: `secure_element` (thread `HeapTaskDaemon`) non puo' creare la cartella `oat_primary`
+della cache di compilazione ART in `system_data_file` (`add_name`, `create` su `dir`); l'app parte e funziona
+senza quella cache, e non si scrive nessuna regola (ne' larga ne' stretta).
 Per leggere file di /vendor (moduli, mappe dei tasti) la shell di adb in enforcing non basta (neverallow di
 AOSP): le prove usano `adb root`.
 

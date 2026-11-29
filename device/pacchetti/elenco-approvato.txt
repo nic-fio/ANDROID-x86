@@ -26,7 +26,7 @@ apk:Settings                        # com.android.settings: Impostazioni
 apk:Launcher3QuickStep              # com.android.launcher3: launcher con modalità a finestre e Recenti
 apk:SystemUI                        # com.android.systemui: barra di stato, notifiche, Recenti
 apk:PrimoAvvio               @opz   # org.chuwiandroid.primoavvio: maschera di primo avvio (app/primo-avvio/)
-apk:Provision                @opz   # com.android.provision: segna il dispositivo come configurato finche' PrimoAvvio non e' in build (device/chuwiandroid_x86_64.mk, CHUWI_PACCHETTI_EXTRA)
+apk:Provision                       # com.android.provision: segna il dispositivo come configurato finche' PrimoAvvio non e' in build (decisione 2026-11-29; lo sostituisce PrimoAvvio) (device/chuwiandroid_x86_64.mk, CHUWI_PACCHETTI_EXTRA)
 
 # ---------------------------------------------------------------- APK: servizi di sistema indispensabili
 apk:framework-res                   # android: risorse del framework
