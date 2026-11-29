@@ -1,0 +1,8 @@
+# Il kernel carica i firmware (amdgpu, i915, Wi-Fi...) direttamente da /vendor/firmware
+# (firmware_class.path nella riga di comando), senza passare da ueventd: dal registro in permissive
+# (prova 1.5, firmware sienna_cichlid_sos.bin della RX 6800) servono apertura, lettura e il permesso
+# "system firmware_load" sul file. AOSP concede firmware_load solo su "self" (private/kernel.te).
+# Senza queste righe, in enforcing la scheda non parte (il driver non trova il firmware).
+allow kernel vendor_file:dir search;
+allow kernel vendor_file:file r_file_perms;
+allow kernel vendor_file:system firmware_load;

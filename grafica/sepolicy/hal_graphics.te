@@ -1,22 +1,29 @@
-# Gralloc (minigbm) e drm_hwcomposer aprono i nodi DRM della scheda. Stesse regole di goldfish
-# (device/generic/goldfish/sepolicy/vendor), senza la parte vsock che e' solo dell'emulatore.
-allow hal_graphics_allocator_default gpu_device:dir search;
-allow hal_graphics_allocator_default gpu_device:chr_file { ioctl open read write map rw_file_perms };
+# Gralloc (minigbm), drm_hwcomposer, SurfaceFlinger e animazione di avvio sopra ANGLE e il driver
+# Vulkan di Mesa.
+#
+# Accesso ai nodi DRM (/dev/dri/*: gpu_device) e agli attributi sysfs della scheda (sysfs_gpu):
+# non serve scriverlo, lo da' AOSP al gruppo gpu_sphal_domain (private/gpu_sphal_domain.te), che
+# comprende hal_graphics_allocator, hal_graphics_composer, surfaceflinger, bootanim,
+# system_server e tutte le app non isolate. Qui resta solo cio' che e' nostro.
 
 hal_client_domain(hal_graphics_composer_default, hal_graphics_allocator)
-allow hal_graphics_composer_default gpu_device:dir search;
-allow hal_graphics_composer_default gpu_device:chr_file { ioctl open read write map rw_file_perms };
 # drm_hwcomposer ascolta gli eventi di collegamento dei monitor
 allow hal_graphics_composer_default self:netlink_kobject_uevent_socket { create bind read };
 
 # proprieta' vendor.hwc.drm.device e simili
 get_prop(hal_graphics_composer_default, vendor_chuwi_hwc_prop)
 
-# SurfaceFlinger e animazione di avvio lavorano con ANGLE sopra il driver Vulkan di Mesa
-allow surfaceflinger gpu_device:chr_file { ioctl open read write map };
+# minigbm sceglie il nodo DRM da vendor.chuwi.gpu.card (patch 0004): lo fa l'allocatore e anche il
+# mapper dentro ai processi che usano la grafica. Non si usa gpu_sphal_domain: comprende
+# isolated_compute_app e sepolicy_test vieta agli isolati di leggere proprieta' vendor.
+get_prop({ hal_graphics_allocator hal_graphics_composer surfaceflinger bootanim system_server mediaswcodec appdomain -isolated_app_all }, vendor_chuwi_gpu_prop)
+
+# Il driver software (SwiftShader, "pastel") genera codice a tempo di esecuzione. Le app e
+# system_server lo hanno gia' da AOSP (PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER).
 allow surfaceflinger self:process execmem;
-allow bootanim gpu_device:chr_file { read ioctl open map };
 allow bootanim self:process execmem;
 
-# drm_hwcomposer cerca la retroilluminazione in /sys/class/backlight
-r_dir_file(hal_graphics_composer_default, sysfs)
+# drm_hwcomposer cerca la retroilluminazione in /sys/class/backlight (SysfsBacklightController):
+# elenca la cartella, legge max_brightness e scale, scrive brightness.
+r_dir_file(hal_graphics_composer_default, sysfs_backlight)
+allow hal_graphics_composer_default sysfs_backlight:file { open write };

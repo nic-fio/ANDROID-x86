@@ -1,0 +1,14 @@
+# (Questa cartella e' SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS: system_suspend e' un tipo privato di AOSP.)
+#
+# system_suspend legge le statistiche delle sorgenti di risveglio in /sys/class/wakeup/wakeupN/*.
+# Quei file stanno sotto il dispositivo che le ha create (ACPI, PNP, PCI...), a percorsi che
+# cambiano da macchina a macchina, e nel kernel sono "sysfs" generico: AOSP vieta ai domini della
+# piattaforma di leggere sysfs non etichettato (neverallow in private/coredomain.te, provato:
+# una regola allow qui non compila). Percorrere /sys a ogni avvio per etichettarli e' stato
+# scartato; genfscon vale solo per percorsi fissi (cuttlefish lo fa per le sue macchine).
+# Conseguenza: le statistiche dei risvegli di dumpsys suspend_control_internal restano vuote e il
+# rifiuto si ripete a ogni lettura; si silenzia. Da risolvere nel binario 3-F (sospensione), che
+# conosce le sorgenti di risveglio del tablet e puo' etichettarle (o dare un'etichetta a quelle
+# dei dispositivi che il servizio di avvio trova), insieme alla taratura S3/S0ix.
+dontaudit system_suspend sysfs:dir { open read getattr search };
+dontaudit system_suspend sysfs:file { open read getattr };

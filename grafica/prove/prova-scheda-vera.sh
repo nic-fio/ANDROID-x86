@@ -25,12 +25,16 @@ Controlla, su una VM gia' avviata e raggiungibile con adb 127.0.0.1:<porta> (pre
   2. i driver DRM in uso (/sys/class/drm: driver, produttore, connettori e modi);
   3. il renderer dichiarato da SurfaceFlinger (riga GLES: di dumpsys SurfaceFlinger, es. ANGLE su
      Vulkan con il nome del dispositivo): se NOME non e' pastel non deve nominare SwiftShader/llvmpipe;
-  4. crash, ANR, watchdog, segnali fatali nel registro;
+  4. crash, ANR, watchdog, segnali fatali nel registro; rifiuti SELinux (avc-dettaglio.txt, una riga
+     per dominio/tipo/percorso; la modalita' si legge con getenforce). In enforcing ("BLOCCA" =
+     permissive=0) un rifiuto su tipi della grafica (gpu_device, sysfs_gpu, sysfs_backlight,
+     vendor_chuwi_*, chuwi_gpu_scelta, hal_graphics*) e' un problema;
   5. una schermata (adb exec-out screencap, salvata in PNG) che non sia nera;
   6. la misura dei fotogrammi: avvia le Impostazioni (o, se mancano, il launcher), azzera
      dumpsys gfxinfo, invia N scorrimenti con input swipe, poi legge gfxinfo framestats e calcola
      numero di fotogrammi, percentuale oltre 16,7 ms (FrameCompleted - IntendedVsync) e
      percentili. Riga riassuntiva "MISURA: ..." da confrontare fra scheda e ripiego software.
+  7. i codec (script/prove/prova-codec.sh): elenco con H.264 e Opus, e un MP4 H.264 da screenrecord;
   --atteso NOME     driver atteso in vendor.chuwi.gpu.vulkan (predefinito radeon; pastel per il
                     confronto, avviando la VM con scheda-vera-avvia.sh --vulkan pastel)
   --swipe N         numero di scorrimenti (predefinito 40)
@@ -75,8 +79,10 @@ if [ "$(sh getprop sys.boot_completed 2>/dev/null || true)" != 1 ]; then
 fi
 
 echo "== 1. Scelta del driver"
-for p in vendor.chuwi.gpu.vulkan vendor.chuwi.gpu.card vendor.chuwi.gpu.motivo ro.hardware.vulkan \
-    vendor.hwc.drm.device ro.cpuvulkan.version; do
+SELINUX=$(sh getenforce 2>/dev/null || echo "?")
+echo "SELinux: $SELINUX"
+for p in vendor.chuwi.gpu.vulkan vendor.chuwi.gpu.card vendor.chuwi.gpu.motivo vendor.chuwi.gpu.etichette \
+    vendor.chuwi.gpu.senza_drm ro.hardware.vulkan vendor.hwc.drm.device ro.cpuvulkan.version; do
     printf '%s=%s\n' "$p" "$(sh getprop "$p")"
 done | tee "$D/proprieta.txt"
 VK=$(sed -n 's/^vendor.chuwi.gpu.vulkan=//p' "$D/proprieta.txt")
@@ -109,6 +115,13 @@ echo "eventi: $CRASH"
 grep -v " adbd " "$D/logcat.txt" | grep -E "$EVENTI" | cut -c1-200 | head -8 || true
 [ "$CRASH" -eq 0 ] || problema "$CRASH crash/ANR/watchdog nel registro"
 echo "avc denied distinti (ultimi in $D/avc.txt): $(grep -c 'avc: *denied' "$D/logcat.txt" || true) righe"
+python3 -I "$(dirname "$(readlink -f "$0")")/avc-unici.py" "$D/logcat.txt" >"$D/avc-dettaglio.txt" 2>/dev/null || true
+echo "SELinux $SELINUX: rifiuti che bloccano (permissive=0): $(grep -c '^BLOCCA' "$D/avc-dettaglio.txt" || true) voci (dettaglio in $D/avc-dettaglio.txt)"
+GRAF=$(grep '^BLOCCA' "$D/avc-dettaglio.txt" | grep -E 'gpu_device|sysfs_gpu|sysfs_backlight|vendor_chuwi|chuwi_gpu_scelta|hal_graphics|same_process_hal_file' || true)
+if [ -n "$GRAF" ]; then
+    echo "$GRAF" | cut -c1-200 | head -8
+    problema "rifiuti SELinux (enforcing) su tipi della grafica"
+fi
 grep 'avc: *denied' "$D/logcat.txt" | sed -E 's/.*avc: +denied +\{ ([a-z_ ]+) \}.*scontext=u:r:([a-z_0-9]+):s0 tcontext=u:object_r:([a-z_0-9]+):s0 tclass=([a-z_]+).*/\2 {\1} -> \3:\4/' | sort | uniq -c | sort -rn >"$D/avc.txt" || true
 
 echo "== 5. Schermata"
@@ -201,6 +214,10 @@ print("MISURA: driver=%s pacchetto=%s fotogrammi=%d oltre_%sms=%.1f%% p50=%.1fms
     sys.argv[3], sys.argv[4], len(durate), sys.argv[2], 100.0 * oltre / len(durate), pct(50), pct(90), pct(95), pct(99)))
 PYEOF
 grep -q "fotogrammi=" "$D/misura.txt" || problema "nessun fotogramma misurato (gfxinfo vuoto per $PACCHETTO)"
+
+echo "== 7. Codec (elenco e codificatore H.264)"
+"$LAVORO/script/prove/prova-codec.sh" --porta "$PORTA" | tee "$D/codec-esito.txt" | tail -n 8
+tail -n 1 "$D/codec-esito.txt" | grep -q '^CODEC: SI' || problema "codec: $(tail -n 1 "$D/codec-esito.txt")"
 
 echo "Registri e schermata in $D"
 if [ "${#PROBLEMI[@]}" -eq 0 ]; then

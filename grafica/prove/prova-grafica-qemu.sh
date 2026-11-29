@@ -25,11 +25,15 @@ Casi (ognuno con il driver Vulkan atteso e il frammento atteso in vendor.chuwi.g
   std       scheda predefinita (bochs) atteso pastel, motivo "produttore non riconosciuto"
   forza     bochs + androidboot.hardware.vulkan=intel
                                        atteso pastel, motivo "vulkan.intel.so: ... ripiego software"
+  vmware    QEMU_VGA=vmware            atteso pastel, motivo "produttore non riconosciuto"; prova del
+                                       ripiego "dumb-generic" di minigbm con vmwgfx (che finora ciclava)
   nessuna   QEMU_VGA=none              atteso pastel, nessuna scheda; solo l'avvio (adb), niente schermo
 Controlli (tranne "nessuna"): AVVIO: SI, launcher in primo piano, stesso pid di system_server e
-launcher dopo il tempo di stabilita' (predefinito 300 s), 0 crash/ANR/watchdog, schermata non nera.
+launcher dopo il tempo di stabilita' (predefinito 300 s), 0 crash/ANR/watchdog, schermata non nera,
+codec (script/prove/prova-codec.sh: elenco con avc/opus e MP4 H.264 da screenrecord).
 Registri in /media/CHUWI-ANDROID/log/prova-grafica-<caso>-<data>/ (proprieta', avc, logcat, schermata).
-Variabili: PRODOTTI (cartella dei prodotti), QEMU_PORTA_ADB, e quelle del banco (QEMU_*).
+Variabili: PRODOTTI (cartella dei prodotti), QEMU_PORTA_ADB, e quelle del banco (QEMU_*); in
+particolare QEMU_SELINUX=enforcing avvia in enforcing senza cambiare i prodotti (che sono permissive).
 EOF
 }
 
@@ -39,8 +43,9 @@ case $caso in
     virtio) export QEMU_VGA=virtio; ATTESO_MOTIVO="virtio-gpu" ;;
     std) ATTESO_MOTIVO="produttore non riconosciuto" ;;
     forza) export QEMU_CMDLINE="${QEMU_CMDLINE:-} androidboot.hardware.vulkan=intel"; ATTESO_MOTIVO="vulkan.intel.so" ;;
+    vmware) export QEMU_VGA=vmware; ATTESO_MOTIVO="produttore non riconosciuto" ;;
     nessuna) export QEMU_VGA=none; ATTESO_MOTIVO="nessuna scheda" ;;
-    *) echo "prova-grafica-qemu.sh: caso sconosciuto '$caso' (virtio std forza nessuna)" >&2; exit 2 ;;
+    *) echo "prova-grafica-qemu.sh: caso sconosciuto '$caso' (virtio std forza vmware nessuna)" >&2; exit 2 ;;
 esac
 STAB=${2:-300}
 ATTESA=${3:-300}
@@ -153,6 +158,10 @@ monitor "screendump $D/schermata-fine.ppm" >/dev/null 2>&1 || true
 [ "$PID_SS" = "$ss0" ] || esito NO "system_server ha cambiato pid ($ss0 -> $PID_SS)"
 [ "$PID_LAU" = "$lau0" ] || esito NO "il launcher ha cambiato pid ($lau0 -> $PID_LAU)"
 [ "$crash" -eq 0 ] || esito NO "$crash crash/ANR/watchdog nel registro"
+# codec software (lista e codificatore H.264 con screenrecord): serve a scrcpy, registrazione, browser
+echo "== codec"
+"$LAVORO/script/prove/prova-codec.sh" --porta "$PORTA" | tee "$D/codec-esito.txt" | tail -n 6
+tail -n 1 "$D/codec-esito.txt" | grep -q '^CODEC: SI' || esito NO "codec: $(tail -n 1 "$D/codec-esito.txt")"
 [ -s "$D/schermata.txt" ] || esito NO "schermata non ottenuta dal monitor"
 nn=$(sed -n 's/.*non_neri=\([0-9.]*\).*/\1/p' "$D/schermata.txt")
 awk -v n="$nn" 'BEGIN{exit !(n > 0.05)}' || esito NO "schermo nero (non_neri=$nn)"

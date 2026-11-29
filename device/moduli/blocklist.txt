@@ -1,7 +1,9 @@
 # Moduli che ueventd non deve caricare (BOARD_VENDOR_KERNEL_MODULES_BLOCKLIST_FILE: vale anche
 # per il caricamento per modalias, analisi/a-moduli.md punto 5). Un modulo entra qui solo con un
 # motivo provato; non c'è nessun elenco per modello di macchina.
-# vkms creerebbe un secondo dispositivo grafico e potrebbe diventare card0.
+# vkms creerebbe un secondo dispositivo grafico e potrebbe diventare card0. Lo carica solo la regola
+# di grafica/scelta/chuwi-gpu-scelta.rc, con un modprobe esplicito (senza -b il modprobe non guarda
+# la blocklist), quando non esiste nessun dispositivo DRM.
 blocklist vkms.ko
 # Se acceso si prenderebbe la prima scheda audio.
 blocklist snd-aloop.ko

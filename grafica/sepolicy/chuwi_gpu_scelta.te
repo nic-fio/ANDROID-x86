@@ -1,12 +1,24 @@
 # Servizio di scelta della grafica (chuwi-gpu-scelta). Parte da init (exec_start in
-# chuwi-gpu-scelta.rc), legge sysfs, imposta vendor.chuwi.gpu.*.
+# chuwi-gpu-scelta.rc), legge sysfs, imposta vendor.chuwi.gpu.*, etichetta i file di sysfs della
+# grafica (vedi etichetta_sysfs in gpu_scelta.c).
 type chuwi_gpu_scelta, domain;
 type chuwi_gpu_scelta_exec, exec_type, vendor_file_type, file_type;
 init_daemon_domain(chuwi_gpu_scelta)
 
-# /sys/class/drm/cardN, .../device/{vendor,class,boot_vga} e i connettori .../status
+# Lettura di /sys/class/drm/cardN, .../device/{vendor,class,boot_vga} e .../status dei connettori
+# PRIMA di etichettarli: all'inizio sono "sysfs" (generico), dopo sysfs_gpu. E' l'unica regola
+# larga su sysfs, limitata a questo servizio (nessuna scrittura, nessuna rete, esegue una volta
+# per avvio); serve perche' non si sa in anticipo dove sia la scheda.
 r_dir_file(chuwi_gpu_scelta, sysfs)
 r_dir_file(chuwi_gpu_scelta, sysfs_gpu)
+r_dir_file(chuwi_gpu_scelta, sysfs_backlight)
+
+# Etichettatura (lsetxattr security.selinux): solo da sysfs generico verso i due tipi della
+# grafica. Il kernel chiede di essere proprietari del file o di avere CAP_FOWNER (gli attributi
+# di sysfs sono di root): capacita' data al servizio da "capabilities FOWNER" nel .rc.
+allow chuwi_gpu_scelta sysfs:file relabelfrom;
+allow chuwi_gpu_scelta { sysfs_gpu sysfs_backlight }:file { relabelfrom relabelto };
+allow chuwi_gpu_scelta self:global_capability_class_set fowner;
 
 # androidboot.hardware.vulkan dalla riga di comando del kernel (ro.boot.*)
 get_prop(chuwi_gpu_scelta, bootloader_prop)

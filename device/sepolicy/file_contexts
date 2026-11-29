@@ -1,0 +1,18 @@
+# Etichette del dispositivo (regole di SELinux: vedi i .te di questa cartella).
+# Quelle della grafica (nodi DRM, driver Mesa, retroilluminazione) stanno in grafica/sepolicy/.
+
+# Partizioni dati. ueventd crea il nodo (/dev/block/nvme0n1p3, vda3...) con l'etichetta del
+# collegamento by-name, quindi qui basta il nome della partizione, valido per qualunque disco.
+# Senza queste voci userdata e metadata sono "block_device" e tune2fs/e2fsck (dominio fsck) non
+# possono aprirle.
+/dev/block/by-name/userdata                 u:object_r:userdata_block_device:s0
+/dev/block/by-name/metadata                 u:object_r:metadata_block_device:s0
+
+# Swap compresso in RAM (init: swapon_all, mkswap).
+/dev/block/zram0                            u:object_r:swap_block_device:s0
+
+# File di sysfs che init scrive e che nel kernel ha l'etichetta generica "sysfs": il limite del
+# discard (init.rc: "limit discard size to 128MB", scrive queue/discard_max_bytes del disco).
+# L'espressione e' volutamente generale (nessun percorso PCI); init.chuwiandroid.rc (on init) la
+# applica col solo restorecon del file, senza percorrere /sys.
+/sys/devices/.+/queue/discard_max_bytes   u:object_r:sysfs_devices_block:s0

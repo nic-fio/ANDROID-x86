@@ -78,15 +78,35 @@ PRODUCT_COMPRESSED_APEX := false
 # ART: garbage collector con userfaultfd (il kernel 7.3 lo ha; vedi analisi/g-kernel.md).
 PRODUCT_ENABLE_UFFD_GC := true
 
+# media.c2.hal.selection=aidl: i client Codec2 (MediaCodecList, screenrecord, browser) cercano i
+# servizi dei codec in AIDL; senza questa proprieta' (predefinito "hidl", e qui non c'e'
+# hwservicemanager) vedono solo "__ApexCodecs__" e nessun codec software dell'APEX media.swcodec,
+# che pure e' registrato come android.hardware.media.c2.IComponentStore/software.
+# debug.stagefright.c2inputsurface=-1: la superficie di ingresso dei codificatori (screenrecord,
+# scrcpy, registrazione) usa il percorso GraphicBufferSource; con il predefinito (0) il client non
+# riceve nessuna superficie e screenrecord cade in CCodec::createInputSurface (SIGSEGV).
+# Entrambe come cuttlefish e goldfish.
 PRODUCT_VENDOR_PROPERTIES += \
     ro.incremental.enable=false \
     persist.sys.zram_enabled=1 \
-    wifi.interface=wlan0
+    wifi.interface=wlan0 \
+    media.c2.hal.selection=aidl \
+    debug.stagefright.c2inputsurface=-1
+
+# Il kernel mainline (7.x) non ha più ashmem: libcutils usa memfd, e va detto prima dello zygote
+# (analisi/g-kernel.md). Proprietà di SISTEMA (build.prop di system, letto da init prima di tutto):
+# da una regola .rc del vendor (vendor_init) il setprop è vietato in enforcing.
+PRODUCT_SYSTEM_PROPERTIES += sys.use_memfd=true
 
 # Funzioni software dichiarate; quelle hardware (tocco, sensori, Wi-Fi, ...) le dichiara ogni
 # componente col proprio frammento, perché dipendono da ciò che il componente porta.
 PRODUCT_COPY_FILES += \
     $(CHUWI_DEVICE_DIR)/chuwiandroid_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/chuwiandroid_core_hardware.xml
+
+# Codec multimediali: senza /vendor/etc/media_codecs.xml la lista dei codec e' vuota anche con i
+# codec software dell'APEX media.swcodec (vedi il commento nel file).
+PRODUCT_COPY_FILES += \
+    $(CHUWI_DEVICE_DIR)/media_codecs.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs.xml
 
 # Avvio: file init del dispositivo (letto perché androidboot.hardware=chuwiandroid).
 PRODUCT_COPY_FILES += \

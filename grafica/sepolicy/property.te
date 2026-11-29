@@ -1,5 +1,15 @@
 # Proprieta' della grafica. Vedi property_contexts.
-# vendor.chuwi.gpu.*: scritte dal servizio di scelta, lette da init.
-vendor_internal_prop(vendor_chuwi_gpu_prop)
-# vendor.hwc.* e ro.vendor.hwc.*: impostate da init (vendor.hwc.drm.device), lette da drm_hwcomposer.
+# vendor.chuwi.gpu.*: scritte dal servizio di scelta, lette da init; "public" perche' le legga
+# anche la shell di adb sulle build debuggable (prove, diagnosi): non c'e' nulla di riservato.
+vendor_public_prop(vendor_chuwi_gpu_prop)
+# vendor.hwc.* e ro.vendor.hwc.*: impostate da init (vendor.hwc.drm.device), lette da
+# drm_hwcomposer. Solo per i domini vendor.
 vendor_internal_prop(vendor_chuwi_hwc_prop)
+
+# Le altre proprieta' che oggi portano l'etichetta generica vendor_default_prop sono
+# init.svc.vendor.*, ro.odm.* e ro.vendor.build.{uuid,version.sdk_full}: le legge solo init, nessun
+# dominio grafico. Le righe "denied ... vendor_default_prop" (open/getattr/map) che si vedono in
+# permissive sono la libreria C che apre per intero /dev/__properties__ all'avvio di ogni
+# processo: in enforcing il primo rifiuto (read) non e' seguito da open/getattr/map (dontaudit di
+# AOSP per app, SurfaceFlinger e bootanim; per gli altri resta una riga per processo) e il
+# processo prosegue senza quelle proprieta'. Nessuna regola.

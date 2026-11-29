@@ -20,10 +20,20 @@ on property:sys.boot_completed=1
 on sys-boot-completed-set && property:persist.sys.zram_enabled=1
     swapon_all /vendor/etc/fstab.${ro.hardware}
 
-on early-init
-    # Il kernel mainline (7.x) non ha più ashmem: libcutils usa memfd. Va detto prima dello
-    # zygote (analisi/g-kernel.md). Con il kernel pronto di AOSP non cambia nulla di visibile.
-    setprop sys.use_memfd true
+# Etichetta SELinux del file di sysfs che init.rc scrive per limitare il discard (queue/discard_max_bytes
+# del disco): sepolicy/file_contexts la descrive con un'espressione regolare, qui la si applica al
+# solo file, raggiunto dai collegamenti che crea ueventd (/dev/sys/block/by-name/<nome>): vale per
+# qualunque disco e qualunque percorso PCI (anche dietro VMD, pci10000:xx), senza percorrere
+# nulla. rootdisk e' il disco da cui si e' avviato; userdata e' tale solo se non e' una partizione
+# (sysfs non ha queue nelle partizioni). Un collegamento assente non e' un errore.
+# Deve precedere "on boot" di init.rc, che scrive il file: "init" va prima.
+on init
+    restorecon /dev/sys/block/by-name/rootdisk/queue/discard_max_bytes
+    restorecon /dev/sys/block/by-name/userdata/queue/discard_max_bytes
+
+# (sys.use_memfd=true, che fa usare memfd al posto di ashmem sul kernel mainline 7.x, si imposta ora
+# nel build.prop di sistema, da chuwiandroid_x86_64.mk: da una regola .rc del vendor e' vietato in
+# enforcing, use_memfd_prop e' una proprieta' di sistema.)
 
 # adb in rete per le prove (solo build debuggable: userdebug/eng), sulla porta standard,
 # senza USB. Su un dispositivo "user" questa regola non scatta.

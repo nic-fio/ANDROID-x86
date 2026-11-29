@@ -1,0 +1,81 @@
+Patch 0004 - minigbm: nodo DRM della scheda scelta all'avvio
+=============================================================
+File toccato: external/minigbm/cros_gralloc/cros_gralloc_driver.cc.
+
+Perche': il gralloc di minigbm apre il primo nodo di rendering che trova (renderD128, 129...),
+poi il primo nodo primario. Con piu' schede (iGPU + dGPU) non e' detto che sia la scheda scelta
+da chuwi-gpu-scelta (che pilota lo schermo e di cui si usa il driver Vulkan): buffer allocati su
+una scheda, disegno su un'altra. Ora, se la proprieta' vendor.chuwi.gpu.card (es.
+/dev/dri/card1) esiste, si apre il nodo di rendering dello STESSO dispositivo (stesso percorso
+reale di /sys/class/drm/<nodo>/device) o, se la scheda non ne ha (bochs, simpledrm, vkms), il suo
+nodo primario. Vale per l'allocatore e per il mapper dentro ai processi client (stessa scelta).
+Senza la proprieta', o se il nodo non si trova, il comportamento e' quello di prima.
+Per toglierla: grafica/applica-patch.sh --togli
+
+diff --git a/external/minigbm/cros_gralloc/cros_gralloc_driver.cc b/external/minigbm/cros_gralloc/cros_gralloc_driver.cc
+--- a/external/minigbm/cros_gralloc/cros_gralloc_driver.cc
++++ b/external/minigbm/cros_gralloc/cros_gralloc_driver.cc
+@@ -6,7 +6,9 @@
+ 
+ #include "cros_gralloc_driver.h"
+ 
++#include <climits>
+ #include <cstdlib>
++#include <cstring>
+ #include <cutils/properties.h>
+ #include <fcntl.h>
+ #include <hardware/gralloc.h>
+@@ -122,6 +124,41 @@
+ 	return drv;
+ }
+ 
++/* CHUWI: scheda scelta all'avvio da chuwi-gpu-scelta (vendor.chuwi.gpu.card, es.
++ * /dev/dri/card1). Con piu' schede (iGPU + dGPU) il primo nodo di rendering non e' detto che sia
++ * quello della scheda che pilota lo schermo e del driver Vulkan scelto. Si apre il nodo di
++ * rendering dello stesso dispositivo (stesso percorso in /sys/class/drm/<nodo>/device) o, se la
++ * scheda non ne ha (bochs, simpledrm, vkms), il suo nodo primario. Senza proprieta', o se il
++ * nodo non si trova, ritorna NULL e vale il comportamento di sempre. */
++static struct driver *init_try_chosen_node()
++{
++	char prop[PROPERTY_VALUE_MAX] = "";
++	char path[PATH_MAX], card_dev[PATH_MAX], node_dev[PATH_MAX];
++	int card = -1;
++	struct driver *drv;
++
++	if (property_get("vendor.chuwi.gpu.card", prop, "") <= 0)
++		return NULL;
++	if (sscanf(prop, DRM_DIR_NAME "/card%d", &card) != 1 || card < 0 ||
++	    card >= DRM_NUM_NODES)
++		return NULL;
++
++	snprintf(path, sizeof(path), "/sys/class/drm/card%d/device", card);
++	if (!realpath(path, card_dev))
++		return NULL;
++
++	for (uint32_t i = DRM_RENDER_NODE_START; i < DRM_RENDER_NODE_START + DRM_NUM_NODES; i++) {
++		snprintf(path, sizeof(path), "/sys/class/drm/renderD%u/device", i);
++		if (!realpath(path, node_dev) || strcmp(card_dev, node_dev) != 0)
++			continue;
++		drv = init_try_node(i, "%s/renderD%d");
++		if (drv)
++			return drv;
++	}
++
++	return init_try_node(card, "%s/card%d");
++}
++
+ static struct driver *init_try_nodes()
+ {
+ 	/*
+@@ -140,6 +177,11 @@
+ 	uint32_t min_card_node = DRM_CARD_NODE_START;
+ 	uint32_t max_card_node = (min_card_node + num_nodes);
+ 
++	// CHUWI: prima la scheda scelta dal servizio di avvio
++	drv = init_try_chosen_node();
++	if (drv)
++		return drv;
++
+ 	// Try render nodes...
+ 	for (uint32_t i = min_render_node; i < max_render_node; i++) {
+ 		drv = init_try_node(i, render_nodes_fmt);
