@@ -15,7 +15,7 @@ DEST_VENDOR=$AOSP/vendor/chuwiandroid
 
 usage() {
     cat <<'EOF'
-uso: sincronizza.sh [--prova] [cartella-progetto]
+uso: sincronizza.sh [--prova | --verifica] [cartella-progetto]
      sincronizza.sh --stato
      sincronizza.sh --help
 
@@ -26,14 +26,22 @@ Copia con rsync dal progetto ai sorgenti AOSP (cartella-progetto predefinita:
   grafica/  avvio/  patch-aosp/  ->  aosp/vendor/chuwiandroid/grafica/, .../avvio/ e .../patch-aosp/
   hal/<nome>/           ->  aosp/vendor/chuwiandroid/<nome>/
   app/<nome>/           ->  aosp/vendor/chuwiandroid/<nome>/
+  script/               ->  /media/CHUWI-ANDROID/script/   (da cui si lanciano gli script di build e prova)
+  script/dopo-riavvio.sh ->  /media/CHUWI-ANDROID/dopo-riavvio.sh
+  kernel/ (file di primo livello: config, script, eccezioni)  ->  /media/CHUWI-ANDROID/kernel/
+  kernel/<cartella>/    ->  /media/CHUWI-ANDROID/kernel/<cartella>/  (patch/, prova/: specchio)
+                            NON si toccano src/, out/, esterni/ (sorgenti, prodotti e cache del kernel)
 
 Ogni destinazione è uno specchio della sua sorgente (rsync --delete limitato a quella
 cartella): ciò che manca nel progetto sparisce da lì, ma nessun'altra cartella di
 aosp/vendor/chuwiandroid/ o dell'albero AOSP viene toccata. Le cartelle assenti nel progetto
 vengono saltate (e la loro destinazione resta com'è). Un <nome> deve essere unico tra hal/ e app/
-e diverso da "grafica", "avvio" e "patch-aosp". Il resto del progetto (kernel/, script/, ...) non si copia.
+e diverso da "grafica", "avvio" e "patch-aosp". Il resto del progetto (analisi/, prove/, i documenti) non si copia.
+Le copie in uso sul server (sopra) devono sempre coincidere con la copia del progetto: --verifica lo controlla.
 
   --prova     mostra che cosa cambierebbe senza copiare nulla (rsync -n)
+  --verifica  come --prova ma confronta i CONTENUTI (rsync -c, non le date) e finisce con "COPIE: SI" oppure
+              "COPIE: NO (n file differenti)" (codice d'uscita 1); lo usa check-capitolo-1.sh
   --stato     stampa l'esito dell'ultima sincronizzazione e le ultime righe del registro
   -h, --help  mostra questo aiuto
 
@@ -68,13 +76,13 @@ mostra_stato() {
 # Aggiunge una coppia sorgente|destinazione all'elenco; controlla nome e unicità della destinazione.
 # Usa le variabili globali coppie (array) e viste (array associativo).
 aggiungi() {
-    local sorgente=$1 destinazione=$2 etichetta=$3
+    local sorgente=$1 destinazione=$2 etichetta=$3 modo=${4:-specchio}
     if [ -n "${viste[$destinazione]:-}" ]; then
         echo "sincronizza.sh: la destinazione $destinazione è richiesta due volte ($etichetta e ${viste[$destinazione]})" >&2
         exit 1
     fi
     viste[$destinazione]=$etichetta
-    coppie+=("$sorgente|$destinazione")
+    coppie+=("$sorgente|$destinazione|$modo")
 }
 
 # Costruisce l'elenco delle coppie secondo le regole di usage.
@@ -99,25 +107,50 @@ elenca() {
         fi
         aggiungi "$cartella" "$DEST_VENDOR/$nome" "${cartella#"$progetto"/}/"
     done
+    # Copie di lavoro da cui si lanciano gli script: script/ (specchio), dopo-riavvio.sh (un file),
+    # kernel/ (solo i file nostri: i file di primo livello senza cancellare nulla e le cartelle del progetto
+    # in specchio; src/, out/, esterni/ e le copie *.prima sono del server e non si toccano).
+    if [ -d "$progetto/script" ]; then
+        aggiungi "$progetto/script" "$LAVORO/script" "script/"
+    fi
+    if [ -f "$progetto/script/dopo-riavvio.sh" ]; then
+        aggiungi "$progetto/script/dopo-riavvio.sh" "$LAVORO/dopo-riavvio.sh" "script/dopo-riavvio.sh" file1
+    fi
+    if [ -d "$progetto/kernel" ]; then
+        aggiungi "$progetto/kernel" "$LAVORO/kernel" "kernel/ (file di primo livello)" file
+        for cartella in "$progetto"/kernel/*/; do
+            [ -d "$cartella" ] || continue
+            cartella=${cartella%/}
+            nome=${cartella##*/}
+            case $nome in src | out | esterni | *.prima) continue ;; esac
+            aggiungi "$cartella" "$LAVORO/kernel/$nome" "kernel/$nome/"
+        done
+    fi
 }
 
 copia() {
-    local progetto=$1 prova=$2 coppia sorgente destinazione opzioni uscita cambiati totale=0
+    local progetto=$1 prova=$2 verifica=$3 coppia sorgente destinazione modo opzioni uscita cambiati totale=0
     # /prebuilt/: binari generati sul server dentro la destinazione (es. i driver di Mesa in
     # vendor/chuwiandroid/grafica/prebuilt/), non in git: la sincronizzazione non li cancella.
-    opzioni=(-a --delete --exclude=.git --exclude='*.swp' --exclude='*~' --exclude=/prebuilt/ '--out-format=%i %n')
-    if [ "$prova" -eq 1 ]; then
-        opzioni+=(-n)
-    fi
     for coppia in "${coppie[@]}"; do
-        sorgente=${coppia%%|*}
-        destinazione=${coppia##*|}
-        echo "== ${sorgente#"$progetto"/} -> ${destinazione#"$AOSP"/}"
+        IFS='|' read -r sorgente destinazione modo <<<"$coppia"
+        case $modo in
+            specchio) opzioni=(-a --delete --exclude=.git --exclude='*.swp' --exclude='*~' --exclude=/prebuilt/ '--out-format=%i %n') ;;
+            file) opzioni=(-a --exclude='/*/' --exclude='*.swp' --exclude='*~' '--out-format=%i %n') ;; # solo i file di primo livello
+            file1) opzioni=(-a '--out-format=%i %n') ;;
+        esac
+        [ "$prova" -eq 0 ] || opzioni+=(-n)
+        [ "$verifica" -eq 0 ] || opzioni+=(-c)
+        echo "== ${sorgente#"$progetto"/} -> ${destinazione#"$LAVORO"/}"
         passo="rsync di ${sorgente#"$progetto"/}"
-        if [ "$prova" -eq 0 ]; then
+        if [ "$prova" -eq 0 ] && [ "$modo" != file1 ]; then
             mkdir -p "$destinazione"
         fi
-        uscita=$(rsync "${opzioni[@]}" "$sorgente"/ "$destinazione"/)
+        if [ "$modo" = file1 ]; then
+            uscita=$(rsync "${opzioni[@]}" "$sorgente" "$destinazione")
+        else
+            uscita=$(rsync "${opzioni[@]}" "$sorgente"/ "$destinazione"/)
+        fi
         # Righe che iniziano con < > c * = file o cartelle cambiati (il punto = solo data).
         cambiati=$(printf '%s\n' "$uscita" | grep -Ec '^[<>c*]' || true)
         printf '%s\n' "$uscita" | grep -E '^[<>c*]' | sed 's/^/   /' || true
@@ -125,16 +158,20 @@ copia() {
         totale=$((totale + cambiati))
     done
     echo "== Totale cambiati: $totale"
+    TOTALE=$totale
 }
 
 # --- Avvio ---
 prova=0
+verifica=0
+TOTALE=0
 progetto=""
 for argomento in "$@"; do
     case "$argomento" in
         -h | --help) usage; exit 0 ;;
         --stato) mostra_stato; exit 0 ;;
         --prova) prova=1 ;;
+        --verifica) prova=1; verifica=1 ;;
         -*) errore_uso "opzione sconosciuta: $argomento" ;;
         *)
             [ -z "$progetto" ] || errore_uso "troppi parametri"
@@ -172,21 +209,29 @@ trap 'rc=$?
 
 elenca "$progetto"
 if [ "${#coppie[@]}" -eq 0 ]; then
-    echo "sincronizza.sh: niente da copiare in $progetto (mancano device/, grafica/, avvio/, patch-aosp/, hal/<nome>/, app/<nome>/)" >&2
+    echo "sincronizza.sh: niente da copiare in $progetto (mancano device/, grafica/, avvio/, patch-aosp/, script/, kernel/, hal/<nome>/, app/<nome>/)" >&2
     exit 1
 fi
 
 if [ "$prova" -eq 1 ]; then
-    echo "=== sincronizza.sh --prova: progetto $progetto ==="
-    copia "$progetto" 1
+    echo "=== sincronizza.sh --$([ "$verifica" -eq 1 ] && echo verifica || echo prova): progetto $progetto ==="
+    copia "$progetto" 1 "$verifica"
     finale=1
+    if [ "$verifica" -eq 1 ]; then
+        if [ "$TOTALE" -eq 0 ]; then
+            echo "COPIE: SI"
+        else
+            echo "COPIE: NO ($TOTALE file differenti dal progetto: lanciare sincronizza.sh)"
+            exit 1
+        fi
+    fi
     exit 0
 fi
 
 REG=$LOG/$NOME-$(date +%F-%H%M).log
 echo "IN CORSO" >"$STATO"
 echo "=== sincronizza.sh: progetto $progetto, inizio $(date '+%F %T') ===" >"$REG"
-copia "$progetto" 0 >>"$REG" 2>&1
+copia "$progetto" 0 0 >>"$REG" 2>&1
 echo "=== FINE ($(date +%T)) ===" >>"$REG"
 finale=1
 echo "FINITO OK" >"$STATO"
