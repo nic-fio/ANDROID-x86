@@ -217,7 +217,7 @@ PYEOF
 grep -q "fotogrammi=" "$D/misura.txt" || problema "nessun fotogramma misurato (gfxinfo vuoto per $PACCHETTO)"
 
 echo "== 7. Codec (elenco e codificatore H.264)"
-"$LAVORO/script/prove/prova-codec.sh" --porta "$PORTA" | tee "$D/codec-esito.txt" | tail -n 8
+"$LAVORO/script/prove/prova-codec.sh" --porta "$PORTA" --fps-min "$([ "$ATTESO" = pastel ] && echo 15 || echo 30)" | tee "$D/codec-esito.txt" | tail -n 8
 tail -n 1 "$D/codec-esito.txt" | grep -q '^CODEC: SI' || problema "codec: $(tail -n 1 "$D/codec-esito.txt")"
 
 echo "Registri e schermata in $D"

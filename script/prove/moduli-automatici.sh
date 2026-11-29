@@ -19,8 +19,8 @@ ATTESA_PREDEFINITA=300
 # moduli che devono risultare caricati, moduli che NON devono esserlo (appartengono all'altro caso:
 # se comparissero, il sistema starebbe caricando un elenco fisso). Formato: "nome|extra|attesi|vietati".
 CASI=(
-    "A|-device e1000e -device intel-hda -device hda-duplex|e1000e snd_hda_intel|snd_intel8x0 pcnet32 e100"
-    "B|-device AC97 -device pcnet -device i82559er|snd_intel8x0 pcnet32 e100|e1000e snd_hda_intel"
+    "A|-device e1000e -device intel-hda -device hda-duplex|e1000e snd_hda_intel|snd_intel8x0 pcnet32 e100 vkms"
+    "B|-device AC97 -device pcnet -device i82559er|snd_intel8x0 pcnet32 e100|e1000e snd_hda_intel vkms"
 )
 # Il driver e100 chiede il microcodice e100/d101s_ucode.bin quando l'interfaccia viene accesa; con
 # il debug dinamico di firmware_loader il kernel scrive nel registro quale file ha caricato.

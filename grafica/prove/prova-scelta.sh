@@ -340,13 +340,18 @@ fi
 # 9. nessun dispositivo DRM: senza_drm=1 (e il .rc carica vkms); con una scheda senza_drm=0;
 # nel ripasso (--ripasso) la proprieta' non si rimette e pronto=1 resta l'ultima riga.
 senza_drm_prova() {
-    local nome=$1 r=$2 atteso=$3 out v ultimo
+    local nome=$1 r=$2 atteso=$3 out v ultimo pronto_ok=0
     shift 3
     TOTALE=$((TOTALE + 1))
     out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_FORZA= "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica "$@" 2>/dev/null) || true
     v=$(sed -n 's/^vendor.chuwi.gpu.senza_drm=//p' <<<"$out")
     ultimo=$(tail -n 1 <<<"$out")
-    if [ "$v" = "$atteso" ] && [ "$ultimo" = "vendor.chuwi.gpu.pronto=1" ]; then
+    # nel ripasso "pronto" NON si rimette (la regola .rc ripartirebbe all'infinito); altrimenti e' l'ultima riga
+    case " $* " in
+        *" --ripasso "*) grep -q '^vendor.chuwi.gpu.pronto=' <<<"$out" || pronto_ok=1 ;;
+        *) [ "$ultimo" = "vendor.chuwi.gpu.pronto=1" ] && pronto_ok=1 ;;
+    esac
+    if [ "$v" = "$atteso" ] && [ "$pronto_ok" -eq 1 ]; then
         printf 'OK     %-58s senza_drm=%s\n' "$nome" "${v:-assente}"
     else
         printf 'FALLITO %-57s atteso senza_drm=%s, ottenuto "%s", ultima riga=%s\n' "$nome" "${atteso:-assente}" "$v" "$ultimo"
