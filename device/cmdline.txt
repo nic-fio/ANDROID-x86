@@ -1,1 +1,1 @@
-androidboot.hardware=chuwiandroid androidboot.selinux=permissive security=selinux 8250.nr_uarts=1 clocksource=pit
+androidboot.hardware=chuwiandroid androidboot.selinux=enforcing security=selinux 8250.nr_uarts=1 clocksource=pit
