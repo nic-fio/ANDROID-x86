@@ -78,6 +78,12 @@ IMMAGINE=$(awk -v b="$byte" 'BEGIN{printf "%.0f", b/1048576}')
 SUPER=$(stat -c %s "$PRODOTTI/super.img" 2>/dev/null || echo 0)
 USERDATA=$(stat -c %s "$PRODOTTI/userdata.img" 2>/dev/null || echo 0)
 echo "  totale installato + kernel + ramdisk: $IMMAGINE MiB"
+PART=0
+for p in system system_ext product vendor odm system_dlkm; do
+    [ -f "$PRODOTTI/$p.img" ] && PART=$((PART + $(stat -c %s "$PRODOTTI/$p.img")))
+done
+PARTIZIONI=$(awk -v b="$PART" 'BEGIN{printf "%.0f", b/1048576}')
+echo "  immagini delle partizioni (come scritte, compresse): $PARTIZIONI MiB"
 printf '  (super.img: %.0f MiB con lo spazio libero delle partizioni dinamiche; userdata.img: %.0f MiB)\n' \
     "$(awk -v b="$SUPER" 'BEGIN{print b/1048576}')" "$(awk -v b="$USERDATA" 'BEGIN{print b/1048576}')"
 
@@ -122,4 +128,4 @@ done
 RAM_M=$(printf '%s\n' "${RAM[@]}" | mediana)
 AVVIO_M=$(printf '%s\n' "${AVVIO[@]}" | mediana)
 echo "memoria a riposo per avvio (MiB): ${RAM[*]}; tempi di avvio (s): ${AVVIO[*]}"
-echo "MISURE: immagine=$IMMAGINE MiB ram_riposo=$RAM_M MiB avvio=$AVVIO_M s (${ETICHETTA:-predefinita}, mediana di $RIPETIZIONI avvii; super.img $(awk -v b="$SUPER" 'BEGIN{printf "%.0f", b/1048576}') MiB)"
+echo "MISURE: immagine=$IMMAGINE MiB ram_riposo=$RAM_M MiB avvio=$AVVIO_M s (${ETICHETTA:-predefinita}, partizioni compresse $PARTIZIONI MiB, mediana di $RIPETIZIONI avvii; super.img $(awk -v b="$SUPER" 'BEGIN{printf "%.0f", b/1048576}') MiB)"
