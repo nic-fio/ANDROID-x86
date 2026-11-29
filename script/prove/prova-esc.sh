@@ -48,6 +48,12 @@ if [ "$(sh getprop sys.boot_completed 2>/dev/null || true)" != 1 ]; then
     exit 1
 fi
 
+# da root: con SELinux in enforcing la shell di adb non puo' leggere i file di /vendor (neverallow di AOSP)
+timeout 40 "$ADB" -s "$SERIALE" root >/dev/null 2>&1 || true
+timeout 40 "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
+timeout 40 "$ADB" -s "$SERIALE" wait-for-device >/dev/null 2>&1 || true
+sleep 2
+
 in_primo_piano() { sh "dumpsys activity activities" | sed -n 's/.*topResumedActivity=ActivityRecord{[^ ]* [^ ]* \([^ ]*\) .*/\1/p' | head -n 1; }
 
 echo "== 1. Mappe dei tasti del dispositivo"

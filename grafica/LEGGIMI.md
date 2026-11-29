@@ -204,3 +204,50 @@ good": solo l'AAC "inproc"), quindi niente codificatore H.264 per screenrecord, 
 descrizione dei codec e' gia' nell'APEX. Prova ripetibile: `script/prove/prova-codec.sh` (elenco con
 avc e opus, e un MP4 H.264 da `screenrecord`), chiamata anche da `prova-scheda-vera.sh` e
 `prova-grafica-qemu.sh`.
+
+## Esito in enforcing (2026-11-29) e passaggio del predefinito
+
+Provato con `androidboot.selinux=enforcing` (solo dal banco): RX 6800 con radeon e con `--vulkan pastel`,
+virtio-gpu, schermo `std` (bochs), driver forzato (`forza`), schermo di base simpledrm (UEFI con ramfb),
+`moduli-automatici.sh`: tutti passano, senza regole larghe. Restano nel registro, e vanno lasciati, solo
+rifiuti che non sono permessi mancanti: il mappaggio delle aree delle proprieta' che ogni processo fa
+all'avvio (`mediaswcodec`/`system_server` su `vendor_default_prop`, `platform_app` su `bluetooth_lea_prop`,
+la shell di adb su `vendor_chuwi_hwc_prop`): identici su AOSP, il processo prosegue senza quelle proprieta'.
+Per leggere file di /vendor (moduli, mappe dei tasti) la shell di adb in enforcing non basta (neverallow di
+AOSP): le prove usano `adb root`.
+
+Passare il predefinito a enforcing (PREPARATO, non applicato): `git apply
+device/preparati/selinux-enforcing-predefinito.patch` cambia `androidboot.selinux` in `device/cmdline.txt`
+e `device/moduli/cmdline.txt`; poi rifare l'immagine. Per avviare in permissive (diagnosi) anche dopo il
+cambio: `scheda-vera-avvia.sh ... --selinux permissive`, `QEMU_SELINUX=permissive` con `avvio-qemu.sh`,
+`prova-grafica-qemu.sh`, `moduli-automatici.sh`; con `avvio/immagine-da-prodotti.sh --cmdline
+androidboot.selinux=permissive` per una chiavetta; da dispositivo acceso (build debuggable): `adb root` e
+`setenforce 0`. Android legge il PRIMO `androidboot.selinux`: l'override dei parametri `androidboot.*` sostituisce
+quello del file, non lo aggiunge.
+
+## Tasto Esc come "indietro" (device/tastiera)
+
+`device/tastiera` genera da AOSP `Generic.kcm` e `Virtual.kcm` con la sola riga `key ESCAPE { base: fallback
+BACK }` e li installa in /vendor/usr/keychars (che il sistema cerca prima di /system). Da sole non bastano: in
+Android 17 un Esc non gestito arriva a `InputManagerService.dispatchUnhandledKey`, che chiama prima
+`KeyGestureController.interceptUnhandledShortcuts`; per Esc senza modificatori quella esegue "chiudi i dialoghi
+di sistema" e consuma l'evento, quindi il ripiego della mappa non viene mai consultato. Serve la patch opzionale
+`device/tastiera/patch-opzionali/0001-frameworks-esc-indietro.patch` (5 righe in frameworks/base, NON applicata:
+tocca AOSP). Alternativa senza toccare AOSP: mappare il tasto Esc su BACK in un layout (`Generic.kl`), ma le app
+non riceverebbero piu' ESCAPE. `script/prove/prova-esc.sh` verifica le mappe, Esc e Alt+Esc.
+
+## Diagnosi: schermo spento, S3, vmware, sfondo nero
+
+- Schermo spento senza sospensione (virtio, `script/prove/diagnosi-schermo-spento.sh A`): SurfaceFlinger va
+  `powerMode=Off` e poi `On`, schermata normale, il launcher non viene terminato e risponde al tocco in 0,02 s:
+  nessun difetto nel percorso di spegnimento (HWC/SurfaceFlinger).
+- S3 vera su virtio-gpu (`... B`): Android al risveglio e' a posto (stesso system_server e launcher, schermata
+  giusta), ma il kernel segnala di continuo `virtio_gpu ... *ERROR* response 0x1203 (command 0x103/0x104/0x105)`:
+  RESOURCE_ID non valido per SET_SCANOUT, FLUSH e TRANSFER. `virtgpu_freeze` azzera il dispositivo (`virtio_reset_device`)
+  e `virtgpu_restore` ricrea gli oggetti solo se `hibernated` (ibernazione), non per S3: i buffer sono spariti sul
+  lato QEMU e lo schermo della VM resta fermo. Il difetto e' del driver virtio-gpu del kernel (non di HWC ne' della
+  patch 0003) e vale per le sole VM; correzione possibile: trattare anche S3 come ibernazione in `virtgpu_freeze`.
+- vmware (`-vga vmware`, vmwgfx): `vendor.graphics.allocator` esce con stato 1 a ogni avvio
+  (`cros_gralloc_driver::get_instance()` nullo: nessun driver minigbm creato su vmwgfx nemmeno col ripiego
+  "dumb-generic"); il sistema non arriva alla home. Causa non trovata (adb resta offline senza system_server).
+- Sfondo nero del caso `forza`: non riprodotto, lo sfondo predefinito c'e'.
