@@ -1,0 +1,39 @@
+Patch OPZIONALE - frameworks/base: Esc non gestito dall'app vale "indietro"
+==========================================================================
+File toccato: frameworks/base/services/core/java/com/android/server/input/KeyGestureController.java.
+NON e' fra le patch applicate dalle build (non sta in grafica/patch): tocca i sorgenti di AOSP e va
+approvata. Si applica a mano: patch -p1 -d <radice AOSP> < questo file; si toglie con patch -R.
+
+Perche': le mappe dei tasti generate da device/tastiera (key ESCAPE { base: fallback BACK }) da sole non
+bastano. In Android 17 un Esc non gestito dall'app arriva a InputManagerService.dispatchUnhandledKey, che
+per prima cosa chiama interceptUnhandledKey: KeyGestureController.interceptUnhandledShortcuts ha il caso
+KEYCODE_ESCAPE senza modificatori = KEY_GESTURE_TYPE_CLOSE_ALL_DIALOGS, lo esegue e CONSUMA l'evento
+("return true" => dispatchUnhandledKey ritorna null prima di guardare la mappa dei tasti). Il ripiego
+della mappa dei tasti non viene mai consultato. (Provato: con le mappe nuove caricate da
+/vendor/usr/keychars, "input keyevent 111" e il tasto vero via QEMU non fanno nulla in Impostazioni.)
+Con la patch quel caso non consuma piu' l'evento: la mappa trasforma Esc in BACK, e BACK chiude comunque
+pannelli e dialoghi. Alt+Esc (HOME) e Meta+Esc (BACK) non cambiano.
+Alternativa senza toccare AOSP: un layout di tasti (Generic.kl) che mappa il tasto Esc fisico su BACK;
+ma allora le app non ricevono piu' ESCAPE neanche quando lo gestirebbero.
+
+diff --git a/frameworks/base/services/core/java/com/android/server/input/KeyGestureController.java b/frameworks/base/services/core/java/com/android/server/input/KeyGestureController.java
+--- a/frameworks/base/services/core/java/com/android/server/input/KeyGestureController.java
++++ b/frameworks/base/services/core/java/com/android/server/input/KeyGestureController.java
+@@ -1225,13 +1225,10 @@
+                 }
+                 break;
+             case KeyEvent.KEYCODE_ESCAPE:
+-                if (firstDown && KeyEvent.metaStateHasNoModifiers(metaState)) {
+-                    handleKeyGesture(deviceId, new int[]{keyCode}, /* modifierState = */0,
+-                            KeyGestureEvent.KEY_GESTURE_TYPE_CLOSE_ALL_DIALOGS,
+-                            KeyGestureEvent.ACTION_GESTURE_COMPLETE, displayId,
+-                            focusedToken, /* flags = */0, /* appLaunchData = */null);
+-                    return true;
+-                }
++                // CHUWI: Esc non gestito dall'app non chiude piu' i dialoghi di sistema qui (e non
++                // consuma l'evento): si lascia la parola alla mappa dei tasti, che lo trasforma in
++                // BACK (key ESCAPE { base: fallback BACK }, device/tastiera). BACK chiude comunque
++                // pannelli e dialoghi.
+                 break;
+         }
+ 

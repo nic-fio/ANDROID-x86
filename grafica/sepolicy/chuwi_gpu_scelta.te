@@ -32,3 +32,9 @@ allow chuwi_gpu_scelta gpu_device:chr_file rw_file_perms;
 allow chuwi_gpu_scelta same_process_hal_file:file { r_file_perms execute map };
 allow chuwi_gpu_scelta vendor_file:dir r_dir_perms;
 r_dir_file(chuwi_gpu_scelta, sysfs_devices_system_cpu)
+
+# Il driver Vulkan caricato dalla verifica (e libc, a ogni lettura di proprieta') apre le aree di
+# /dev/__properties__ di tutte le etichette, anche di quelle che il servizio non puo' leggere
+# (default_prop: proprieta' senza etichetta che Mesa interroga, come ro.build.*): la lettura
+# fallisce e il valore e' vuoto, senza conseguenze. Si silenzia (nel registro erano 76 righe per avvio).
+dontaudit chuwi_gpu_scelta default_prop:file read;

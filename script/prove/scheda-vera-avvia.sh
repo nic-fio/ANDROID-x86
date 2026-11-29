@@ -47,6 +47,8 @@ VM accesa (spegnere con avvio-qemu.sh --ferma); adb sulla porta 5575 del server.
                      prodotti (che oggi e' permissive) solo in questa immagine di prova; i prodotti e
                      il predefinito non cambiano. Senza l'opzione si avvia come i prodotti.
   --cmdline TESTO    altri parametri del kernel (ripetibile)
+  --qemu TESTO       argomenti QEMU in piu' (es. "-device virtio-gpu-pci" per avere accanto alla scheda
+                     in passthrough una seconda scheda grafica emulata: prova della scelta fra due schede)
   --mem MB           RAM del guest (predefinito 4096); il limite memlock dell'utente deve essere
                      almeno RAM + 1 GiB (lo fissa scheda-vera-prepara.sh)
   --smp N            processori virtuali (predefinito 4)
@@ -78,6 +80,7 @@ MODO=1920x1080@60
 FORZA=1
 VULKAN=""
 SELINUX=""
+QEMU_AGGIUNTA=""
 EXTRA=()
 MEM=4096
 SMP=4
@@ -97,6 +100,7 @@ while [ $# -gt 0 ]; do
             case $2 in enforcing | permissive) SELINUX=$2 ;; *) errore_uso "--selinux vuole enforcing o permissive" ;; esac
             shift 2
             ;;
+        --qemu) [ $# -ge 2 ] || errore_uso "manca il valore di $1"; QEMU_AGGIUNTA=$2; shift 2 ;;
         --cmdline) [ $# -ge 2 ] || errore_uso "manca il valore di $1"; EXTRA+=("$2"); shift 2 ;;
         --mem) [ $# -ge 2 ] || errore_uso "manca il valore di $1"; MEM=$2; shift 2 ;;
         --smp) [ $# -ge 2 ] || errore_uso "manca il valore di $1"; SMP=$2; shift 2 ;;
@@ -219,7 +223,7 @@ if [ "$SENZA_SCHEDA" -eq 1 ]; then
     export QEMU_VGA=${QEMU_VGA:-virtio}
 else
     export QEMU_VGA=none
-    export QEMU_EXTRA="$QEMU_EXTRA_ARGS"
+    export QEMU_EXTRA="$QEMU_EXTRA_ARGS${QEMU_AGGIUNTA:+ $QEMU_AGGIUNTA}"
 fi
 echo "Avvio: scheda ${BDF:-nessuna}, VGA emulata: $QEMU_VGA, kernel: ${CMD[*]:-(predefinito)}"
 exec "$BANCO" --disco "$IMMAGINE" --uefi "$ATTESA"

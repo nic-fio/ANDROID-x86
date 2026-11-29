@@ -1,0 +1,5 @@
+# La shell di adb (adb shell) eredita dal demone adbd il socket del collegamento (qui TCP, per adb
+# in rete) e il kernel nega read/write su quel descrittore: la shell non lo usa, lo chiude. Come
+# cuttlefish (device/google/cuttlefish/shared/sepolicy/vendor/shell.te, per socket e vsock): si
+# silenzia solo il rifiuto, nessun permesso in piu'.
+dontaudit shell adbd:tcp_socket { read write };

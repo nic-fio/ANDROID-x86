@@ -160,7 +160,7 @@ monitor "screendump $D/schermata-fine.ppm" >/dev/null 2>&1 || true
 [ "$crash" -eq 0 ] || esito NO "$crash crash/ANR/watchdog nel registro"
 # codec software (lista e codificatore H.264 con screenrecord): serve a scrcpy, registrazione, browser
 echo "== codec"
-"$LAVORO/script/prove/prova-codec.sh" --porta "$PORTA" | tee "$D/codec-esito.txt" | tail -n 6
+"$LAVORO/script/prove/prova-codec.sh" --porta "$PORTA" --fps-min 15 | tee "$D/codec-esito.txt" | tail -n 6
 tail -n 1 "$D/codec-esito.txt" | grep -q '^CODEC: SI' || esito NO "codec: $(tail -n 1 "$D/codec-esito.txt")"
 [ -s "$D/schermata.txt" ] || esito NO "schermata non ottenuta dal monitor"
 nn=$(sed -n 's/.*non_neri=\([0-9.]*\).*/\1/p' "$D/schermata.txt")

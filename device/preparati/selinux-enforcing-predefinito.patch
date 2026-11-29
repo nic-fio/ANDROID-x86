@@ -1,0 +1,14 @@
+diff --git a/device/cmdline.txt b/device/cmdline.txt
+index 108641f..c44f355 100644
+--- a/device/cmdline.txt
++++ b/device/cmdline.txt
+@@ -1 +1 @@
+-androidboot.hardware=chuwiandroid androidboot.selinux=permissive security=selinux 8250.nr_uarts=1 clocksource=pit
++androidboot.hardware=chuwiandroid androidboot.selinux=enforcing security=selinux 8250.nr_uarts=1 clocksource=pit
+diff --git a/device/moduli/cmdline.txt b/device/moduli/cmdline.txt
+index 0d2ba66..4cfea89 100644
+--- a/device/moduli/cmdline.txt
++++ b/device/moduli/cmdline.txt
+@@ -1 +1 @@
+-androidboot.hardware=chuwiandroid androidboot.selinux=permissive security=selinux firmware_class.path=/vendor/firmware printk.devkmsg=on
++androidboot.hardware=chuwiandroid androidboot.selinux=enforcing security=selinux firmware_class.path=/vendor/firmware printk.devkmsg=on

@@ -722,7 +722,7 @@ static void aiuto(void)
          "  --assestamento-ms N  tempo senza cambiamenti prima di decidere (predefinito 1000)\n"
          "  --verifica-ms N      tempo limite della verifica del driver Vulkan (predefinito 8000)\n"
          "  --senza-verifica     non verifica che il driver trovi un dispositivo (solo per prove)\n"
-         "  --ripasso            seconda passata dopo il caricamento di vkms: non rimette senza_drm\n"
+         "  --ripasso            seconda passata dopo il caricamento di vkms: non rimette senza_drm ne' pronto\n"
          "Imposta vendor.chuwi.gpu.{vulkan,card,motivo,cpuvulkan,fence_inaffidabile,sfocatura,\n"
          "etichette,senza_drm,pronto} ed etichetta con SELinux i file di sysfs della grafica;\n"
          "vedi grafica/LEGGIMI.md.");
@@ -827,6 +827,10 @@ int main(int argc, char **argv)
     imposta("cpuvulkan", software ? CPUVULKAN_SOFTWARE : "0");
     imposta("fence_inaffidabile", software ? "true" : "false");
     imposta("sfocatura", software ? "0" : "1"); /* ro.surface_flinger.supports_background_blur */
-    imposta("pronto", "1"); /* sempre per ultima */
+    /* sempre per ultima. Nel ripasso (--ripasso) non si rimette: la regola .rc del caso senza DRM scatta
+     * quando senza_drm=1 e pronto=1, e riscrivere pronto la farebbe scattare di nuovo, all'infinito
+     * (visto nella prova di vkms: modprobe e servizio rilanciati ogni secondo). */
+    if (!ripasso)
+        imposta("pronto", "1");
     return 0;
 }

@@ -20,7 +20,7 @@ RenderEngine su `skiagl` -> minigbm (gralloc AIDL + mapper stable-c) -> drm_hwco
 | `scelta/` | servizio `chuwi-gpu-scelta` (C), suo `.rc` e `Android.bp` |
 | `sepolicy/` | regole SELinux del servizio, proprieta', etichette sysfs della grafica, gralloc e hwc (vedi sotto: enforcing) |
 | `frammento-prodotto.mk`, `frammento-board.mk` | pacchetti e proprieta' (PRODUCT_*), valore Soong di minigbm (board) |
-| `patch/`, `applica-patch.sh` | cinque patch (quattro a `external/minigbm`, una a `external/drm_hwcomposer`), idempotenti (`--stato`, `--verifica`, `--elenco`, `--togli`); la 0004 sceglie il nodo DRM di minigbm da `vendor.chuwi.gpu.card`, la 0005 alloca in memoria di sistema in cache i buffer amdgpu letti dalla CPU |
+| `patch/`, `applica-patch.sh` | quattro patch (tre a `external/minigbm`, una a `external/drm_hwcomposer`), idempotenti (`--stato`, `--verifica`, `--elenco`, `--togli`); la 0004 sceglie il nodo DRM di minigbm da `vendor.chuwi.gpu.card`, la 0002 comprende l'allocazione in memoria di sistema in cache dei buffer amdgpu letti dalla CPU |
 | `prove/prova-scelta.sh`, `prove/driver-finto.c` | prova del servizio con finte cartelle sysfs e con un driver Vulkan finto (54 casi, comprese le etichette sysfs e `senza_drm`) |
 | `prove/prova-grafica-qemu.sh` | prova d'avvio in QEMU (casi virtio, std, forza, nessuna): driver scelto, launcher, stabilita', crash/ANR, schermata non nera, avc |
 
@@ -181,13 +181,13 @@ Regole del resto (non grafica) in `device/sepolicy/`.
 - **Nessun DRM** (`vkms`): vedi la sezione "Nessun dispositivo DRM"; serve la ricompilazione del
   kernel con `CONFIG_DRM_VKMS=m` e una VM con `QEMU_VGA=none`.
 
-## Lettura dei buffer dalla CPU su amdgpu (patch 0005)
+## Lettura dei buffer dalla CPU su amdgpu (parte della patch 0002)
 
 I buffer "dumb" di amdgpu (backend lineare della patch 0002) il kernel li mette nella VRAM (mappata dalla
 CPU in write-combining) o in GTT con USWC: scriverli e' veloce, **leggerli dalla CPU e' lentissimo**
 (accessi non in cache attraverso il PCIe; in una VM con la scheda in passthrough, qualche MB/s). Lo ha
 mostrato lo specchio con scrcpy sulla RX 6800: 1 fotogramma al secondo, `media.swcodec` al 100% di un core
-con `ConvertRGBToPlanarYUV` (conversione RGBA -> YUV di Codec2) al 99% in `simpleperf`. La patch 0005 fa
+con `ConvertRGBToPlanarYUV` (conversione RGBA -> YUV di Codec2) al 99% in `simpleperf`. La patch 0002 (parte aggiunta, gia' 0005 prima della fusione) fa
 come il backend nativo di minigbm (`amdgpu.c`): i buffer con `BO_USE_SW_READ_OFTEN` e senza
 `BO_USE_SCANOUT` si creano con `DRM_AMDGPU_GEM_CREATE` in GTT cacheable (senza USWC); scanout e buffer non
 letti dalla CPU restano dumb, la composizione non cambia. Risultato misurato: da 0,2 a 55 fotogrammi
@@ -204,3 +204,50 @@ good": solo l'AAC "inproc"), quindi niente codificatore H.264 per screenrecord, 
 descrizione dei codec e' gia' nell'APEX. Prova ripetibile: `script/prove/prova-codec.sh` (elenco con
 avc e opus, e un MP4 H.264 da `screenrecord`), chiamata anche da `prova-scheda-vera.sh` e
 `prova-grafica-qemu.sh`.
+
+## Esito in enforcing (2026-11-29) e passaggio del predefinito
+
+Provato con `androidboot.selinux=enforcing` (solo dal banco): RX 6800 con radeon e con `--vulkan pastel`,
+virtio-gpu, schermo `std` (bochs), driver forzato (`forza`), schermo di base simpledrm (UEFI con ramfb),
+`moduli-automatici.sh`: tutti passano, senza regole larghe. Restano nel registro, e vanno lasciati, solo
+rifiuti che non sono permessi mancanti: il mappaggio delle aree delle proprieta' che ogni processo fa
+all'avvio (`mediaswcodec`/`system_server` su `vendor_default_prop`, `platform_app` su `bluetooth_lea_prop`,
+la shell di adb su `vendor_chuwi_hwc_prop`): identici su AOSP, il processo prosegue senza quelle proprieta'.
+Per leggere file di /vendor (moduli, mappe dei tasti) la shell di adb in enforcing non basta (neverallow di
+AOSP): le prove usano `adb root`.
+
+Passare il predefinito a enforcing (PREPARATO, non applicato): `git apply
+device/preparati/selinux-enforcing-predefinito.patch` cambia `androidboot.selinux` in `device/cmdline.txt`
+e `device/moduli/cmdline.txt`; poi rifare l'immagine. Per avviare in permissive (diagnosi) anche dopo il
+cambio: `scheda-vera-avvia.sh ... --selinux permissive`, `QEMU_SELINUX=permissive` con `avvio-qemu.sh`,
+`prova-grafica-qemu.sh`, `moduli-automatici.sh`; con `avvio/immagine-da-prodotti.sh --cmdline
+androidboot.selinux=permissive` per una chiavetta; da dispositivo acceso (build debuggable): `adb root` e
+`setenforce 0`. Android legge il PRIMO `androidboot.selinux`: l'override dei parametri `androidboot.*` sostituisce
+quello del file, non lo aggiunge.
+
+## Tasto Esc come "indietro" (device/tastiera)
+
+`device/tastiera` genera da AOSP `Generic.kcm` e `Virtual.kcm` con la sola riga `key ESCAPE { base: fallback
+BACK }` e li installa in /vendor/usr/keychars (che il sistema cerca prima di /system). Da sole non bastano: in
+Android 17 un Esc non gestito arriva a `InputManagerService.dispatchUnhandledKey`, che chiama prima
+`KeyGestureController.interceptUnhandledShortcuts`; per Esc senza modificatori quella esegue "chiudi i dialoghi
+di sistema" e consuma l'evento, quindi il ripiego della mappa non viene mai consultato. Serve la patch opzionale
+`device/tastiera/patch-opzionali/0001-frameworks-esc-indietro.patch` (5 righe in frameworks/base, NON applicata:
+tocca AOSP). Alternativa senza toccare AOSP: mappare il tasto Esc su BACK in un layout (`Generic.kl`), ma le app
+non riceverebbero piu' ESCAPE. `script/prove/prova-esc.sh` verifica le mappe, Esc e Alt+Esc.
+
+## Diagnosi: schermo spento, S3, vmware, sfondo nero
+
+- Schermo spento senza sospensione (virtio, `script/prove/diagnosi-schermo-spento.sh A`): SurfaceFlinger va
+  `powerMode=Off` e poi `On`, schermata normale, il launcher non viene terminato e risponde al tocco in 0,02 s:
+  nessun difetto nel percorso di spegnimento (HWC/SurfaceFlinger).
+- S3 vera su virtio-gpu (`... B`): Android al risveglio e' a posto (stesso system_server e launcher, schermata
+  giusta), ma il kernel segnala di continuo `virtio_gpu ... *ERROR* response 0x1203 (command 0x103/0x104/0x105)`:
+  RESOURCE_ID non valido per SET_SCANOUT, FLUSH e TRANSFER. `virtgpu_freeze` azzera il dispositivo (`virtio_reset_device`)
+  e `virtgpu_restore` ricrea gli oggetti solo se `hibernated` (ibernazione), non per S3: i buffer sono spariti sul
+  lato QEMU e lo schermo della VM resta fermo. Il difetto e' del driver virtio-gpu del kernel (non di HWC ne' della
+  patch 0003) e vale per le sole VM; correzione possibile: trattare anche S3 come ibernazione in `virtgpu_freeze`.
+- vmware (`-vga vmware`, vmwgfx): `vendor.graphics.allocator` esce con stato 1 a ogni avvio
+  (`cros_gralloc_driver::get_instance()` nullo: nessun driver minigbm creato su vmwgfx nemmeno col ripiego
+  "dumb-generic"); il sistema non arriva alla home. Causa non trovata (adb resta offline senza system_server).
+- Sfondo nero del caso `forza`: non riprodotto, lo sfondo predefinito c'e'.
