@@ -10,6 +10,10 @@ NOME=compila
 STATO=$LOG/$NOME.stato
 LUCCHETTO=$LOG/$NOME.lock
 LAVORI_PREDEFINITI=8
+# Cartella di uscita: la variabile OUT_DIR di AOSP (relativa a aosp/ o assoluta), predefinita out.
+# Passa cosi' com'e' a envsetup/lunch/m (l'ambiente si eredita); qui serve solo per misurarne lo spazio.
+USCITA=${OUT_DIR:-out}
+case $USCITA in /*) ;; *) USCITA=$AOSP/$USCITA ;; esac
 SELF=$(readlink -f "$0")
 DIR=$(dirname "$SELF")
 
@@ -33,6 +37,9 @@ ce n'è un'altra in corso aspetta in fila). Si stacca in background e ritorna su
 
 Alla fine il registro riporta tempo totale (compresa l'attesa in coda), spazio di out/ e
 picco di memoria del sistema intero (campionato ogni 10 secondi da /proc/meminfo).
+Variabile OUT_DIR (come in AOSP, relativa a aosp/ o assoluta; predefinita out): cartella di uscita
+della build, per compilare in una cartella separata senza toccare out/ (es. OUT_DIR=out-zero
+compila.sh <bersaglio> 8). I prodotti stanno allora in aosp/<OUT_DIR>/target/product/<nome>.
 Registro: /media/CHUWI-ANDROID/log/compila-<AAAA-MM-GG-HHMM>.log
 Stato (una riga): /media/CHUWI-ANDROID/log/compila.stato
   IN CORSO | FINITO OK | FALLITO: <motivo>
@@ -148,10 +155,10 @@ lavoratore() {
     echo "=== FINE ==="
     printf 'Tempo totale (compresa l'\''attesa in coda): %dh %02dm %02ds\n' \
         $((durata / 3600)) $((durata % 3600 / 60)) $((durata % 60))
-    if [ -d "$AOSP/out" ]; then
-        echo "Spazio occupato da out/: $(du -sh "$AOSP/out" | cut -f1)"
+    if [ -d "$USCITA" ]; then
+        echo "Spazio occupato da ${USCITA#"$AOSP"/}/: $(du -sh "$USCITA" | cut -f1)"
     else
-        echo "Spazio occupato da out/: out/ non presente"
+        echo "Spazio occupato da ${USCITA#"$AOSP"/}/: cartella non presente"
     fi
     if read -r ram swap <"$memfile" 2>/dev/null; then
         picco="RAM usata $((ram / 1024)) MiB, swap usata $((swap / 1024)) MiB (sistema intero)"

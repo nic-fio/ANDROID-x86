@@ -10,7 +10,11 @@ set -Eeuo pipefail
 LAVORO=/media/CHUWI-ANDROID
 LOG=$LAVORO/log
 BANCO=$LAVORO/script/prove/avvio-qemu.sh
-PRODOTTI=${PRODOTTI:-$LAVORO/aosp/out/target/product/chuwiandroid_x86_64}
+# Prodotti: variabile PRODOTTI, altrimenti <uscita>/target/product/chuwiandroid_x86_64 con <uscita> = OUT_DIR
+# (come in AOSP, relativa a aosp/ o assoluta; predefinita out).
+USCITA=${OUT_DIR:-out}
+case $USCITA in /*) ;; *) USCITA=$LAVORO/aosp/$USCITA ;; esac
+PRODOTTI=${PRODOTTI:-$USCITA/target/product/chuwiandroid_x86_64}
 PORTA=${QEMU_PORTA_ADB:-5575}
 SERIALE=127.0.0.1:$PORTA
 MON=$LOG/avvio-qemu-$PORTA.run/monitor.sock
@@ -28,11 +32,17 @@ Casi (ognuno con il driver Vulkan atteso e il frammento atteso in vendor.chuwi.g
   vmware    QEMU_VGA=vmware            atteso pastel, motivo "produttore non riconosciuto"; prova del
                                        ripiego "dumb-generic" di minigbm con vmwgfx (che finora ciclava)
   nessuna   QEMU_VGA=none              atteso pastel, nessuna scheda; solo l'avvio (adb), niente schermo
+  simpledrm UEFI con schermo di base   atteso pastel, motivo "schermo di base": avvia da un'immagine disco
+                                       UEFI (variabile DISCO, da avvio/immagine-da-prodotti.sh) con
+                                       QEMU_VGA=none e uno schermo ramfb (nessun dispositivo PCI: il kernel
+                                       usa simpledrm sul framebuffer lasciato da UEFI); come gli altri casi
+                                       controlla launcher, stabilita', crash e schermata
 Controlli (tranne "nessuna"): AVVIO: SI, launcher in primo piano, stesso pid di system_server e
 launcher dopo il tempo di stabilita' (predefinito 300 s), 0 crash/ANR/watchdog, schermata non nera,
 codec (script/prove/prova-codec.sh: elenco con avc/opus e MP4 H.264 da screenrecord).
 Registri in /media/CHUWI-ANDROID/log/prova-grafica-<caso>-<data>/ (proprieta', avc, logcat, schermata).
-Variabili: PRODOTTI (cartella dei prodotti), QEMU_PORTA_ADB, e quelle del banco (QEMU_*); in
+Variabili: PRODOTTI (cartella dei prodotti; predefinita aosp/<OUT_DIR>/target/product/chuwiandroid_x86_64
+con OUT_DIR predefinita out), DISCO (immagine UEFI, solo per simpledrm), QEMU_PORTA_ADB, e quelle del banco (QEMU_*); in
 particolare QEMU_SELINUX=permissive avvia in permissive (diagnosi) senza cambiare i prodotti, che sono
 in enforcing.
 EOF
@@ -46,13 +56,18 @@ case $caso in
     forza) export QEMU_CMDLINE="${QEMU_CMDLINE:-} androidboot.hardware.vulkan=intel"; ATTESO_MOTIVO="vulkan.intel.so" ;;
     vmware) export QEMU_VGA=vmware; ATTESO_MOTIVO="produttore non riconosciuto" ;;
     nessuna) export QEMU_VGA=none; ATTESO_MOTIVO="nessuna scheda" ;;
-    *) echo "prova-grafica-qemu.sh: caso sconosciuto '$caso' (virtio std forza vmware nessuna)" >&2; exit 2 ;;
+    simpledrm)
+        [ -n "${DISCO:-}" ] && [ -f "${DISCO:-}" ] || { echo "prova-grafica-qemu.sh: il caso simpledrm vuole DISCO=<immagine UEFI> (avvio/immagine-da-prodotti.sh)" >&2; exit 2; }
+        export QEMU_VGA=none QEMU_EXTRA="${QEMU_EXTRA:-} -device ramfb"
+        ATTESO_MOTIVO="schermo di base" ;;
+    *) echo "prova-grafica-qemu.sh: caso sconosciuto '$caso' (virtio std forza vmware nessuna simpledrm)" >&2; exit 2 ;;
 esac
 STAB=${2:-300}
 ATTESA=${3:-300}
 D=$LOG/prova-grafica-$caso-$(date +%F-%H%M%S)
 mkdir -p "$D"
 ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
+[ -x "$ADB" ] || ADB=$(readlink -f "$PRODOTTI/../../..")/host/linux-x86/bin/adb
 [ -x "$ADB" ] || ADB=$(command -v adb)
 A() { timeout 60 "$ADB" -s "$SERIALE" "$@"; }
 esito() { # esito <SI|NO> [motivo]
@@ -96,8 +111,14 @@ print("%dx%d non_neri=%.3f colori=%d" % (w, h, non_neri / campioni, colori))
 ' "$1"
 }
 
-echo "== caso $caso: avvio ($PRODOTTI)"
-if ! "$BANCO" "$PRODOTTI" "$ATTESA" >"$D/avvio.txt" 2>&1; then
+if [ "$caso" = simpledrm ]; then
+    echo "== caso $caso: avvio UEFI ($DISCO)"
+    comando_avvio=("$BANCO" --disco "$DISCO" --uefi "$ATTESA")
+else
+    echo "== caso $caso: avvio ($PRODOTTI)"
+    comando_avvio=("$BANCO" "$PRODOTTI" "$ATTESA")
+fi
+if ! "${comando_avvio[@]}" >"$D/avvio.txt" 2>&1; then
     tail -5 "$D/avvio.txt"
     esito NO "il banco ha risposto AVVIO: NO ($(tail -n 1 "$D/avvio.txt"))"
 fi

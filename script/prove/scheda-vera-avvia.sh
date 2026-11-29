@@ -24,7 +24,11 @@ LAVORO=/media/CHUWI-ANDROID
 DIR=$(dirname "$(readlink -f "$0")")
 BANCO=$DIR/avvio-qemu.sh
 AREA=$LAVORO/lavoro/scheda-vera
-PRODOTTI=$LAVORO/aosp/out/target/product/chuwiandroid_x86_64
+# Prodotti: --prodotti DIR, altrimenti <uscita>/target/product/chuwiandroid_x86_64 con <uscita> = OUT_DIR
+# (come in AOSP, relativa a aosp/ o assoluta; predefinita out).
+USCITA=${OUT_DIR:-out}
+case $USCITA in /*) ;; *) USCITA=$LAVORO/aosp/$USCITA ;; esac
+PRODOTTI=${PRODOTTI:-$USCITA/target/product/chuwiandroid_x86_64}
 
 usage() {
     cat <<'EOF'
@@ -53,7 +57,8 @@ VM accesa (spegnere con avvio-qemu.sh --ferma); adb sulla porta 5575 del server.
                      almeno RAM + 1 GiB (lo fissa scheda-vera-prepara.sh)
   --smp N            processori virtuali (predefinito 4)
   --hole64 GB        finestra PCI a 64 bit per i BAR grandi (predefinito 32)
-  --prodotti DIR     cartella dei prodotti (predefinita quella del bersaglio chuwiandroid_x86_64)
+  --prodotti DIR     cartella dei prodotti (predefinita: aosp/<OUT_DIR>/target/product/chuwiandroid_x86_64, con
+                     OUT_DIR predefinita out; anche la variabile PRODOTTI)
   --ricrea           ricostruisce l'immagine di prova anche se in cache
   --senza-scheda     nessun passthrough (prova del solo passaggio dei parametri: QEMU_VGA
                      dall'ambiente, predefinito virtio)

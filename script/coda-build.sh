@@ -24,6 +24,8 @@ così sul server gira una sola compilazione alla volta.
   -h, --help    mostra questo aiuto
 
 Se il lucchetto è occupato, dice chi lo tiene (file build.lock.info accanto al lucchetto).
+Il comando eredita l'ambiente (per esempio OUT_DIR=out-zero per una build in una cartella di uscita
+separata, vedi compila.sh).
 Il comando scrive dove scriveva (stdout/stderr); i messaggi di questo script vanno su
 stderr e nel registro /media/CHUWI-ANDROID/log/coda-build-<AAAA-MM-GG-HHMM>.log.
 Stato dell'ultimo comando eseguito: /media/CHUWI-ANDROID/log/coda-build.stato.

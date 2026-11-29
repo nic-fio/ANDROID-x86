@@ -7,6 +7,12 @@ set -Eeuo pipefail
 
 LAVORO_PROGETTO=/media/CHUWI-ANDROID
 AOSP=$LAVORO_PROGETTO/aosp
+# Cartella di uscita di AOSP da cui si prendono intestazioni NDK e librerie stub (soong/): OUT_DIR (come
+# in AOSP, relativa a aosp/ o assoluta), predefinita out. Mesa si compila PRIMA dell'immagine, quindi
+# serve una cartella di uscita gia' costruita (anche solo con "m ndk"): per una build da zero in
+# un'altra cartella si lascia quella di riferimento (le stub dell'NDK non dipendono dal prodotto).
+USCITA_AOSP=${OUT_DIR:-out}
+case $USCITA_AOSP in /*) ;; *) USCITA_AOSP=$AOSP/$USCITA_AOSP ;; esac
 LAV=$LAVORO_PROGETTO/lavoro/1-F
 LOG=$LAVORO_PROGETTO/log
 NOME=compila-mesa
@@ -78,6 +84,9 @@ NVK = vulkan.nouveau) con la toolchain gia' presente nell'albero AOSP, fuori dal
   --verifica          esegue solo la verifica dei prodotti gia' installati (in primo piano)
   --stato             stampa lo stato attuale e le ultime righe del registro
   -h, --help          mostra questo aiuto
+  OUT_DIR             variabile (come in AOSP; relativa a aosp/ o assoluta; predefinita out): cartella di
+                      uscita di AOSP da cui si prendono le stub dell'NDK (soong/) e l'elenco delle librerie
+                      di Android (target/product/*); deve essere gia' costruita (m ndk)
 
 Servono la rete (pip, apt-get download, crates di Rust per NVK) solo la prima volta; le cartelle
 scaricate restano in <lavoro>. Ogni fase e' ripetibile.
@@ -131,9 +140,9 @@ parametri_aosp() {
     [ -n "$RUST_VERSIONE" ] || { echo "versione di Rust non trovata in $g" >&2; return 1; }
     RUST=$AOSP/prebuilts/rust-toolchain/linux-x86/$RUST_VERSIONE
     # livello API: il piu' alto fra le librerie stub NDK costruite (Android 17 = 37)
-    API=$(ls -1 "$AOSP/out/soong/.intermediates/bionic/libc/libc.ndk" 2>/dev/null |
+    API=$(ls -1 "$USCITA_AOSP/soong/.intermediates/bionic/libc/libc.ndk" 2>/dev/null |
         sed -n 's/^android_x86_64_sdk_shared_\([0-9][0-9]*\)$/\1/p' | sort -n | tail -n 1)
-    [ -n "$API" ] || { echo "librerie NDK non trovate in $AOSP/out/soong: serve una build di AOSP (m ndk)" >&2; return 1; }
+    [ -n "$API" ] || { echo "librerie NDK non trovate in $USCITA_AOSP/soong: serve una build di AOSP (m ndk)" >&2; return 1; }
     CLANG_RISORSE=$(ls -1 "$CLANG/lib/clang" | sort -n | tail -n 1)
     TRIPLA=x86_64-linux-android$API
     SYSROOT=$LAV/sysroot
@@ -200,20 +209,20 @@ fase_strumenti() {
 # Sysroot "stile NDK": intestazioni e librerie stub prodotte dalla build di AOSP (le stesse con
 # cui Soong compila i moduli NDK), libc++ statica e runtime del clang di AOSP.
 fase_sysroot() {
-    local marca="$CLANG_VERSIONE $API" I=$AOSP/out/soong/.intermediates
+    local marca="$CLANG_VERSIONE $API" I=$USCITA_AOSP/soong/.intermediates
     if [ "$(cat "$SYSROOT/.marca" 2>/dev/null || true)" = "$marca" ]; then
         echo "sysroot: gia' pronto ($marca)"
         return 0
     fi
-    [ -d "$AOSP/out/soong/ndk/sysroot/usr/include" ] || {
-        echo "sysroot: mancano le intestazioni NDK in $AOSP/out/soong/ndk/sysroot: serve una build di AOSP con 'm ndk' (via coda-build.sh)" >&2
+    [ -d "$USCITA_AOSP/soong/ndk/sysroot/usr/include" ] || {
+        echo "sysroot: mancano le intestazioni NDK in $USCITA_AOSP/soong/ndk/sysroot: serve una build di AOSP con 'm ndk' (via coda-build.sh)" >&2
         return 1
     }
     local lib="$SYSROOT/usr/lib/x86_64-linux-android" libapi n d f
     libapi=$lib/$API
     rm -rf "$SYSROOT"
     mkdir -p "$libapi" "$SYSROOT/usr/lib/pkgconfig"
-    cp -a "$AOSP/out/soong/ndk/sysroot/usr/include" "$SYSROOT/usr/"
+    cp -a "$USCITA_AOSP/soong/ndk/sysroot/usr/include" "$SYSROOT/usr/"
     for n in libc libm libdl liblog libz libnativewindow libsync libandroid libvulkan libstdc++; do
         d=$(find "$I" -maxdepth 6 -type d -name "$n.ndk" | head -n 2)
         [ "$(echo "$d" | wc -l)" -eq 1 ] && [ -n "$d" ] || { echo "sysroot: modulo $n.ndk non trovato o ambiguo in $I" >&2; return 1; }
@@ -430,7 +439,7 @@ fase_verifica() {
     {
         ls -1 "$SYSROOT/usr/lib/x86_64-linux-android/$API"
         local p
-        for p in "$AOSP"/out/target/product/*/; do
+        for p in "$USCITA_AOSP"/target/product/*/; do
             ls -1 "$p/system/lib64" "$p/vendor/lib64" 2>/dev/null || true
         done
     } | grep '\.so$' | sort -u >"$permesse"
