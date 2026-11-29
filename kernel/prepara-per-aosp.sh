@@ -246,14 +246,19 @@ import glob, re, sys
 radice, tutti, out_moduli, out_file, uscita = sys.argv[1:6]
 moduli, file_aosp = [], set()
 # destinazioni che i moduli Soong installano in vendor/firmware (alcune hanno un nome diverso
-# dal file sorgente, come gli alias di iwlwifi): fonte piu' sicura, esiste dopo una prima
-# configurazione dell'albero; in mancanza, solo i percorsi dei sorgenti dai file Android.bp.
+# dal file sorgente, come gli alias di iwlwifi): se la cartella di uscita esiste; in ogni caso si
+# leggono anche i sorgenti dai file Android.bp (srcs e installed_location), cosi' il risultato non
+# dipende dall'esistenza di una build precedente (provato: stesso elenco con e senza installs-*.mk).
 for mk in glob.glob(uscita + "/soong/installs-*.mk"):
     for riga in open(mk, errors="replace"):
         m = re.match(r"[^/]+/target/product/[^/]+/vendor/firmware/(.+?):", riga)
         if m:
             file_aosp.add(m.group(1))
 for bp in sorted(glob.glob(radice + "/external/linux-firmware/*/Android.bp")):
+    # destinazioni dichiarate da moduli install_symlink / prebuilt_firmware con "installed_location":
+    # gli alias di iwlwifi, rtl_bt/rtl8822cu_config.bin, ...: senza questa riga, in un albero mai compilato
+    # (nessun installs-*.mk) l'elenco di quello che AOSP installa gia' sarebbe incompleto
+    file_aosp.update(re.findall(r'installed_location:\s*"firmware/([^"]+)"', open(bp).read()))
     for blocco in re.findall(r"prebuilt_firmware\s*\{(.*?)\n\}", open(bp).read(), re.S):
         m = re.search(r'name:\s*"([^"]+)"', blocco)
         srcs = re.search(r"srcs:\s*\[(.*?)\]", blocco, re.S)
