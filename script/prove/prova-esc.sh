@@ -12,10 +12,14 @@ LAVORO=/media/CHUWI-ANDROID
 LOG=$LAVORO/log
 PORTA=${QEMU_PORTA_ADB:-5575}
 APK=
+# Cartella di uscita della build dove cercare l'APK di ProvaEsc: OUT_DIR (come in AOSP, relativa a
+# aosp/ o assoluta; predefinita out) oppure quella ricavata da --prodotti.
+USCITA=${OUT_DIR:-out}
+case $USCITA in /*) ;; *) USCITA=$LAVORO/aosp/$USCITA ;; esac
 
 usage() {
     cat <<'EOF'
-uso: prova-esc.sh [--porta P] [--apk FILE]
+uso: prova-esc.sh [--porta P] [--apk FILE] [--prodotti DIR]
      prova-esc.sh --help
 
 Su una VM gia' avviata (adb 127.0.0.1:<porta>, predefinita 5575):
@@ -29,7 +33,9 @@ Su una VM gia' avviata (adb 127.0.0.1:<porta>, predefinita 5575):
      controllo il tasto "indietro" vero (keyevent 4) deve invece arrivarle come BACK_RICEVUTO;
   5. Esc chiude il pannello delle notifiche e quello delle impostazioni rapide (la finestra con il
      fuoco torna al launcher), cioe' passa ancora da "indietro".
-  --apk FILE   APK di ProvaEsc (predefinito: quello trovato sotto aosp/out/soong, compilato con
+  --prodotti DIR  cartella dei prodotti della build in prova (<uscita>/target/product/<nome>): l'APK si
+               cerca sotto <uscita>/soong (default: OUT_DIR, altrimenti aosp/out)
+  --apk FILE   APK di ProvaEsc (predefinito: quello trovato sotto <uscita>/soong, compilato con
                "m ProvaEsc"; senza APK il punto 4 non si puo' fare e la prova da NO). Dopo
                "m ProvaEsc" togliere out/target/product/<nome>/system/app/ProvaEsc (vedi app/prova-esc)
 Registri in /media/CHUWI-ANDROID/log/prova-esc-<data>/.
@@ -40,12 +46,14 @@ while [ $# -gt 0 ]; do
     case $1 in
         -h | --help) usage; exit 0 ;;
         --porta) [ $# -ge 2 ] || { echo "prova-esc.sh: manca il valore di --porta" >&2; exit 2; }; PORTA=$2; shift 2 ;;
+        --prodotti) [ $# -ge 2 ] || { echo "prova-esc.sh: manca il valore di --prodotti" >&2; exit 2; }; USCITA=$(readlink -f "$2/../../.."); shift 2 ;;
         --apk) [ $# -ge 2 ] || { echo "prova-esc.sh: manca il valore di --apk" >&2; exit 2; }; APK=$2; shift 2 ;;
         *) echo "prova-esc.sh: argomento sconosciuto: $1" >&2; exit 2 ;;
     esac
 done
 
-ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
+ADB=$USCITA/host/linux-x86/bin/adb
+[ -x "$ADB" ] || ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
 [ -x "$ADB" ] || ADB=$(command -v adb || true)
 [ -n "$ADB" ] || { echo "ESC: NO (adb non trovato)"; exit 1; }
 SERIALE=127.0.0.1:$PORTA
@@ -110,7 +118,7 @@ case "$HOME_ATT" in *launcher* | *Launcher*) ;; *) problema "Alt+Esc non ha port
 
 echo "== 4. Un'app che gestisce Esc: Esc non diventa indietro"
 if [ -z "$APK" ]; then
-    APK=$(find "$LAVORO/aosp/out/soong/.intermediates" -name ProvaEsc.apk -path '*prova-esc*' 2>/dev/null | head -n 1)
+    APK=$(find "$USCITA/soong/.intermediates" -name ProvaEsc.apk -path '*prova-esc*' 2>/dev/null | head -n 1)
 fi
 if [ -z "$APK" ] || [ ! -f "$APK" ]; then
     problema "APK di ProvaEsc non trovato (compilarlo con: m ProvaEsc, oppure --apk FILE)"

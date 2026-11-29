@@ -23,6 +23,8 @@ La cartella è quella dei prodotti di build, per esempio
 Non compila e non avvia nulla: legge soltanto gli elenchi dei file installati, gli APK
 (con aapt2) e il database di conformità che la build scrive in
 <out>/soong/compliance-metadata/<prodotto>/compliance-metadata.db.
+<out> si ricava dalla cartella dei prodotti (<out>/target/product/<nome>): vale anche per una
+build fatta con OUT_DIR diversa da out (per esempio aosp/out-zero/target/product/<nome>).
 
 Opzioni:
   --elenco FILE         elenco approvato (predefinito: device/pacchetti/elenco-approvato.txt)
@@ -258,7 +260,10 @@ def trova_db(cartella):
 def carica_db(db, cartella, immagine):
     """Restituisce (moduli_per_file, licenze_per_modulo, n_moduli_toccati)."""
     prodotto = os.path.basename(os.path.realpath(cartella))
-    pre = "out/target/product/%s/" % prodotto
+    # il database scrive i percorsi relativi alla radice di AOSP: "<cartella di uscita>/target/product/..."
+    # (la cartella di uscita e' "out", o quella data da OUT_DIR, per esempio "out-zero")
+    uscita = os.path.basename(os.path.realpath(os.path.join(cartella, "..", "..", "..")))
+    pre = "%s/target/product/%s/" % (uscita, prodotto)
     img = set(p.lstrip("/") for p in immagine)
     con = sqlite3.connect("file:%s?mode=ro" % db, uri=True)
     kinds = {}

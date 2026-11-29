@@ -7,7 +7,11 @@ set -Eeuo pipefail
 
 LAVORO=/media/CHUWI-ANDROID
 LOG=$LAVORO/log
-PRODOTTI=$LAVORO/aosp/out/target/product/chuwiandroid_x86_64
+# Prodotti: --prodotti, altrimenti <uscita>/target/product/chuwiandroid_x86_64 con <uscita> = OUT_DIR
+# (come in AOSP, relativa a aosp/ o assoluta; predefinita out).
+USCITA=${OUT_DIR:-out}
+case $USCITA in /*) ;; *) USCITA=$LAVORO/aosp/$USCITA ;; esac
+PRODOTTI=$USCITA/target/product/chuwiandroid_x86_64
 PORTA=${QEMU_PORTA_ADB:-5575}
 RIPETIZIONI=3
 RIPOSO=60
@@ -18,7 +22,8 @@ usage() {
 uso: misure-gate.sh [--prodotti DIR] [--ripetizioni N] [--riposo S] [--etichetta TESTO]
      misure-gate.sh --help
 
-Misura, sull'immagine in DIR (predefinita: aosp/out/target/product/chuwiandroid_x86_64):
+Misura, sull'immagine in DIR (predefinita: aosp/<OUT_DIR>/target/product/chuwiandroid_x86_64, con
+OUT_DIR predefinita out):
   1. dimensione dell'immagine: byte dei file installati nelle partizioni (system, system_ext, product,
      vendor, odm, system_dlkm; "du -sb"), piu' il kernel e le due ramdisk (si legge il file kernel e le
      *.img trovati), in MiB; accanto si stampa anche la dimensione del file super.img (comprende lo
@@ -50,6 +55,7 @@ done
 [ -d "$PRODOTTI/system" ] || { echo "misure-gate.sh: prodotti non trovati in $PRODOTTI" >&2; exit 2; }
 
 ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
+[ -x "$ADB" ] || ADB=$(readlink -f "$PRODOTTI/../../..")/host/linux-x86/bin/adb
 BANCO=$LAVORO/script/prove/avvio-qemu.sh
 SERIALE=127.0.0.1:$PORTA
 D=$LOG/misure-gate-$(date +%F-%H%M%S)

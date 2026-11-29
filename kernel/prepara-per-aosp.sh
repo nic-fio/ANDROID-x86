@@ -20,6 +20,11 @@ SELF=$(readlink -f "$0")
 # cartella /prebuilt/ alla radice di device/chuwiandroid/x86_64.
 DEST_PREDEFINITA=$LAVORO/aosp/device/chuwiandroid/x86_64/prebuilt/moduli
 DEST=${CHUWI_MODULI_PREBUILT:-$DEST_PREDEFINITA}
+# Cartella di uscita di AOSP da cui leggere (se c'e') l'elenco di quello che i moduli Soong installano in
+# vendor/firmware (soong/installs-*.mk) e il depmod di AOSP: OUT_DIR (come in AOSP, relativa a aosp/ o
+# assoluta), predefinita out. Se non esiste (build da zero) si usano solo i sorgenti e il depmod del sistema.
+USCITA_AOSP=${OUT_DIR:-out}
+case $USCITA_AOSP in /*) ;; *) USCITA_AOSP=$LAVORO/aosp/$USCITA_AOSP ;; esac
 
 # Firmware: linux-firmware, versione e impronta fissate qui (archivio ufficiale di kernel.org;
 # l'impronta e' quella di sha256sums.asc, il file firmato nella stessa cartella). Motivo della
@@ -62,6 +67,9 @@ Il pacchetto dei firmware si scarica una volta in /media/CHUWI-ANDROID/kernel/es
                          fuori da firmware/ (per ridurre lo spazio); gli alias rimasti senza
                          destinazione vengono tolti. Predefinito: nessuna (pacchetto completo)
   CHUWI_MODULI_PREBUILT  variabile: cartella di destinazione diversa (per le prove)
+  OUT_DIR                variabile (come in AOSP; relativa a aosp/ o assoluta; predefinita out): cartella di
+                         uscita da cui leggere soong/installs-*.mk e il depmod di AOSP; se non esiste
+                         (build da zero) si lavora dai soli sorgenti
 
   --stato      stampa lo stato attuale e le ultime righe del registro
   -h, --help   mostra questo aiuto
@@ -146,7 +154,8 @@ escludi_firmware() {
 # una cartella di staging) e che modules.alias non sia vuoto. Stampa i numeri.
 prova_depmod() {
     local dir=$1 depmod staging nalias
-    depmod=$LAVORO/aosp/out/host/linux-x86/bin/depmod
+    depmod=$USCITA_AOSP/host/linux-x86/bin/depmod
+    [ -x "$depmod" ] || depmod=$LAVORO/aosp/out/host/linux-x86/bin/depmod
     [ -x "$depmod" ] || depmod=$(command -v depmod)
     staging=$(mktemp -d "$LAVORO/lavoro/prepara-depmod.XXXXXX")
     mkdir -p "$staging/lib/modules/0.0"
@@ -232,19 +241,24 @@ lavoratore() {
         # AOSP ha gia' dei moduli prebuilt_firmware (external/linux-firmware, un sottoinsieme scelto
         # da Google per le macchine comuni): i loro file escono da questa lista (kati rifiuta due
         # regole per lo stesso file) e i moduli si aggiungono a PRODUCT_PACKAGES (firmware.moduli-aosp).
-        python3 -I - "$LAVORO/aosp" "$DEST/firmware.tutti" "$DEST/firmware.moduli-aosp" "$DEST/firmware.di-aosp" <<'PYEOF'
+        python3 -I - "$LAVORO/aosp" "$DEST/firmware.tutti" "$DEST/firmware.moduli-aosp" "$DEST/firmware.di-aosp" "$USCITA_AOSP" <<'PYEOF'
 import glob, re, sys
-radice, tutti, out_moduli, out_file = sys.argv[1:5]
+radice, tutti, out_moduli, out_file, uscita = sys.argv[1:6]
 moduli, file_aosp = [], set()
 # destinazioni che i moduli Soong installano in vendor/firmware (alcune hanno un nome diverso
-# dal file sorgente, come gli alias di iwlwifi): fonte piu' sicura, esiste dopo una prima
-# configurazione dell'albero; in mancanza, solo i percorsi dei sorgenti dai file Android.bp.
-for mk in glob.glob(radice + "/out/soong/installs-*.mk"):
+# dal file sorgente, come gli alias di iwlwifi): se la cartella di uscita esiste; in ogni caso si
+# leggono anche i sorgenti dai file Android.bp (srcs e installed_location), cosi' il risultato non
+# dipende dall'esistenza di una build precedente (provato: stesso elenco con e senza installs-*.mk).
+for mk in glob.glob(uscita + "/soong/installs-*.mk"):
     for riga in open(mk, errors="replace"):
-        m = re.match(r"out/target/product/[^/]+/vendor/firmware/(.+?):", riga)
+        m = re.match(r"[^/]+/target/product/[^/]+/vendor/firmware/(.+?):", riga)
         if m:
             file_aosp.add(m.group(1))
 for bp in sorted(glob.glob(radice + "/external/linux-firmware/*/Android.bp")):
+    # destinazioni dichiarate da moduli install_symlink / prebuilt_firmware con "installed_location":
+    # gli alias di iwlwifi, rtl_bt/rtl8822cu_config.bin, ...: senza questa riga, in un albero mai compilato
+    # (nessun installs-*.mk) l'elenco di quello che AOSP installa gia' sarebbe incompleto
+    file_aosp.update(re.findall(r'installed_location:\s*"firmware/([^"]+)"', open(bp).read()))
     for blocco in re.findall(r"prebuilt_firmware\s*\{(.*?)\n\}", open(bp).read(), re.S):
         m = re.search(r'name:\s*"([^"]+)"', blocco)
         srcs = re.search(r"srcs:\s*\[(.*?)\]", blocco, re.S)
