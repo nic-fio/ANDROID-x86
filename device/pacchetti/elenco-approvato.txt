@@ -160,3 +160,4 @@ eccezione SENZA-SORGENTE lib:vulkan.*.so        # driver Vulkan di Mesa (ANV, RA
 eccezione SENZA-SORGENTE lib:libc++.so          # runtime C++ di LLVM, parte della toolchain di AOSP (prebuilts/clang), sorgenti aperti
 eccezione SENZA-SORGENTE lib:libclang_rt.*.so   # runtime dei sanitizer di LLVM (build userdebug), toolchain di AOSP, sorgenti aperti
 eccezione SENZA-SORGENTE lib:libstd.dylib.so    # libreria standard di Rust, toolchain di AOSP (prebuilts/rust-toolchain), sorgenti aperti
+apk:chuwi_overlay_framework                        # overlay del framework nostro (device/overlay-sistema): barra di navigazione
