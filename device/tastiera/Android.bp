@@ -1,0 +1,26 @@
+// Tasto Esc come "indietro" (richiesta dell'utente). In Android 17 Generic.kcm e Virtual.kcm hanno
+// "key ESCAPE { base: none ... }": Esc non fa nulla se l'app non lo gestisce. Qui si generano le
+// stesse due mappe con la sola riga cambiata (base: fallback BACK) e si installano in
+// /vendor/usr/keychars, che il sistema di input cerca prima di /system/usr/keychars: vale per ogni
+// tastiera (fisica, Bluetooth, virtuale di scrcpy e di "input keyevent"). Vedi gen-kcm.sh.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+genrule {
+    name: "chuwi_keychars_esc_indietro_gen",
+    srcs: [":keychars_test_data"],
+    tools: ["validatekeymaps"],
+    tool_files: ["gen-kcm.sh"],
+    out: [
+        "Generic.kcm",
+        "Virtual.kcm",
+    ],
+    cmd: "$(location gen-kcm.sh) $(location validatekeymaps) $$(dirname $(location Generic.kcm)) $(in)",
+}
+
+prebuilt_usr_keychars {
+    name: "chuwi_keychars_esc_indietro",
+    srcs: [":chuwi_keychars_esc_indietro_gen"],
+    vendor: true,
+}

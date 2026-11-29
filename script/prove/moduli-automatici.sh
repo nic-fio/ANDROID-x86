@@ -116,6 +116,13 @@ prova_caso() {
         return 0
     fi
 
+    # le letture di /vendor e di dmesg si fanno da root: con SELinux in enforcing la shell di adb non
+    # puo' leggere i file di /vendor (neverallow di AOSP) e un controllo "il file non c'e'" sarebbe
+    # un falso positivo
+    timeout 40 "$ADB" -s "$SERIALE_ADB" root >/dev/null 2>&1 || true
+    timeout 40 "$ADB" connect "$SERIALE_ADB" >/dev/null 2>&1 || true
+    timeout 40 "$ADB" -s "$SERIALE_ADB" wait-for-device >/dev/null 2>&1 || true
+
     # 1. moduli caricati e non caricati
     moduli=$(adb_sh cat /proc/modules | cut -d' ' -f1)
     echo "  moduli caricati: $(echo "$moduli" | wc -l)"

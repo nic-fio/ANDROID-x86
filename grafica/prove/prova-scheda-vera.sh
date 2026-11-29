@@ -117,7 +117,8 @@ grep -v " adbd " "$D/logcat.txt" | grep -E "$EVENTI" | cut -c1-200 | head -8 || 
 echo "avc denied distinti (ultimi in $D/avc.txt): $(grep -c 'avc: *denied' "$D/logcat.txt" || true) righe"
 python3 -I "$(dirname "$(readlink -f "$0")")/avc-unici.py" "$D/logcat.txt" >"$D/avc-dettaglio.txt" 2>/dev/null || true
 echo "SELinux $SELINUX: rifiuti che bloccano (permissive=0): $(grep -c '^BLOCCA' "$D/avc-dettaglio.txt" || true) voci (dettaglio in $D/avc-dettaglio.txt)"
-GRAF=$(grep '^BLOCCA' "$D/avc-dettaglio.txt" | grep -E 'gpu_device|sysfs_gpu|sysfs_backlight|vendor_chuwi|chuwi_gpu_scelta|hal_graphics|same_process_hal_file' || true)
+# la shell di adb che mappa le aree delle proprieta' (getprop) e' rumore di AOSP, non un problema
+GRAF=$( (grep '^BLOCCA' "$D/avc-dettaglio.txt" | grep -v '^BLOCCA  *shell ' | grep -E 'gpu_device|sysfs_gpu|sysfs_backlight|vendor_chuwi|chuwi_gpu_scelta|hal_graphics|same_process_hal_file') || true)
 if [ -n "$GRAF" ]; then
     echo "$GRAF" | cut -c1-200 | head -8
     problema "rifiuti SELinux (enforcing) su tipi della grafica"
