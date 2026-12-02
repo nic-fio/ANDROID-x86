@@ -8,12 +8,14 @@
  *   1. trova la chiavetta: la partizione con PARTUUID = androidboot.boot_part_uuid (la ESP), il
  *      disco che la contiene e le partizioni sorelle per nome GPT (nessun nome di dispositivo fisso);
  *   2. sceglie la modalita' (auto = RAM se MemTotal >= somma delle partizioni di sistema + margine);
- *   3. RAM: copia le partizioni erofs in file su tmpfs (montati via loop); chiavetta: le usa dalla chiavetta;
- *      monta erofs (sola lettura) su /system /vendor /product /system_ext /system_dlkm;
- *   4. metadata: copia della partizione "metadata" (ext4 gia' formattato) in un file su tmpfs, montata via loop su /metadata;
- *   5. userdata: una zram (compressa, in RAM), nel fstab della live;
- *   6. monta sopra /vendor/etc/fstab.<hardware> un fstab della live (senza voci first_stage_mount:
- *      il primo stadio non monta nulla, lo abbiamo gia' fatto noi; con userdata su zram1) e passa a /init.android.
+ *   3. RAM: copia le partizioni erofs in file su tmpfs, collegati a loop device; chiavetta: usa le
+ *      partizioni della chiavetta. In ogni caso prepara per ciascuna un nodo di blocco in /postinstall/dev;
+ *   4. metadata: copia della partizione "metadata" (ext4 gia' formattato) in un file su tmpfs, montata
+ *      via loop su /metadata;
+ *   5. userdata: una zram (compressa, in RAM) che device/live/live.rc collega a by-name/userdata;
+ *   6. scrive il fstab del primo stadio (/first_stage_ramdisk/fstab.<hw>) con le sole voci
+ *      first_stage_mount di system, vendor, product, system_ext, system_dlkm che puntano a quei nodi:
+ *      il primo stadio di Android le monta e passa a system come radice. Poi passa a /init.android.
  * Nessun disco interno viene toccato: si guardano solo i dischi che contengono la ESP.
  * Un errore con "chuwi.live=" presente: messaggio su console e /dev/kmsg, pausa di 60 s, riavvio.
  * Si compila statico (gcc -static); vedere live/costruisci-stadio-zero.sh.
@@ -56,7 +58,10 @@
 static const char *const PARTI[] = {"system", "vendor", "product", "system_ext", "system_dlkm"};
 #define NPARTI (sizeof(PARTI) / sizeof(PARTI[0]))
 #define PARTE_METADATA "metadata"
-#define RAM_DIR "/live-ram"
+/* Punto di mount del tmpfs della live: deve esistere gia' nell'immagine di system (la radice di
+ * system "as root" ha /postinstall, inutilizzato su un dispositivo senza A/B) perche' il primo stadio
+ * di Android sposta li' tutti i mount quando passa a system come radice. */
+#define RAM_DIR "/postinstall"
 
 static int kmsg_fd = -1;
 static int chuwi_live = 0; /* "chuwi.live=" presente: gli errori sono fatali (pausa e riavvio) */
@@ -323,7 +328,7 @@ static void aspetta_nodo(const char *p)
 
 int main(int argc, char **argv)
 {
-    char cmdline[4096], modo[32] = "auto", uuid[128] = "";
+    char cmdline[4096], modo[32] = "auto", uuid[128] = "", val[64];
     char esp[64], disco[64], dev[NPARTI][64], devmeta[64], p[PATH_MAX], q[PATH_MAX];
     unsigned long long dim[NPARTI], somma = 0, memkib, soglia, dmeta;
     int ram, i, id;
@@ -422,50 +427,53 @@ int main(int argc, char **argv)
     logm(6, "metadata montata da %s", q);
 
     /* 4. sistema */
+    /* Le partizioni di sistema non le monta lo stadio zero: lo fa il primo stadio di Android, che
+     * monta system su /system e poi passa a system come radice (SwitchRoot: system.img e' "system as
+     * root"). Qui gli si prepara tutto: in ogni caso un NODO DI BLOCCO in RAM_DIR/dev/<nome>, che il
+     * fstab indica come sorgente (il primo stadio vuole in /dev solo i dischi della ESP per boot_part_uuid,
+     * quindi un percorso in /dev non andrebbe bene; un nodo altrove si': e' solo un mount di un
+     * dispositivo a blocchi). In modalita' ram il nodo e' un loop device sul file copiato in tmpfs
+     * (il montaggio erofs "file-backed" non funziona su tmpfs: ENOTBLK, niente read_folio); in
+     * modalita' chiavetta e' la partizione stessa (stessi numeri major:minor). */
+    snprintf(p, sizeof p, "%s/dev", RAM_DIR);
+    mkdir(p, 0755);
     for (i = 0; i < (int)NPARTI; i++) {
-        char mp[64], src[PATH_MAX];
-        snprintf(mp, sizeof mp, "/%s", PARTI[i]);
-        mkdir(mp, 0755);
+        char src[PATH_MAX], nodo[PATH_MAX];
+        unsigned maj, min;
+        snprintf(nodo, sizeof nodo, "%s/dev/%s", RAM_DIR, PARTI[i]);
         if (ram) {
+            char lp[64];
             snprintf(src, sizeof src, RAM_DIR "/%s.img", PARTI[i]);
             snprintf(p, sizeof p, "/dev/%s", dev[i]);
             logm(6, "copia di %s in RAM (%llu MiB)", PARTI[i], dim[i] >> 20);
             if (copia(p, src, dim[i])) fatale("copia di %s in RAM", PARTI[i]);
-        } else {
-            snprintf(src, sizeof src, "/dev/%s", dev[i]);
-        }
-        /* In RAM il sorgente e' un file su tmpfs: serve un loop device (il montaggio erofs "file-backed"
-         * non funziona su tmpfs: ENOTBLK, il file non ha read_folio). */
-        if (ram) {
-            char lp[64];
             if (loop_collega(src, lp, sizeof lp, 1)) fatale("collegamento di %s a un loop device", src);
-            snprintf(src, sizeof src, "%s", lp);
+            maj = 7;
+            min = (unsigned)atoi(lp + strlen("/dev/loop"));
+        } else {
+            snprintf(p, sizeof p, "/sys/class/block/%s/dev", dev[i]);
+            if (leggi_file(p, val, sizeof val) || sscanf(val, "%u:%u", &maj, &min) != 2) fatale("numeri del dispositivo di %s", dev[i]);
         }
-        if (mount(src, mp, "erofs", MS_RDONLY, NULL)) fatale("mount di %s su %s (erofs)", src, mp);
-        logm(6, "montato %s su %s", src, mp);
+        if (mknod(nodo, S_IFBLK | 0600, makedev(maj, min))) fatale("creazione del nodo %s", nodo);
+        logm(6, "%s: nodo %s = %u:%u (%s)", PARTI[i], nodo, maj, min, ram ? "copia in RAM" : dev[i]);
     }
 
-    /* 5. fstab. Il primo stadio di Android cerca il fstab in /vendor/etc/ PRIMA che in
-     * /first_stage_ramdisk/: ora che /vendor e' montato troverebbe quello del disco (super, by-name).
-     * Si monta quindi sopra /vendor/etc/fstab.<hardware> (bind, il file esiste) un fstab della live:
-     * nessuna voce first_stage_mount (il primo stadio salta il mount, first_stage_mount.cpp) e,
-     * per il secondo stadio, solo userdata (zram1) e lo swap su zram0. Vale anche per chi lo legge
-     * dopo (vold, fsck, ...). Gli altri punti di mount sono gia' montati da noi. */
+    /* 5. fstab del primo stadio (/first_stage_ramdisk/fstab.<hardware>, e' quello che legge): una voce
+     * first_stage_mount per partizione di sistema, con il nodo preparato sopra. userdata e swap li
+     * vede solo il secondo stadio (fstab del vendor, vedi device/live/live.rc). */
     {
         char hw[64] = "chuwiandroid", dst[PATH_MAX];
         FILE *f;
         param(cmdline, "androidboot.hardware", hw, sizeof hw);
-        snprintf(dst, sizeof dst, "/vendor/etc/fstab.%s", hw);
-        f = fopen(RAM_DIR "/fstab", "w");
-        if (!f) fatale("scrittura del fstab della live");
-        fputs("# fstab della live, scritto dallo stadio zero (live/stadio-zero/chuwi-live-init.c).\n"
-              "# system, vendor, product, system_ext, system_dlkm e metadata li ha montati lo stadio zero.\n"
-              "# <src>  <mnt_point>  <type>  <mnt_flags and options>  <fs_mgr_flags>\n"
-              "/dev/block/zram1  /data  ext4  noatime,nosuid,nodev,errors=remount-ro  wait,check,quota,formattable\n"
-              "/dev/block/zram0  none  swap  defaults  zramsize=50%\n", f);
+        snprintf(dst, sizeof dst, "/first_stage_ramdisk/fstab.%s", hw);
+        f = fopen(dst, "w");
+        if (!f) fatale("scrittura di %s", dst);
+        fputs("# fstab del primo stadio della live, scritto dallo stadio zero (live/stadio-zero/chuwi-live-init.c).\n"
+              "# <src>  <mnt_point>  <type>  <mnt_flags and options>  <fs_mgr_flags>\n", f);
+        for (i = 0; i < (int)NPARTI; i++)
+            fprintf(f, RAM_DIR "/dev/%s  /%s  erofs  ro  first_stage_mount\n", PARTI[i], PARTI[i]);
         fclose(f);
-        if (mount(RAM_DIR "/fstab", dst, NULL, MS_BIND, NULL)) fatale("bind del fstab della live su %s", dst);
-        logm(6, "fstab della live montato su %s", dst);
+        logm(6, "fstab del primo stadio scritto in %s", dst);
     }
     logm(6, "stadio zero finito, passo all'init di Android");
     if (kmsg_fd >= 0) close(kmsg_fd);
