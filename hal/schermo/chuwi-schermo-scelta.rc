@@ -1,0 +1,27 @@
+# Scelta di densita' e orientamento dello schermo all'avvio (binario 2-E). Vedi hal/schermo/LEGGIMI.md.
+#
+# Il servizio legge da DRM (ioctl su /dev/dri/cardN) il primo schermo collegato (di preferenza
+# interno), ne ricava densita' e orientamento di base dai dati dichiarati e imposta
+# vendor.chuwi.schermo.*; qui init le copia nelle proprieta' che SurfaceFlinger e il framework
+# leggono. Va fatto in "init", prima di zygote: DisplayMetrics legge ro.sf.lcd_density quando la
+# classe viene caricata (preload di zygote) e SurfaceFlinger alla partenza.
+
+service chuwi_schermo_scelta /vendor/bin/chuwi-schermo-scelta
+    user system
+    group system graphics
+    oneshot
+    disabled
+
+# exec_start ferma init finche' il servizio non ha finito (al piu' l'attesa di uno schermo
+# collegato, 6 s, piu' 0,3 s di assestamento): senza schermo si procede con 160 e orientamento 0.
+# Il servizio imposta sempre densita', orientamento e ignora_hwc, quindi nessun valore e' vuoto.
+# Le ro.* si scrivono una volta sola, qui. Questa regola viene dopo quella di chuwi-gpu-scelta
+# (ordine alfabetico dei file .rc di /vendor/etc/init): le schede DRM sono gia' comparse e stabili.
+on init
+    exec_start chuwi_schermo_scelta
+    setprop ro.sf.lcd_density ${vendor.chuwi.schermo.densita}
+    setprop ro.surface_flinger.primary_display_orientation ${vendor.chuwi.schermo.orientamento}
+    # 1 solo quando il kernel non dichiara l'orientamento di un pannello verticale (o la riga di
+    # comando forza la rotazione): SurfaceFlinger ignora allora il valore di drm_hwcomposer
+    # (sempre "normale") e usa la proprieta' qui sopra. Letta alla partenza di SurfaceFlinger.
+    setprop debug.sf.ignore_hwc_physical_display_orientation ${vendor.chuwi.schermo.ignora_hwc}

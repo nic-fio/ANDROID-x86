@@ -1,0 +1,5 @@
+# Le regole rc del componente (chuwi-schermo-scelta.rc) girano nel dominio vendor_init: leggono
+# vendor.chuwi.schermo.* (scritte dal servizio). Scrivono ro.sf.lcd_density e
+# ro.surface_flinger.primary_display_orientation (surfaceflinger_prop, proprieta' di sistema
+# configurabili dal vendor) e debug.sf.* (debug_prop, come fa gia' la grafica).
+get_prop(vendor_init, vendor_chuwi_schermo_prop)

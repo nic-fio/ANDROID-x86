@@ -1,0 +1,4 @@
+# Proprieta' di schermo e tocco. Vedi property_contexts.
+# vendor.chuwi.schermo.*: scritte dal servizio di scelta, lette da init; "public" perche' le legga
+# anche la shell di adb sulle build debuggable (prove, diagnosi): non c'e' nulla di riservato.
+vendor_public_prop(vendor_chuwi_schermo_prop)
