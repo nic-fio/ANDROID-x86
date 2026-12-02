@@ -12,6 +12,7 @@ LAVORO=/media/CHUWI-ANDROID
 AOSP=$LAVORO/aosp
 LOG=${CREA_IMMAGINE_LOG:-$LAVORO/log}
 NOME=crea-immagine
+DIR=$(dirname "$(readlink -f "$0")")
 STATO=$LOG/$NOME.stato
 BOOTLOADER_PREDEFINITO=/usr/lib/systemd/boot/efi/systemd-bootx64.efi
 MIB=1048576
@@ -72,6 +73,9 @@ Opzionali:
                     pacchetto Debian systemd-boot-efi)
   --titolo TESTO    titolo della voce di menu (predefinito: CHUWI-ANDROID)
   --timeout SEC     attesa del menu in secondi (predefinito: 3)
+  --menu            al posto della sola voce predefinita, il menu di avvio di avvio/menu/ (voci.conf):
+                    CHUWI-ANDROID, in RAM, dalla chiavetta, con diagnosi; ognuna aggiunge il suo
+                    parametro (chuwi.live=..., chuwi.diagnosi=1) in coda ai parametri del kernel
   --esp-mib N       dimensione della partizione EFI (predefinito: contenuto + 32 MiB, min 64)
   --uuid-esp UUID   UUID della partizione EFI (predefinito: casuale)
   -h, --help        mostra questo aiuto
@@ -118,6 +122,7 @@ hardware=""
 bootloader=$BOOTLOADER_PREDEFINITO
 titolo="CHUWI-ANDROID"
 timeout_menu=3
+menu=0
 esp_mib=""
 uuid_esp=""
 
@@ -128,6 +133,7 @@ while [ $# -gt 0 ]; do
             if [ -r "$STATO" ]; then cat "$STATO"; else echo "nessuna esecuzione registrata"; fi
             exit 0
             ;;
+        --menu) menu=1; shift ;;
         --kernel | --initrd | --super | --out | --vbmeta | --parte | --cmdline | --hardware | \
             --bootloader | --titolo | --timeout | --esp-mib | --uuid-esp)
             [ $# -ge 2 ] || errore_uso "manca il valore dopo $1"
@@ -164,6 +170,7 @@ done
 [ -z "$hardware" ] || [[ "$hardware" =~ ^[A-Za-z0-9_.-]+$ ]] || errore_uso "--hardware non valido: $hardware"
 case "$titolo" in *[$'\n\r']*) errore_uso "--titolo non puo' contenere a capo" ;; esac
 
+[ "$menu" -eq 0 ] || [ -x "$DIR/menu/genera-menu.sh" ] || errore_uso "--menu: manca $DIR/menu/genera-menu.sh"
 [ -d "$LOG" ] || { echo "crea-immagine.sh: cartella $LOG non trovata (lanciare dopo-riavvio.sh)" >&2; exit 1; }
 data=$(date +%F-%H%M%S)
 REG=$LOG/$NOME-$data.log
@@ -417,23 +424,33 @@ say "Partizione EFI: FAT32, $cluster cluster da $((bpb_spc * 512)) byte"
 # Configurazione di systemd-boot (file di testo).
 motivo="scrittura della configurazione di systemd-boot non riuscita"
 mkdir -p "$tmp_dir/loader/entries"
-{
-    echo "default android.conf"
-    echo "timeout $timeout_menu"
-    echo "editor yes"
-} >"$tmp_dir/loader/loader.conf"
-{
-    echo "title   $titolo"
-    echo "linux   /android/bzImage"
-    echo "initrd  /android/ramdisk.img"
-    echo "options $cmdline"
-} >"$tmp_dir/loader/entries/android.conf"
+if [ "$menu" -eq 1 ]; then
+    # Menu: una voce per riga di avvio/menu/voci.conf (la prima e' android.conf, la predefinita).
+    motivo="genera-menu.sh non e' riuscito (vedere il registro)"
+    voci_menu=$(bash "$DIR/menu/genera-menu.sh" --out "$tmp_dir" --cmdline "$cmdline" --titolo "$titolo" \
+        --timeout "$timeout_menu" 2>>"$REG")
+else
+    voci_menu="android.conf"
+    {
+        echo "default android.conf"
+        echo "timeout $timeout_menu"
+        echo "editor yes"
+    } >"$tmp_dir/loader/loader.conf"
+    {
+        echo "title   $titolo"
+        echo "linux   /android/bzImage"
+        echo "initrd  /android/ramdisk.img"
+        echo "options $cmdline"
+    } >"$tmp_dir/loader/entries/android.conf"
+fi
 
 motivo="copia dei file nella partizione EFI non riuscita (vedere il registro)"
 MTOOLS_SKIP_CHECK=1 mmd -i "$mt" ::/EFI ::/EFI/BOOT ::/loader ::/loader/entries ::/android >>"$REG" 2>&1
 MTOOLS_SKIP_CHECK=1 mcopy -i "$mt" "$bootloader" ::/EFI/BOOT/BOOTX64.EFI >>"$REG" 2>&1
 MTOOLS_SKIP_CHECK=1 mcopy -i "$mt" "$tmp_dir/loader/loader.conf" ::/loader/loader.conf >>"$REG" 2>&1
-MTOOLS_SKIP_CHECK=1 mcopy -i "$mt" "$tmp_dir/loader/entries/android.conf" ::/loader/entries/android.conf >>"$REG" 2>&1
+for v in $voci_menu; do
+    MTOOLS_SKIP_CHECK=1 mcopy -i "$mt" "$tmp_dir/loader/entries/$v" "::/loader/entries/$v" >>"$REG" 2>&1
+done
 MTOOLS_SKIP_CHECK=1 mcopy -i "$mt" "$kernel" ::/android/bzImage >>"$REG" 2>&1
 # Le ramdisk si uniscono qui, byte per byte, in un solo file (come fa un bootloader Android) e non
 # con piu' righe "initrd" di systemd-boot: questo le separa con zeri di allineamento, e il
