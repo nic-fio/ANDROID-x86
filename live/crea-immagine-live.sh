@@ -16,7 +16,7 @@ PARTI_SISTEMA=(system vendor product system_ext system_dlkm)
 PARTI_EXTRA=()
 # Partizioni extra formattate ext4 qui (nome=MiB): chuwi-log e' la riserva dei registri della
 # diagnosi (binario 2-C, live/diagnosi/), cercata per nome GPT sul solo disco di avvio.
-PARTI_EXT4=(chuwi-log=128)
+PARTI_EXT4=(chuwi-log=512)
 
 usage() {
     cat <<'EOS'
