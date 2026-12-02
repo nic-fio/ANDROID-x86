@@ -8,7 +8,7 @@
  *   1. trova la chiavetta: la partizione con PARTUUID = androidboot.boot_part_uuid (la ESP), il
  *      disco che la contiene e le partizioni sorelle per nome GPT (nessun nome di dispositivo fisso);
  *   2. sceglie la modalita' (auto = RAM se MemTotal >= somma delle partizioni di sistema + margine);
- *   3. RAM: copia le partizioni erofs in file su tmpfs; chiavetta: le usa dalla chiavetta;
+ *   3. RAM: copia le partizioni erofs in file su tmpfs (montati via loop); chiavetta: le usa dalla chiavetta;
  *      monta erofs (sola lettura) su /system /vendor /product /system_ext /system_dlkm;
  *   4. metadata: copia della partizione "metadata" (ext4 gia' formattato) in un file su tmpfs, montata via loop su /metadata;
  *   5. userdata: una zram (compressa, in RAM) che live.rc collega a /dev/block/by-name/userdata;
@@ -294,7 +294,7 @@ static int nuova_zram(unsigned long long disksize, unsigned long long mem_limit,
 
 /* Collega il file a un loop device libero e ne scrive il percorso in dev. 0 = riuscito.
  * Serve a metadata: ext4 con blocchi da 1 KiB non si monta su zram (settore logico da 4 KiB). */
-static int loop_collega(const char *file, char *dev, size_t n)
+static int loop_collega(const char *file, char *dev, size_t n, int sola_lettura)
 {
     int ctl = open("/dev/loop-control", O_RDWR | O_CLOEXEC), nr, fd, lf;
     struct loop_config cfg;
@@ -305,10 +305,11 @@ static int loop_collega(const char *file, char *dev, size_t n)
     snprintf(dev, n, "/dev/loop%d", nr);
     for (lf = 0; lf < 100 && access(dev, F_OK); lf++) usleep(50000);
     fd = open(dev, O_RDWR | O_CLOEXEC);
-    lf = open(file, O_RDWR | O_CLOEXEC);
+    lf = open(file, sola_lettura ? O_RDONLY | O_CLOEXEC : O_RDWR | O_CLOEXEC);
     if (fd < 0 || lf < 0) return -1;
     memset(&cfg, 0, sizeof cfg);
     cfg.fd = lf;
+    if (sola_lettura) cfg.info.lo_flags = LO_FLAGS_READ_ONLY;
     if (ioctl(fd, LOOP_CONFIGURE, &cfg) < 0) return -1;
     close(lf);
     close(fd);
@@ -415,7 +416,7 @@ int main(int argc, char **argv)
     if (mount("tmpfs", RAM_DIR, "tmpfs", MS_NOSUID | MS_NODEV, q)) fatale("mount del tmpfs %s", RAM_DIR);
     snprintf(p, sizeof p, "/dev/%s", devmeta);
     if (copia(p, RAM_DIR "/metadata.img", dmeta)) fatale("copia di metadata in RAM");
-    if (loop_collega(RAM_DIR "/metadata.img", q, sizeof q)) fatale("collegamento di metadata a un loop device");
+    if (loop_collega(RAM_DIR "/metadata.img", q, sizeof q, 0)) fatale("collegamento di metadata a un loop device");
     mkdir("/metadata", 0755);
     if (mount(q, "/metadata", "ext4", MS_NOSUID | MS_NODEV | MS_NOATIME, NULL))
         fatale("mount di /metadata (ext4 da %s)", q);
@@ -434,7 +435,13 @@ int main(int argc, char **argv)
         } else {
             snprintf(src, sizeof src, "/dev/%s", dev[i]);
         }
-        /* erofs: con un file regolare come sorgente il kernel lo monta senza loop (file-backed) */
+        /* In RAM il sorgente e' un file su tmpfs: serve un loop device (il montaggio erofs "file-backed"
+         * non funziona su tmpfs: ENOTBLK, il file non ha read_folio). */
+        if (ram) {
+            char lp[64];
+            if (loop_collega(src, lp, sizeof lp, 1)) fatale("collegamento di %s a un loop device", src);
+            snprintf(src, sizeof src, "%s", lp);
+        }
         if (mount(src, mp, "erofs", MS_RDONLY, NULL)) fatale("mount di %s su %s (erofs)", src, mp);
         logm(6, "montato %s su %s", src, mp);
     }
