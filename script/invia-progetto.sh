@@ -12,7 +12,7 @@ DEST=/media/CHUWI-ANDROID/progetto
 # Cartelle inviate. NON si inviano (non sono ancora da integrare nell'albero AOSP, o non servono al server):
 # app/primo-avvio e app/browser (capitolo 4: sincronizza.sh li porterebbe in vendor/chuwiandroid e Soong li
 # leggerebbe), analisi/, prove/ (schermate) e i documenti. --tutto invia anche app/primo-avvio e app/browser.
-CARTELLE=(device grafica avvio patch-aosp script kernel)
+CARTELLE=(device grafica avvio patch-aosp script kernel live)
 APP=(prova-esc)
 
 usage() {
