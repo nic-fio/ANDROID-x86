@@ -1,0 +1,10 @@
+# Live (binario 2-A). userdata sta in RAM: lo stadio zero (live/stadio-zero/chuwi-live-init.c) crea
+# zram1 (zram0 e' lo swap di Android, vedi fstab) e la lascia vuota; Android la formatta ext4 al
+# primo mount come ha sempre fatto con userdata ("formattable" nel fstab). Il fstab chiede
+# /dev/block/by-name/userdata: qui lo si fa puntare a zram1. Se la chiavetta ha una partizione
+# "userdata" segnaposto (crea-immagine.sh ne mette sempre una), ueventd ne ha gia' fatto il link:
+# lo si toglie. Scatta solo se la riga di comando ha androidboot.chuwi_live=1 (la mette
+# live/crea-immagine-live.sh): sulle altre immagini la regola non fa nulla.
+on init && property:ro.boot.chuwi_live=1
+    rm /dev/block/by-name/userdata
+    symlink /dev/block/zram1 /dev/block/by-name/userdata

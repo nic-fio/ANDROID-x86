@@ -1,0 +1,432 @@
+/*
+ * CHUWI-ANDROID - "stadio zero" della live (binario 2-A).
+ *
+ * E' l'/init della ramdisk della live: gira prima dell'init di primo stadio di Android (che
+ * resta nella ramdisk come /init.android). Senza il parametro "chuwi.live=" nella riga di comando
+ * non fa nulla e passa subito la mano a /init.android (immagine non live: il nostro cpio e'
+ * innocuo). Con "chuwi.live=ram|chiavetta|auto":
+ *   1. trova la chiavetta: la partizione con PARTUUID = androidboot.boot_part_uuid (la ESP), il
+ *      disco che la contiene e le partizioni sorelle per nome GPT (nessun nome di dispositivo fisso);
+ *   2. sceglie la modalita' (auto = RAM se MemTotal >= somma delle partizioni di sistema + margine);
+ *   3. RAM: copia le partizioni erofs in file su tmpfs; chiavetta: le usa dalla chiavetta;
+ *      monta erofs (sola lettura) su /system /vendor /product /system_ext /system_dlkm;
+ *   4. metadata: copia della partizione "metadata" (ext4 gia' formattato) in una zram, montata su /metadata;
+ *   5. userdata: una zram (compressa, in RAM) che live.rc collega a /dev/block/by-name/userdata;
+ *   6. riscrive il fstab del primo stadio senza voci first_stage_mount (il primo stadio non monta
+ *      nulla: lo abbiamo gia' fatto noi) e passa a /init.android.
+ * Nessun disco interno viene toccato: si guardano solo i dischi che contengono la ESP.
+ * Un errore con "chuwi.live=" presente: messaggio su console e /dev/kmsg, pausa di 60 s, riavvio.
+ * Si compila statico (gcc -static); vedere live/costruisci-stadio-zero.sh.
+ */
+#define _GNU_SOURCE
+#include <ctype.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+/* Margine di "auto", in MiB: la RAM che deve restare libera oltre alle partizioni copiate.
+ * Android a riposo usa circa 1040 MiB (misura del capitolo 1: 1037 MiB); il resto e' lavoro di
+ * sistema e di app e userdata, che sta in RAM (zram, compressa). Con 3,0 GB di sistema la soglia
+ * di "auto" e' circa 5 GiB: 4 GB di RAM leggono dalla chiavetta, 6 GB e piu' copiano in RAM.
+ * Nessun numero legato a un modello di macchina: si cambia solo qui. */
+#define MARGINE_MIB 2048
+
+/* Parte della RAM data a userdata (zram): spazio virtuale e tetto di memoria realmente usata
+ * (il tetto fa dare "disco pieno" invece di far morire il sistema per memoria). */
+#define USERDATA_VIRTUALE_PERCENTO 75
+#define USERDATA_TETTO_PERCENTO 50
+
+#define ATTESA_CHIAVETTA_S 60
+#define PAUSA_ERRORE_S 60
+
+/* Partizioni di sistema (erofs): nome GPT = punto di mount. */
+static const char *const PARTI[] = {"system", "vendor", "product", "system_ext", "system_dlkm"};
+#define NPARTI (sizeof(PARTI) / sizeof(PARTI[0]))
+#define PARTE_METADATA "metadata"
+#define FSTAB_PRIMO_STADIO "/first_stage_ramdisk/fstab.chuwiandroid"
+#define RAM_DIR "/live-ram"
+
+static int kmsg_fd = -1;
+static int chuwi_live = 0; /* "chuwi.live=" presente: gli errori sono fatali (pausa e riavvio) */
+
+static void logm(int livello, const char *fmt, ...)
+{
+    char buf[512], riga[560];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    snprintf(riga, sizeof riga, "<%d>chuwi-live: %s\n", livello, buf);
+    fprintf(stderr, "chuwi-live: %s\n", buf);
+    if (kmsg_fd >= 0)
+        if (write(kmsg_fd, riga, strlen(riga)) < 0) { /* niente */ }
+}
+
+static void fatale(const char *fmt, ...)
+{
+    char buf[400];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    logm(3, "ERRORE: %s (errno: %s)", buf, strerror(errno));
+    logm(3, "la live non puo' partire: riavvio fra %d secondi", PAUSA_ERRORE_S);
+    sync();
+    sleep(PAUSA_ERRORE_S);
+    reboot(RB_AUTOBOOT);
+    for (;;) pause();
+}
+
+static int leggi_file(const char *percorso, char *buf, size_t n)
+{
+    int fd = open(percorso, O_RDONLY | O_CLOEXEC);
+    ssize_t r;
+    if (fd < 0) return -1;
+    r = read(fd, buf, n - 1);
+    close(fd);
+    if (r < 0) return -1;
+    buf[r] = 0;
+    return 0;
+}
+
+static int scrivi_file(const char *percorso, const char *testo)
+{
+    int fd = open(percorso, O_WRONLY | O_CLOEXEC);
+    ssize_t r;
+    if (fd < 0) return -1;
+    r = write(fd, testo, strlen(testo));
+    close(fd);
+    return r < 0 ? -1 : 0;
+}
+
+/* Valore di "chiave=" nella riga di comando (parola intera); vale l'ULTIMA occorrenza (il menu
+ * di avvio mette il proprio parametro in coda). 0 se assente. */
+static int param(const char *cmdline, const char *chiave, char *out, size_t n)
+{
+    size_t kl = strlen(chiave);
+    const char *p = cmdline;
+    int trovato = 0;
+    while (*p) {
+        while (*p == ' ' || *p == '\n') p++;
+        if (!strncmp(p, chiave, kl) && p[kl] == '=') {
+            size_t i = 0;
+            const char *v = p + kl + 1;
+            while (*v && *v != ' ' && *v != '\n' && i + 1 < n) out[i++] = *v++;
+            out[i] = 0;
+            trovato = 1;
+        }
+        while (*p && *p != ' ' && *p != '\n') p++;
+    }
+    return trovato;
+}
+
+static void passa_ad_android(char **argv)
+{
+    char *args[] = {"/init", NULL};
+    (void)argv;
+    umount("/dev");
+    umount("/sys");
+    umount("/proc");
+    execv("/init.android", args);
+    /* se anche questo fallisce non c'e' altro da fare */
+    fprintf(stderr, "chuwi-live: execv /init.android fallita: %s\n", strerror(errno));
+    sleep(PAUSA_ERRORE_S);
+    reboot(RB_AUTOBOOT);
+    for (;;) pause();
+}
+
+/* Cerca in /sys/class/block la partizione con PARTUUID dato (senza badare alle maiuscole);
+ * scrive il nome (es. sda1) in nome. 0 = trovata. */
+static int trova_partuuid(const char *uuid, char *nome, size_t n)
+{
+    DIR *d = opendir("/sys/class/block");
+    struct dirent *e;
+    int trovata = -1;
+    if (!d) return -1;
+    while ((e = readdir(d))) {
+        char p[PATH_MAX], buf[2048], *riga;
+        if (e->d_name[0] == '.') continue;
+        snprintf(p, sizeof p, "/sys/class/block/%s/uevent", e->d_name);
+        if (leggi_file(p, buf, sizeof buf)) continue;
+        for (riga = strtok(buf, "\n"); riga; riga = strtok(NULL, "\n"))
+            if (!strncmp(riga, "PARTUUID=", 9) && !strcasecmp(riga + 9, uuid)) {
+                snprintf(nome, n, "%.*s", (int)n - 1, e->d_name);
+                trovata = 0;
+            }
+        if (!trovata) break;
+    }
+    closedir(d);
+    return trovata;
+}
+
+/* Disco che contiene la partizione: dal collegamento simbolico in sysfs ".../block/<disco>/<parte>". */
+static int disco_di(const char *parte, char *disco, size_t n)
+{
+    char p[PATH_MAX], t[PATH_MAX], *s, *s2;
+    ssize_t r;
+    snprintf(p, sizeof p, "/sys/class/block/%s", parte);
+    r = readlink(p, t, sizeof t - 1);
+    if (r < 0) return -1;
+    t[r] = 0;
+    s = strrchr(t, '/');
+    if (!s) return -1;
+    *s = 0;
+    s2 = strrchr(t, '/');
+    snprintf(disco, n, "%.*s", (int)n - 1, s2 ? s2 + 1 : t);
+    return 0;
+}
+
+/* Nome del dispositivo (es. sda3) della partizione di nome GPT dato sul disco; 0 = trovata. */
+static int parte_per_nome(const char *disco, const char *nomegpt, char *dev, size_t n)
+{
+    char p[PATH_MAX];
+    DIR *d;
+    struct dirent *e;
+    int trovata = -1;
+    snprintf(p, sizeof p, "/sys/class/block/%s", disco);
+    d = opendir(p);
+    if (!d) return -1;
+    while ((e = readdir(d))) {
+        char u[PATH_MAX + 300], buf[2048], *riga;
+        if (strncmp(e->d_name, disco, strlen(disco))) continue;
+        snprintf(u, sizeof u, "%s/%s/uevent", p, e->d_name);
+        if (leggi_file(u, buf, sizeof buf)) continue;
+        for (riga = strtok(buf, "\n"); riga; riga = strtok(NULL, "\n"))
+            if (!strncmp(riga, "PARTNAME=", 9) && !strcmp(riga + 9, nomegpt)) {
+                snprintf(dev, n, "%.*s", (int)n - 1, e->d_name);
+                trovata = 0;
+            }
+        if (!trovata) break;
+    }
+    closedir(d);
+    return trovata;
+}
+
+static unsigned long long dimensione_byte(const char *dev)
+{
+    char p[PATH_MAX], buf[64];
+    snprintf(p, sizeof p, "/sys/class/block/%s/size", dev);
+    if (leggi_file(p, buf, sizeof buf)) return 0;
+    return strtoull(buf, NULL, 10) * 512ULL;
+}
+
+static unsigned long long memtotal_kib(void)
+{
+    char buf[4096], *p;
+    if (leggi_file("/proc/meminfo", buf, sizeof buf)) return 0;
+    p = strstr(buf, "MemTotal:");
+    return p ? strtoull(p + 9, NULL, 10) : 0;
+}
+
+/* Copia "dev" (nodo in /dev) nel file "dst" (su tmpfs). Lettura diretta (O_DIRECT) per non riempire
+ * la page cache della chiavetta; ripiego senza O_DIRECT + fadvise. */
+static int copia(const char *src, const char *dst, unsigned long long byte)
+{
+    const size_t BLK = 4u << 20;
+    void *buf = NULL;
+    int in = open(src, O_RDONLY | O_DIRECT | O_CLOEXEC), out, diretto = 1;
+    unsigned long long fatto = 0, ultimo = 0;
+    if (in < 0) {
+        diretto = 0;
+        in = open(src, O_RDONLY | O_CLOEXEC);
+    }
+    if (in < 0) return -1;
+    out = open(dst, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (out < 0) { close(in); return -1; }
+    if (posix_memalign(&buf, 4096, BLK)) { close(in); close(out); errno = ENOMEM; return -1; }
+    while (fatto < byte) {
+        size_t chiedi = byte - fatto < BLK ? (size_t)(byte - fatto) : BLK;
+        ssize_t r = read(in, buf, chiedi), w;
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) { free(buf); close(in); close(out); if (!r) errno = EIO; return -1; }
+        for (w = 0; w < r;) {
+            ssize_t k = write(out, (char *)buf + w, r - w);
+            if (k < 0 && errno == EINTR) continue;
+            if (k < 0) { free(buf); close(in); close(out); return -1; }
+            w += k;
+        }
+        fatto += r;
+        if (!diretto) posix_fadvise(in, 0, fatto, POSIX_FADV_DONTNEED);
+        if (fatto - ultimo >= (512ULL << 20)) {
+            logm(6, "  copiati %llu MiB di %llu", fatto >> 20, byte >> 20);
+            ultimo = fatto;
+        }
+    }
+    free(buf);
+    close(in);
+    close(out);
+    return 0;
+}
+
+/* Crea (hot_add) una zram e ne imposta algoritmo, dimensione e tetto di memoria. Restituisce
+ * il numero del dispositivo, o -1. */
+static int nuova_zram(unsigned long long disksize, unsigned long long mem_limit, const char *algo)
+{
+    char buf[64], p[PATH_MAX];
+    int id;
+    if (leggi_file("/sys/class/zram-control/hot_add", buf, sizeof buf)) return -1;
+    id = atoi(buf);
+    snprintf(p, sizeof p, "/sys/block/zram%d/comp_algorithm", id);
+    if (scrivi_file(p, algo)) logm(4, "zram%d: algoritmo %s non accettato, resta il predefinito", id, algo);
+    if (mem_limit) {
+        snprintf(p, sizeof p, "/sys/block/zram%d/mem_limit", id);
+        snprintf(buf, sizeof buf, "%llu", mem_limit);
+        if (scrivi_file(p, buf)) return -1;
+    }
+    snprintf(p, sizeof p, "/sys/block/zram%d/disksize", id);
+    snprintf(buf, sizeof buf, "%llu", disksize);
+    if (scrivi_file(p, buf)) return -1;
+    return id;
+}
+
+static void aspetta_nodo(const char *p)
+{
+    int i;
+    for (i = 0; i < 100 && access(p, F_OK); i++) usleep(50000);
+}
+
+int main(int argc, char **argv)
+{
+    char cmdline[4096], modo[32] = "auto", uuid[128] = "";
+    char esp[64], disco[64], dev[NPARTI][64], devmeta[64], p[PATH_MAX], q[PATH_MAX];
+    unsigned long long dim[NPARTI], somma = 0, memkib, soglia, dmeta;
+    int ram, i, id;
+    int attesa;
+    (void)argc;
+
+    mkdir("/proc", 0755);
+    mkdir("/sys", 0755);
+    mkdir("/dev", 0755);
+    mount("proc", "/proc", "proc", 0, NULL);
+    if (leggi_file("/proc/cmdline", cmdline, sizeof cmdline) || !param(cmdline, "chuwi.live", modo, sizeof modo)) {
+        /* immagine non live (o niente /proc): non si tocca nulla */
+        passa_ad_android(argv);
+    }
+    chuwi_live = 1;
+    mount("sysfs", "/sys", "sysfs", 0, NULL);
+    mount("devtmpfs", "/dev", "devtmpfs", 0, "mode=0755");
+    kmsg_fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
+    logm(6, "stadio zero avviato, chuwi.live=%s", modo);
+
+    if (strcmp(modo, "ram") && strcmp(modo, "chiavetta") && strcmp(modo, "auto")) {
+        logm(4, "valore di chuwi.live non valido (%s): uso auto", modo);
+        snprintf(modo, sizeof modo, "auto");
+    }
+    if (!param(cmdline, "androidboot.boot_part_uuid", uuid, sizeof uuid)) {
+        errno = ENOENT;
+        fatale("manca androidboot.boot_part_uuid nella riga di comando");
+    }
+
+    /* 1. la chiavetta: ESP, disco, partizioni sorelle (si aspetta che compaiano: USB e' lenta) */
+    for (attesa = 0; attesa < ATTESA_CHIAVETTA_S * 2; attesa++) {
+        int ok = 1;
+        if (trova_partuuid(uuid, esp, sizeof esp) || disco_di(esp, disco, sizeof disco)) { ok = 0; }
+        else {
+            for (i = 0; i < (int)NPARTI; i++)
+                if (parte_per_nome(disco, PARTI[i], dev[i], sizeof dev[i])) ok = 0;
+            if (parte_per_nome(disco, PARTE_METADATA, devmeta, sizeof devmeta)) ok = 0;
+        }
+        if (ok) break;
+        usleep(500000);
+    }
+    if (attesa >= ATTESA_CHIAVETTA_S * 2) {
+        errno = ENODEV;
+        fatale("chiavetta non trovata entro %d s (PARTUUID %s, o partizioni di sistema mancanti)", ATTESA_CHIAVETTA_S, uuid);
+    }
+    logm(6, "chiavetta: disco %s (ESP %s, PARTUUID %s)", disco, esp, uuid);
+    for (i = 0; i < (int)NPARTI; i++) {
+        dim[i] = dimensione_byte(dev[i]);
+        somma += dim[i];
+        snprintf(p, sizeof p, "/dev/%s", dev[i]);
+        aspetta_nodo(p);
+        logm(6, "  %s = %s, %llu MiB", PARTI[i], dev[i], dim[i] >> 20);
+    }
+    dmeta = dimensione_byte(devmeta);
+    snprintf(p, sizeof p, "/dev/%s", devmeta);
+    aspetta_nodo(p);
+
+    /* 2. modalita' */
+    memkib = memtotal_kib();
+    soglia = somma + ((unsigned long long)MARGINE_MIB << 20);
+    if (!strcmp(modo, "ram")) ram = 1;
+    else if (!strcmp(modo, "chiavetta")) ram = 0;
+    else ram = (memkib * 1024ULL >= soglia);
+    logm(6, "soglia di auto: MemTotal %llu MiB, partizioni di sistema %llu MiB, margine %d MiB, soglia %llu MiB: modalita' scelta = %s%s",
+         memkib >> 10, somma >> 20, MARGINE_MIB, soglia >> 20, ram ? "ram" : "chiavetta",
+         strcmp(modo, "auto") ? " (imposta dal parametro)" : " (auto)");
+    if (ram && memkib * 1024ULL < somma + (512ULL << 20)) {
+        errno = ENOMEM;
+        fatale("modalita' ram impossibile: MemTotal %llu MiB, servono almeno %llu MiB", memkib >> 10, (somma >> 20) + 512);
+    }
+
+    /* 3. userdata e metadata in zram. zram0 e' dello swap di Android (fstab): non lo tocchiamo.
+     * Ci serve che userdata sia zram1 (live.rc lo collega a by-name/userdata) e metadata zram2. */
+    if (access("/sys/block/zram0", F_OK)) {
+        id = nuova_zram(4096, 0, "lz4"); /* crea zram0 se mancasse, per non scalzare l'ordine */
+        (void)id;
+    }
+    {
+        unsigned long long mem = memkib * 1024ULL;
+        id = nuova_zram(mem / 100 * USERDATA_VIRTUALE_PERCENTO, mem / 100 * USERDATA_TETTO_PERCENTO, "zstd");
+        if (id != 1) { errno = EBUSY; fatale("userdata: attesa zram1, creata zram%d", id); }
+        logm(6, "userdata: zram1, %llu MiB virtuali, tetto %llu MiB di memoria", (mem / 100 * USERDATA_VIRTUALE_PERCENTO) >> 20,
+             (mem / 100 * USERDATA_TETTO_PERCENTO) >> 20);
+        id = nuova_zram(dmeta, 0, "lz4");
+        if (id != 2) { errno = EBUSY; fatale("metadata: attesa zram2, creata zram%d", id); }
+    }
+    snprintf(p, sizeof p, "/dev/%s", devmeta);
+    aspetta_nodo("/dev/zram2");
+    if (copia(p, "/dev/zram2", dmeta)) fatale("copia di metadata in zram2");
+    mkdir("/metadata", 0755);
+    if (mount("/dev/zram2", "/metadata", "ext4", MS_NOSUID | MS_NODEV | MS_NOATIME, NULL))
+        fatale("mount di /metadata (ext4 da zram2)");
+
+    /* 4. sistema */
+    if (ram) {
+        mkdir(RAM_DIR, 0700);
+        snprintf(q, sizeof q, "size=%lluM,mode=0700", (somma >> 20) + 64);
+        if (mount("tmpfs", RAM_DIR, "tmpfs", MS_NOSUID | MS_NODEV, q)) fatale("mount del tmpfs %s", RAM_DIR);
+    }
+    for (i = 0; i < (int)NPARTI; i++) {
+        char mp[64], src[PATH_MAX];
+        snprintf(mp, sizeof mp, "/%s", PARTI[i]);
+        mkdir(mp, 0755);
+        if (ram) {
+            snprintf(src, sizeof src, RAM_DIR "/%s.img", PARTI[i]);
+            snprintf(p, sizeof p, "/dev/%s", dev[i]);
+            logm(6, "copia di %s in RAM (%llu MiB)", PARTI[i], dim[i] >> 20);
+            if (copia(p, src, dim[i])) fatale("copia di %s in RAM", PARTI[i]);
+        } else {
+            snprintf(src, sizeof src, "/dev/%s", dev[i]);
+        }
+        /* erofs: con un file regolare come sorgente il kernel lo monta senza loop (file-backed) */
+        if (mount(src, mp, "erofs", MS_RDONLY, NULL)) fatale("mount di %s su %s (erofs)", src, mp);
+        logm(6, "montato %s su %s", src, mp);
+    }
+
+    /* 5. fstab del primo stadio: nessuna voce da montare (lo abbiamo fatto noi). Resta il solo
+     * swap su zram0 (non first_stage_mount) cosi' il file non e' vuoto. Vedi FirstStageMount. */
+    {
+        FILE *f = fopen(FSTAB_PRIMO_STADIO, "w");
+        if (!f) fatale("riscrittura di %s", FSTAB_PRIMO_STADIO);
+        fputs("# Scritto dallo stadio zero della live: system, vendor, product, system_ext, system_dlkm\n"
+              "# e metadata sono gia' montati; userdata e' una zram (vedi live.rc).\n"
+              "/dev/block/zram0  none  swap  defaults  zramsize=50%\n", f);
+        fclose(f);
+    }
+    logm(6, "stadio zero finito, passo all'init di Android");
+    if (kmsg_fd >= 0) close(kmsg_fd);
+    passa_ad_android(argv);
+    return 1;
+}
