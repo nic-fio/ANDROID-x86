@@ -73,7 +73,10 @@ avvia() {
         mon "sendkey shift" >/dev/null 2>&1 || true
         "$ADB" connect "$SER" >/dev/null 2>&1 || true
         if [ "$(adbq shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
-            say "[$nome] sys.boot_completed=1 dopo circa $t s"; return 0
+            say "[$nome] sys.boot_completed=1 dopo circa $t s"
+            # senza schermo il guest va in sospensione e adb tace: lo si tiene sveglio (come avvio-qemu.sh)
+            adbq shell "svc power stayon true; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard" >/dev/null 2>&1 || true
+            return 0
         fi
         grep -q 'chuwi-live: ERRORE' "$SERIALE" 2>/dev/null && { motivo="[$nome] errore dello stadio zero: $(grep 'chuwi-live: ERRORE' "$SERIALE" | head -1)"; return 1; }
         sleep 5; t=$((t + 6))
@@ -105,12 +108,15 @@ mon "device_del chiavetta" >>"$REG" 2>&1
 sleep 8
 mon "info usb" >"$RUN/info-usb.txt" 2>&1 || true
 if grep -q -i 'storage' "$RUN/info-usb.txt"; then motivo="[8GB] la chiavetta risulta ancora collegata"; exit 1; fi
-n1=$(adbq shell "cmd package list packages | wc -l" | tr -d '\r')
+mon "system_wakeup" >/dev/null 2>&1 || true
+n1=$(adbq shell "cmd package list packages | wc -l" | tr -d '\r' || true)
+[ -n "$n1" ] || { motivo="[8GB] dopo il distacco adb non risponde (pacchetti)"; exit 1; }
 adbq shell "ls /system/bin | wc -l; ls /vendor/firmware | wc -l; getprop sys.boot_completed" >"$RUN/dopo-distacco.txt" 2>&1 \
     || { motivo="[8GB] dopo il distacco adb non risponde"; exit 1; }
 adbq shell "am start -a android.settings.SETTINGS >/dev/null; sleep 5; dumpsys activity activities | grep -m1 -i 'topResumedActivity'" >>"$RUN/dopo-distacco.txt" 2>&1 || true
 sleep 20
-n2=$(adbq shell "cmd package list packages | wc -l" | tr -d '\r') || { motivo="[8GB] dopo 20 s adb non risponde"; exit 1; }
+n2=$(adbq shell "cmd package list packages | wc -l" | tr -d '\r' || true)
+[ -n "$n2" ] || { motivo="[8GB] dopo 20 s adb non risponde"; exit 1; }
 say "[8GB] dopo il distacco: pacchetti $n1/$n2; $(tr '\n\r' '  ' <"$RUN/dopo-distacco.txt")"
 [ "$n1" = "$n2" ] && [ "$n1" -gt 10 ] || { motivo="[8GB] dopo il distacco il sistema risponde in modo anomalo"; exit 1; }
 adbq shell "dmesg | grep -i -E 'I/O error|Buffer I/O|blk_update'" >"$RUN/errori-io.txt" 2>&1 || true
