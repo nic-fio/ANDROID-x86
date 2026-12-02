@@ -84,11 +84,11 @@ Check finale: ☑ completezza · ☑ ripetizione (con una riserva, vedi registro
 
 Check finale: ☑ completezza · ☑ ripetizione (con riserve, vedi registro) · ☑ regressione · ☑ chiusura — **capitolo chiuso il 2026-11-29**
 
-**Capitolo 2 — Live su chiavetta, primo avvio sul Chuwi** — validate 0 su 6
+**Capitolo 2 — Live su chiavetta, primo avvio sul Chuwi** — validate 1 su 6
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
-| 2.1 Immagine live | 2-A, 2-B, 2-F | ☐ | ☐ | ☐ |
+| 2.1 Immagine live | 2-A, 2-B, 2-F | ☑ | ☑ | ☑ |
 | 2.2 Canale di diagnosi | 2-C | ☐ | ☐ | ☐ |
 | 2.3 Primo avvio sul Chuwi | 2-D | ☐ | ☐ | ☐ |
 | 2.4 Grafica sul Chuwi | 1-F (correzioni) | — | — | ☐ |
@@ -111,7 +111,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
-**Capitolo 4 — Browser e app** — validate 0 su 6
+**Capitolo 4 — Browser e app** — validate 1 su 6
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
@@ -136,7 +136,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
-**Capitolo 6 — Chiusura della live** — validate 0 su 6
+**Capitolo 6 — Chiusura della live** — validate 1 su 6
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
@@ -724,6 +724,7 @@ Quattro binari insieme.
 | Binario 2-F (prova del disco intatto) | 2026-12-02 | superato | revisione APPROVATO; `script/prove/disco-intatto.sh` con l'immagine del capitolo 1 avviata da chiavetta USB virtuale e disco interno NVMe virtuale: `DISCO INTATTO: SI` a 8 GB (`log/disco-intatto-2026-12-02-222554.log`) e a 4 GB (`…-223410.log`); autoverifiche monta/byte/file → NO come atteso (`…-223053`, `…-223212`, `…-223307`); da rifare con la live del 2-A al gate 2.1; controllo dentro Android completo solo con root (build userdebug) |
 | Binario 2-D (scrittura della chiavetta) | 2026-12-02 | superato | revisione APPROVATO (controlli del disco letti riga per riga: solo disco intero rimovibile o USB, mai nvme/mmcblk, mai il disco di `/` né con montaggi fuori da /media, /run/media, /mnt o con swap; conferma col nome del dispositivo); `script/prove/prova-scrivi-chiavetta.sh` → SI, 46 controlli OK, rilanciata dalla sessione principale (`log/prova-scrivi-chiavetta-verifica.out`, registro `log/prova-scrivi-chiavetta-20261202-225203.log`); non provati su chiavetta vera: scrittura reale, sudo, `--elenca` (si vedranno alla 2.3) |
 | Binario 2-A (sistema in RAM) | 2026-12-02 | superato | proposta approvata dalla sessione principale, poi codice letto riga per riga (stadio zero in C come primo /init, innocuo senza `chuwi.live=`; `device/live/`: live.rc, sepolicy); `live/prove/prova-live.sh` → `LIVE: SI` (`log/prova-live-2026-12-02-233016.log`): 8 GB modalità RAM, chiavetta staccata con 81 pacchetti prima e dopo; 4 GB modalità chiavetta; `/data` su zram1, nessun disco montato, disco interno intatto; SELinux enforcing; unito a main (00c5c1d). Cambiamenti rispetto alla proposta: loop device invece del montaggio da file, dm lineari per vold, system montato dal primo stadio di Android |
+| 2.1 Immagine live | 2026-12-02 | superato | immagine live nuova (`lavoro/gate-2.1/live.img`, `log/gate-2.1-crea.out`) eseguita dal `meccanico`, controllo a campione della sessione principale: `prova-live.sh` → `LIVE: SI` (`log/prova-live-2026-12-02-233411.log`): 8 GB modalità ram (soglia 4924 MiB, MemTotal 7931), chiavetta staccata con `device_del`, 81/81 pacchetti dopo il distacco; 4 GB modalità chiavetta (MemTotal 3904); `disco-intatto.sh --live` → `DISCO INTATTO: SI` a 8 GB (`log/disco-intatto-2026-12-02-233546.log`) e a 4 GB (`…-233753.log`) |
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-29 — apertura del capitolo 2, fasi e gate riletti e confermati dall'utente senza ritocchi; precisata la 2.2: canale di diagnosi = tethering USB del telefono, più registri sulla chiavetta.
