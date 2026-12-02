@@ -19,7 +19,7 @@ PARTI_EXTRA=()
 usage() {
     cat <<'EOS'
 uso: crea-immagine-live.sh <cartella dei prodotti> <immagine di uscita> [opzioni]
-Opzioni: --console-seriale (console=ttyS0, per le prove), --cmdline TESTO (ripetibile),
+Opzioni: --console-seriale (console=ttyS0, per le prove), --selinux enforcing|permissive (solo diagnosi), --cmdline TESTO (ripetibile),
          --timeout SEC, --titolo TESTO, --bootloader FILE (passate a crea-immagine.sh).
 La cartella dei prodotti e' out/target/product/<nome>/ (servono kernel, ramdisk.img,
 vendor_ramdisk.img, system/vendor/product/system_ext/system_dlkm.img, super_empty.img).
@@ -30,10 +30,11 @@ una "super" segnaposto (crea-immagine.sh la richiede) e una "userdata" segnapost
 userdata vera sta in RAM (zram).
 EOS
 }
-prodotti=""; uscita=""; passa=(); extra=()
+prodotti=""; uscita=""; passa=(); extra=(); selinux=""
 while [ $# -gt 0 ]; do
     case "$1" in
         -h | --help) usage; exit 0 ;;
+        --selinux) selinux=$2; shift 2 ;;
         --console-seriale) extra+=(--cmdline console=ttyS0); shift ;;
         --cmdline | --timeout | --titolo | --bootloader) passa+=("$1" "$2"); shift 2 ;;
         -*) echo "opzione sconosciuta: $1" >&2; exit 2 ;;
@@ -60,6 +61,7 @@ if [ -f "$prodotti/kernel_cmdline.txt" ]; then
         case "$p" in
             androidboot.hardware=*) [ -n "$hardware" ] || hardware=${p#androidboot.hardware=} ;;
             androidboot.boot_part_uuid=*) ;;
+            androidboot.selinux=*) resto+=("androidboot.selinux=${selinux:-${p#androidboot.selinux=}}") ;;
             *) resto+=("$p") ;;
         esac
     done
