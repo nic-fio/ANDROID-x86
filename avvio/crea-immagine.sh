@@ -287,7 +287,7 @@ for p in "${parti[@]}"; do
     valore=${p#*=}
     motivo="--parte \"$p\" non valida: atteso NOME=FILE oppure NOME=MIB"
     [ "$nome" != "$p" ] && [ -n "$valore" ] || exit 1
-    [[ "$nome" =~ ^[a-z0-9_]{1,36}$ ]] || { motivo="nome di partizione non valido: \"$nome\" (minuscole, cifre, _)"; exit 1; }
+    [[ "$nome" =~ ^[a-z0-9_][a-z0-9_-]{0,35}$ ]] || { motivo="nome di partizione non valido: \"$nome\" (minuscole, cifre, _ e -, non all'inizio)"; exit 1; }
     if [ "$nome" = "esp" ] || [ "$nome" = "super" ] || { [ "$nome" = "vbmeta" ] && [ -n "$vbmeta" ]; }; then
         motivo="il nome di partizione \"$nome\" e' gia' riservato"
         exit 1
