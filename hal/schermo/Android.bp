@@ -1,0 +1,15 @@
+// Servizio di scelta di densita' e orientamento dello schermo (vedi schermo_scelta.c e LEGGIMI.md).
+// Dipende solo da libc e liblog; le intestazioni DRM sono quelle del kernel (uapi) gia' in libc.
+
+cc_binary {
+    name: "chuwi-schermo-scelta",
+    vendor: true,
+    srcs: ["schermo_scelta.c"],
+    shared_libs: ["liblog"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    init_rc: ["chuwi-schermo-scelta.rc"],
+}

@@ -1,0 +1,2 @@
+# Servizio di scelta di densita' e orientamento dello schermo
+/vendor/bin/chuwi-schermo-scelta                                            u:object_r:chuwi_schermo_scelta_exec:s0
