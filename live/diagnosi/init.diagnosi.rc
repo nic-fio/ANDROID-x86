@@ -8,10 +8,13 @@ on init
     mkdir /dev/chuwi-diag/riserva 0700 root root
     start chuwi_diag
 
-service chuwi_diag /vendor/bin/chuwi-diagnosi.sh
+# Tramite la shell di sistema: init non puo' eseguire direttamente un file vendor in un altro dominio.
+service chuwi_diag /system/bin/sh /vendor/bin/chuwi-diagnosi.sh
     class core
     user root
     group root
-    seclabel u:r:chuwi_diag:s0
+    # Dominio "su": solo nelle build userdebug/eng. In una build "user" init non riesce ad avviare il
+    # servizio e la diagnosi non c'e' (voluto: e' uno strumento di debug).
+    seclabel u:r:su:s0
     oneshot
     disabled

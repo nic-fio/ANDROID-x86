@@ -72,8 +72,15 @@ C3=$(comando_ninja vendor_sepolicy.cil_android_common.mapping)
 [ -n "$C1" ] && [ -n "$C2" ] && [ -n "$C3" ] || { echo "comandi di build della politica non trovati" >&2; exit 1; }
 # nostri .te, in ordine; i percorsi dei risultati vanno nella cartella di lavoro
 cp "$COMP/sepolicy/chuwi_diag.te" "$LAV/chuwi_diag.te"
-C1=${C1//"$I/vendor_sepolicy.conf/android_common/newline system/sepolicy/reqd_mask/roles_decl"/"$I/vendor_sepolicy.conf/android_common/newline $LAV/chuwi_diag.te $I/vendor_sepolicy.conf/android_common/newline system/sepolicy/reqd_mask/roles_decl"}
-[ "$C1" != "$(comando_ninja vendor_sepolicy.conf_android_common.conf)" ] || { echo "punto d'innesto dei .te non trovato nel comando" >&2; exit 1; }
+# Se la build integrata include gia' il nostro .te (componente in vendor/chuwiandroid/diagnosi) lo si
+# sostituisce con questa copia; altrimenti lo si inserisce prima delle dichiarazioni dei ruoli.
+GIA=vendor/chuwiandroid/diagnosi/sepolicy/chuwi_diag.te
+if [[ "$C1" == *"$GIA"* ]]; then
+    C1=${C1//"$GIA"/"$LAV/chuwi_diag.te"}
+else
+    C1=${C1//"$I/vendor_sepolicy.conf/android_common/newline system/sepolicy/reqd_mask/roles_decl"/"$I/vendor_sepolicy.conf/android_common/newline $LAV/chuwi_diag.te $I/vendor_sepolicy.conf/android_common/newline system/sepolicy/reqd_mask/roles_decl"}
+    [[ "$C1" == *"$LAV/chuwi_diag.te"* ]] || { echo "punto d'innesto dei .te non trovato nel comando" >&2; exit 1; }
+fi
 sub() { # sostituisce i percorsi dei risultati intermedi con quelli della cartella di lavoro
     local s=$1
     s=${s//"$I/vendor_sepolicy.conf/android_common/newline"/"$NL"}
