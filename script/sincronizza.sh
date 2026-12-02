@@ -25,6 +25,7 @@ Copia con rsync dal progetto ai sorgenti AOSP (cartella-progetto predefinita:
   device/               ->  aosp/device/chuwiandroid/x86_64/
   grafica/  avvio/  patch-aosp/  ->  aosp/vendor/chuwiandroid/grafica/, .../avvio/ e .../patch-aosp/
   hal/<nome>/           ->  aosp/vendor/chuwiandroid/<nome>/
+  live/diagnosi/        ->  aosp/vendor/chuwiandroid/diagnosi/
   app/<nome>/           ->  aosp/vendor/chuwiandroid/<nome>/
   script/               ->  /media/CHUWI-ANDROID/script/   (da cui si lanciano gli script di build e prova)
   script/dopo-riavvio.sh ->  /media/CHUWI-ANDROID/dopo-riavvio.sh
@@ -97,6 +98,10 @@ elenca() {
             aggiungi "$progetto/$nome" "$DEST_VENDOR/$nome" "$nome/"
         fi
     done
+    # Componente di diagnosi della live (binario 2-C): live/diagnosi/ -> vendor/chuwiandroid/diagnosi/.
+    if [ -d "$progetto/live/diagnosi" ]; then
+        aggiungi "$progetto/live/diagnosi" "$DEST_VENDOR/diagnosi" "live/diagnosi/"
+    fi
     for cartella in "$progetto"/hal/*/ "$progetto"/app/*/; do
         [ -d "$cartella" ] || continue
         cartella=${cartella%/}

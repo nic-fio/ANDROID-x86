@@ -12,9 +12,11 @@ LOG=${CREA_IMMAGINE_LOG:-$LAVORO/log}
 
 # Partizioni di sistema che lo stadio zero si aspetta (nome GPT = file nella cartella dei prodotti).
 PARTI_SISTEMA=(system vendor product system_ext system_dlkm)
-# PUNTO PER LE PARTIZIONI EXTRA: voci "nome=file" oppure "nome=MiB", aggiunte come --parte.
-# Qui si aggiungera' la partizione per i registri della diagnosi (binario 2-C). Vuoto per ora.
+# PARTIZIONI EXTRA: voci "nome=file" oppure "nome=MiB" (vuota, NON formattata), aggiunte come --parte.
 PARTI_EXTRA=()
+# Partizioni extra formattate ext4 qui (nome=MiB): chuwi-log e' la riserva dei registri della
+# diagnosi (binario 2-C, live/diagnosi/), cercata per nome GPT sul solo disco di avvio.
+PARTI_EXT4=(chuwi-log=128)
 
 usage() {
     cat <<'EOS'
@@ -71,6 +73,11 @@ args=(--kernel "$prodotti/kernel" --initrd "$prodotti/vendor_ramdisk.img" --init
 for s in "${PARTI_SISTEMA[@]}"; do args+=(--parte "$s=$prodotti/$s.img"); done
 args+=(--parte userdata=1)
 for x in "${PARTI_EXTRA[@]}"; do args+=(--parte "$x"); done
+for x in "${PARTI_EXT4[@]}"; do
+    nome=${x%%=*}; mib=${x#*=}
+    mke2fs -t ext4 -q -F -L "$nome" "$tmp/$nome.img" "${mib}M" || no "formattazione ext4 di $nome non riuscita"
+    args+=(--parte "$nome=$tmp/$nome.img")
+done
 [ -z "$hardware" ] || args+=(--hardware "$hardware")
 [ "${#resto[@]}" -eq 0 ] || args+=(--cmdline "${resto[*]}")
 args+=(--cmdline androidboot.chuwi_live=1 "${extra[@]}" "${passa[@]}")
