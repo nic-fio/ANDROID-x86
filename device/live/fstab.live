@@ -1,0 +1,11 @@
+# fstab del secondo stadio della live. Va sul posto di /vendor/etc/fstab.chuwiandroid con un mount
+# bind fatto da live.rc (solo se ro.boot.chuwi_live=1). Il fstab del disco ha voci "logical" (super,
+# dm-linear) che nella live non esistono: vold le cerca e va in abort ("could not find logical
+# partition system"). Qui system, vendor, product, system_ext e metadata non compaiono: li ha
+# gia' montati lo stadio zero con il primo stadio di Android (live/stadio-zero/). userdata e' la
+# zram1 che lo stadio zero ha creato in RAM; formattable: Android la formatta ext4 al primo mount.
+#
+# <src>  <mnt_point>  <type>  <mnt_flags and options>  <fs_mgr_flags>
+/dev/block/zram1  /data  ext4  noatime,nosuid,nodev,errors=remount-ro  wait,check,quota,formattable
+# Swap compresso in RAM: meta' della memoria (zram0), come nel fstab del disco.
+/dev/block/zram0  none  swap  defaults  zramsize=50%
