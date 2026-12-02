@@ -89,10 +89,10 @@ Check finale: ☑ completezza · ☑ ripetizione (con riserve, vedi registro) ·
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
 | 2.1 Immagine live | 2-A, 2-B, 2-F | ☑ | ☑ | ☑ |
-| 2.2 Canale di diagnosi | 2-C | ☐ | ☐ | ☐ |
-| 2.3 Primo avvio sul Chuwi | 2-D | ☐ | ☐ | ☐ |
+| 2.2 Canale di diagnosi | 2-C | ☑ | ☑ | ☐ |
+| 2.3 Primo avvio sul Chuwi | 2-D | ☑ | ☑ | ☐ |
 | 2.4 Grafica sul Chuwi | 1-F (correzioni) | — | — | ☐ |
-| 2.5 Tocco e schermo | 2-E | ☐ | ☐ | ☐ |
+| 2.5 Tocco e schermo | 2-E | ☑ | ☑ | ☐ |
 | 2.6 Disco intatto sul tablet | 2-F | — | — | ☐ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
