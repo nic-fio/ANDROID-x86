@@ -40,6 +40,7 @@ Opzioni:
   --bootloader FILE   binario EFI di systemd-boot (predefinito: quello di crea-immagine.sh)
   --titolo TESTO      titolo della voce di menu
   --timeout SEC       attesa del menu in secondi
+  --menu              menu di avvio con piu' voci (vedere crea-immagine.sh --help)
   --stato             stampa la riga di stato dell'ultima esecuzione
   -h, --help          mostra questo aiuto
 
@@ -68,6 +69,7 @@ while [ $# -gt 0 ]; do
             exit 0
             ;;
         --console-seriale) console=1; shift ;;
+        --menu) passa+=("$1"); shift ;;
         --cmdline) [ $# -ge 2 ] || errore_uso "manca il valore dopo $1"; extra+=("$2"); shift 2 ;;
         --bootloader | --titolo | --timeout)
             [ $# -ge 2 ] || errore_uso "manca il valore dopo $1"

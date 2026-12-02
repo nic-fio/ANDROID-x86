@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Genera la configurazione di systemd-boot con il menu di avvio: loader/loader.conf e una voce
+# in loader/entries/ per ogni riga di voci.conf. Non scrive in nessun altro posto.
+# Stampa su stdout i nomi dei file delle voci, uno per riga (per chi li deve copiare).
+set -Eeuo pipefail
+DIR=$(dirname "$(readlink -f "$0")")
+
+usage() {
+    cat <<'EOF'
+uso: genera-menu.sh --out <cartella> --cmdline <testo> [--titolo T] [--timeout SEC] [--voci FILE]
+     genera-menu.sh --help
+
+Scrive <cartella>/loader/loader.conf e <cartella>/loader/entries/<id>.conf, una voce per ogni
+riga di voci.conf (predefinito: quello accanto a questo script). Ogni voce usa i file
+/android/bzImage e /android/ramdisk.img della partizione EFI e la riga di comando
+"<--cmdline> <parametri della voce>": i parametri di crea-immagine.sh arrivano quindi intatti
+al kernel, con in coda quello scelto. Il timeout si ferma al primo tasto premuto.
+  --titolo T     titolo base delle voci (predefinito: CHUWI-ANDROID)
+  --timeout SEC  attesa prima dell'avvio della voce predefinita (predefinito: 3)
+EOF
+}
+
+out=""
+cmdline=""
+titolo="CHUWI-ANDROID"
+timeout_menu=3
+voci=$DIR/voci.conf
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -h | --help) usage; exit 0 ;;
+        --out | --cmdline | --titolo | --timeout | --voci)
+            [ $# -ge 2 ] || { echo "genera-menu.sh: manca il valore dopo $1" >&2; exit 2; }
+            case "$1" in
+                --out) out=$2 ;;
+                --cmdline) cmdline=$2 ;;
+                --titolo) titolo=$2 ;;
+                --timeout) timeout_menu=$2 ;;
+                --voci) voci=$2 ;;
+            esac
+            shift 2
+            ;;
+        *) echo "genera-menu.sh: parametro sconosciuto: $1" >&2; exit 2 ;;
+    esac
+done
+[ -n "$out" ] || { echo "genera-menu.sh: manca --out" >&2; exit 2; }
+[[ "$timeout_menu" =~ ^[0-9]+$ ]] || { echo "genera-menu.sh: --timeout non valido: $timeout_menu" >&2; exit 2; }
+[ -r "$voci" ] || { echo "genera-menu.sh: voci non trovate: $voci" >&2; exit 1; }
+
+mkdir -p "$out/loader/entries"
+n=0
+primo=""
+while IFS='|' read -r id suffisso parametri; do
+    case "$id" in "" | \#*) continue ;; esac
+    [[ "$id" =~ ^[a-z0-9-]+$ ]] || { echo "genera-menu.sh: identificativo non valido: $id" >&2; exit 1; }
+    n=$((n + 1))
+    [ -n "$primo" ] || primo=$id
+    {
+        echo "title   $titolo$suffisso"
+        echo "sort-key $(printf '%02d' "$n")"
+        echo "linux   /android/bzImage"
+        echo "initrd  /android/ramdisk.img"
+        echo "options $cmdline${parametri:+ $parametri}"
+    } >"$out/loader/entries/$id.conf"
+    echo "$id.conf"
+done <"$voci"
+[ "$n" -gt 0 ] || { echo "genera-menu.sh: nessuna voce in $voci" >&2; exit 1; }
+[ "$primo" = "android" ] || { echo "genera-menu.sh: la prima voce deve avere identificativo android" >&2; exit 1; }
+{
+    echo "default android.conf"
+    echo "timeout $timeout_menu"
+    echo "editor yes"
+} >"$out/loader/loader.conf"
