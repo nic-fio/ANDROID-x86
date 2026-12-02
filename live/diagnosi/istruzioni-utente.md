@@ -4,6 +4,9 @@ A cosa serve: se il tablet non arriva alla home (schermo nero, blocco), i regist
 arrivano comunque al server, attraverso il telefono collegato al tablet con un cavo USB.
 Vale per la voce di menu **CHUWI-ANDROID con diagnosi**. Con le altre voci non parte nulla.
 
+Nota: la diagnosi è uno strumento di debug e funziona solo nelle immagini userdebug (quelle di
+oggi). In un'immagine "user" futura il servizio non parte e la diagnosi non c'è: va bene così.
+
 ## Cosa serve
 - Il telefono Samsung Galaxy S23+ collegato al Wi-Fi di casa (lo stesso rete del server).
 - Un cavo USB tra il telefono e il tablet (con una porta USB-C, o un adattatore).

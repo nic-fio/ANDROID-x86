@@ -1,4 +1,3 @@
 # Canale di diagnosi (binario 2-C). La cartella in RAM e il punto di montaggio della riserva li crea
 # init (init.diagnosi.rc); la riserva e' montata con context=chuwi_diag_file.
-/vendor/bin/chuwi-diagnosi\.sh        u:object_r:chuwi_diag_exec:s0
-/dev/chuwi-diag(/.*)?                 u:object_r:chuwi_diag_file:s0
+/dev/chuwi-diag(/.*)?               u:object_r:chuwi_diag_file:s0
