@@ -5,7 +5,7 @@ Ogni passo ha un **cosa annotare**: basta una parola o una foto col telefono.
 
 ## A. Prima di spegnere Debian (con la sessione ancora aperta, insieme)
 1. Chiavetta USB da almeno 8 GB, **senza dati che servono** (verrà cancellata).
-2. Si scrive la chiavetta dal tablet: `script/scrivi-chiavetta.sh --dal-server /media/CHUWI-ANDROID/lavoro/tablet-1/live.img sdX` (immagine da 3,2 GB, compilata il 3 dicembre).
+2. Si scrive la chiavetta dal tablet: `script/scrivi-chiavetta.sh --dal-server /media/CHUWI-ANDROID/lavoro/tablet-1/live.img sdX` (immagine da 3,6 GB, compilata il 3 dicembre).
    Si controlla prima con `script/scrivi-chiavetta.sh --elenca` che compaia **solo** la chiavetta. Ultima riga attesa: `CHIAVETTA: SI`.
 3. Claude avvia sul server il ricevitore dei registri e annota l'ora.
 4. Claude salva tutto e chiude gli agenti. Da qui in poi si va da soli.
