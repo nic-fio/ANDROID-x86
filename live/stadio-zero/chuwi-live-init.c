@@ -415,9 +415,9 @@ int main(int argc, char **argv)
     }
 
     /* tmpfs della live: contiene metadata e, in modalita' ram, le copie del sistema */
-    mkdir(RAM_DIR, 0700);
+    mkdir(RAM_DIR, 0700); /* niente MS_NODEV sul tmpfs: ci stanno i nodi di blocco da montare */
     snprintf(q, sizeof q, "size=%lluM,mode=0700", ((ram ? somma : 0) >> 20) + 64);
-    if (mount("tmpfs", RAM_DIR, "tmpfs", MS_NOSUID | MS_NODEV, q)) fatale("mount del tmpfs %s", RAM_DIR);
+    if (mount("tmpfs", RAM_DIR, "tmpfs", MS_NOSUID, q)) fatale("mount del tmpfs %s", RAM_DIR);
     snprintf(p, sizeof p, "/dev/%s", devmeta);
     if (copia(p, RAM_DIR "/metadata.img", dmeta)) fatale("copia di metadata in RAM");
     if (loop_collega(RAM_DIR "/metadata.img", q, sizeof q, 0)) fatale("collegamento di metadata a un loop device");
