@@ -16,7 +16,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/rd" "$tmp/nuovo"
 # ramdisk.img e' lz4 (o gzip) di un cpio newc con l'init di Android
 if "$LZ4" -dc "$prodotti/ramdisk.img" >"$tmp/rd.cpio" 2>/dev/null && [ -s "$tmp/rd.cpio" ]; then :; else zcat "$prodotti/ramdisk.img" >"$tmp/rd.cpio"; fi
-(cd "$tmp/rd" && cpio -idm --quiet <"$tmp/rd.cpio")
+(cd "$tmp/rd" && cpio -idm --quiet init <"$tmp/rd.cpio")
 [ -x "$tmp/rd/init" ] || { echo "la ramdisk dei prodotti non contiene /init" >&2; exit 1; }
 cp "$tmp/rd/init" "$tmp/nuovo/init.android"
 gcc -static -O2 -Wall -Werror -o "$tmp/nuovo/init" "$DIR/stadio-zero/chuwi-live-init.c"
