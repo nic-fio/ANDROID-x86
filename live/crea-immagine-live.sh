@@ -50,7 +50,7 @@ CREA=$RADICE/avvio/crea-immagine.sh
 [ -f "$CREA" ] || no "manca $CREA"
 tmp=$(mktemp -d "$LAVORO/lavoro/2-A/tmp.XXXXXX" 2>/dev/null || mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-bash "$DIR/costruisci-stadio-zero.sh" "$prodotti" "$tmp/stadio-zero.cpio.gz" || no "stadio zero non costruito"
+bash "$DIR/costruisci-stadio-zero.sh" "$prodotti" "$tmp/stadio-zero.cpio.lz4" || no "stadio zero non costruito"
 
 # kernel_cmdline.txt dei prodotti: androidboot.hardware -> --hardware, il resto in --cmdline
 hardware=""; resto=()
@@ -65,7 +65,7 @@ if [ -f "$prodotti/kernel_cmdline.txt" ]; then
     done
 fi
 args=(--kernel "$prodotti/kernel" --initrd "$prodotti/vendor_ramdisk.img" --initrd "$prodotti/ramdisk.img"
-    --initrd "$tmp/stadio-zero.cpio.gz" --super "$prodotti/super_empty.img" --out "$uscita" --menu)
+    --initrd "$tmp/stadio-zero.cpio.lz4" --super "$prodotti/super_empty.img" --out "$uscita" --menu)
 for s in "${PARTI_SISTEMA[@]}"; do args+=(--parte "$s=$prodotti/$s.img"); done
 args+=(--parte userdata=1)
 for x in "${PARTI_EXTRA[@]}"; do args+=(--parte "$x"); done
