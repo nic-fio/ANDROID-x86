@@ -11,9 +11,9 @@
  *   3. RAM: copia le partizioni erofs in file su tmpfs (montati via loop); chiavetta: le usa dalla chiavetta;
  *      monta erofs (sola lettura) su /system /vendor /product /system_ext /system_dlkm;
  *   4. metadata: copia della partizione "metadata" (ext4 gia' formattato) in un file su tmpfs, montata via loop su /metadata;
- *   5. userdata: una zram (compressa, in RAM) che live.rc collega a /dev/block/by-name/userdata;
- *   6. riscrive il fstab del primo stadio senza voci first_stage_mount (il primo stadio non monta
- *      nulla: lo abbiamo gia' fatto noi) e passa a /init.android.
+ *   5. userdata: una zram (compressa, in RAM), nel fstab della live;
+ *   6. monta sopra /vendor/etc/fstab.<hardware> un fstab della live (senza voci first_stage_mount:
+ *      il primo stadio non monta nulla, lo abbiamo gia' fatto noi; con userdata su zram1) e passa a /init.android.
  * Nessun disco interno viene toccato: si guardano solo i dischi che contengono la ESP.
  * Un errore con "chuwi.live=" presente: messaggio su console e /dev/kmsg, pausa di 60 s, riavvio.
  * Si compila statico (gcc -static); vedere live/costruisci-stadio-zero.sh.
@@ -56,7 +56,6 @@
 static const char *const PARTI[] = {"system", "vendor", "product", "system_ext", "system_dlkm"};
 #define NPARTI (sizeof(PARTI) / sizeof(PARTI[0]))
 #define PARTE_METADATA "metadata"
-#define FSTAB_PRIMO_STADIO "/first_stage_ramdisk/fstab.chuwiandroid"
 #define RAM_DIR "/live-ram"
 
 static int kmsg_fd = -1;
@@ -397,7 +396,7 @@ int main(int argc, char **argv)
     }
 
     /* 3. userdata in zram, metadata in file su tmpfs + loop. zram0 e' dello swap di Android (fstab): non lo tocchiamo.
-     * Ci serve che userdata sia zram1 (live.rc lo collega a by-name/userdata). */
+     * Ci serve che userdata sia zram1 (e nel fstab della live). */
     if (access("/sys/block/zram0", F_OK)) {
         id = nuova_zram(4096, 0, "lz4"); /* crea zram0 se mancasse, per non scalzare l'ordine */
         (void)id;
@@ -446,15 +445,27 @@ int main(int argc, char **argv)
         logm(6, "montato %s su %s", src, mp);
     }
 
-    /* 5. fstab del primo stadio: nessuna voce da montare (lo abbiamo fatto noi). Resta il solo
-     * swap su zram0 (non first_stage_mount) cosi' il file non e' vuoto. Vedi FirstStageMount. */
+    /* 5. fstab. Il primo stadio di Android cerca il fstab in /vendor/etc/ PRIMA che in
+     * /first_stage_ramdisk/: ora che /vendor e' montato troverebbe quello del disco (super, by-name).
+     * Si monta quindi sopra /vendor/etc/fstab.<hardware> (bind, il file esiste) un fstab della live:
+     * nessuna voce first_stage_mount (il primo stadio salta il mount, first_stage_mount.cpp) e,
+     * per il secondo stadio, solo userdata (zram1) e lo swap su zram0. Vale anche per chi lo legge
+     * dopo (vold, fsck, ...). Gli altri punti di mount sono gia' montati da noi. */
     {
-        FILE *f = fopen(FSTAB_PRIMO_STADIO, "w");
-        if (!f) fatale("riscrittura di %s", FSTAB_PRIMO_STADIO);
-        fputs("# Scritto dallo stadio zero della live: system, vendor, product, system_ext, system_dlkm\n"
-              "# e metadata sono gia' montati; userdata e' una zram (vedi live.rc).\n"
+        char hw[64] = "chuwiandroid", dst[PATH_MAX];
+        FILE *f;
+        param(cmdline, "androidboot.hardware", hw, sizeof hw);
+        snprintf(dst, sizeof dst, "/vendor/etc/fstab.%s", hw);
+        f = fopen(RAM_DIR "/fstab", "w");
+        if (!f) fatale("scrittura del fstab della live");
+        fputs("# fstab della live, scritto dallo stadio zero (live/stadio-zero/chuwi-live-init.c).\n"
+              "# system, vendor, product, system_ext, system_dlkm e metadata li ha montati lo stadio zero.\n"
+              "# <src>  <mnt_point>  <type>  <mnt_flags and options>  <fs_mgr_flags>\n"
+              "/dev/block/zram1  /data  ext4  noatime,nosuid,nodev,errors=remount-ro  wait,check,quota,formattable\n"
               "/dev/block/zram0  none  swap  defaults  zramsize=50%\n", f);
         fclose(f);
+        if (mount(RAM_DIR "/fstab", dst, NULL, MS_BIND, NULL)) fatale("bind del fstab della live su %s", dst);
+        logm(6, "fstab della live montato su %s", dst);
     }
     logm(6, "stadio zero finito, passo all'init di Android");
     if (kmsg_fd >= 0) close(kmsg_fd);
