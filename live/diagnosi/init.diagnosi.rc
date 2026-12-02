@@ -1,0 +1,17 @@
+# CHUWI-ANDROID - canale di diagnosi (binario 2-C). Il servizio parte sempre ma esce subito se la
+# riga di comando del kernel non contiene chuwi.diagnosi=1 (init non vede i parametri che non
+# iniziano con androidboot.): vedi chuwi-diagnosi.sh.
+
+on init
+    # Cartella in RAM per i registri e punto di montaggio della riserva (etichette: file_contexts).
+    mkdir /dev/chuwi-diag 0700 root root
+    mkdir /dev/chuwi-diag/riserva 0700 root root
+    start chuwi_diag
+
+service chuwi_diag /vendor/bin/chuwi-diagnosi.sh
+    class core
+    user root
+    group root
+    seclabel u:r:chuwi_diag:s0
+    oneshot
+    disabled
