@@ -10,7 +10,7 @@
  *   2. sceglie la modalita' (auto = RAM se MemTotal >= somma delle partizioni di sistema + margine);
  *   3. RAM: copia le partizioni erofs in file su tmpfs; chiavetta: le usa dalla chiavetta;
  *      monta erofs (sola lettura) su /system /vendor /product /system_ext /system_dlkm;
- *   4. metadata: copia della partizione "metadata" (ext4 gia' formattato) in una zram, montata su /metadata;
+ *   4. metadata: copia della partizione "metadata" (ext4 gia' formattato) in un file su tmpfs, montata via loop su /metadata;
  *   5. userdata: una zram (compressa, in RAM) che live.rc collega a /dev/block/by-name/userdata;
  *   6. riscrive il fstab del primo stadio senza voci first_stage_mount (il primo stadio non monta
  *      nulla: lo abbiamo gia' fatto noi) e passa a /init.android.
@@ -28,6 +28,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <linux/loop.h>
+#include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/stat.h>
@@ -290,6 +292,29 @@ static int nuova_zram(unsigned long long disksize, unsigned long long mem_limit,
     return id;
 }
 
+/* Collega il file a un loop device libero e ne scrive il percorso in dev. 0 = riuscito.
+ * Serve a metadata: ext4 con blocchi da 1 KiB non si monta su zram (settore logico da 4 KiB). */
+static int loop_collega(const char *file, char *dev, size_t n)
+{
+    int ctl = open("/dev/loop-control", O_RDWR | O_CLOEXEC), nr, fd, lf;
+    struct loop_config cfg;
+    if (ctl < 0) return -1;
+    nr = ioctl(ctl, LOOP_CTL_GET_FREE);
+    close(ctl);
+    if (nr < 0) return -1;
+    snprintf(dev, n, "/dev/loop%d", nr);
+    for (lf = 0; lf < 100 && access(dev, F_OK); lf++) usleep(50000);
+    fd = open(dev, O_RDWR | O_CLOEXEC);
+    lf = open(file, O_RDWR | O_CLOEXEC);
+    if (fd < 0 || lf < 0) return -1;
+    memset(&cfg, 0, sizeof cfg);
+    cfg.fd = lf;
+    if (ioctl(fd, LOOP_CONFIGURE, &cfg) < 0) return -1;
+    close(lf);
+    close(fd);
+    return 0;
+}
+
 static void aspetta_nodo(const char *p)
 {
     int i;
@@ -370,8 +395,8 @@ int main(int argc, char **argv)
         fatale("modalita' ram impossibile: MemTotal %llu MiB, servono almeno %llu MiB", memkib >> 10, (somma >> 20) + 512);
     }
 
-    /* 3. userdata e metadata in zram. zram0 e' dello swap di Android (fstab): non lo tocchiamo.
-     * Ci serve che userdata sia zram1 (live.rc lo collega a by-name/userdata) e metadata zram2. */
+    /* 3. userdata in zram, metadata in file su tmpfs + loop. zram0 e' dello swap di Android (fstab): non lo tocchiamo.
+     * Ci serve che userdata sia zram1 (live.rc lo collega a by-name/userdata). */
     if (access("/sys/block/zram0", F_OK)) {
         id = nuova_zram(4096, 0, "lz4"); /* crea zram0 se mancasse, per non scalzare l'ordine */
         (void)id;
@@ -382,22 +407,21 @@ int main(int argc, char **argv)
         if (id != 1) { errno = EBUSY; fatale("userdata: attesa zram1, creata zram%d", id); }
         logm(6, "userdata: zram1, %llu MiB virtuali, tetto %llu MiB di memoria", (mem / 100 * USERDATA_VIRTUALE_PERCENTO) >> 20,
              (mem / 100 * USERDATA_TETTO_PERCENTO) >> 20);
-        id = nuova_zram(dmeta, 0, "lz4");
-        if (id != 2) { errno = EBUSY; fatale("metadata: attesa zram2, creata zram%d", id); }
     }
+
+    /* tmpfs della live: contiene metadata e, in modalita' ram, le copie del sistema */
+    mkdir(RAM_DIR, 0700);
+    snprintf(q, sizeof q, "size=%lluM,mode=0700", ((ram ? somma : 0) >> 20) + 64);
+    if (mount("tmpfs", RAM_DIR, "tmpfs", MS_NOSUID | MS_NODEV, q)) fatale("mount del tmpfs %s", RAM_DIR);
     snprintf(p, sizeof p, "/dev/%s", devmeta);
-    aspetta_nodo("/dev/zram2");
-    if (copia(p, "/dev/zram2", dmeta)) fatale("copia di metadata in zram2");
+    if (copia(p, RAM_DIR "/metadata.img", dmeta)) fatale("copia di metadata in RAM");
+    if (loop_collega(RAM_DIR "/metadata.img", q, sizeof q)) fatale("collegamento di metadata a un loop device");
     mkdir("/metadata", 0755);
-    if (mount("/dev/zram2", "/metadata", "ext4", MS_NOSUID | MS_NODEV | MS_NOATIME, NULL))
-        fatale("mount di /metadata (ext4 da zram2)");
+    if (mount(q, "/metadata", "ext4", MS_NOSUID | MS_NODEV | MS_NOATIME, NULL))
+        fatale("mount di /metadata (ext4 da %s)", q);
+    logm(6, "metadata montata da %s", q);
 
     /* 4. sistema */
-    if (ram) {
-        mkdir(RAM_DIR, 0700);
-        snprintf(q, sizeof q, "size=%lluM,mode=0700", (somma >> 20) + 64);
-        if (mount("tmpfs", RAM_DIR, "tmpfs", MS_NOSUID | MS_NODEV, q)) fatale("mount del tmpfs %s", RAM_DIR);
-    }
     for (i = 0; i < (int)NPARTI; i++) {
         char mp[64], src[PATH_MAX];
         snprintf(mp, sizeof mp, "/%s", PARTI[i]);
