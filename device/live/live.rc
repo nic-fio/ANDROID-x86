@@ -1,8 +1,11 @@
 # Live (binario 2-A). Scatta solo con androidboot.chuwi_live=1 nella riga di comando (la mette
 # live/crea-immagine-live.sh): sulle altre immagini non fa nulla.
 #
-# Sul fstab del vendor se ne monta sopra un altro, quello della live (device/live/fstab.live):
-# userdata e' la zram1 creata dallo stadio zero e non ci sono voci logical (vedi il file). Prima di
-# "on fs" (mount_all) e prima che parta vold.
-on early-init && property:ro.boot.chuwi_live=1
-    mount none /vendor/etc/fstab.live /vendor/etc/fstab.chuwiandroid bind
+# userdata sta in RAM: lo stadio zero (live/stadio-zero/chuwi-live-init.c) crea zram1 (zram0 e' lo
+# swap di Android, vedi fstab) e la lascia vuota; Android la formatta ext4 al primo mount come ha
+# sempre fatto ("formattable" nel fstab). Il fstab chiede /dev/block/by-name/userdata: lo si fa
+# puntare a zram1. La chiavetta ha una partizione "userdata" segnaposto (crea-immagine.sh ne mette
+# sempre una) e ueventd ne ha gia' fatto il collegamento: lo si toglie prima.
+on init && property:ro.boot.chuwi_live=1
+    rm /dev/block/by-name/userdata
+    symlink /dev/block/zram1 /dev/block/by-name/userdata

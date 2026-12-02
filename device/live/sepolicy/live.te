@@ -1,8 +1,7 @@
 # Live (binario 2-A).
-# live.rc monta in bind il fstab della live sopra quello del vendor (vendor_init esegue le rc del vendor).
-# Le regole esatte si ricavano dalla prova in permissive (log/prova-live-*); qui le piu' probabili.
-allow vendor_init vendor_file:file mounton;
-allow vendor_init vendor_configs_file:file mounton;
+# live.rc toglie il collegamento /dev/block/by-name/userdata della partizione segnaposto della
+# chiavetta e lo rifa verso zram1: lo fa vendor_init (esegue le rc del vendor).
+allow vendor_init userdata_block_device:lnk_file unlink;
 
 # vold esamina i mount point e trova i file di appoggio della live (tmpfs di /postinstall, vedi
 # stadio zero): ne chiede solo gli attributi. Niente da permettere, si silenzia il rifiuto.

@@ -9,7 +9,8 @@
  *      disco che la contiene e le partizioni sorelle per nome GPT (nessun nome di dispositivo fisso);
  *   2. sceglie la modalita' (auto = RAM se MemTotal >= somma delle partizioni di sistema + margine);
  *   3. RAM: copia le partizioni erofs in file su tmpfs, collegati a loop device; chiavetta: usa le
- *      partizioni della chiavetta. In ogni caso prepara per ciascuna un nodo di blocco in /postinstall/dev;
+ *      partizioni della chiavetta. In ogni caso, per ciascuna, crea un dispositivo device-mapper lineare
+ *      con il nome della partizione (vold lo cerca) e un nodo di blocco in /postinstall/dev;
  *   4. metadata: copia della partizione "metadata" (ext4 gia' formattato) in un file su tmpfs, montata
  *      via loop su /metadata;
  *   5. userdata: una zram (compressa, in RAM) che device/live/live.rc collega a by-name/userdata;
@@ -30,6 +31,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <linux/dm-ioctl.h>
 #include <linux/loop.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
@@ -320,6 +322,49 @@ static int loop_collega(const char *file, char *dev, size_t n, int sola_lettura)
     return 0;
 }
 
+/* Crea un dispositivo device-mapper lineare in sola lettura di nome "nome" sopra il dispositivo a blocchi
+ * maj:min (tutto, "settori" settori da 512 byte). Serve perche' alcuni servizi di Android (vold)
+ * cercano per nome le partizioni "logical" del fstab del disco ("system", "vendor", ...) e vanno in
+ * abort se il dispositivo dm non esiste; sul disco li crea il primo stadio da super. Qui la
+ * "partizione logica" e' la partizione della chiavetta (o la sua copia in RAM). Scrive in dmaj:dmin
+ * i numeri del nuovo dispositivo. 0 = riuscito. */
+static int dm_lineare(const char *nome, unsigned maj, unsigned min, unsigned long long settori, unsigned *dmaj, unsigned *dmin)
+{
+    static char buf[16384] __attribute__((aligned(8)));
+    struct dm_ioctl *io = (struct dm_ioctl *)buf;
+    struct dm_target_spec *ts;
+    char *params;
+    size_t plen;
+    int fd = open("/dev/mapper/control", O_RDWR | O_CLOEXEC), i;
+    if (fd < 0) {
+        for (i = 0; i < 100 && fd < 0; i++) { usleep(50000); fd = open("/dev/mapper/control", O_RDWR | O_CLOEXEC); }
+        if (fd < 0) return -1;
+    }
+#define DM_INIT(flag) do { memset(buf, 0, sizeof buf); io->version[0] = 4; io->version[1] = 0; io->version[2] = 0; \
+        io->data_size = sizeof buf; io->data_start = sizeof(struct dm_ioctl); io->flags = (flag); \
+        snprintf(io->name, sizeof io->name, "%s", nome); } while (0)
+    DM_INIT(DM_READONLY_FLAG);
+    if (ioctl(fd, DM_DEV_CREATE, io) < 0) { close(fd); return -1; }
+    *dmaj = major(io->dev);
+    *dmin = minor(io->dev);
+    DM_INIT(DM_READONLY_FLAG);
+    io->target_count = 1;
+    ts = (struct dm_target_spec *)(buf + io->data_start);
+    ts->sector_start = 0;
+    ts->length = settori;
+    snprintf(ts->target_type, sizeof ts->target_type, "linear");
+    params = (char *)(ts + 1);
+    plen = snprintf(params, 64, "%u:%u 0", maj, min) + 1;
+    ts->next = (sizeof(*ts) + plen + 7) & ~7u;
+    if (ioctl(fd, DM_TABLE_LOAD, io) < 0) { close(fd); return -1; }
+    DM_INIT(DM_READONLY_FLAG);
+    io->flags = DM_READONLY_FLAG;
+    if (ioctl(fd, DM_DEV_SUSPEND, io) < 0) { close(fd); return -1; } /* senza DM_SUSPEND_FLAG = resume */
+    close(fd);
+    return 0;
+#undef DM_INIT
+}
+
 static void aspetta_nodo(const char *p)
 {
     int i;
@@ -454,8 +499,14 @@ int main(int argc, char **argv)
             snprintf(p, sizeof p, "/sys/class/block/%s/dev", dev[i]);
             if (leggi_file(p, val, sizeof val) || sscanf(val, "%u:%u", &maj, &min) != 2) fatale("numeri del dispositivo di %s", dev[i]);
         }
+        {
+            unsigned dmaj, dmin;
+            if (dm_lineare(PARTI[i], maj, min, dim[i] / 512, &dmaj, &dmin)) fatale("creazione del dispositivo dm \"%s\"", PARTI[i]);
+            maj = dmaj;
+            min = dmin;
+        }
         if (mknod(nodo, S_IFBLK | 0600, makedev(maj, min))) fatale("creazione del nodo %s", nodo);
-        logm(6, "%s: nodo %s = %u:%u (%s)", PARTI[i], nodo, maj, min, ram ? "copia in RAM" : dev[i]);
+        logm(6, "%s: nodo %s = dm %u:%u (%s)", PARTI[i], nodo, maj, min, ram ? "copia in RAM" : dev[i]);
     }
 
     /* 5. fstab del primo stadio (/first_stage_ramdisk/fstab.<hardware>, e' quello che legge): una voce
