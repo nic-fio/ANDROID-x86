@@ -1,0 +1,8 @@
+# Live (binario 2-A).
+# live.rc toglie il collegamento /dev/block/by-name/userdata della partizione segnaposto della
+# chiavetta e lo rifa verso zram1: lo fa vendor_init (esegue le rc del vendor).
+allow vendor_init userdata_block_device:lnk_file unlink;
+
+# vold esamina i mount point e trova i file di appoggio della live (tmpfs di /postinstall, vedi
+# stadio zero): ne chiede solo gli attributi. Niente da permettere, si silenzia il rifiuto.
+dontaudit vold tmpfs:file getattr;
