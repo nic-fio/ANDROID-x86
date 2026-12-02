@@ -131,21 +131,63 @@ ev "diagnosi accesa, server $SERVER, boot $BOOTID"
 
 # --- riserva sulla chiavetta ---------------------------------------------------------------------------
 (
+    # SICUREZZA (la live non tocca il disco interno): la riserva si cerca SOLO sul disco della chiavetta,
+    # cioe' quello che contiene la partizione con PARTUUID = androidboot.boot_part_uuid (la ESP), come
+    # fa lo stadio zero. Una partizione "chuwi-log" di qualunque altro disco non si guarda e non si monta.
+    bpu=
+    for w in $cmdline; do
+        case "$w" in
+            androidboot.boot_part_uuid=*) bpu=${w#*=} ;;
+            # solo per le prove in QEMU con -kernel, dove androidboot.boot_part_uuid farebbe ignorare boot_devices
+            chuwi.diagnosi.boot_part_uuid=*) [ -n "$bpu" ] || bpu=${w#*=} ;;
+        esac
+    done
+    if [ -z "$bpu" ]; then
+        ev "riserva: manca androidboot.boot_part_uuid, nessuna riserva (resta la rete)"
+        exit 0
+    fi
+    bpu=$(echo "$bpu" | tr 'A-Z' 'a-z')
     dev=
-    while [ -z "$dev" ]; do
+    tentativi=0
+    # La chiavetta USB puo' comparire tardi: si riprova per circa 2 minuti, poi si rinuncia.
+    while [ -z "$dev" ] && [ $tentativi -lt 40 ]; do
+        esp=
         for u in /sys/class/block/*/uevent; do
             d=${u%/uevent}
             n=${d##*/}
-            # i dischi virtuali (loop, zram, dm, ram) non portano partizioni della chiavetta
             case "$n" in loop* | zram* | dm-* | ram*) continue ;; esac
-            if grep -qx 'PARTNAME=chuwi-log' "$u" 2>/dev/null; then
-                dev=$n
+            if grep -qix "PARTUUID=$bpu" "$u" 2>/dev/null; then
+                esp=$n
                 break
             fi
         done
-        [ -n "$dev" ] || sleep 3
+        if [ -n "$esp" ]; then
+            # disco = componente prima di <partizione> nel collegamento simbolico di sysfs
+            l=$(readlink "/sys/class/block/$esp")
+            l=${l%/*}
+            disco=${l##*/}
+            if [ -n "$disco" ] && [ "$disco" != "$esp" ]; then
+                for u in /sys/class/block/$disco/$disco*/uevent; do
+                    if grep -qx 'PARTNAME=chuwi-log' "$u" 2>/dev/null; then
+                        d=${u%/uevent}
+                        dev=${d##*/}
+                        break
+                    fi
+                done
+            fi
+            # la ESP c'e' ma il disco non ha chuwi-log: niente da aspettare
+            if [ -z "$dev" ]; then
+                ev "riserva: il disco di avvio ($disco) non ha la partizione chuwi-log: nessuna riserva (resta la rete)"
+                exit 0
+            fi
+        fi
+        [ -n "$dev" ] || { tentativi=$((tentativi + 1)); sleep 3; }
     done
-    ev "riserva: trovata la partizione chuwi-log ($dev)"
+    if [ -z "$dev" ]; then
+        ev "riserva: disco di avvio (PARTUUID $bpu) non trovato: nessuna riserva (resta la rete)"
+        exit 0
+    fi
+    ev "riserva: trovata la partizione chuwi-log ($dev) sul disco di avvio ($disco)"
     montata=0
     prove=0
     while [ $montata = 0 ]; do

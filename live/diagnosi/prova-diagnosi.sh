@@ -28,6 +28,8 @@ TS=$(date +%Y-%m-%d-%H%M%S)
 REG=$LOG/prova-diagnosi-$TS.log
 STATO=$LOG/prova-diagnosi.stato
 ADB=$HOSTBIN/adb
+ESP_UUID=3f2a7c1e-5b44-4c1d-9a6e-0d2f7b8c9e10
+OFF_RISERVA=9437184 # partizione 2 della chiavetta: settore 18432 (da 512 byte)
 
 usage() {
     cat <<'EOF'
@@ -93,18 +95,31 @@ trap ferma_tutto EXIT
 crea_chiavetta() { # $1 = file
     rm -f "$1"
     truncate -s 128M "$1"
+    # Come la chiavetta vera: una ESP (il suo PARTUUID e' androidboot.boot_part_uuid) e "chuwi-log".
+    sfdisk -q "$1" <<EOF
+label: gpt
+start=2048, size=16384, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=$ESP_UUID, name="esp"
+start=18432, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="chuwi-log"
+EOF
+    mke2fs -q -t ext4 -L chuwi-log -O ^has_journal -E offset=$OFF_RISERVA "$1" 110000k
+}
+# Disco che NON e' quello di avvio, con una partizione GPT "chuwi-log" in ext4: la diagnosi non deve
+# ne' montarlo ne' modificarlo (si confronta l'impronta sha256 prima e dopo).
+crea_esca() { # $1 = file
+    rm -f "$1"
+    truncate -s 64M "$1"
     sfdisk -q "$1" <<'EOF'
 label: gpt
 start=2048, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name="chuwi-log"
 EOF
-    mke2fs -q -t ext4 -L chuwi-log -O ^has_journal -E offset=1048576 "$1" 120000k
+    mke2fs -q -t ext4 -L chuwi-log -O ^has_journal -E offset=1048576 "$1" 60000k
 }
 # Estrae un file dalla partizione di riserva: stampa il contenuto di <dir>/<nome>.
 leggi_riserva() { # $1 = immagine, $2 = nome
     local sess
-    sess=$("$HOSTBIN/debugfs" -R "ls -p /" "$1?offset=1048576" 2>/dev/null | awk -F/ '$6 ~ /^[0-9]+-[0-9]+-/ { print $6; exit }')
+    sess=$("$HOSTBIN/debugfs" -R "ls -p /" "$1?offset=$OFF_RISERVA" 2>/dev/null | awk -F/ '$6 ~ /^[0-9]+-[0-9]+-/ { print $6; exit }')
     [ -n "$sess" ] || return 1
-    "$HOSTBIN/debugfs" -R "cat /$sess/$2" "$1?offset=1048576" 2>/dev/null
+    "$HOSTBIN/debugfs" -R "cat /$sess/$2" "$1?offset=$OFF_RISERVA" 2>/dev/null
 }
 
 avvia() { # $1 = nome dell'avvio, $2 = parametri del kernel in piu', $3 = secondi di attesa
@@ -113,14 +128,16 @@ avvia() { # $1 = nome dell'avvio, $2 = parametri del kernel in piu', $3 = second
     rm -rf "$CART"
     mkdir -p "$CART/tablet"
     crea_chiavetta "$CART/chiavetta.img"
+    crea_esca "$CART/esca.img"
+    SHA_ESCA=$(sha256sum "$CART/esca.img" | cut -d" " -f1)
     DIAGNOSI_PIDFILE=$CART/ric.pid bash "$DIR/ricevitore-diagnosi.sh" --porta "$PORTA_RIC" --porta-adb "$PORTA_PONTE" \
         --cartella "$CART/tablet" >"$CART/ric.avvio" 2>&1 || fallisci "ricevitore non partito ($nome)"
     ric_pid=$(cat "$CART/ric.pid")
     echo "--- avvio $nome: $extra"
     local esito=0
     QEMU_PORTA_ADB=$PORTA_ADB_QEMU QEMU_MEM=4096 \
-        QEMU_EXTRA="-device qemu-xhci,id=xhci -netdev user,id=tel,net=10.1.2.0/24,host=10.1.2.2,dhcpstart=10.1.2.15 -device usb-net,netdev=tel,bus=xhci.0 -drive file=$CART/chiavetta.img,if=none,id=chiav,format=raw -device usb-storage,drive=chiav,bus=xhci.0" \
-        QEMU_CMDLINE="$extra" \
+        QEMU_EXTRA="-device qemu-xhci,id=xhci -netdev user,id=tel,net=10.1.2.0/24,host=10.1.2.2,dhcpstart=10.1.2.15 -device usb-net,netdev=tel,bus=xhci.0 -drive file=$CART/esca.img,if=none,id=esca,format=raw -device usb-storage,drive=esca,bus=xhci.0 -drive file=$CART/chiavetta.img,if=none,id=chiav,format=raw -device usb-storage,drive=chiav,bus=xhci.0" \
+        QEMU_CMDLINE="chuwi.diagnosi.boot_part_uuid=$ESP_UUID $extra" \
         "$PROVE/avvio-qemu.sh" "$PRODOTTI" "$attesa" >"$CART/avvio-qemu.out" 2>&1 || esito=$?
     tail -n 3 "$CART/avvio-qemu.out" | sed 's/^/    /'
     ESITO_AVVIO=$(tail -n 1 "$CART/avvio-qemu.out")
@@ -165,8 +182,11 @@ if [ -z "$solo" ] || [ "$solo" = A ]; then
     done
     contiene "$CART/riserva-kmsg.log" "PROVA-GUASTO" || fallisci "A: la riserva non ha il marcatore del guasto"
     contiene "$CART/riserva-diag.log" "riserva: montata" || fallisci "A: diag.log della riserva incompleto"
-    echo "A: ok (server: $(du -sk "$S" | cut -f1) KiB; riserva: kmsg $(wc -c <"$CART/riserva-kmsg.log") byte)"
+    contiene "$S/diag.log" "sul disco di avvio" || fallisci "A: diag.log non dice che la riserva e' sul disco di avvio"
     ferma_tutto
+    # Il disco esca (NON di avvio) ha anch'esso una partizione "chuwi-log": deve essere intatto.
+    [ "$(sha256sum "$CART/esca.img" | cut -d' ' -f1)" = "$SHA_ESCA" ] || fallisci "A: il disco esca (non di avvio) e' stato modificato"
+    echo "A: ok (server: $(du -sk "$S" | cut -f1) KiB; riserva: kmsg $(wc -c <"$CART/riserva-kmsg.log") byte; disco esca intatto)"
     ok_A=1
 fi
 
