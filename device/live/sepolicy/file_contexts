@@ -1,0 +1,4 @@
+# userdata della live sta su zram1 (creata dallo stadio zero, live/stadio-zero/): le si da l'etichetta di
+# userdata cosi' valgono le regole che AOSP ha gia' per mke2fs, fsck e vold su quella partizione.
+# zram0 (swap) resta ram_device.
+/dev/block/zram1    u:object_r:userdata_block_device:s0
