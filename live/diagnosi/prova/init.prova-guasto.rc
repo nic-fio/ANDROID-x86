@@ -1,0 +1,7 @@
+# SOLO PER LA PROVA del binario 2-C (non entra nell'immagine vera): con androidboot.guasto=1 l'avvio
+# si blocca prima dello zygote, come farebbe un servizio che non parte. Serve a provare che i
+# registri arrivano al server anche se la home non si raggiunge.
+on post-fs-data && property:ro.boot.guasto=1
+    write /dev/kmsg "PROVA-GUASTO: avvio bloccato di proposito prima dello zygote"
+    exec -- /system/bin/log -t PROVA-GUASTO "avvio bloccato di proposito prima dello zygote"
+    exec -- /system/bin/sleep 100000

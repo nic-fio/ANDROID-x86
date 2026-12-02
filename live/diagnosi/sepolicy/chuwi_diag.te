@@ -1,0 +1,92 @@
+# Canale di diagnosi (binario 2-C): servizio chuwi_diag di init.diagnosi.rc, script
+# /vendor/bin/chuwi-diagnosi.sh. Attivo solo con chuwi.diagnosi=1 sulla riga di comando.
+# Fa quattro cose: legge i registri (kmsg, logcat, pstore), configura una scheda di rete e parla
+# col server di diagnosi, scrive sulla riserva (partizione "chuwi-log", montata da init), apre il
+# ponte adb verso il ricevitore.
+
+type chuwi_diag, domain;
+type chuwi_diag_exec, vendor_file_type, exec_type, file_type;
+# /dev/chuwi-diag (RAM) e partizione di riserva montata con context=chuwi_diag_file.
+type chuwi_diag_file, file_type;
+
+init_daemon_domain(chuwi_diag)
+
+# Script di shell e comandi di sistema (toybox, ip, nc, logcat...).
+allow chuwi_diag shell_exec:file rx_file_perms;
+allow chuwi_diag toolbox_exec:file rx_file_perms;
+allow chuwi_diag system_file:file rx_file_perms;
+allow chuwi_diag system_file:dir r_dir_perms;
+allow chuwi_diag vendor_file:file r_file_perms;
+allow chuwi_diag chuwi_diag_exec:file { rx_file_perms };
+allow chuwi_diag devpts:chr_file rw_file_perms;
+allow chuwi_diag null_device:chr_file rw_file_perms;
+
+# Cartella in RAM e riserva.
+allow chuwi_diag chuwi_diag_file:dir create_dir_perms;
+allow chuwi_diag chuwi_diag_file:file create_file_perms;
+allow chuwi_diag chuwi_diag_file:fifo_file create_file_perms;
+allow chuwi_diag chuwi_diag_file:filesystem getattr;
+
+# Registri: kernel (/dev/kmsg, syslog), logcat (socket di logd), pstore.
+allow chuwi_diag kmsg_device:chr_file r_file_perms;
+allow chuwi_diag self:capability2 syslog;
+allow chuwi_diag kernel:system syslog_read;
+read_logd(chuwi_diag)
+r_dir_file(chuwi_diag, pstorefs)
+
+# Istantanee: proprieta' di avvio e di init, montaggi, blocchi, sysfs della rete e dei dischi.
+get_prop(chuwi_diag, init_service_status_prop)
+get_prop(chuwi_diag, boottime_prop)
+get_prop(chuwi_diag, bootloader_boot_reason_prop)
+get_prop(chuwi_diag, system_boot_reason_prop)
+allow chuwi_diag proc_net_type:file r_file_perms;
+allow chuwi_diag proc_cmdline:file r_file_perms;
+allow chuwi_diag proc:file r_file_perms;
+allow chuwi_diag sysfs_net:dir r_dir_perms;
+allow chuwi_diag sysfs_net:file r_file_perms;
+allow chuwi_diag sysfs:file r_file_perms;
+allow chuwi_diag sysfs:dir r_dir_perms;
+allow chuwi_diag sysfs_block:dir r_dir_perms;
+allow chuwi_diag sysfs_block:file r_file_perms;
+allow chuwi_diag proc_uptime:file r_file_perms;
+allow chuwi_diag net_data_file:dir search;
+allow chuwi_diag net_data_file:file r_file_perms;
+dontaudit chuwi_diag default_prop:file read;
+allow chuwi_diag sysfs_devices_block:dir r_dir_perms;
+allow chuwi_diag sysfs_devices_block:file r_file_perms;
+allow chuwi_diag sysfs_usb:dir r_dir_perms;
+allow chuwi_diag sysfs_usb:file r_file_perms;
+allow chuwi_diag device:dir r_dir_perms;
+allow chuwi_diag block_device:dir r_dir_perms;
+allow chuwi_diag random_device:chr_file r_file_perms;
+
+# Rete: scheda scelta per tipo, DHCP (socket raw), indirizzo, rotta e regola solo verso il server,
+# connessione TCP al server e al adbd locale.
+net_domain(chuwi_diag)
+allow chuwi_diag self:capability { net_admin net_raw dac_override dac_read_search };
+allow chuwi_diag self:packet_socket create_socket_perms_no_ioctl;
+allow chuwi_diag self:udp_socket create_socket_perms;
+# toybox dhcp legge indirizzo fisico e indice dell'interfaccia con ioctl su un socket raw (SIOCGIFFLAGS, SIOCGIFADDR, SIOCGIFMTU, SIOCGIFHWADDR, SIOCGIFINDEX).
+allow chuwi_diag self:rawip_socket create_socket_perms_no_ioctl;
+allow chuwi_diag self:rawip_socket ioctl;
+allowxperm chuwi_diag self:rawip_socket ioctl { 0x8913 0x8915 0x8921 0x8927 0x8933 };
+allow chuwi_diag self:netlink_route_socket nlmsg_write;
+allowxperm chuwi_diag self:netlink_route_socket nlmsg priv_route_socket_nlmsgs;
+allow chuwi_diag self:netlink_route_socket create_socket_perms_no_ioctl;
+allow chuwi_diag self:tcp_socket create_stream_socket_perms;
+allow chuwi_diag port:tcp_socket name_connect;
+allow chuwi_diag node:tcp_socket node_bind;
+
+# Riserva: lo script monta da se' la partizione "chuwi-log" (ext4, context=chuwi_diag_file) su
+# /dev/chuwi-diag/riserva; non passa da init, che nell'avvio da diagnosticare puo' essere fermo.
+allow chuwi_diag self:capability sys_admin;
+allow chuwi_diag block_device:blk_file rw_file_perms;
+allow chuwi_diag chuwi_diag_file:filesystem { mount unmount remount relabelto getattr };
+allow chuwi_diag chuwi_diag_file:dir mounton;
+allow chuwi_diag chuwi_diag_file:filesystem relabelfrom;
+allow chuwi_diag_file chuwi_diag_file:filesystem associate;
+allow chuwi_diag labeledfs:filesystem relabelfrom;
+allowxperm chuwi_diag block_device:blk_file ioctl 0x125d; # BLKROGET
+# La ricerca della partizione scorre /sys/class/block (anche loop, dm, zram).
+allow chuwi_diag { sysfs_loop sysfs_dm sysfs_zram }:dir r_dir_perms;
+allow chuwi_diag { sysfs_loop sysfs_dm sysfs_zram sysfs_zram_uevent }:file r_file_perms;
