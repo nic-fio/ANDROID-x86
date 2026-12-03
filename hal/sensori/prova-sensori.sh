@@ -142,7 +142,8 @@ sh_g 'dmesg' >"$REG.dmesg-avvio" || true
 nota "A. servizio senza sensori"
 [ "$(sh_g 'getenforce')" = Enforcing ] || errori+=("SELinux non e' enforcing")
 [ -n "$(sh_g "pidof $SERVIZIO")" ] || errori+=("il servizio $SERVIZIO non e' in esecuzione")
-sh_g 'dumpsys sensorservice' | grep -q 'devInitCheck : 0' || errori+=("sensorservice non e' collegato all'HAL (devInitCheck diverso da 0)")
+ss=$(sh_g 'dumpsys sensorservice')
+grep -q 'devInitCheck : 0' <<<"$ss" || errori+=("sensorservice non e' collegato all'HAL (devInitCheck diverso da 0)")
 if grep -q 'Could not find android.hardware.sensors.ISensors/default' "$REG.logcat-avvio"; then
     errori+=("il framework non trova ISensors nel manifest VINTF")
 fi
@@ -154,7 +155,7 @@ nota "   servizio $(sh_g "pidof $SERVIZIO") ok; HAL: $(grep -c . "$REG.sensorser
 # Riavvia l'HAL e il framework e aspetta che dumpsys sensorservice elenchi un sensore col nome dato
 # ($1, espressione per grep -i).
 riavvia_hal_e_attendi() {
-    local nome=$1 trovato=0 vecchio nuovo
+    local nome=$1 trovato=0 vecchio nuovo ss
     # sensorservice (dentro system_server) legge l'elenco dei sensori una volta sola, quando si collega
     # all'HAL: dopo un riavvio dell'HAL serve riavviare il framework (zygote). Qui adb resta in piedi.
     vecchio=$(sh_g 'pidof system_server')
@@ -165,11 +166,13 @@ riavvia_hal_e_attendi() {
         [ -n "$nuovo" ] && [ "$nuovo" != "$vecchio" ] && break
     done
     for _ in $(seq 1 60); do
-        sh_g 'dumpsys sensorservice' | grep -q 'devInitCheck' && break
+        ss=$(sh_g 'dumpsys sensorservice')
+        grep -q 'devInitCheck' <<<"$ss" && break
         sleep 3
     done
     for _ in $(seq 1 15); do
-        if sh_g 'dumpsys sensorservice' | grep -qi "$nome"; then trovato=1; break; fi
+        ss=$(sh_g 'dumpsys sensorservice')
+        if grep -qi "$nome" <<<"$ss"; then trovato=1; break; fi
         sleep 2
     done
     [ "$trovato" -eq 1 ]
