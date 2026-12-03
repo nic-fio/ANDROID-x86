@@ -176,6 +176,8 @@ done
 for k in IIO_SW_DEVICE IIO_SIMPLE_DUMMY TOUCHSCREEN_WACOM_I2C; do
     verifica "CONFIG_$k" m "sensori e tocco: modulo"
 done
+# Wi-Fi Intel: modo operativo iwlmld per le schede Wi-Fi 7 (android.config, sezione 21): modulo.
+verifica CONFIG_IWLMLD m "Wi-Fi Intel: modo operativo iwlmld, modulo"
 # Moduli non compressi e senza obbligo di firma (decisione 6).
 verifica CONFIG_MODULES y "decisione 6"
 verifica CONFIG_MODULE_COMPRESS n "decisione 6: moduli non compressi"

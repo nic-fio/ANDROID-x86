@@ -163,8 +163,139 @@ prova_depmod() {
     "$depmod" -b "$staging" 0.0
     nalias=$(grep -c '^alias ' "$staging/lib/modules/0.0/modules.alias")
     echo "depmod ($depmod): $(wc -l <"$staging/lib/modules/0.0/modules.dep") moduli in modules.dep, $nalias alias, $(wc -l <"$staging/lib/modules/0.0/modules.softdep") righe in modules.softdep"
+    # modules.softdep: nessuna riga che libmodprobe scarterebbe (meno di 4 voci, parola iniziale diversa
+    # da softdep), le righe nostre presenti, nessun ciclo fra "pre:" e dipendenze rigide.
+    python3 -I - "$staging/lib/modules/0.0" "$dir" <<'PYEOF3' || { rm -rf "$staging"; return 1; }
+import os, sys
+d, moduli = sys.argv[1:3]
+presenti = {f[:-3].replace("-", "_") for f in os.listdir(moduli) if f.endswith(".ko")}
+righe = [r.rstrip("\n") for r in open(d + "/modules.softdep") if r.strip() and not r.startswith("#")]
+cattive = [r for r in righe if r.split()[0] != "softdep" or len(r.split(" ")) < 4 or "  " in r or r.endswith(" ")]
+if cattive:
+    sys.exit("modules.softdep: righe che libmodprobe scarta: %r" % cattive[:5])
+dep = {}
+for r in open(d + "/modules.dep"):
+    nome, _, resto = r.rstrip("\n").partition(":")
+    dep[os.path.basename(nome)[:-3].replace("-", "_")] = [os.path.basename(x)[:-3].replace("-", "_") for x in resto.split()]
+def rigide(m, visti=None):
+    visti = visti if visti is not None else set()
+    for x in dep.get(m, []):
+        if x not in visti:
+            visti.add(x)
+            rigide(x, visti)
+    return visti
+pre = {}
+for r in righe:
+    t = r.split(" ")
+    stato = None
+    for x in t[2:]:
+        if x in ("pre:", "post:"):
+            stato = x
+        elif stato == "pre:":
+            pre.setdefault(t[1], []).append(x)
+for m, ts in pre.items():
+    for t in ts:
+        if m in rigide(t):
+            sys.exit("modules.softdep: ciclo, %s e' pre: di %s ma dipende da lui" % (t, m))
+for drv in ("iwlwifi", "brcmfmac", "mac80211"):
+    if drv in presenti:
+        assert any(r.split(" ")[1] == drv and ("post:" in r or "pre:" in r) for r in righe), "manca la riga softdep di " + drv
+print("modules.softdep: %d righe, tutte leggibili da libmodprobe, nessun ciclo" % len(righe))
+PYEOF3
     rm -rf "$staging"
     [ "$nalias" -gt 0 ]
+}
+
+# Aggiunge i "softdep" generici (per driver) ai moduli copiati in $1, scrivendoli nel .modinfo dei .ko
+# (chiave softdep=, la stessa di MODULE_SOFTDEP): depmod, quello di AOSP che gira durante la build,
+# li porta da solo in modules.softdep. Motivo: il kernel di Android non puo' chiamare modprobe da
+# solo (CONFIG_STATIC_USERMODEHELPER_PATH vuoto), quindi ogni request_module dei driver fallisce; con una
+# riga "post:" ueventd/modprobe carica insieme al driver i moduli che questo chiederebbe.
+# modules.softdep lo scrive il Makefile di AOSP (cartella di staging cancellata a ogni build): non c'e'
+# un file nostro in cui aggiungere righe, quindi si agisce sui .ko (copie in $DEST, mai l'originale).
+# Sintassi di libmodprobe (system/core/libmodprobe/module_config.cpp): "softdep <modulo> pre: a b
+# post: c d", token separati da UN solo spazio, almeno 4 voci (le righe piu' corte sono scartate con
+# l'avviso "softdep lines ... must have at least 4 entries"); "post:" vale quando si carica il modulo per
+# alias (ueventd) o per nome, perche' LoadWithAliases passa sempre da InsmodWithDeps. Si scrive il nome
+# del modulo con "_" (libmodprobe confronta la chiave cosi' com'e', senza "-"->"_").
+# Si aggiungono solo le righe i cui moduli esistono nel kernel compilato; le righe senza "pre:/post:"
+# che i moduli hanno gia' (MODULE_SOFTDEP("nls") di cifs, ...) diventano "pre:", come le intende
+# kmod, cosi' libmodprobe non le scarta e non stampa l'avviso.
+aggiungi_softdep() {
+    local dir=$1 candidati
+    candidati=$(mktemp "$LAVORO/lavoro/prepara-softdep.XXXXXX")
+    grep -la 'softdep=' "$dir"/*.ko >"$candidati" || true
+    python3 -I - "$dir" "$candidati" <<'PYEOF2'
+import os, subprocess, sys, tempfile
+dir_, candidati = sys.argv[1:3]
+
+# (driver, "pre"|"post", [moduli]) -- una riga per driver che chiama request_module (kernel 7.3):
+#  - iwlwifi: carica il "modo operativo" (iwlmvm, iwldvm, iwlmld) con request_module_nowait al termine
+#    del caricamento del firmware (iwl-drv.c); i tre registrano il proprio modo e iwlwifi avvia i
+#    dispositivi in attesa, quindi l'ordine non conta: "post:" basta. Senza, wlan0 non nasce.
+#  - brcmfmac: carica il modulo del fornitore del firmware (brcmfmac-wcc, -cyw, -bca) con request_module
+#    in brcmf_fwvid_attach (fwvid.c); se manca il probe fallisce. "pre:" non e' possibile (i moduli del
+#    fornitore dipendono da brcmfmac: ciclo); con "post:" il modulo c'e' pochi ms dopo brcmfmac, mentre
+#    il firmware si sta ancora leggendo (brcmf_attach gira alla fine, in modo asincrono).
+#  - mac80211: alloca ccm(aes) per ogni chiave CCMP (WPA2) con l'API crypto, che chiede il modulo
+#    "ccm" a request_module: "pre:" (ccm non dipende da mac80211). Lo carica oggi anche chuwi-wifi.rc.
+SOFTDEP = [
+    ("iwlwifi", "post", ["iwlmvm", "iwldvm", "iwlmld"]),
+    ("brcmfmac", "post", ["brcmfmac_wcc", "brcmfmac_cyw", "brcmfmac_bca"]),
+    ("mac80211", "pre", ["ccm"]),
+]
+
+def nome(f):
+    return os.path.basename(f)[:-3].replace("-", "_")
+
+def leggi_modinfo(ko):
+    with tempfile.TemporaryDirectory() as t:
+        out = os.path.join(t, "modinfo")
+        subprocess.run(["objcopy", "-O", "binary", "--only-section=.modinfo", ko, out], check=True)
+        return open(out, "rb").read()
+
+def scrivi_modinfo(ko, dati):
+    with tempfile.TemporaryDirectory() as t:
+        nuovo = os.path.join(t, "modinfo")
+        open(nuovo, "wb").write(dati)
+        subprocess.run(["objcopy", "--update-section", ".modinfo=" + nuovo, ko], check=True)
+
+moduli = {nome(f): os.path.join(dir_, f) for f in os.listdir(dir_) if f.endswith(".ko")}
+
+def modifica(ko, aggiunte):
+    dati = bytearray(leggi_modinfo(ko))
+    voci = bytes(dati).split(b"\0")
+    # righe senza pre:/post: -> "pre:" (la vecchia stringa si azzera sul posto, senza spostare nulla)
+    pos = 0
+    for v in voci:
+        if v.startswith(b"softdep="):
+            val = v[len(b"softdep="):].decode().strip()
+            if not (val.startswith("pre:") or val.startswith("post:")):
+                dati[pos:pos + len(v)] = b"\0" * len(v)
+                aggiunte.append("pre: " + val)
+        pos += len(v) + 1
+    for a in aggiunte:
+        dati += b"softdep=" + a.encode() + b"\0"
+    scrivi_modinfo(ko, bytes(dati))
+
+fatti = 0
+# 1. righe senza prefisso (cifs, ksmbd...): solo i .ko che hanno "softdep=" e non sono nell'elenco sotto
+generici = {nome(f) for f in open(candidati).read().split("\n") if f}
+for drv, tipo, mods in SOFTDEP:
+    if drv not in moduli:
+        continue
+    presenti = [m for m in mods if m in moduli]
+    if not presenti:
+        continue
+    modifica(moduli[drv], [tipo + ": " + " ".join(presenti)])
+    generici.discard(drv)
+    fatti += 1
+    print("softdep: %s %s: %s" % (drv, tipo, " ".join(presenti)))
+for m in sorted(generici):
+    modifica(moduli[m], [])
+    print("softdep: %s: righe senza pre:/post: portate a pre:" % m)
+PYEOF2
+    rm -f "$candidati"
 }
 
 # --- Lavoratore (parte staccato in background) ---
@@ -218,6 +349,9 @@ lavoratore() {
     xargs -a "$elenco" -d '\n' cp -t "$DEST/moduli/"
     rm -f "$elenco"
     echo "Moduli copiati: $(find "$DEST/moduli" -name '*.ko' | wc -l), $(du -sh "$DEST/moduli" | cut -f1)"
+
+    passo="softdep generici nei moduli (post: dei driver che chiamano request_module)"
+    aggiungi_softdep "$DEST/moduli"
 
     passo="prova di depmod sulla cartella piatta"
     prova_depmod "$DEST/moduli"
