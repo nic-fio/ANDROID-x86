@@ -263,7 +263,9 @@ def scrivi_modinfo(ko, dati):
 moduli = {nome(f): os.path.join(dir_, f) for f in os.listdir(dir_) if f.endswith(".ko")}
 
 def modifica(ko, aggiunte):
+    """Riscrive il .modinfo se c'e' qualcosa da cambiare; dice se l'ha fatto."""
     dati = bytearray(leggi_modinfo(ko))
+    originale = bytes(dati)
     voci = bytes(dati).split(b"\0")
     # righe senza pre:/post: -> "pre:" (la vecchia stringa si azzera sul posto, senza spostare nulla)
     pos = 0
@@ -276,7 +278,10 @@ def modifica(ko, aggiunte):
         pos += len(v) + 1
     for a in aggiunte:
         dati += b"softdep=" + a.encode() + b"\0"
+    if bytes(dati) == originale:
+        return False
     scrivi_modinfo(ko, bytes(dati))
+    return True
 
 fatti = 0
 # 1. righe senza prefisso (cifs, ksmbd...): solo i .ko che hanno "softdep=" e non sono nell'elenco sotto
@@ -292,8 +297,8 @@ for drv, tipo, mods in SOFTDEP:
     fatti += 1
     print("softdep: %s %s: %s" % (drv, tipo, " ".join(presenti)))
 for m in sorted(generici):
-    modifica(moduli[m], [])
-    print("softdep: %s: righe senza pre:/post: portate a pre:" % m)
+    if modifica(moduli[m], []):
+        print("softdep: %s: righe senza pre:/post: portate a pre:" % m)
 PYEOF2
     rm -f "$candidati"
 }
