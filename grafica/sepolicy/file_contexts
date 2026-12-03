@@ -10,6 +10,7 @@
 # Driver Vulkan di Mesa e librerie di minigbm, caricati nei processi che usano la grafica
 /vendor/lib64/hw/vulkan\.(intel|radeon|nouveau|pastel)\.so                  u:object_r:same_process_hal_file:s0
 /vendor/lib64/hw/mapper\.minigbm\.so                                        u:object_r:same_process_hal_file:s0
+/vendor/lib64/hw/gralloc\.minigbm\.so                                       u:object_r:same_process_hal_file:s0
 /vendor/lib64/libdrm\.so                                                    u:object_r:same_process_hal_file:s0
 /vendor/lib64/libminigbm_gralloc\.so                                        u:object_r:same_process_hal_file:s0
 /vendor/lib64/libminigbm_gralloc4_utils\.so                                 u:object_r:same_process_hal_file:s0

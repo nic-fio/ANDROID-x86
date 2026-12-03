@@ -20,9 +20,18 @@ PRODUCT_PACKAGES += vulkan.pastel
 # Memoria grafica (gralloc AIDL + mapper stable-c) e schermo (drm_hwcomposer HWC3, nell'APEX
 # com.android.hardware.graphics.composer.drm_hwcomposer come in Cuttlefish: porta con se' rc,
 # manifest VINTF e file_contexts; provata nella fase 1.1).
+#
+# gralloc.minigbm e' il modulo gralloc0 di minigbm (nome "CrOS Gralloc"), scelto da libhardware
+# con ro.hardware.gralloc=minigbm (lo scrive chuwi-gpu-scelta.rc). Serve ai driver Vulkan di
+# Mesa: u_gralloc_cros_api.c lo interroga (perform, GRALLOC_DRM_GET_BUFFER_INFO) per avere
+# modifier, offset e stride veri dei buffer. Senza, Mesa cade nel ripiego "fallback" che
+# riporta modifier sconosciuto, e ANV rifiuta ogni buffer (VK_ERROR_INVALID_EXTERNAL_HANDLE,
+# anv_android.c): schermo nero sulle Intel (binario 2-H). Usa le stesse librerie del mapper,
+# quindi lo stesso stato dei buffer.
 PRODUCT_PACKAGES += \
     android.hardware.graphics.allocator-service.minigbm \
     mapper.minigbm \
+    gralloc.minigbm \
     com.android.hardware.graphics.composer.drm_hwcomposer
 
 # Scelta della scheda all'avvio.

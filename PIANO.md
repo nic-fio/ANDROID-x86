@@ -93,7 +93,7 @@ Check finale: ☑ completezza · ☑ ripetizione (con riserve, vedi registro) ·
 | 2.1 Immagine live | 2-A, 2-B, 2-F | ☑ | ☑ | ☑ |
 | 2.2 Canale di diagnosi | 2-C | ☑ | ☑ | ☐ |
 | 2.3 Primo avvio sul Chuwi | 2-D | ☑ | ☑ | ☐ |
-| 2.4 Grafica sul Chuwi | 2-G ☑, 2-H | ☐ | ☐ | ☐ |
+| 2.4 Grafica sul Chuwi | 2-G, 2-H | ☑ | ☑ | ☐ |
 | 2.5 Tocco e schermo | 2-E | ☑ | ☑ | ☐ |
 | 2.6 Disco intatto sul tablet | 2-F | — | — | ☐ |
 
@@ -757,6 +757,7 @@ Quattro binari insieme.
 | Binario 2-C (diagnosi) | 2026-12-03 | superato alla terza consegna | 1ª revisione DA CORREGGERE (riserva cercata su qualunque disco → solo sul disco di avvio); 2ª DA CORREGGERE (15 violazioni neverallow scoperte dalla compilazione vera → servizio nel dominio `su`, solo build debuggable); APPROVATO. Prove: `prova-diagnosi.sh` A/B/C → `DIAGNOSI: SI` (`log/2C-prova-FIN6.out`, con disco esca intatto); sull'immagine del tablet (`lavoro/tablet-1/live.img`, copia) in QEMU UEFI con usb-net → `LIVE DIAGNOSI: SI` (`log/2C-prova-live2.out`): home raggiunta, kmsg con le righe dello stadio zero, logcat e istantanee arrivati al ricevitore, stessi registri sulla partizione chuwi-log della chiavetta. Gate 2.2 da validare sul tablet vero (il gate chiede un PC reale o il tablet) |
 | Gate di binario 2-G (banco Intel) | 2026-12-03 | SI | UHD 770 del server passata a una VM (vfio a caldo); dopo il kernel senza PXP (`kernel/android.config` sez. 19) il banco riproduce il difetto del tablet: `log/prova-banco-intel-2026-12-03-085322/logcat.txt:17262` (vkCreateImage 3294895293), crash RenderThread, `vendor.chuwi.gpu.vulkan=intel`; immagine `lavoro/tablet-2/live.img` sha256 `0d07fc1f…c4a6` |
 | Gate di binario 2-I (diagnosi) | 2026-12-03 | SI | il telefono non era collegato (nessun dispositivo USB di rete nei registri); aggiunti wake lock e righe per ogni passo; `prova-diagnosi.sh` A, B, C, D (USB tardiva) SI: `log/2-I-prova-finale3.out` |
+| Gate di binario 2-H (gralloc0 di minigbm, strada B) | 2026-12-03 | SI | banco Intel `BANCO INTEL: SI` (`log/prova-banco-intel-2026-12-03-090818/`, Mesa "Using gralloc0 CrOS API", home in `prove/2-H-home-banco-intel.png`); `CHECK CAPITOLO 1: SI` (`log/check-capitolo-1-2026-12-03-0909.log`); RX 6800 `SCHEDA VERA: SI`, 0% fotogrammi oltre 16,7 ms (`log/prova-scheda-vera-2026-12-03-094851`); restano rifiuti SELinux non fatali da chiudere prima del tablet |
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-29 — apertura del capitolo 2, fasi e gate riletti e confermati dall'utente senza ritocchi; precisata la 2.2: canale di diagnosi = tethering USB del telefono, più registri sulla chiavetta.
