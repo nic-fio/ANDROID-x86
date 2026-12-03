@@ -7,10 +7,10 @@ Ogni passo ha un **cosa annotare**: basta una parola o una foto col telefono.
 
 ## A. Prima di spegnere Debian (con la sessione ancora aperta, insieme)
 1. Chiavetta USB da almeno 8 GB, **senza dati che servono** (verrà cancellata). Va nella porta **USB-A** del tablet.
-2. Immagine: `lavoro/tablet-4/live.img` sul server (3,6 GB, compilata il 3 dicembre).
-   **Impronta di controllo (sha256)**: `58e0c2fb19c1040a46d77658d2d0c7b158d35baa34663bba3b7d1c0779013eff`
+2. Immagine: `lavoro/tablet-5/live.img` sul server (3,6 GB, compilata il 3 dicembre).
+   **Impronta di controllo (sha256)**: `8345a0779fbbe62921f3fb82208efe7fc94c177bf119215f687ce52dc46727fd`
    (lo script di scrittura riscrive e rilegge la chiavetta e confronta le impronte: l'ultima riga deve dire `CHIAVETTA: SI`; se vuoi verificare a mano che l'immagine sul server sia quella giusta: `sha256sum` sul file deve dare esattamente questa riga).
-3. Si scrive la chiavetta dal tablet: `script/scrivi-chiavetta.sh --dal-server /media/CHUWI-ANDROID/lavoro/tablet-4/live.img sdX`.
+3. Si scrive la chiavetta dal tablet: `script/scrivi-chiavetta.sh --dal-server /media/CHUWI-ANDROID/lavoro/tablet-5/live.img sdX`.
    Si controlla prima con `script/scrivi-chiavetta.sh --elenca` che compaia **solo** la chiavetta. Ultima riga attesa: `CHIAVETTA: SI`.
 4. **Claude avvia sul server il ricevitore dei registri** (`live/diagnosi/ricevitore-diagnosi.sh`, risponde "ricevitore avviato"; si controlla con `--stato`), controlla che sia in ascolto e annota l'ora. È lui che raccoglie i registri se il telefono è collegato (vedi sotto). Senza telefono non serve, ma non fa male.
 5. Claude salva tutto e chiude gli agenti. Da qui in poi si va da soli.
