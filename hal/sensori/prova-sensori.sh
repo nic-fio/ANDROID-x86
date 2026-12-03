@@ -192,18 +192,23 @@ else
 fi
 
 # --- C. rotazione del display ---
-rotazione() { # rotazione corrente del display 0 (0..3)
-    sh_g 'dumpsys window displays' | grep -o 'mCurrentRotation=ROTATION_[0-9]*' | head -n 1 | sed 's/.*ROTATION_//'
+# Rotazione corrente del display (0..3 = ROTATION_0/90/180/270) e rotazione proposta dai sensori
+# (WindowOrientationListener, AccelSensorJudge): escono dallo stesso dumpsys.
+rotazione() {
+    sh_g 'dumpsys window displays' | sed -n 's/^ *mRotation=\([0-9]\).*/\1/p' | head -n 1
 }
-# La rotazione del pannello e le correzioni si rileggono a ogni accensione del sensore: si spegne e si
-# riaccende la rotazione automatica.
-riaccendi() { sh_g 'settings put system accelerometer_rotation 0' >/dev/null; sleep 2; sh_g 'settings put system accelerometer_rotation 1' >/dev/null; sleep 3; }
+proposta() {
+    sh_g 'dumpsys window displays' | sed -n 's/^ *mProposedRotation=\(-\{0,1\}[0-9]\).*/\1/p' | head -n 1
+}
+# L'HAL rilegge proprieta' e pannello all'accensione del sensore e poi ogni 2 s (il framework tiene il
+# sensore acceso a lungo): basta aspettare qualche secondo.
+riaccendi() { sh_g 'settings put system accelerometer_rotation 0' >/dev/null; sleep 2; sh_g 'settings put system accelerometer_rotation 1' >/dev/null; sleep 4; }
 nota "C. rotazione automatica"
 sh_g 'settings put system accelerometer_rotation 1; settings put system user_rotation 0' >/dev/null
 sh_g 'wm set-ignore-orientation-request false' >/dev/null || true
 sh_g 'am start -a android.settings.SETTINGS' >/dev/null || true
 sleep 6
-# $1 = nome, $2 = valore simulato, $3 = rotazione attesa (gradi di Surface.ROTATION: 0,90,180,270 -> "0..3")
+# $1 = nome, $2 = valore simulato (x,y,z in m/s^2), $3 = rotazione attesa (0..3)
 prova_rotazione() {
     local nome=$1 valore=$2 atteso=$3
     sh_g "setprop debug.chuwi.sensori.prova $valore" >/dev/null
@@ -213,20 +218,20 @@ prova_rotazione() {
         r=$(rotazione)
         [ "$r" = "$atteso" ] && break
     done
-    nota "   $nome ($valore): rotazione display = $r (attesa $atteso)"
+    nota "   $nome ($valore): rotazione display = $r, proposta dai sensori = $(proposta) (attesa $atteso)"
     [ "$r" = "$atteso" ] || errori+=("$nome: rotazione $r, attesa $atteso")
 }
 prova_rotazione "dritto" "0,9.81,0" 0
-prova_rotazione "inclinato a sinistra (x positivo)" "9.81,0,0" 90
+prova_rotazione "inclinato a sinistra (x positivo)" "9.81,0,0" 1
 prova_rotazione "dritto di nuovo" "0,9.81,0" 0
-prova_rotazione "inclinato a destra (x negativo)" "-9.81,0,0" 270
-prova_rotazione "capovolto" "0,-9.81,0" 180
+prova_rotazione "inclinato a destra (x negativo)" "-9.81,0,0" 3
+prova_rotazione "capovolto" "0,-9.81,0" 2
 
 # --- D. catena delle matrici: stesso valore simulato, pannello ruotato ---
 nota "D. catena delle matrici (rotazione del pannello forzata)"
 sh_g "setprop debug.chuwi.sensori.prova 9.81,0,0" >/dev/null
-# schermo 90: naturale = R90 * (g,0,0) = (0,g,0) -> dritto (0); schermo 270 -> (0,-g,0) -> capovolto (180); schermo 0 -> (g,0,0) -> 90
-for caso in "90:0" "270:180" "0:90"; do
+# schermo 90: naturale = R90 * (g,0,0) = (0,g,0) -> dritto (0); schermo 270 -> (0,-g,0) -> capovolto (2); schermo 0 -> (g,0,0) -> rotazione 1
+for caso in "90:0" "270:2" "0:1"; do
     sch=${caso%%:*}; att=${caso##*:}
     sh_g "setprop persist.vendor.chuwi.sensori.schermo $sch" >/dev/null
     riaccendi
@@ -261,7 +266,7 @@ if riavvia_hal_e_attendi 'IIO da217 Accelerometer'; then
     nota "   ${ml#*: }"
     echo "$ml" | grep -q 'matrice totale \[1, 0, 0; 0, 1, 0; 0, 0, 1\]' || errori+=("con pannello 90 la matrice totale del Chuwi doveva essere l'identita'")
     # Inclinazione (pannello 90: naturale = grezzo): valori grezzi -> rotazione attesa del display.
-    for caso in "0 4096 0:0:dritto" "4096 0 0:90:x positivo" "0 4096 0:0:dritto di nuovo" "-4096 0 0:270:x negativo" "0 -4096 0:180:capovolto"; do
+    for caso in "0 4096 0:0:dritto" "4096 0 0:1:x positivo" "0 4096 0:0:dritto di nuovo" "-4096 0 0:3:x negativo" "0 -4096 0:2:capovolto"; do
         v=${caso%%:*}; resto=${caso#*:}; att=${resto%%:*}; nome=${resto#*:}
         iio_raw $v
         r=""
