@@ -69,7 +69,7 @@ case $ATTESO in riparato | difetto) ;; *) errore_uso "--atteso vale riparato o d
 [ -x "$ADB" ] || { echo "RETROILLUMINAZIONE: NO (adb non trovato)"; exit 1; }
 [ -d "$PRODOTTI" ] || { echo "RETROILLUMINAZIONE: NO (prodotti non trovati: $PRODOTTI)"; exit 1; }
 
-REG=$LOG/prova-retroilluminazione-$(date +%F-%H%M%S)
+REG=$LOG/prova-retroilluminazione-$(date +%F-%H%M%S)-$$
 mkdir -p "$REG"
 S=127.0.0.1:$PORTA
 adbs() { "$ADB" -s "$S" "$@"; }
