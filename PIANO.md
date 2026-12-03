@@ -406,6 +406,25 @@ Poi: integrazione in `main`, build unica, `check-capitolo-1.sh`, prove dei quatt
 
 **Rischi**: quattro binari che compilano nello stesso albero AOSP (ognuno copia solo la propria cartella; la coda serializza le build); il Bluetooth via canale HCI può non caricare i firmware di alcuni adattatori; il tempo.
 
+### Dopo la terza sessione sul Chuwi (2026-12-03, sera) — approvato
+
+**Esito** (registri della chiavetta, voce "dalla chiavetta", unico avvio registrato; copia in `log/tablet/sessione-3-chiavetta/`): schermo in orizzontale ma fermo; tocco, mouse e tastiera sembrano morti. Dai registri:
+- Android ha riconosciuto touchscreen, mouse e tastiera: l'input c'è.
+- Il controllo della grafica (`chuwi-gpu-scelta`) ha provato il driver Vulkan Intel: "nessun dispositivo fisico", quindi ripiego software (SwiftShader). Nella seconda sessione, stesso tablet e stessa voce, lo stesso controllo trovava "Intel(R) Graphics (ADL-N)".
+- Con il ripiego software su i915 e il pannello ruotato, drm_hwcomposer rifiuta ogni composizione (`presentOrValidate ... BAD_PARAMETER`, 35 volte): l'immagine non si aggiorna più. Ecco perché tutto sembra morto.
+- Confronto fra le due immagini (`tablet-5` / `tablet-6`): driver grafici, gralloc, programma di scelta, ueventd e regole SELinux della grafica sono **identici bit per bit**. Cambiano il kernel (voce del pannello ruotato, tre moduli di prova) e i servizi nuovi (Wi-Fi, Bluetooth, sensori). Causa più probabile: una **corsa a tempo**. Il controllo parte a circa 19,9 s, mentre ueventd sta ancora caricando i moduli (fino a 20,6 s) e forse non ha ancora creato `/dev/dri/renderD128`. Il programma guarda solo sysfs, non i nodi di `/dev`. Non è provato: il controllo registra l'esito ma non il motivo.
+
+**Passi** (un binario Sonnet, cartella `grafica/`; poi la cartella `hal/schermo/` solo se serve il passo 3):
+1. `gpu_scelta.c`: prima della verifica Vulkan aspetta che esistano i nodi `/dev/dri/cardN` **e** `renderD*` della scheda scelta (attesa limitata, per esempio 10 s). Se la verifica fallisce, riprova un paio di volte. Nel registro scrive cosa ha trovato in `/dev/dri` e il motivo del fallimento.
+2. Su una scheda vera (Intel, AMD, NVIDIA) il ripiego software resta possibile, ma diventa ben visibile: `vendor.chuwi.gpu.motivo` e una riga di avviso evidente nel registro della diagnosi.
+3. Ripiego software sicuro: in QEMU si riproduce "SwiftShader + pannello con orientamento 3" (kernel con `panel_orientation`). Se il compositore rifiuta come sul tablet, si corregge, perché anche senza accelerazione lo schermo deve aggiornarsi e l'input deve rispondere.
+4. Prova della corsa in QEMU: si ritarda apposta la comparsa del nodo render (per esempio caricando i915/virtio-gpu più tardi). La scelta deve aspettare e trovare la scheda.
+5. Nuova immagine `tablet-7`, `prove/sessione-tablet-3.md` aggiornato (stessa sequenza), quarta sessione sul Chuwi.
+
+**Rischi**: se la causa non è la corsa, il passo 1 non basta. Il passo 1 però fa comparire il motivo vero nei registri della prossima sessione, e il passo 3 garantisce comunque uno schermo vivo.
+
+**Completamento**: in QEMU la scelta trova la scheda anche con il nodo in ritardo; il ripiego software con pannello ruotato arriva alla home e risponde ai clic; `check-capitolo-1.sh`, `SCHERMO`, `LIVE SCHERMO` a SI sull'immagine nuova.
+
 ### 2.1 Immagine live
 
 - **Cosa si fa**: l'immagine del capitolo 1 diventa avviabile da chiavetta: il sistema viene caricato in RAM se la memoria basta, altrimenti letto dalla chiavetta; i dati dell'utente stanno in RAM; un menu di avvio precede la partenza (senza scelta di modalità: vedi fase 4.5). I dischi interni non vengono montati.
