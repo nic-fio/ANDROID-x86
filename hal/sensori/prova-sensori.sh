@@ -245,12 +245,16 @@ sh_g "setprop persist.vendor.chuwi.sensori.schermo auto" >/dev/null
 # --- E. sensore IIO finto (dati del Chuwi Hi10 X1) nel sysfs del guest ---
 # Prova il percorso VERO: rilevamento in /sys/bus/iio/devices, matrice dalla tabella hwdb di systemd con la
 # stringa DMI del Chuwi, scala, lettura dei file. Un tmpfs con l'etichetta di sysfs copre
-# /sys/bus/iio/devices (QEMU non ha sensori IIO; il kernel nostro non ha IIO_SW_DEVICE) e un file e'
+# /sys/bus/iio/devices (QEMU non ha sensori IIO e iio_dummy non da' valori per asse) e un file e'
 # montato sopra /sys/class/dmi/id/modalias. Tutto sparisce allo spegnimento della macchina virtuale.
 nota "E. sensore IIO finto con i dati del Chuwi (hwdb, scala, lettura sysfs)"
 DMI_CHUWI='dmi:bvnAmericanMegatrendsInternational,LLC.:bvrSA10C.N1195.24071902.014:bd09/20/2024:br5.25:efr1.2:svnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:pnHi10X1:pvrDefaultstring:rvnDefaultstring:rnDefaultstring:rvrDefaultstring:cvnDefaultstring:ct30:cvrDefaultstring:skuDefaultstring:pfaDefaultstring:'
 IIO=/sys/bus/iio/devices
-sh_g "echo '$DMI_CHUWI' > /data/local/tmp/dmi_modalias; chcon u:object_r:sysfs:s0 /data/local/tmp/dmi_modalias; mount --bind /data/local/tmp/dmi_modalias /sys/class/dmi/id/modalias" >/dev/null || true
+# Il nucleo IIO e' un modulo (industrialio.ko): caricandolo compare /sys/bus/iio/devices, che poi si copre.
+# Un tmpfs con l'etichetta di sysfs (mount -o context=) fa da sysfs finto: su sysfs vero non si puo' creare nulla.
+sh_g "insmod /vendor/lib/modules/industrialio.ko" >/dev/null || true
+[ "$(sh_g 'ls -d /sys/bus/iio/devices 2>/dev/null')" = /sys/bus/iio/devices ] || errori+=("/sys/bus/iio/devices non esiste (industrialio.ko non si carica)")
+sh_g "mkdir -p /data/local/tmp/fd && mount -t tmpfs -o context=u:object_r:sysfs:s0 tmpfs /data/local/tmp/fd && echo '$DMI_CHUWI' > /data/local/tmp/fd/modalias && mount --bind /data/local/tmp/fd/modalias /sys/class/dmi/id/modalias" >/dev/null || true
 sh_g "mount -t tmpfs -o context=u:object_r:sysfs:s0 tmpfs $IIO && mkdir -p $IIO/chuwi-i2c/iio:device0 && echo acpi:NSA2513:NSA2513: > $IIO/chuwi-i2c/modalias && ln -s /sys/bus/i2c $IIO/chuwi-i2c/subsystem && ln -s chuwi-i2c/iio:device0 $IIO/iio:device0 && echo da217 > $IIO/chuwi-i2c/iio:device0/name && echo 0.002395019 > $IIO/chuwi-i2c/iio:device0/in_accel_scale" >/dev/null
 iio_raw() { sh_g "cd $IIO/chuwi-i2c/iio:device0 && echo $1 > in_accel_x_raw && echo $2 > in_accel_y_raw && echo $3 > in_accel_z_raw" >/dev/null; }
 iio_raw 229 -305 3857   # i valori letti sul tablet appoggiato
@@ -286,7 +290,7 @@ if riavvia_hal_e_attendi 'IIO da217 Accelerometer'; then
 else
     errori+=("dumpsys sensorservice non elenca il sensore IIO finto")
 fi
-sh_g "umount /sys/class/dmi/id/modalias; umount $IIO" >/dev/null || true
+sh_g "umount -l /sys/class/dmi/id/modalias; umount -l $IIO; umount -l /data/local/tmp/fd" >/dev/null || true
 
 # --- F. SELinux ---
 nota "F. SELinux"
