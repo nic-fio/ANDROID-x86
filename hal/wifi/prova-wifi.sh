@@ -53,7 +53,8 @@ WPA3, DHCP, assenza di rifiuti SELinux, riaccensione. Vedere l'intestazione dell
                    <cartella>/risultati/
   --tieni          non spegnere la macchina virtuale alla fine (per guardare a mano: adb connect
                    127.0.0.1:5581)
-  --carica-ccm     SOLO DIAGNOSI: se ccm(aes) manca lo carica la prova (modprobe) invece di fallire; serve a
+  --carica-ccm     SOLO DIAGNOSI: se cfg80211/ccm mancano li carica la prova a mano (e riavvia lo zygote) invece di
+                   fallire; serve a
                    provare il resto su immagini senza la riga di avvio di chuwi-wifi.rc. Il gate si fa senza.
 Registro: /media/CHUWI-ANDROID/log/prova-wifi-<data>.log; stato: log/prova-wifi.stato
 Porta adb dell'host: 5581 (QEMU_PORTA_ADB). Mai spegne QEMU altrui: ferma solo quella della propria porta.
@@ -169,9 +170,12 @@ g "ls /vendor/bin/hw/wpa_supplicant /vendor/bin/hw/hostapd /vendor/bin/hw/androi
 # ccm e' un "modello" del kernel: l'algoritmo ccm(aes) compare in /proc/crypto solo al primo uso, quindi si
 # controlla che il modulo ccm sia caricato (o fisso nel kernel: voce in /proc/crypto o in /sys/module).
 ccm_presente='grep -q "^ccm " /proc/modules || grep -q "ccm" /proc/crypto || [ -d /sys/module/ccm ]'
-if [ "$carica_ccm" -eq 1 ] && ! g "$ccm_presente"; then
-    say "   ATTENZIONE (--carica-ccm): ccm(aes) mancava all'avvio, lo carico a mano"
-    g "modprobe -d /vendor/lib/modules ccm" >>"$REG" 2>&1 || true
+if [ "$carica_ccm" -eq 1 ] && ! g "grep '^cfg80211 ' /proc/modules >/dev/null && { $ccm_presente; }"; then
+    say "   ATTENZIONE (--carica-ccm): cfg80211/ccm mancavano all'avvio, li carico a mano e riavvio lo zygote"
+    g "modprobe -d /vendor/lib/modules cfg80211; modprobe -d /vendor/lib/modules ccm" >>"$REG" 2>&1 || true
+    g "setprop ctl.restart zygote" >>"$REG" 2>&1 || true
+    sleep 30
+    attendi 120 "avvio dopo il riavvio dello zygote" bash -c "[ \"\$($ADB -s $S shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]" || exit 1
 fi
 motivo="cfg80211 non caricato all'avvio (senza, il framework non apre nl80211 e il Wi-Fi non si accende: lo carica chuwi-wifi.rc)"
 g "grep '^cfg80211 ' /proc/modules" >/dev/null || exit 1
