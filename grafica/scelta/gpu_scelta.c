@@ -24,6 +24,23 @@
  * ripiego e' "pastel" e il motivo va in vendor.chuwi.gpu.motivo. Vale anche per il driver
  * forzato dalla riga di comando del kernel. Nessun elenco di modelli.
  *
+ * Nodi di /dev: la scheda compare in sysfs (/sys/class/drm) prima che ueventd abbia creato i suoi nodi
+ * in /dev/dri (cardN e renderD*), e ueventd, mentre carica i moduli, puo' metterci qualche secondo.
+ * Senza il nodo render il driver Vulkan non vede nessun dispositivo ("nessun dispositivo fisico"):
+ * sul Chuwi (2026-12-03, terza sessione) il controllo partiva con ueventd ancora al lavoro e ricadeva
+ * sul software. Quindi, scelta la scheda, il servizio aspetta (al massimo --attesa-nodi-ms, 10 s) che
+ * esistano il suo cardN e, se deve verificare un driver di un produttore, i suoi renderD*
+ * (ricavati da sysfs: .../cardN/device/drm/), e se la verifica fallisce in modo che potrebbe essere
+ * transitorio (nessun dispositivo, istanza non creata, apertura fallita, dispositivo di un altro
+ * produttore) la ripete (fino a 3 volte in tutto, con una pausa fra l'una e l'altra, sempre dentro
+ * la stessa scadenza dei nodi). Nel registro scrive cosa c'e' in /dev/dri (proprietario, permessi,
+ * esito di open() sul nodo render) e il motivo vero del fallimento.
+ *
+ * Grafica software su una scheda vera: se la scheda scelta e' di un produttore con driver nostro
+ * (Intel, AMD, Nvidia) ma il driver non e' stato usato (verifica fallita, driver assente), l'utente
+ * deve accorgersene: vendor.chuwi.gpu.degradata=1 e un avviso a livello ERROR nel registro (non
+ * quando il software e' stato chiesto da androidboot.hardware.vulkan=pastel).
+ *
  * Prova fuori da Android: compilato con -DCHUWI_PROVA legge la radice di sysfs dalla variabile
  * CHUWI_SYSFS_RADICE, la cartella dei driver da CHUWI_PROVA_DIR_DRIVER e stampa le proprieta'
  * su stdout invece di impostarle. Il binario di Android non contiene questo ramo (il
@@ -48,6 +65,7 @@
 #include <dlfcn.h>
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -80,6 +98,10 @@
 #define ASSESTAMENTO_PREDEFINITO_MS 1000
 #define PASSO_MS 100
 #define VERIFICA_MAX_PREDEFINITA_MS 8000
+#define ATTESA_NODI_PREDEFINITA_MS 10000
+#define NODI_PASSO_MS 50
+#define VERIFICA_TENTATIVI_PREDEFINITI 3
+#define RIPROVA_PREDEFINITA_MS 700
 #define DIR_DRIVER_ANDROID "/vendor/lib64/hw"
 
 #define PCI_CLASSE_DISPLAY 0x03 /* byte alto della classe PCI: controller di display */
@@ -134,6 +156,16 @@ static const char *radice_sysfs(void)
     return "/sys";
 }
 
+static const char *radice_dev(void)
+{
+#ifdef CHUWI_PROVA
+    const char *r = getenv("CHUWI_DEV_RADICE");
+    if (r && *r)
+        return r;
+#endif
+    return "/dev";
+}
+
 static const char *valore_forzato(void)
 {
     /* Uscita di sicurezza: androidboot.hardware.vulkan=<nome> sulla riga di comando del kernel
@@ -149,18 +181,33 @@ static const char *valore_forzato(void)
 #endif
 }
 
-static void registra(const char *fmt, ...)
+/* Priorita' del registro: informazione o avviso (livello ERROR su Android, per vederlo subito). */
+static void registra_livello(int avviso, const char *fmt, va_list ap)
 {
-    char riga[256];
-    va_list ap;
-    va_start(ap, fmt);
+    char riga[512];
     vsnprintf(riga, sizeof(riga), fmt, ap);
-    va_end(ap);
 #ifdef __ANDROID__
-    __android_log_print(ANDROID_LOG_INFO, "chuwi-gpu", "%s", riga);
+    __android_log_print(avviso ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO, "chuwi-gpu", "%s", riga);
 #else
+    (void)avviso;
     fprintf(stderr, "chuwi-gpu: %s\n", riga);
 #endif
+}
+
+static void registra(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    registra_livello(0, fmt, ap);
+    va_end(ap);
+}
+
+static void registra_avviso(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    registra_livello(1, fmt, ap);
+    va_end(ap);
 }
 
 static void imposta(const char *chiave, const char *valore)
@@ -423,6 +470,139 @@ static int attendi_schede(struct scheda *s, long attesa_max_ms, long assestament
     }
 }
 
+/* ---------- attesa dei nodi di /dev/dri della scheda scelta ---------- */
+
+#define ELENCO_MAX 160
+
+static int esiste(const char *percorso)
+{
+    struct stat st;
+    return stat(percorso, &st) == 0;
+}
+
+/* true se il nome e' "renderD" seguito solo da cifre. */
+static int nome_render(const char *nome)
+{
+    const char *p;
+    if (strncmp(nome, "renderD", 7) != 0 || !isdigit((unsigned char)nome[7]))
+        return 0;
+    for (p = nome + 7; *p; p++)
+        if (!isdigit((unsigned char)*p))
+            return 0;
+    return 1;
+}
+
+/* Aggiunge un nome all'elenco (separato da spazi), se ci sta. */
+static void aggiungi_nome(char *elenco, size_t n, const char *nome)
+{
+    size_t l = strlen(elenco);
+    if (l + strlen(nome) + 2 > n)
+        return;
+    snprintf(elenco + l, n - l, "%s%s", l ? " " : "", nome);
+}
+
+/* Nodi che la scheda "card" deve avere in /dev/dri: il suo cardN e, se serve_render, i suoi renderD*
+ * (il nome lo dice sysfs: /sys/class/drm/cardN/device/drm/renderD128). In presenti i nodi che ci
+ * sono, in mancanti quelli che non ci sono (se sysfs non mostra nessun renderD e serve il render:
+ * "renderD*"). Ritorna 1 se non manca nulla. */
+static int nodi_scheda(int card, int serve_render, char *presenti, size_t np, char *mancanti, size_t nm)
+{
+    char p[2 * PERCORSO_MAX], dir[2 * PERCORSO_MAX], nome[32];
+    struct dirent *e;
+    DIR *d;
+    int render = 0;
+
+    presenti[0] = mancanti[0] = '\0';
+    snprintf(nome, sizeof(nome), "card%d", card);
+    snprintf(p, sizeof(p), "%s/dri/%s", radice_dev(), nome);
+    aggiungi_nome(esiste(p) ? presenti : mancanti, esiste(p) ? np : nm, nome);
+
+    if (serve_render) {
+        snprintf(dir, sizeof(dir), "%s/class/drm/card%d/device/drm", radice_sysfs(), card);
+        d = opendir(dir);
+        while (d && (e = readdir(d)) != NULL) {
+            if (!nome_render(e->d_name))
+                continue;
+            render++;
+            snprintf(p, sizeof(p), "%s/dri/%s", radice_dev(), e->d_name);
+            if (esiste(p))
+                aggiungi_nome(presenti, np, e->d_name);
+            else
+                aggiungi_nome(mancanti, nm, e->d_name);
+        }
+        if (d)
+            closedir(d);
+        if (!render)
+            aggiungi_nome(mancanti, nm, "renderD*");
+    }
+    return mancanti[0] == '\0';
+}
+
+/* Aspetta fino a scadenza_ms (orologio ms_ora) che i nodi ci siano tutti. Ritorna 1 se ci sono. */
+static int attendi_nodi(int card, int serve_render, long scadenza_ms, char *presenti, size_t np,
+                        char *mancanti, size_t nm)
+{
+    for (;;) {
+        if (nodi_scheda(card, serve_render, presenti, np, mancanti, nm))
+            return 1;
+        if (ms_ora() >= scadenza_ms)
+            return 0;
+        usleep(NODI_PASSO_MS * 1000);
+    }
+}
+
+/* Registro di diagnosi: cosa c'e' in /dev/dri visto da questo processo (stesso utente, gruppo e
+ * contesto SELinux del figlio che verifica il driver): per ogni voce modo, proprietario e, per i
+ * nodi render, l'esito di open(). Serve a capire il motivo vero di un fallimento. */
+static void diagnosi_dri(int card)
+{
+    char dir[PERCORSO_MAX], p[2 * PERCORSO_MAX], elenco[ELENCO_MAX] = "";
+    struct dirent *e;
+    DIR *d;
+    int n = 0;
+
+    snprintf(dir, sizeof(dir), "%s/dri", radice_dev());
+    d = opendir(dir);
+    if (!d) {
+        registra("diagnosi: %s non si apre (%s)", dir, strerror(errno));
+        return;
+    }
+    while ((e = readdir(d)) != NULL) {
+        struct stat st;
+        char apertura[64] = "";
+        if (e->d_name[0] == '.')
+            continue;
+        n++;
+        snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
+        if (stat(p, &st) != 0) {
+            registra("diagnosi: %s: stat %s", p, strerror(errno));
+            continue;
+        }
+        if (nome_render(e->d_name)) {
+            int fd = open(p, O_RDWR | O_CLOEXEC);
+            if (fd >= 0) {
+                close(fd);
+                snprintf(apertura, sizeof(apertura), ", open ok");
+            } else {
+                snprintf(apertura, sizeof(apertura), ", open FALLITA (%s)", strerror(errno));
+            }
+        }
+        registra("diagnosi: %s modo %04o proprietario %u:%u%s", p, (unsigned)(st.st_mode & 07777),
+                 (unsigned)st.st_uid, (unsigned)st.st_gid, apertura);
+    }
+    closedir(d);
+    if (!n)
+        registra("diagnosi: %s e' vuota (ueventd non ha creato nessun nodo)", dir);
+    snprintf(dir, sizeof(dir), "%s/class/drm/card%d/device/drm", radice_sysfs(), card);
+    d = opendir(dir);
+    while (d && (e = readdir(d)) != NULL)
+        if (e->d_name[0] != '.')
+            aggiungi_nome(elenco, sizeof(elenco), e->d_name);
+    if (d)
+        closedir(d);
+    registra("diagnosi: sysfs della card%d dichiara: %s", card, elenco[0] ? elenco : "(niente)");
+}
+
 /* ---------- verifica che il driver scelto trovi davvero un dispositivo ---------- */
 
 /* Esiti della prova (anche codici d'uscita del processo figlio). */
@@ -560,26 +740,65 @@ static int verifica_driver(const char *vk, long limite_ms, int *segnale)
     return WIFEXITED(stato) ? WEXITSTATUS(stato) : PROVA_SEGNALE;
 }
 
-/* Frase per vendor.chuwi.gpu.motivo quando la verifica fallisce. */
-static void motivo_verifica(const char *vk, int esito, int segnale, char *out, size_t n)
+/* Una verifica fallita puo' essere transitoria (nodo DRM non ancora creato da ueventd, driver
+ * del kernel ancora in avvio)? Libreria assente, HAL senza simbolo, crash, blocco: no. */
+static int riprovabile(int esito)
 {
-    const char *causa;
-    char buf[48];
+    return esito == PROVA_APERTURA || esito == PROVA_ISTANZA || esito == PROVA_NESSUN_DISPOSITIVO ||
+           esito == PROVA_ALTRO_PRODUTTORE;
+}
+
+static const char *causa_verifica(int esito, int segnale, char *buf, size_t n)
+{
     switch (esito) {
-    case PROVA_NON_CARICABILE: causa = "non caricabile"; break;
-    case PROVA_SENZA_HAL: causa = "HAL assente"; break;
-    case PROVA_APERTURA: causa = "apertura fallita"; break;
-    case PROVA_ISTANZA: causa = "istanza Vulkan non creata"; break;
-    case PROVA_NESSUN_DISPOSITIVO: causa = "nessun dispositivo trovato"; break;
-    case PROVA_ALTRO_PRODUTTORE: causa = "dispositivo di un altro produttore"; break;
-    case PROVA_TEMPO: causa = "tempo scaduto"; break;
+    case PROVA_NON_CARICABILE: return "non caricabile";
+    case PROVA_SENZA_HAL: return "HAL assente";
+    case PROVA_APERTURA: return "apertura fallita";
+    case PROVA_ISTANZA: return "istanza Vulkan non creata";
+    case PROVA_NESSUN_DISPOSITIVO: return "nessun dispositivo trovato";
+    case PROVA_ALTRO_PRODUTTORE: return "dispositivo di un altro produttore";
+    case PROVA_TEMPO: return "tempo scaduto";
     case PROVA_SEGNALE:
-        snprintf(buf, sizeof(buf), "terminato dal segnale %d", segnale);
-        causa = buf;
-        break;
-    default: causa = "errore nella verifica"; break;
+        snprintf(buf, n, "terminato dal segnale %d", segnale);
+        return buf;
+    default: return "errore nella verifica";
     }
-    snprintf(out, n, "vulkan.%s.so: %s, ripiego software", vk, causa);
+}
+
+/* Lancia la verifica fino a "tentativi" volte (solo se l'esito puo' essere transitorio), con una
+ * pausa fra l'una e l'altra; prima di ogni nuovo tentativo guarda se i nodi sono comparsi (al piu'
+ * fino a scadenza_nodi_ms). In *fatti il numero di tentativi eseguiti. */
+static int verifica_con_riprove(const char *vk, int card, long limite_ms, int tentativi, long pausa_ms,
+                                long scadenza_nodi_ms, int *segnale, int *fatti)
+{
+    int esito = PROVA_FORK, t;
+    char presenti[ELENCO_MAX], mancanti[ELENCO_MAX], buf[48];
+
+    for (t = 1; t <= tentativi; t++) {
+        *fatti = t;
+        esito = verifica_driver(vk, limite_ms, segnale);
+        if (esito == PROVA_OK || t == tentativi || !riprovabile(esito))
+            break;
+        registra("verifica: tentativo %d/%d fallito (%s), riprovo fra %ld ms", t, tentativi,
+                 causa_verifica(esito, *segnale, buf, sizeof(buf)), pausa_ms);
+        usleep((useconds_t)pausa_ms * 1000);
+        if (card >= 0 &&
+            !attendi_nodi(card, 1, scadenza_nodi_ms, presenti, sizeof(presenti), mancanti, sizeof(mancanti)))
+            registra("verifica: nodi ancora assenti (%s)", mancanti);
+    }
+    return esito;
+}
+
+/* Frase per vendor.chuwi.gpu.motivo quando la verifica fallisce (al massimo VALORE_MAX byte).
+ * nodi_mancanti: nodi di /dev/dri che al momento del fallimento non c'erano (vuoto se c'erano tutti). */
+static void motivo_verifica(const char *vk, int esito, int segnale, const char *nodi_mancanti, char *out,
+                            size_t n)
+{
+    char buf[48];
+    if (nodi_mancanti[0])
+        snprintf(out, n, "vulkan.%s.so: nodi DRM assenti (%.40s), ripiego software", vk, nodi_mancanti);
+    else
+        snprintf(out, n, "vulkan.%s.so: %s, ripiego software", vk, causa_verifica(esito, segnale, buf, sizeof(buf)));
 }
 
 /* ---------- etichette SELinux dei file di sysfs della grafica ---------- */
@@ -717,14 +936,17 @@ static void etichetta_sysfs(struct etichette *c)
 static void aiuto(void)
 {
     puts("uso: chuwi-gpu-scelta [--attesa-ms N] [--assestamento-ms N] [--verifica-ms N] [--senza-verifica]\n"
-         "                      [--ripasso]\n"
+         "                      [--attesa-nodi-ms N] [--tentativi N] [--riprova-ms N] [--ripasso]\n"
          "  --attesa-ms N        attesa massima della comparsa delle schede (predefinito 10000)\n"
          "  --assestamento-ms N  tempo senza cambiamenti prima di decidere (predefinito 1000)\n"
          "  --verifica-ms N      tempo limite della verifica del driver Vulkan (predefinito 8000)\n"
          "  --senza-verifica     non verifica che il driver trovi un dispositivo (solo per prove)\n"
+         "  --attesa-nodi-ms N   attesa massima dei nodi /dev/dri della scheda scelta (predefinito 10000)\n"
+         "  --tentativi N        quante volte provare il driver se il fallimento puo' essere transitorio (predefinito 3)\n"
+         "  --riprova-ms N       pausa fra due tentativi (predefinito 700)\n"
          "  --ripasso            seconda passata dopo il caricamento di vkms: non rimette senza_drm ne' pronto\n"
          "Imposta vendor.chuwi.gpu.{vulkan,card,motivo,cpuvulkan,fence_inaffidabile,sfocatura,\n"
-         "etichette,senza_drm,pronto} ed etichetta con SELinux i file di sysfs della grafica;\n"
+         "etichette,nodi,tentativi,degradata,senza_drm,pronto} ed etichetta con SELinux i file di sysfs della grafica;\n"
          "vedi grafica/LEGGIMI.md.");
 }
 
@@ -745,12 +967,16 @@ static int numero_ms(const char *testo, long *out)
 int main(int argc, char **argv)
 {
     long attesa = ATTESA_MAX_PREDEFINITA_MS, assestamento = ASSESTAMENTO_PREDEFINITO_MS;
-    long verifica_ms = VERIFICA_MAX_PREDEFINITA_MS;
+    long verifica_ms = VERIFICA_MAX_PREDEFINITA_MS, attesa_nodi = ATTESA_NODI_PREDEFINITA_MS;
+    long riprova_ms = RIPROVA_PREDEFINITA_MS, tentativi = VERIFICA_TENTATIVI_PREDEFINITI;
     int con_verifica = 1, ripasso = 0;
     struct scheda schede[SCHEDE_MAX];
     struct esito e;
-    char card[32];
-    int n, i, software;
+    char card[32], presenti[ELENCO_MAX], mancanti[ELENCO_MAX], nodi[VALORE_MAX], tentativi_fatti[16];
+    const char *forza;
+    long scadenza_nodi = 0;
+    int n, i, software, hardware_scelto, verifica_fallita = 0, nodi_ok = 1, fatti = 0, degradata = 0;
+    const struct scheda *scelta = NULL;
 
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
@@ -771,6 +997,21 @@ int main(int argc, char **argv)
                 fprintf(stderr, "chuwi-gpu-scelta: valore non valido per --verifica-ms\n");
                 return 2;
             }
+        } else if (!strcmp(argv[i], "--attesa-nodi-ms") && i + 1 < argc) {
+            if (numero_ms(argv[++i], &attesa_nodi) != 0) {
+                fprintf(stderr, "chuwi-gpu-scelta: valore non valido per --attesa-nodi-ms\n");
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--riprova-ms") && i + 1 < argc) {
+            if (numero_ms(argv[++i], &riprova_ms) != 0) {
+                fprintf(stderr, "chuwi-gpu-scelta: valore non valido per --riprova-ms\n");
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--tentativi") && i + 1 < argc) {
+            if (numero_ms(argv[++i], &tentativi) != 0 || tentativi < 1 || tentativi > 10) {
+                fprintf(stderr, "chuwi-gpu-scelta: valore non valido per --tentativi\n");
+                return 2;
+            }
         } else if (!strcmp(argv[i], "--senza-verifica")) {
             con_verifica = 0;
         } else if (!strcmp(argv[i], "--ripasso")) {
@@ -787,20 +1028,55 @@ int main(int argc, char **argv)
                  schede[i].ha_vendor ? "" : "(assente) ", schede[i].vendor, schede[i].classe,
                  descrizione_tipo(schede[i].tipo), schede[i].connessa ? ", collegata" : "",
                  schede[i].boot_vga ? ", boot_vga" : "");
-    scegli(schede, n, valore_forzato(), &e);
+    forza = valore_forzato();
+    scegli(schede, n, forza, &e);
+    for (i = 0; i < n; i++)
+        if (schede[i].numero == e.card)
+            scelta = &schede[i];
+    /* la scheda c'e' in sysfs, ma i suoi nodi in /dev/dri li crea ueventd, magari qualche secondo dopo */
+    hardware_scelto = strcmp(e.vulkan, VK_SOFTWARE) != 0;
+    scadenza_nodi = ms_ora() + attesa_nodi;
+    nodi[0] = '\0';
+    if (e.card >= 0) {
+        long inizio_nodi = ms_ora();
+        nodi_ok = attendi_nodi(e.card, hardware_scelto, scadenza_nodi, presenti, sizeof(presenti), mancanti,
+                               sizeof(mancanti));
+        if (nodi_ok) {
+            registra("nodi DRM della card%d presenti: %s (dopo %ld ms)", e.card, presenti, ms_ora() - inizio_nodi);
+        } else {
+            registra_avviso("nodi DRM della card%d: mancano %s dopo %ld ms (presenti: %s)", e.card, mancanti,
+                            ms_ora() - inizio_nodi, presenti[0] ? presenti : "nessuno");
+            diagnosi_dri(e.card);
+        }
+    }
 
     /* il driver di un produttore deve trovare davvero un dispositivo, altrimenti ripiego */
-    if (con_verifica && strcmp(e.vulkan, VK_SOFTWARE) != 0) {
-        int segnale = 0, esito = verifica_driver(e.vulkan, verifica_ms, &segnale);
+    if (con_verifica && hardware_scelto) {
+        int segnale = 0, esito = verifica_con_riprove(e.vulkan, e.card, verifica_ms, (int)tentativi, riprova_ms,
+                                                      scadenza_nodi, &segnale, &fatti);
         if (esito == PROVA_OK) {
-            registra("verifica: vulkan.%s.so ha trovato un dispositivo", e.vulkan);
+            registra("verifica: vulkan.%s.so ha trovato un dispositivo (tentativo %d)", e.vulkan, fatti);
         } else {
-            motivo_verifica(e.vulkan, esito, segnale, e.motivo, sizeof(e.motivo));
-            registra("verifica fallita: %s", e.motivo);
+            /* nodi al momento del fallimento: se mancano e' questo il motivo da dire */
+            if (e.card >= 0)
+                nodi_ok = nodi_scheda(e.card, 1, presenti, sizeof(presenti), mancanti, sizeof(mancanti));
+            motivo_verifica(e.vulkan, esito, segnale, nodi_ok ? "" : mancanti, e.motivo, sizeof(e.motivo));
+            registra_avviso("verifica fallita dopo %d tentativi: %s", fatti, e.motivo);
+            if (e.card >= 0)
+                diagnosi_dri(e.card);
             e.vulkan = VK_SOFTWARE;
+            verifica_fallita = 1;
         }
     }
     software = strcmp(e.vulkan, VK_SOFTWARE) == 0;
+    /* stato finale dei nodi (dopo attesa e verifica) per vendor.chuwi.gpu.nodi */
+    if (e.card >= 0) {
+        if (nodi_scheda(e.card, hardware_scelto, presenti, sizeof(presenti), mancanti, sizeof(mancanti)))
+            snprintf(nodi, sizeof(nodi), "ok");
+        else
+            snprintf(nodi, sizeof(nodi), "mancano %.80s", mancanti);
+    }
+    snprintf(tentativi_fatti, sizeof(tentativi_fatti), "%d", fatti);
 
     if (e.card >= 0)
         snprintf(card, sizeof(card), "/dev/dri/card%d", e.card);
@@ -808,6 +1084,15 @@ int main(int argc, char **argv)
         card[0] = '\0';
 
     registra("scelta: vulkan=%s card=%s (%s)", e.vulkan, card[0] ? card : "-", e.motivo);
+    /* grafica software su una scheda vera (produttore con driver nostro) che non e' stata chiesta
+     * da androidboot.hardware.vulkan=pastel: lenta, e l'utente deve accorgersene */
+    degradata = software && scelta && scelta->vulkan && !(forza && strcmp(forza, VK_SOFTWARE) == 0);
+    if (degradata) {
+        registra_avviso("ATTENZIONE: GRAFICA SOFTWARE su una scheda %s (card%d) che ha un driver Vulkan: %s",
+                        descrizione_tipo(scelta->tipo), scelta->numero, verifica_fallita ? e.motivo : "driver non usato");
+        registra_avviso("ATTENZIONE: l'interfaccia sara' molto lenta; cause e prove in vendor.chuwi.gpu.motivo e nel "
+                        "registro di questa diagnosi (righe 'diagnosi:' e 'nodi DRM')");
+    }
     /* nessun dispositivo DRM: chuwi-gpu-scelta.rc carica vkms e rilancia il servizio con --ripasso
      * (una volta sola: il ripasso non rimette la proprieta') */
     if (!ripasso)
@@ -824,6 +1109,11 @@ int main(int argc, char **argv)
     if (card[0]) /* senza scheda la proprieta' non esiste: init non prova a copiarla */
         imposta("card", card);
     imposta("motivo", e.motivo);
+    if (card[0]) {
+        imposta("nodi", nodi);
+        imposta("tentativi", tentativi_fatti);
+    }
+    imposta("degradata", degradata ? "1" : "0");
     imposta("cpuvulkan", software ? CPUVULKAN_SOFTWARE : "0");
     imposta("fence_inaffidabile", software ? "true" : "false");
     imposta("sfocatura", software ? "0" : "1"); /* ro.surface_flinger.supports_background_blur */

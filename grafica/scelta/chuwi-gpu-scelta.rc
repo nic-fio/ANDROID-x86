@@ -23,9 +23,13 @@ service chuwi_gpu_scelta_ripasso /vendor/bin/chuwi-gpu-scelta --ripasso
     oneshot
     disabled
 
-# "init" viene dopo il popolamento iniziale di /dev (coldboot): i nodi /dev/dri/* dei driver
-# gia' caricati ci sono. exec_start ferma init finche' il servizio non ha finito (al piu' il
-# tempo di attesa delle schede piu' quello della verifica), cosi' le proprieta' sono pronte
+# "init" viene dopo il popolamento iniziale di /dev (coldboot), ma ueventd puo' essere ancora al
+# lavoro (carica moduli per modalias: sul Chuwi fino a 20 s dall'avvio) e creare i nodi /dev/dri/*
+# di una scheda dopo che sysfs la mostra gia': il servizio aspetta i nodi della scheda scelta e riprova
+# la verifica (vedi gpu_scelta.c). exec_start ferma init finche' il servizio non ha finito, al piu':
+# attesa delle schede (10 s) + attesa dei nodi (10 s) + verifiche (8 s ciascuna, ma si ripete solo
+# un fallimento rapido: 3 tentativi, pausa 0,7 s, dentro la stessa scadenza dei nodi). Succede solo con
+# guasti: all'avvio normale il servizio finisce in circa 1,2 s. Le proprieta' sono pronte
 # prima che parta qualunque processo grafico. Le proprieta' ro.* si scrivono qui, una volta
 # sola, con valori che il servizio ha gia' deciso (software o scheda vera): nessuna regola
 # condizionata, quindi nessun doppio setprop.

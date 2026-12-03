@@ -4,6 +4,8 @@
  * usa. Il comportamento si sceglie con variabili d'ambiente (ereditate dal processo figlio):
  *   FINTO_MODO    ok (predefinito) | nessuno | istanza | apertura | crash | blocco
  *   FINTO_VENDOR  produttore del dispositivo in esadecimale (predefinito 8086)
+ *   FINTO_NODO    percorso di un finto nodo render: finche' non esiste il driver non trova nessun
+ *                 dispositivo (come ANV senza /dev/dri/renderD128: il difetto del Chuwi del 2026-12-03)
  * Non e' un driver: serve solo a controllare che il servizio sappia dire "si" e "no".
  */
 #define VK_NO_PROTOTYPES
@@ -39,8 +41,9 @@ static VkResult crea_istanza(const VkInstanceCreateInfo *ci, const VkAllocationC
 
 static VkResult enumera(VkInstance i, uint32_t *n, VkPhysicalDevice *d)
 {
+    const char *nodo = getenv("FINTO_NODO");
     (void)i;
-    if (modo_e("nessuno")) {
+    if (modo_e("nessuno") || (nodo && *nodo && access(nodo, F_OK) != 0)) {
         *n = 0;
         return VK_SUCCESS;
     }
