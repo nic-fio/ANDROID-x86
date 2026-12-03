@@ -75,13 +75,15 @@ int diagnosi(const Proprieta& prop, const Hwdb& hwdb, int secondi) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    // Il servizio scrive sul logcat con l'etichetta "chuwi-sensori"; --diag su stderr.
+    if (argc >= 2 && !strcmp(argv[1], "--diag")) android::base::InitLogging(argv, android::base::StderrLogger);
+    else android::base::InitLogging(argv, android::base::LogdLogger());
     android::base::SetDefaultTag("chuwi-sensori");
     ProprietaAndroid prop;
     Hwdb hwdb;
     if (!hwdb.caricaFile(kHwdb)) LOG(WARNING) << "tabella hwdb assente (" << kHwdb << "): si usano solo le matrici del kernel";
 
     if (argc >= 2 && !strcmp(argv[1], "--diag")) {
-        android::base::SetLogger(android::base::StderrLogger);
         return diagnosi(prop, hwdb, argc >= 3 ? atoi(argv[2]) : 5);
     }
 

@@ -94,13 +94,25 @@ int64_t SensoriHal::adesso() {
     return t.tv_sec * 1000000000LL + t.tv_nsec;
 }
 
-void SensoriHal::aggiornaMatrice(Voce& v) {
-    if (v.descr.tipo == Tipo::Luce) return;
-    std::string origineRot, origineMat;
-    int rot = rotazioneSchermo(mProp, rotazioneDaDrm, &origineRot);
-    v.matrice = matriceFinale(v.descr, mProp, rot, &origineMat);
-    LOG(INFO) << v.info.name << ": matrice totale [" << v.matrice.testo() << "] (" << origineMat
-              << "); rotazione schermo " << rot << " da " << origineRot;
+void SensoriHal::aggiornaMatrici(bool forza, bool soloAttivi) {
+    const int64_t ora = adesso();
+    // Il pannello si rilegge da DRM all'accensione e poi al piu' ogni 10 s (aprire /dev/dri costa).
+    if (forza || ora - mUltimaLetturaDrmNs > 10LL * 1000000000LL) {
+        mRotazioneDrm = rotazioneDaDrm();
+        mUltimaLetturaDrmNs = ora;
+    }
+    mUltimaConfigNs = ora;
+    for (auto& v : mVoci) {
+        if (v.descr.tipo == Tipo::Luce || (soloAttivi && !v.attivo)) continue;
+        std::string origineRot, origineMat;
+        const int rot = rotazioneSchermo(mProp, [this] { return mRotazioneDrm; }, &origineRot);
+        const Matrice nuova = matriceFinale(v.descr, mProp, rot, &origineMat);
+        if (forza || !(nuova == v.matrice)) {
+            LOG(INFO) << v.info.name << ": matrice totale [" << nuova.testo() << "] (" << origineMat
+                      << "); rotazione schermo " << rot << " da " << origineRot;
+        }
+        v.matrice = nuova;
+    }
 }
 
 ScopedAStatus SensoriHal::activate(int32_t in_sensorHandle, bool in_enabled) {
@@ -109,8 +121,9 @@ ScopedAStatus SensoriHal::activate(int32_t in_sensorHandle, bool in_enabled) {
         return ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
     Voce& v = mVoci[in_sensorHandle - 1];
     if (in_enabled && !v.attivo) {
-        aggiornaMatrice(v);  // riletta a ogni accensione: le proprieta' di correzione valgono subito
-        v.ultimoNs = 0;      // primo campione subito
+        v.attivo = true;
+        aggiornaMatrici(true, true);  // matrice e pannello riletti a ogni accensione
+        v.ultimoNs = 0;               // primo campione subito
         v.haUltimaLuce = false;
     }
     v.attivo = in_enabled;
@@ -214,6 +227,9 @@ void SensoriHal::ciclo() {
         int64_t ora = adesso();
         int64_t prossimo = INT64_MAX;
         std::vector<Event> eventi;
+        bool qualcunoAttivo = false;
+        for (const auto& v : mVoci) qualcunoAttivo = qualcunoAttivo || v.attivo;
+        if (qualcunoAttivo && ora - mUltimaConfigNs > 2LL * 1000000000LL) aggiornaMatrici(false, true);
         for (auto& v : mVoci) {
             if (!v.attivo) continue;
             int64_t scadenza = v.ultimoNs + v.periodoNs;
@@ -248,6 +264,7 @@ void SensoriHal::ciclo() {
             prossimo = std::min(prossimo, scadenza);
         }
         scrivi(eventi);
+        if (qualcunoAttivo) prossimo = std::min(prossimo, mUltimaConfigNs + 2LL * 1000000000LL);
         if (prossimo == INT64_MAX) {
             mCv.wait(lk);
         } else {

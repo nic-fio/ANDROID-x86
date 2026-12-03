@@ -56,12 +56,20 @@ class SensoriHal : public BnSensors {
     };
 
     void ciclo();
-    void aggiornaMatrice(Voce& v);          // con mMutex preso
+    // Rilegge proprieta' e orientamento del pannello e ricalcola la matrice di ogni sensore a vettore:
+    // all'accensione (forza) e ogni 2 s mentre sono accesi, perche' il framework puo' tenere il
+    // sensore acceso a lungo (altri client) e le proprieta' di correzione devono valere subito.
+    // Con mMutex preso.
+    void aggiornaMatrici(bool forza, bool soloAttivi);
     void scrivi(const std::vector<Event>& eventi);  // con mMutex preso
     static int64_t adesso();
 
     const chuwi::sensori::Proprieta& mProp;
     std::vector<Voce> mVoci;  // handle = indice + 1
+
+    int mRotazioneDrm = 0;  // ultima lettura del pannello da DRM
+    int64_t mUltimaLetturaDrmNs = 0;
+    int64_t mUltimaConfigNs = 0;
 
     std::mutex mMutex;
     std::condition_variable mCv;
