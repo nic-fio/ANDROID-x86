@@ -1,0 +1,3 @@
+# Proprieta' di correzione dei sensori (vedi hal/sensori/LEGGIMI.md). Le debug.chuwi.sensori.* (solo prova)
+# restano nel tipo generico debug_prop.
+persist.vendor.chuwi.sensori.   u:object_r:vendor_chuwi_sensori_prop:s0

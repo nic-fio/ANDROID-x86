@@ -1,0 +1,5 @@
+# Proprieta' di correzione dei sensori: persist.vendor.chuwi.sensori.* (matrice, schermo, hwdb).
+# "public" perche' le legga anche la shell di adb. Scriverle e' possibile da `adb root` (dominio su, build
+# userdebug/eng): AOSP vieta alla shell normale di scrivere proprieta' vendor (neverallow in
+# system/sepolicy/private/property.te), quindi non c'e' nessuna regola per la shell.
+vendor_public_prop(vendor_chuwi_sensori_prop)

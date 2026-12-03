@@ -1,0 +1,7 @@
+# HAL sensori sui sensori IIO (binario 3-D). Parte sempre, anche senza sensori (lista vuota).
+# Legge file di sysfs (/sys/bus/iio/devices) e, dal gruppo graphics, il pannello da DRM (/dev/dri/card*).
+service vendor.sensors-chuwi /vendor/bin/hw/android.hardware.sensors-service.chuwi
+    class hal
+    user system
+    group system graphics
+    task_profiles ServiceCapacityLow

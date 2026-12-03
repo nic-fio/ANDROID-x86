@@ -1,0 +1,4 @@
+# HAL sensori IIO (binario 3-D): il nostro eseguibile gira nel dominio standard hal_sensors_default,
+# gia' collegato al framework (binder verso system_server, servizio hal_sensors_service). Il file_contexts
+# di AOSP riconosce solo i nomi android.hardware.sensors-service[.example|.multihal].
+/vendor/bin/hw/android\.hardware\.sensors-service\.chuwi    u:object_r:hal_sensors_default_exec:s0

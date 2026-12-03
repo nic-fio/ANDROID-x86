@@ -1,0 +1,17 @@
+60-sensor.hwdb
+===============
+
+Origine:   progetto systemd (https://github.com/systemd/systemd), file hwdb.d/60-sensor.hwdb, nella
+           versione del pacchetto Debian systemd 257.13-1~deb13u1 (/usr/lib/udev/hwdb.d/60-sensor.hwdb),
+           copiato senza modifiche (md5 a07d3c994048473eb7a4b2761eb7078d).
+Licenza:   LGPL-2.1-or-later. Il file comincia con "This file is part of systemd." e non ha una licenza
+           propria: vale quella del progetto, "Files: * ... License: LGPL-2.1+" in
+           /usr/share/doc/systemd/copyright del pacchetto Debian. Il testo della licenza e' in LGPL-2.1.txt.
+Come si usa: e' un file di DATI, installato in /vendor/etc/chuwi-sensori/60-sensor.hwdb e letto a tempo di
+           esecuzione dal nostro HAL sensori (che ha un lettore proprio del formato, senza codice di systemd).
+           Non e' collegato a nessun programma. Resta quindi un file a parte, sotto la sua licenza.
+Aggiornarlo: sostituire il file con quello di una versione piu' recente di systemd (aggiornare qui versione e
+           md5) e lanciare hal/sensori/prova/confronta-hwdb.sh su una macchina con systemd che abbia lo
+           stesso file compilato: confronta il nostro lettore con `systemd-hwdb query`.
+Copyright: gli autori di systemd (vedi l'elenco in /usr/share/doc/systemd/copyright e le voci del file,
+           contributi di molti autori).

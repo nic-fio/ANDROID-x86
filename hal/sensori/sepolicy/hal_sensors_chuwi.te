@@ -1,0 +1,20 @@
+# Regole in piu' per il nostro HAL sensori (dominio standard hal_sensors_default, vedi file_contexts).
+
+# Sensori IIO e tabella di sistema: solo lettura di sysfs (/sys/bus/iio/devices, i dispositivi e i loro
+# antenati per il modalias, /sys/class/dmi/id/modalias).
+allow hal_sensors_default sysfs:dir r_dir_perms;
+allow hal_sensors_default sysfs:file r_file_perms;
+allow hal_sensors_default sysfs:lnk_file r_file_perms;
+
+# Orientamento del pannello: la proprieta' DRM "panel orientation" si legge con ioctl in sola lettura
+# (GETRESOURCES, GETCONNECTOR, GETPROPERTY) su /dev/dri/card*; come chuwi-schermo-scelta.
+allow hal_sensors_default gpu_device:dir r_dir_perms;
+allow hal_sensors_default gpu_device:chr_file rw_file_perms;
+
+# Come SurfaceFlinger sceglie l'orientamento (ro.surface_flinger.primary_display_orientation e
+# debug.sf.ignore_hwc_physical_display_orientation), build debuggable (accelerometro simulato:
+# ro.debuggable, debug.chuwi.sensori.*) e proprieta' di correzione.
+get_prop(hal_sensors_default, surfaceflinger_prop)
+get_prop(hal_sensors_default, debug_prop)
+get_prop(hal_sensors_default, userdebug_or_eng_prop)
+get_prop(hal_sensors_default, vendor_chuwi_sensori_prop)
