@@ -264,7 +264,7 @@ void SensoriHal::ciclo() {
             prossimo = std::min(prossimo, scadenza);
         }
         scrivi(eventi);
-        if (qualcunoAttivo) prossimo = std::min(prossimo, mUltimaConfigNs + 2LL * 1000000000LL);
+        if (qualcunoAttivo) prossimo = std::min<int64_t>(prossimo, mUltimaConfigNs + 2LL * 1000000000LL);
         if (prossimo == INT64_MAX) {
             mCv.wait(lk);
         } else {
