@@ -1,0 +1,19 @@
+# Bluetooth (binario 3-B). Vedi hal/bluetooth/LEGGIMI.md.
+#
+# 1. Il modulo "bluetooth" (e rfkill, da cui dipende) va caricato SEMPRE all'avvio, non solo quando
+#    ueventd trova un adattatore. L'HAL (android.hardware.bluetooth-service.default) apre il socket
+#    HCI di Linux: se il kernel non ha il protocollo Bluetooth la apertura fallisce subito, l'HAL
+#    risponde con un errore e lo stack di Android (che lo considera fatale) cade in un ciclo di
+#    riavvii ogni volta che si accende il Bluetooth. Col modulo presente, invece, l'HAL aspetta
+#    l'adattatore: senza adattatore resta "in accensione" senza errori e, se la chiavetta USB
+#    arriva dopo, si accende da solo. Provato in QEMU.
+#    I driver degli adattatori (btusb, hci_uart, ...) restano a carico di ueventd (modalias).
+# 2. /dev/rfkill: il kernel lo crea solo root (0600). L'HAL lo usa per sbloccare/bloccare la radio
+#    (se l'adattatore e' bloccato da rfkill il kernel rifiuta di aprirlo) e gira come utente
+#    "bluetooth". Etichetta SELinux in sepolicy/file_contexts.
+
+on early-boot
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -d /vendor/lib/modules bluetooth
+    wait /dev/rfkill 3
+    chown bluetooth bluetooth /dev/rfkill
+    chmod 0660 /dev/rfkill

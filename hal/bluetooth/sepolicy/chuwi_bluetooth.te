@@ -1,0 +1,11 @@
+# Componente Bluetooth (binario 3-B). Vedi hal/bluetooth/LEGGIMI.md.
+
+# /dev/rfkill: senza un'etichetta propria e' "device" e nessun dominio puo' aprirlo.
+type chuwi_rfkill_device, dev_type;
+
+# L'HAL (dominio di AOSP per android.hardware.bluetooth-service.default) sblocca la radio prima di
+# aprire l'adattatore e la blocca alla chiusura.
+allow hal_bluetooth_default chuwi_rfkill_device:chr_file rw_file_perms;
+
+# chown/chmod di /dev/rfkill fatti da init (chuwi-bluetooth.rc).
+allow init chuwi_rfkill_device:chr_file { getattr setattr };

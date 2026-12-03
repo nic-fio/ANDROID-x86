@@ -1,0 +1,2 @@
+# /dev/rfkill: blocco e sblocco della radio Bluetooth da parte dell'HAL (vedi chuwi-bluetooth.rc)
+/dev/rfkill   u:object_r:chuwi_rfkill_device:s0

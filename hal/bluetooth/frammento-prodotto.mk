@@ -1,0 +1,18 @@
+# Frammento di prodotto del Bluetooth (binario 3-B, fase 3.2).
+# Raccolto da solo dal prodotto principale (device/chuwiandroid/x86_64) da vendor/chuwiandroid/*/.
+#
+# L'HAL e' quello di AOSP (android.hardware.bluetooth-service.default, in device/hal.mk): parla con
+# l'adattatore tramite il canale utente del socket HCI di Linux, quindi funziona con qualunque
+# adattatore che il kernel gestisce (USB, UART/serdev) e i firmware li carica il kernel. Vedi LEGGIMI.md.
+#
+# Qui si dichiarano le funzioni hardware: senza android.hardware.bluetooth system_server non avvia
+# il servizio Bluetooth ("Bluetooth Hardware Not Present") e Impostazioni non mostra l'interruttore.
+# Si dichiarano sempre, come fanno i PC x86: l'adattatore puo' arrivare dopo (chiavetta USB).
+# Il file init carica il modulo bluetooth all'avvio e dà i permessi a /dev/rfkill.
+
+BLUETOOTH_PATH := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
+
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.bluetooth.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth.xml \
+    frameworks/native/data/etc/android.hardware.bluetooth_le.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth_le.xml \
+    $(BLUETOOTH_PATH)/chuwi-bluetooth.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/chuwi-bluetooth.rc
