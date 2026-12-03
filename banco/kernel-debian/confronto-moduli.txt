@@ -1,0 +1,17 @@
+moduli prodotti: 4143
+moduli del 7.3 in uso: 4130
+-- solo nel 7.3 in uso (mancano nel nuovo):
+-- solo nel nuovo (in piu'):
+net/ipv4/netfilter/arptable_filter
+net/ipv4/netfilter/arp_tables
+net/ipv4/netfilter/iptable_filter
+net/ipv4/netfilter/iptable_mangle
+net/ipv4/netfilter/iptable_nat
+net/ipv4/netfilter/iptable_raw
+net/ipv4/netfilter/ip_tables
+net/ipv4/netfilter/iptable_security
+net/ipv6/netfilter/ip6table_filter
+net/ipv6/netfilter/ip6table_mangle
+net/ipv6/netfilter/ip6table_raw
+net/ipv6/netfilter/ip6_tables
+net/netfilter/xt_TRACE
