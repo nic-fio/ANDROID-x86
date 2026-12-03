@@ -80,7 +80,8 @@ schermi virtuali diversi e tocco virtuale. Vedere l'intestazione dello script pe
   il tocco di ogni scenario si prova con il touchscreen virtuale di QEMU montato come il pannello, senza file IDC
   --senza-qemu     solo la logica (nessuna macchina virtuale)
 Registro: /media/CHUWI-ANDROID/log/prova-schermo-<data>.log; stato: log/prova-schermo.stato
-Porta adb dell'host: 5585 (QEMU_PORTA_ADB). Mai spegne QEMU altrui: ferma solo quella della propria porta.
+Porta adb dell'host: 5585 (QEMU_PORTA_ADB). Attesa massima dell'avvio per scenario: 420 s (PROVA_SCHERMO_ATTESA, da alzare se il server e' carico).
+Mai spegne QEMU altrui: ferma solo quella della propria porta.
 EOF
 }
 
@@ -226,7 +227,7 @@ for s in "${scenari[@]}"; do
         "QEMU_EXTRA=-device virtio-gpu-pci,xres=$w,yres=$h -device virtio-multitouch-pci -qmp unix:$cartella/prova/qmp.sock,server,nowait")
     [ "$modo" = vero ] || amb+=(QEMU_SELINUX=permissive)
     motivo="avvio di QEMU fallito nello scenario $nome (vedere $ris/avvio.log)"
-    env "${amb[@]}" bash "$AVVIO_QEMU" "$PRODOTTI_PROVA" 420 >"$ris/avvio.log" 2>&1 || { tail -n 5 "$ris/avvio.log" | while IFS= read -r r; do say "  $r"; done; exit 1; }
+    env "${amb[@]}" bash "$AVVIO_QEMU" "$PRODOTTI_PROVA" "${PROVA_SCHERMO_ATTESA:-420}" >"$ris/avvio.log" 2>&1 || { tail -n 5 "$ris/avvio.log" | while IFS= read -r r; do say "  $r"; done; exit 1; }
     seriale=127.0.0.1:$PORTA
     timeout 20 "$ADB" connect "$seriale" >/dev/null 2>&1 || true
     timeout 20 "$ADB" -s "$seriale" root >/dev/null 2>&1 || true

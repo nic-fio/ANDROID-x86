@@ -8,9 +8,13 @@
 # Per ogni voce: QEMU/UEFI con chiavetta USB virtuale e schermo bochs (-vga std, come prova-live.sh); la voce
 # si sceglie dal menu con i tasti (giu' x N, invio, dal monitor di QEMU); poi si controlla via adb:
 #   - sys.boot_completed;
-#   - nel logcat "Attaching connector" di drm_hwcomposer e nessun "No pipelines available";
-#   - proprieta' vendor.hwc.drm.device impostata (la scheda scelta da chuwi-gpu-scelta);
-#   - la schermata fisica (screendump del monitor) non e' nera e il launcher o altra app e' in primo piano.
+#   - nel logcat nessun "No pipelines available" di drm_hwcomposer (compositore partito senza schermo) e SurfaceFlinger
+#     con il display vero ("QEMU Monitor" dall'EDID: un display nullo di drm_hwcomposer non ha EDID);
+#   - proprieta' vendor.hwc.drm.device impostata (la scheda scelta da chuwi-gpu-scelta; si legge da root);
+#   - a titolo informativo, gli orari di init: azioni "on init" e "on property:vendor.chuwi.gpu.card" di
+#     chuwi-gpu-scelta.rc rispetto alla partenza di vendor.hwcomposer-3 (la correzione e' che la proprieta' sia
+#     impostata in "on init", prima del compositore; la regola "on property:" arriva dopo, in coda);
+#   - la schermata fisica (screendump del monitor) non e' nera.
 # Memoria: 8 GB per "auto" e "ram" (con 8 GB auto sceglie ram), 4 GB per "chiavetta".
 # Porta adb: 5584 (LIVE_SCHERMO_PORTA). Ultima riga: "LIVE SCHERMO: SI" oppure "LIVE SCHERMO: NO (<motivo>)".
 set -Eeuo pipefail
@@ -104,17 +108,22 @@ prova() {
     [ "$(adbq shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] || return 1
     say "[$voce] sys.boot_completed=1 dopo circa $t s; modalita' della live: $(sed -n 's/.*modalita. scelta = \([a-z]*\).*/\1/p' "$seriale" | head -1)"
     adbq shell "svc power stayon true; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard" >/dev/null 2>&1 || true
-    sleep 15
+    adbq root >/dev/null 2>&1 || true; sleep 4; "$ADB" connect "$SER" >/dev/null 2>&1 || true
+    sleep 12
     adbq shell logcat -d >"$es/logcat.txt" 2>&1 || true
-    adbq shell "getprop | grep -E 'chuwi|hwc|lcd_density'" >"$es/proprieta.txt" 2>&1 || true
+    adbq shell "getprop | grep -E 'chuwi|hwc|lcd_density'; echo hwc.drm.device=\$(getprop vendor.hwc.drm.device)" >"$es/proprieta.txt" 2>&1 || true
     adbq shell "ls -l /dev/dri; dumpsys SurfaceFlinger --displays | head -20; dumpsys activity activities | grep -m3 -i 'topResumedActivity\|ResumedActivity'" >"$es/schermo.txt" 2>&1 || true
     mon "screendump $es/fisica.ppm" >/dev/null; sleep 2
     local errori=()
     grep -a "drmhwc.*\(Attaching connector\|No pipelines\)" "$es/logcat.txt" | sed 's/^/   /' | tee -a "$REG" || true
-    grep -aq 'drmhwc.*Attaching connector' "$es/logcat.txt" || errori+=("drm_hwcomposer non ha agganciato nessun connettore")
     if grep -aq 'drmhwc.*No pipelines available' "$es/logcat.txt"; then errori+=("drm_hwcomposer e' partito senza schermo (No pipelines available)"); fi
-    say "[$voce] $(grep -a 'vendor.hwc.drm.device' "$es/proprieta.txt" | tr -d '\r') ; $(grep -a -m1 'ResumedActivity' "$es/schermo.txt" | tr -s ' ' | tr -d '\r')"
-    grep -aq 'vendor.hwc.drm.device.: .\[/dev/dri/card' "$es/proprieta.txt" || errori+=("vendor.hwc.drm.device non impostata")
+    grep -aq 'deviceProductInfo={name="QEMU Monitor"' "$es/schermo.txt" || errori+=("SurfaceFlinger non ha il display vero (QEMU Monitor)")
+    local ti tp th
+    ti=$(grep -a "processing action (init) from (/vendor/etc/init/chuwi-gpu-scelta.rc" "$es/logcat.txt" | tail -1 | cut -c7-18)
+    tp=$(grep -a "processing action (vendor.chuwi.gpu.card=\*)" "$es/logcat.txt" | head -1 | cut -c7-18)
+    th=$(grep -a "starting service 'vendor.hwcomposer-3'" "$es/logcat.txt" | head -1 | cut -c7-18)
+    say "[$voce] orari init: ultima azione on init di chuwi-gpu-scelta.rc ${ti:-?}, regola on property ${tp:-?}, partenza del compositore ${th:-?}; $(grep -a 'hwc.drm.device=' "$es/proprieta.txt" | tr -d '\r'); $(grep -a -m1 'ResumedActivity' "$es/schermo.txt" | tr -s ' ' | tr -d '\r')"
+    grep -aq 'hwc.drm.device=/dev/dri/card' "$es/proprieta.txt" || errori+=("vendor.hwc.drm.device non impostata")
     # schermata fisica non nera: almeno il 2% dei byte dell'immagine PPM non e' zero
     local non_nero
     non_nero=$(python3 -I - "$es/fisica.ppm" <<'PY' 2>/dev/null || echo 0
