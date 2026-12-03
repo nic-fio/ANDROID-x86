@@ -10,7 +10,7 @@ Ogni passo ha un **cosa annotare**: basta una parola o una foto col telefono.
 
 ## A. Prima di spegnere Debian (con la sessione ancora aperta, insieme)
 1. Chiavetta USB da almeno 8 GB, **senza dati che servono** (verrà cancellata).
-2. Immagine: `lavoro/tablet-6/live.img` sul server. **Impronta (sha256)**: `DA-COMPLETARE`.
+2. Immagine: `lavoro/tablet-6/live.img` sul server. **Impronta (sha256)**: `9635d27ba58e1a66544f7c7ca6a30c721542705c08a68b0d3e0f20d2ec4a3cde`.
 3. Si scrive la chiavetta dal tablet: prima `script/scrivi-chiavetta.sh --elenca` (deve comparire **solo** la chiavetta), poi `script/scrivi-chiavetta.sh --dal-server /media/CHUWI-ANDROID/lavoro/tablet-6/live.img sdX`. Ultima riga attesa: `CHIAVETTA: SI`.
 4. Tieni a portata di mano: la password del Wi-Fi di casa; un dispositivo Bluetooth da accoppiare (cuffie, mouse o il telefono).
 
