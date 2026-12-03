@@ -2,6 +2,8 @@
 # Prepara una scheda PCI (con tutte le sue funzioni) per il passthrough in QEMU con VFIO.
 # E' l'UNICA parte della prova con la scheda vera che richiede i privilegi di root: si lancia a
 # mano con sudo, una volta prima delle prove e una volta (--ripristina) alla fine.
+# Funziona anche per una grafica integrata (es. Intel) di un server il cui schermo non serve al sistema:
+# vedere --consenti-vga-avvio.
 # Generica: nessun BDF, identificativo o nome di scheda e' scritto qui. Ultima riga di un'azione
 # riuscita: "SCHEDA VERA PREPARATA: ..." / "SCHEDA VERA RIPRISTINATA: ..."; in caso di rifiuto
 # o errore: "SCHEDA VERA: NO (motivo)", codice d'uscita 1 (2 = uso errato).
@@ -14,7 +16,7 @@ MEMLOCK_MB_PREDEFINITO=16384
 
 usage() {
     cat <<'EOF'
-uso: sudo bash scheda-vera-prepara.sh <BDF> [--utente U] [--memlock-mb N]
+uso: sudo bash scheda-vera-prepara.sh <BDF> [--utente U] [--memlock-mb N] [--consenti-vga-avvio]
      sudo bash scheda-vera-prepara.sh <BDF> --ripristina
      scheda-vera-prepara.sh <BDF> --prova     (non modifica nulla, non serve root)
      scheda-vera-prepara.sh [<BDF>] --stato   (non serve root)
@@ -26,8 +28,10 @@ omettere). Cosa fa (prepara):
      IOMMU di tutte;
   2. rifiuta se: l'IOMMU non e' attivo; in un gruppo IOMMU c'e' un dispositivo estraneo (non una
      funzione della scheda e non un bridge); la scheda e' la VGA di avvio o pilota uno schermo del
-     sistema; un processo ha aperto i nodi /dev/vfio dei gruppi o una VM (qemu) la usa gia';
-  3. lega tutte le funzioni a vfio-pci: driver_override, scollegamento dal driver attuale,
+     sistema (salvo --consenti-vga-avvio); un processo ha aperto i nodi /dev/vfio dei gruppi o una VM
+     (qemu) la usa gia';
+  3. carica vfio-pci se manca; con --consenti-vga-avvio stacca le console framebuffer (vtconsole)
+     collegate; lega tutte le funzioni a vfio-pci: driver_override, scollegamento dal driver attuale,
      drivers_probe (lo stato di partenza si salva in /run/scheda-vera/<BDF>.stato);
   4. da' all'utente indicato l'accesso a /dev/vfio/<gruppo> di ogni gruppo;
   5. scrive /etc/security/limits.d/90-scheda-vera-<utente>.conf con il limite memlock (la radice
@@ -35,10 +39,19 @@ omettere). Cosa fa (prepara):
      guest: il limite deve essere almeno RAM del guest + circa 1 GiB. Vale per le NUOVE sessioni
      ssh dell'utente: riaprire la sessione prima di avviare QEMU.
 --ripristina rimette tutto com'era (driver_override, driver originale, proprietario dei nodi,
-file dei limiti); rifiuta se la scheda e' ancora in uso da una VM.
+file dei limiti, console framebuffer ricollegate); rifiuta se la scheda e' ancora in uso da una VM.
+
+--consenti-vga-avvio: per un server senza schermo usato dal sistema (nessuno guarda la console locale),
+la cui grafica integrata e' la VGA di avvio. Toglie i due rifiuti "e' la VGA di avvio" e "pilota uno
+schermo del sistema", e prima dello scollegamento stacca le console framebuffer (vtconsole il cui nome
+contiene "frame buffer", se collegate: bind=0), altrimenti fbcon tiene il driver grafico occupato.
+Lo schermo fisico collegato alla scheda resta spento per tutta la durata della prova. Non si usa mai
+su un server il cui schermo serve a chi lavora.
 
   --utente U         utente che usera' QEMU (predefinito: quello che ha invocato sudo)
   --memlock-mb N     limite memlock in MiB (predefinito 16384)
+  --consenti-vga-avvio  consente di preparare la VGA di avvio / una scheda che pilota uno schermo, e
+                     stacca le console framebuffer (vedere sopra); --ripristina le ricollega
   --prova            mostra funzioni, gruppi, controlli e azioni senza fare nulla
   --stato            stampa driver e gruppi delle funzioni (e lo stato salvato, se c'e')
   -h, --help         mostra questo aiuto
@@ -62,12 +75,14 @@ AZIONE=prepara
 UTENTE=""
 MEMLOCK_MB=$MEMLOCK_MB_PREDEFINITO
 PROVA=0
+CONSENTI_VGA=0
 while [ $# -gt 0 ]; do
     case $1 in
         -h | --help) usage; exit 0 ;;
         --ripristina) AZIONE=ripristina; shift ;;
         --stato) AZIONE=stato; shift ;;
         --prova) PROVA=1; shift ;;
+        --consenti-vga-avvio) CONSENTI_VGA=1; shift ;;
         --utente) [ $# -ge 2 ] || errore_uso "manca il valore di --utente"; UTENTE=$2; shift 2 ;;
         --memlock-mb) [ $# -ge 2 ] || errore_uso "manca il valore di --memlock-mb"; MEMLOCK_MB=$2; shift 2 ;;
         -*) errore_uso "opzione sconosciuta: $1" ;;
@@ -132,6 +147,19 @@ processi_su_gruppo() { # gruppo
     done
 }
 
+# Console framebuffer (vtconsole) collegate: il nome contiene "frame buffer" (le altre, "dummy device",
+# non tengono occupato nessun driver grafico).
+VTCON=/sys/class/vtconsole
+vtcon_framebuffer_collegate() { # -> nomi (vtcon0, ...) delle console framebuffer con bind=1
+    local v
+    for v in "$VTCON"/vtcon*; do
+        [ -e "$v/name" ] || continue
+        grep -qi "frame buffer" "$v/name" 2>/dev/null || continue
+        [ "$(cat "$v/bind" 2>/dev/null || echo 0)" = 1 ] && basename "$v"
+    done
+    return 0
+}
+
 file_stato() { echo "$STATO_DIR/$1.stato"; }
 
 limiti_file() { echo "$LIMITI_DIR/90-scheda-vera-$1.conf"; }
@@ -171,6 +199,9 @@ mostra_stato() {
     else
         echo "nessuno stato salvato per $BDF (la scheda non risulta preparata da questo script)"
     fi
+    for f in "$VTCON"/vtcon*; do
+        [ -e "$f/name" ] && echo "  $(basename "$f"): $(cat "$f/name"), bind $(cat "$f/bind" 2>/dev/null)"
+    done
     ls -l /dev/vfio 2>/dev/null | sed 's/^/  /' || true
 }
 
@@ -201,11 +232,20 @@ controlli() {
     # la scheda e' in uso dal sistema?
     for f in $FUNZIONI; do
         if [ "$(cat "$(dev_sys "$f")/boot_vga" 2>/dev/null || echo 0)" = 1 ] && [ "$(driver_di "$f")" != vfio-pci ]; then
-            rifiuto "la funzione $f e' la VGA di avvio del sistema"
+            if [ "$CONSENTI_VGA" -eq 1 ]; then
+                echo "  Attenzione: la funzione $f e' la VGA di avvio del sistema (consentito da --consenti-vga-avvio)"
+            else
+                rifiuto "la funzione $f e' la VGA di avvio del sistema (per un server senza schermo in uso: --consenti-vga-avvio)"
+            fi
         fi
         for d in "$(dev_sys "$f")"/drm/card*/card*-*; do
             [ -e "$d/enabled" ] || continue
-            [ "$(cat "$d/enabled")" != enabled ] || rifiuto "la funzione $f pilota uno schermo del sistema ($(basename "$d"))"
+            [ "$(cat "$d/enabled")" != enabled ] && continue
+            if [ "$CONSENTI_VGA" -eq 1 ]; then
+                echo "  Attenzione: la funzione $f pilota uno schermo ($(basename "$d")), che si spegne (consentito da --consenti-vga-avvio)"
+            else
+                rifiuto "la funzione $f pilota uno schermo del sistema ($(basename "$d")); per un server senza schermo in uso: --consenti-vga-avvio"
+            fi
         done
     done
     # gia' in uso da una VM?
@@ -219,7 +259,7 @@ controlli() {
 }
 
 prepara() {
-    local f g orig ovr nodo
+    local f g orig ovr nodo v
     [ "$PROVA" -eq 1 ] || root || rifiuto "servono i privilegi di root (sudo bash $0 $BDF)"
     if [ -z "$UTENTE" ]; then
         UTENTE=${SUDO_USER:-}
@@ -253,7 +293,20 @@ prepara() {
         printf 'UTENTE %s\nLIMITI %s\n' "$UTENTE" "$(limiti_file "$UTENTE")" >>"$(file_stato "$BDF")"
     fi
 
-    agisci modprobe vfio-pci
+    [ -d /sys/module/vfio_pci ] || agisci modprobe vfio-pci
+    # console framebuffer: con --consenti-vga-avvio si staccano prima di togliere il driver grafico
+    # (stato salvato per --ripristina) ma solo se la scheda e' ancora legata a un driver diverso da vfio-pci
+    if [ "$CONSENTI_VGA" -eq 1 ]; then
+        for f in $FUNZIONI; do
+            [ "$(driver_di "$f")" != "-" ] && [ "$(driver_di "$f")" != vfio-pci ] && { DA_SCOLLEGARE=1; break; }
+        done
+        if [ "${DA_SCOLLEGARE:-0}" -eq 1 ]; then
+            for v in $(vtcon_framebuffer_collegate); do
+                [ "$PROVA" -eq 1 ] || printf 'VTCON %s\n' "$v" >>"$(file_stato "$BDF")"
+                scrivi "$VTCON/$v/bind" 0
+            done
+        fi
+    fi
     for f in $FUNZIONI; do
         orig=$(driver_di "$f")
         scrivi "$(dev_sys "$f")/driver_override" vfio-pci
@@ -303,7 +356,7 @@ prepara() {
 
 # Rimette a posto le funzioni elencate (usata da --ripristina e dal rollback).
 ripristina_interno() { # elenco funzioni
-    local f ovr drv st
+    local f ovr drv st v
     st=$(file_stato "$BDF")
     for f in $1; do
         ovr="(null)"
@@ -319,6 +372,13 @@ ripristina_interno() { # elenco funzioni
         if [ "$ovr" = "(null)" ]; then printf '\n' >"$(dev_sys "$f")/driver_override"; else printf '%s' "$ovr" >"$(dev_sys "$f")/driver_override"; fi
         printf '%s' "$f" >"$PCI/drivers_probe" || true
     done
+    # console framebuffer staccate da --consenti-vga-avvio: si ricollegano dopo il driver grafico
+    if [ -f "$st" ]; then
+        for v in $(awk '$1 == "VTCON" {print $2}' "$st"); do
+            [ -e "$VTCON/$v/bind" ] && { printf '1' >"$VTCON/$v/bind" || echo "Attenzione: $v non si e' ricollegata"; }
+        done
+    fi
+    return 0
 }
 
 ripristina() {
