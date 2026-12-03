@@ -1,0 +1,27 @@
+# Wi-Fi (binario 3-A). Vedi hal/wifi/LEGGIMI.md.
+#
+# 1. Cartelle di lavoro di wpa_supplicant (socket di controllo e configurazione) e di hostapd, a
+#    proprieta' dell'utente wifi (le etichette SELinux sono quelle di AOSP: wpa_data_file,
+#    hostapd_data_file). hostapd.android.rc di AOSP crea gia' /data/vendor/wifi e
+#    /data/vendor/wifi/hostapd: qui si ripete, senza danno, per non dipendere dall'ordine, e si
+#    aggiungono quelle del supplicante.
+# 2. Moduli del kernel caricati SEMPRE, prima dello zygote (post-fs-data precede zygote-start):
+#    - cfg80211: il framework (Nl80211Native, nel system_server) apre la famiglia netlink "nl80211"
+#      una volta sola, alla partenza; se non c'e' (nessuna scheda Wi-Fi ancora comparsa: chiavetta
+#      inserita dopo, driver lento, ...) resta "non inizializzato" e il Wi-Fi non si accende piu'
+#      fino al riavvio (provato). Con i driver Wi-Fi il modulo arriva gia' da solo per dipendenza,
+#      ma non basta: serve anche senza scheda al momento dell'avvio.
+#    - ccm: mac80211 alloca ccm(aes) per OGNI chiave CCMP (WPA2), anche con driver che cifrano in
+#      hardware (iwlwifi). Nel kernel e' un modulo (CONFIG_CRYPTO_CCM=m) e il caricamento automatico
+#      del kernel (request_module) non funziona su Android: senza, hostapd/supplicante dicono
+#      "key addition failed" e WPA2 non parte (provato in QEMU con mac80211_hwsim).
+#    Se il kernel avra' questi moduli fissi (=y) il comando fallisce senza danno; il file va tenuto
+#    finche' non e' cosi' (vedi LEGGIMI.md). vendor_modprobe e' il dominio di /vendor/bin/modprobe
+#    (regole di AOSP: legge /vendor/lib/modules e carica i moduli).
+on post-fs-data
+    mkdir /data/vendor/wifi 0770 wifi wifi
+    mkdir /data/vendor/wifi/wpa 0770 wifi wifi
+    mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
+    mkdir /data/vendor/wifi/hostapd 0770 wifi wifi
+    mkdir /data/vendor/wifi/hostapd/sockets 0770 wifi wifi
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor/lib/modules cfg80211.ko ccm.ko

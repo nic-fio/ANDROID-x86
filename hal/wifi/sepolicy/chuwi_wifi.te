@@ -1,0 +1,9 @@
+# Wi-Fi (binario 3-A). Vedi hal/wifi/LEGGIMI.md.
+#
+# Il Wi-Fi usa i domini di AOSP (hal_wifi_default, hal_wifi_supplicant_default, hal_wifi_hostapd_default):
+# nessuna regola in piu' per loro (provato in enforcing). Servono solo due regole per il comando di
+# chuwi-wifi.rc che carica cfg80211 e ccm (exec nel dominio vendor_modprobe di AOSP): modprobe tenta di
+# scrivere sul proprio portachiavi del kernel e il kernel lo cerca; il modulo si carica comunque, ma i
+# rifiuti restavano nel registro (come per init con init:key).
+allow vendor_modprobe self:key write;
+allow kernel vendor_modprobe:key search;
