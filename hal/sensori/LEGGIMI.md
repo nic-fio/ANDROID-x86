@@ -57,7 +57,7 @@ pannello, da `ro.surface_flinger.primary_display_orientation` o, se il kernel la
 passato da drm_hwcomposer; vedi `hal/schermo/LEGGIMI.md`). Quindi gli assi dei sensori devono essere quelli del
 **riferimento naturale del dispositivo = display logico a rotazione 0**: x verso destra, y verso l'alto dell'immagine
 (verso il bordo alto quando l'immagine e' dritta), z fuori dallo schermo. Sul Chuwi, con il pannello verticale
-ruotato di 90 per avere l'immagine in orizzontale, il naturale e' l'orizzontale (1920x1200).
+ruotato di 90 per avere l'immagine in orizzontale, il naturale e' l'orizzontale (1280x800).
 
 **Cosa da' systemd.** Dal commento in testa a `60-sensor.hwdb`: per i dispositivi con il pannello montato non
 dritto "ACCEL_MOUNT_MATRIX should be such that the x and y axis matches the x and y axis of the display, not
