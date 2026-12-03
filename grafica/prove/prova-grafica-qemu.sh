@@ -41,7 +41,14 @@ Casi (ognuno con il driver Vulkan atteso e il frammento atteso in vendor.chuwi.g
                                        QEMU_VGA=none e uno schermo ramfb (nessun dispositivo PCI: il kernel
                                        usa simpledrm sul framebuffer lasciato da UEFI); come gli altri casi
                                        controlla launcher, stabilita', crash e schermata
-Controlli (tranne "nessuna"): AVVIO: SI, launcher in primo piano, stesso pid di system_server e
+  nodi-tardi QEMU_VGA=virtio           corsa fra sysfs e /dev (terza sessione sul Chuwi): dopo l'avvio, con adb root,
+                                       si esegue il VERO servizio /vendor/bin/chuwi-gpu-scelta in uno spazio di mount
+                                       privato in cui /dev/dri e' nascosto da un tmpfs: (a) i nodi ricompaiono dopo 3 s: il
+                                       servizio deve aspettarli (registro "nodi DRM della card0 presenti ... dopo ~3000 ms",
+                                       vendor.chuwi.gpu.nodi=ok); (b) non ricompaiono: dopo l'attesa (1,5 s) avviso a livello E,
+                                       righe "diagnosi:", nodi="mancano ...". All'avvio normale: nodi=ok, degradata=0.
+                                       Solo avvio e proprieta' (niente schermo ne' stabilita')
+Controlli (tranne "nessuna" e "nodi-tardi"): AVVIO: SI, launcher in primo piano, stesso pid di system_server e
 launcher dopo il tempo di stabilita' (predefinito 300 s), 0 crash/ANR/watchdog, schermata non nera,
 codec (script/prove/prova-codec.sh: elenco con avc/opus e MP4 H.264 da screenrecord).
 Registri in /media/CHUWI-ANDROID/log/prova-grafica-<caso>-<data>/ (proprieta', avc, logcat, schermata).
@@ -60,11 +67,12 @@ case $caso in
     forza) export QEMU_CMDLINE="${QEMU_CMDLINE:-} androidboot.hardware.vulkan=intel"; ATTESO_MOTIVO="vulkan.intel.so" ;;
     vmware) export QEMU_VGA=vmware; ATTESO_MOTIVO="produttore non riconosciuto" ;;
     nessuna) export QEMU_VGA=none; ATTESO_MOTIVO="schermo di base" ;;
+    nodi-tardi) export QEMU_VGA=virtio; ATTESO_MOTIVO="virtio-gpu" ;;
     simpledrm)
         [ -n "${DISCO:-}" ] && [ -f "${DISCO:-}" ] || { echo "prova-grafica-qemu.sh: il caso simpledrm vuole DISCO=<immagine UEFI> (avvio/immagine-da-prodotti.sh)" >&2; exit 2; }
         export QEMU_VGA=none QEMU_EXTRA="${QEMU_EXTRA:-} -device ramfb"
         ATTESO_MOTIVO="schermo di base" ;;
-    *) echo "prova-grafica-qemu.sh: caso sconosciuto '$caso' (virtio std forza vmware nessuna simpledrm)" >&2; exit 2 ;;
+    *) echo "prova-grafica-qemu.sh: caso sconosciuto '$caso' (virtio std forza vmware nessuna nodi-tardi simpledrm)" >&2; exit 2 ;;
 esac
 STAB=${2:-300}
 ATTESA=${3:-300}
@@ -130,6 +138,7 @@ tail -n 3 "$D/avvio.txt"
 
 A shell getprop >"$D/proprieta.txt" 2>&1 || true
 for p in vendor.chuwi.gpu.vulkan vendor.chuwi.gpu.card vendor.chuwi.gpu.motivo vendor.chuwi.gpu.cpuvulkan \
+    vendor.chuwi.gpu.nodi vendor.chuwi.gpu.tentativi vendor.chuwi.gpu.degradata \
     vendor.chuwi.gpu.pronto ro.hardware.vulkan vendor.hwc.drm.device ro.surface_flinger.supports_background_blur; do
     printf '%s=%s\n' "$p" "$(A shell getprop "$p" | tr -d '\r')"
 done | tee "$D/grafica.txt"
@@ -150,6 +159,37 @@ controlli() { # etichetta
     echo "[$1] system_server=$ss primo_piano=${pk:-?} pid=${lau:-?}" | tee -a "$D/stabilita.txt"
     PID_SS=$ss PID_LAU=$lau PK=$pk
 }
+
+if [ "$caso" = nodi-tardi ]; then
+    A shell getprop sys.boot_completed | grep -q 1 || esito NO "boot non completato"
+    timeout 40 "$ADB" -s "$SERIALE" root >/dev/null 2>&1 || true
+    timeout 40 "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
+    timeout 40 "$ADB" -s "$SERIALE" wait-for-device >/dev/null 2>&1 || true
+    sleep 2
+    # all'avvio normale i nodi c'erano gia': nodi=ok, nessun degrado, nessuna verifica (virtio non ha driver nostro)
+    [ "$(sed -n 's/^vendor.chuwi.gpu.nodi=//p' "$D/grafica.txt")" = ok ] || esito NO "all'avvio vendor.chuwi.gpu.nodi non e' ok"
+    [ "$(sed -n 's/^vendor.chuwi.gpu.degradata=//p' "$D/grafica.txt")" = 0 ] || esito NO "all'avvio vendor.chuwi.gpu.degradata non e' 0"
+    # (a) nodi nascosti per 3 s da un tmpfs nello spazio di mount del solo processo di prova
+    A logcat -c
+    A shell "unshare -m sh -c 'mount -t tmpfs tmpfs /dev/dri; (sleep 3; umount /dev/dri) & /vendor/bin/chuwi-gpu-scelta --attesa-ms 0 --assestamento-ms 0 --attesa-nodi-ms 8000; wait'" >"$D/nodi-a.txt" 2>&1 || true
+    A logcat -b all -d | grep chuwi-gpu >"$D/nodi-a-log.txt" || true
+    cat "$D/nodi-a-log.txt" | cut -c1-200
+    ms=$(sed -n 's/.*nodi DRM della card0 presenti: .* (dopo \([0-9]*\) ms).*/\1/p' "$D/nodi-a-log.txt" | head -n 1)
+    [ -n "$ms" ] || esito NO "(a) il servizio non ha registrato i nodi presenti dopo l'attesa"
+    [ "$ms" -ge 2500 ] && [ "$ms" -le 5000 ] || esito NO "(a) attesa di $ms ms, attesi circa 3000"
+    [ "$(A shell getprop vendor.chuwi.gpu.nodi | tr -d '\r')" = ok ] || esito NO "(a) vendor.chuwi.gpu.nodi non e' ok dopo l'attesa"
+    # (b) i nodi non tornano: dopo 1,5 s il servizio va avanti con un avviso e con la diagnosi di /dev/dri
+    A logcat -c
+    A shell "unshare -m sh -c 'mount -t tmpfs tmpfs /dev/dri; /vendor/bin/chuwi-gpu-scelta --attesa-ms 0 --assestamento-ms 0 --attesa-nodi-ms 1500'" >"$D/nodi-b.txt" 2>&1 || true
+    A logcat -b all -d | grep chuwi-gpu >"$D/nodi-b-log.txt" || true
+    cat "$D/nodi-b-log.txt" | cut -c1-200
+    grep -q ' E chuwi-gpu: nodi DRM della card0: mancano card0 dopo' "$D/nodi-b-log.txt" || esito NO "(b) manca l'avviso (livello E) sui nodi mancanti"
+    grep -q 'chuwi-gpu: diagnosi: /dev/dri' "$D/nodi-b-log.txt" || esito NO "(b) manca la diagnosi di /dev/dri"
+    grep -q 'chuwi-gpu: diagnosi: sysfs della card0 dichiara:' "$D/nodi-b-log.txt" || esito NO "(b) manca l'elenco di sysfs"
+    [ "$(A shell getprop vendor.chuwi.gpu.nodi | tr -d '\r')" = "mancano card0" ] || esito NO "(b) vendor.chuwi.gpu.nodi non dice quali nodi mancano"
+    echo "nodi-tardi: (a) attesa $ms ms, (b) avviso e diagnosi presenti" | tee "$D/nodi-esito.txt"
+    esito SI
+fi
 
 if [ "$caso" = nessuna ]; then
     A shell getprop sys.boot_completed | grep -q 1 || esito NO "boot non completato"

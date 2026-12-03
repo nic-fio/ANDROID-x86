@@ -11,13 +11,14 @@
 # suoi file a sysfs_backlight (come fa chuwi-gpu-scelta all'avvio sulle macchine vere), si riavvia il
 # compositore perche' la scopra e si cambia la luminosita' mentre l'immagine si aggiorna.
 #   Fase 0, "permessi dell'immagine": cosi' come li lascia ueventd (regola di device/moduli/ueventd.rc);
-#   Fase 1, "permessi del Chuwi": root 0644 (come nel kernel, senza la regola): ogni scrittura fallisce.
+#   Fase 1, "scrittura rifiutata": sul file di brightness si sovrappone un file di root a sola lettura:
+#   ogni scrittura fallisce con EACCES (come sul Chuwi senza la regola di ueventd).
 # Modi:
 #   --atteso riparato (predefinito) immagine con la correzione: fase 0 senza errori e con il valore scritto
 #                     (file system:system 664); fase 1 con "Failed to set brightness" ma senza nessun
 #                     "presentOrValidate failed" (patch-aosp/grafica/0005: lo schermo non si ferma);
 #   --atteso difetto  immagine senza correzione (la prima build del 2026-12-03): riproduce il difetto,
-#                     cioe' (file root 644) scritture rifiutate E "presentOrValidate failed ... BAD_PARAMETER".
+#                     cioe' (file root 0644, quello del kernel) scritture rifiutate E "presentOrValidate failed ... BAD_PARAMETER".
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin
 
@@ -135,10 +136,13 @@ prova_luminosita() { # prova_luminosita <file del registro>
 sh_guest "echo 480 > $BL/brightness" >/dev/null 2>&1 || true
 read -r f0_fail f0_pov < <(prova_luminosita "$REG/logcat-fase0.txt")
 f0_valore=$(sh_guest "cat $BL/brightness" | tr -d '\r')
-# --- fase 1: permessi del kernel (root 0644), come sul Chuwi senza la regola di ueventd -----------------------------
-sh_guest "chown root:root $BL/brightness $BL/bl_power; chmod 644 $BL/brightness $BL/bl_power; echo 480 > $BL/brightness"
-read -r f1_fail f1_pov < <(prova_luminosita "$REG/logcat-fase1.txt")
+# --- fase 1: scrittura rifiutata, come sul Chuwi senza la regola di ueventd -----------------------------------------
+# (chown/chmod non servono: a ogni scrittura il kernel manda un evento "change" e ueventd rimette i permessi
+# della sua regola; si sovrappone invece alla sysfs un file di root a sola lettura, 0444, che ueventd non vede)
+sh_guest "echo 480 > /data/local/tmp/brightness-ro; chmod 444 /data/local/tmp/brightness-ro; chown root:root /data/local/tmp/brightness-ro;
+    mount --bind /data/local/tmp/brightness-ro $BL/brightness"
 f1_perm=$(sh_guest "stat -c '%a %U %G' $BL/brightness" | tr -d '\r')
+read -r f1_fail f1_pov < <(prova_luminosita "$REG/logcat-fase1.txt")
 
 cat >"$REG/misure.txt" <<EOF
 fase 0: file $fase0_perm (modo proprietario gruppo), scritture fallite $f0_fail, presentOrValidate falliti $f0_pov, valore finale $f0_valore
@@ -153,7 +157,7 @@ if [ "$ATTESO" = riparato ]; then
     [ "$f0_valore" != 480 ] || fine NO "fase 0: la luminosita' non e' cambiata"
     [ "$f1_fail" -gt 0 ] || fine NO "fase 1: nessuna scrittura rifiutata, la prova non riproduce il difetto dei permessi"
     [ "$f1_pov" -eq 0 ] || fine NO "fase 1: $f1_pov presentOrValidate falliti nonostante la correzione"
-    fine SI "permessi 664 system; con root 0644 $f1_fail scritture rifiutate ma nessun presentOrValidate fallito"
+    fine SI "permessi 664 system; con scrittura rifiutata ($f1_fail volte) nessun presentOrValidate fallito"
 else
     [ "$fase0_perm" = "644 root root" ] || fine NO "fase 0: permessi $fase0_perm (l'immagine ha gia' la correzione dei permessi?)"
     [ "$f0_fail" -gt 0 ] || fine NO "difetto non riprodotto: nessuna scrittura rifiutata"
