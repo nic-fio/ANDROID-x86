@@ -6,7 +6,7 @@ Ogni passo ha un **cosa annotare**: basta una parola o una foto col telefono.
 **Cosa è cambiato rispetto alla prima volta**: la prima volta lo schermo è rimasto nero con il solo puntatore, perché il driver grafico Intel rifiutava i buffer di memoria (difetto trovato nei registri e riprodotto in laboratorio con la grafica Intel del server). Ora il difetto è corretto e provato sulla grafica Intel vera del server (la home compare), su AMD, su grafica virtuale e software. Sul Chuwi vero resta da vedere: è proprio quello che si prova adesso.
 
 ## A. Prima di spegnere Debian (con la sessione ancora aperta, insieme)
-1. Chiavetta USB da almeno 8 GB, **senza dati che servono** (verrà cancellata). Va nella porta **USB-A** del tablet.
+1. Chiavetta USB da almeno 8 GB, **senza dati che servono** (verrà cancellata). La porta la scegli tu: va bene qualunque.
 2. Immagine: `lavoro/tablet-5/live.img` sul server (3,6 GB, compilata il 3 dicembre).
    **Impronta di controllo (sha256)**: `8345a0779fbbe62921f3fb82208efe7fc94c177bf119215f687ce52dc46727fd`
    (lo script di scrittura riscrive e rilegge la chiavetta e confronta le impronte: l'ultima riga deve dire `CHIAVETTA: SI`; se vuoi verificare a mano che l'immagine sul server sia quella giusta: `sha256sum` sul file deve dare esattamente questa riga).
@@ -20,10 +20,10 @@ Quest'immagine ha la **diagnosi sempre accesa** (qualunque voce del menu): non s
 ## B. Avvio dalla chiavetta (fasi 2.2 e 2.3)
 
 ### Il telefono è FACOLTATIVO
-Il telefono (cavo USB-C tra telefono e tablet) serve **solo per seguire i registri in diretta** dal server mentre il tablet parte. **Se non lo colleghi non cambia nulla**: il tablet si avvia lo stesso e i registri finiscono comunque sulla chiavetta (li leggeremo dopo, da Debian). Se ti complica la prova, salta i punti marcati "(telefono)".
+Il telefono (cavo tra telefono e tablet, sulla porta che preferisci) serve **solo per seguire i registri in diretta** dal server mentre il tablet parte. **Se non lo colleghi non cambia nulla**: il tablet si avvia lo stesso e i registri finiscono comunque sulla chiavetta (li leggeremo dopo, da Debian). Se ti complica la prova, salta i punti marcati "(telefono)".
 
-1. Spegni il tablet. Inserisci la chiavetta nella **USB-A**.
-2. (telefono) Collega il telefono alla **USB-C** del tablet **prima di accendere**. Il telefono deve avere il Wi-Fi di casa acceso e lo schermo sbloccato. **Evita hub e monitor esterni**: con l'hub il touchscreen sparisce.
+1. Spegni il tablet. Inserisci la chiavetta in una porta a tua scelta.
+2. (telefono) Collega il telefono all'altra porta del tablet **prima di accendere**. Il telefono deve avere il Wi-Fi di casa acceso e lo schermo sbloccato. **Evita hub e monitor esterni**: con l'hub il touchscreen sparisce.
 3. Accendi e premi subito il tasto del **menu di avvio del firmware** (sui Chuwi di solito **F7**; se non c'è, **Esc** o **F2** per entrare nel setup e scegliere la chiavetta da lì). Scegli la chiavetta (UEFI).
    Senza tastiera USB: da Debian, prima di spegnere, `systemctl reboot --firmware-setup` porta direttamente nel setup.
 4. Compare un menu nero con quattro voci: non toccare nulla, dopo 3 secondi parte la prima.
