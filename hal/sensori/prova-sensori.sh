@@ -142,42 +142,31 @@ sh_g 'dmesg' >"$REG.dmesg-avvio" || true
 nota "A. servizio senza sensori"
 [ "$(sh_g 'getenforce')" = Enforcing ] || errori+=("SELinux non e' enforcing")
 [ -n "$(sh_g "pidof $SERVIZIO")" ] || errori+=("il servizio $SERVIZIO non e' in esecuzione")
-sh_g 'service list' | grep -q 'android.hardware.sensors.ISensors/default' || errori+=("ISensors/default non e' registrato")
+sh_g 'dumpsys sensorservice' | grep -q 'devInitCheck : 0' || errori+=("sensorservice non e' collegato all'HAL (devInitCheck diverso da 0)")
 if grep -q 'Could not find android.hardware.sensors.ISensors/default' "$REG.logcat-avvio"; then
     errori+=("il framework non trova ISensors nel manifest VINTF")
 fi
-grep -q 'sensori esposti: 0' "$REG.logcat-avvio" || nota "(nessuna riga 'sensori esposti: 0' nel logcat: QEMU ha forse un sensore vero?)"
 sh_g 'dumpsys sensorservice' >"$REG.sensorservice-0" || true
 grep -qi 'accelerometer' "$REG.sensorservice-0" && nota "(sensorservice elenca gia' un accelerometro senza simulazione)"
 nota "   servizio $(sh_g "pidof $SERVIZIO") ok; HAL: $(grep -c . "$REG.sensorservice-0") righe di sensorservice"
 
 # --- B. accelerometro simulato ---
-# Riavvia l'HAL e aspetta che dumpsys sensorservice elenchi un sensore col nome dato ($1, espressione per
-# grep -i). Se sensorservice non rilegge l'elenco da solo, riavvia il framework (zygote).
+# Riavvia l'HAL e il framework e aspetta che dumpsys sensorservice elenchi un sensore col nome dato
+# ($1, espressione per grep -i).
 riavvia_hal_e_attendi() {
     local nome=$1 trovato=0
-    sh_g "stop $RC_SERVIZIO; start $RC_SERVIZIO" >/dev/null
-    for _ in $(seq 1 15); do
+    # sensorservice (dentro system_server) legge l'elenco dei sensori una volta sola, quando si collega
+    # all'HAL: dopo un riavvio dell'HAL serve riavviare il framework (zygote). Qui adb resta in piedi.
+    sh_g "stop $RC_SERVIZIO; start $RC_SERVIZIO; sleep 1; setprop ctl.restart zygote" >/dev/null
+    sleep 20
+    for _ in $(seq 1 60); do
+        sh_g 'dumpsys sensorservice' | grep -q 'devInitCheck' && break
+        sleep 3
+    done
+    for _ in $(seq 1 10); do
         if sh_g 'dumpsys sensorservice' | grep -qi "$nome"; then trovato=1; break; fi
         sleep 2
     done
-    if [ "$trovato" -eq 0 ]; then
-        nota "sensorservice non ha riletto l'elenco dopo il riavvio dell'HAL: riavvio il framework"
-        sh_g 'setprop ctl.restart zygote' >/dev/null
-        sleep 25
-        for _ in $(seq 1 60); do
-            [ "$(sh_g 'getprop sys.boot_completed')" = 1 ] && break
-            sleep 3
-        done
-        timeout 20 "$ADB" connect "$seriale" >/dev/null 2>&1 || true
-        timeout 20 "$ADB" -s "$seriale" root >/dev/null 2>&1 || true
-        sleep 3
-        timeout 20 "$ADB" connect "$seriale" >/dev/null 2>&1 || true
-        for _ in $(seq 1 15); do
-            if sh_g 'dumpsys sensorservice' | grep -qi "$nome"; then trovato=1; break; fi
-            sleep 2
-        done
-    fi
     [ "$trovato" -eq 1 ]
 }
 
@@ -265,7 +254,7 @@ if riavvia_hal_e_attendi 'IIO da217 Accelerometer'; then
     # Accende il sensore (rotazione automatica) e controlla la matrice totale: con il pannello a 90 e' l'identita'.
     riaccendi
     sh_g 'logcat -d -s chuwi-sensori' >"$REG.hal-iio" || true
-    grep -q 'da hwdb (sensor:modalias:acpi:NSA2513:NSA2513::dmi:.*pnHi10X1' "$REG.hal-iio" || errori+=("la voce hwdb del Hi10 X1 non e' stata usata (vedere $REG.hal-iio)")
+    grep -q 'montaggio: hwdb (sensor:modalias:acpi:NSA2513:NSA2513::dmi:.*pnHi10X1' "$REG.hal-iio" || errori+=("la voce hwdb del Hi10 X1 non e' stata usata (vedere $REG.hal-iio)")
     ml=$(grep 'matrice totale' "$REG.hal-iio" | tail -n 1 || true)
     nota "   ${ml#*: }"
     echo "$ml" | grep -q 'matrice totale \[1, 0, 0; 0, 1, 0; 0, 0, 1\]' || errori+=("con pannello 90 la matrice totale del Chuwi doveva essere l'identita'")

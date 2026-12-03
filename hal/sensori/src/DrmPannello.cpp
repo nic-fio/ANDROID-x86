@@ -72,7 +72,7 @@ int rotazioneDaDrm() {
                 if (g < 0) g = 0;
                 if (interno(c->connector_type)) {
                     interno_trovato = g;
-                    LOG(INFO) << "pannello interno su " << s << ": orientamento " << g;
+                    LOG(VERBOSE) << "pannello interno su " << s << ": orientamento " << g;
                 } else if (esterno < 0) {
                     esterno = g;
                 }
