@@ -388,6 +388,23 @@ Sei binari insieme. La rifinitura della grafica sul tablet (2.4) non è un binar
 
 **Completamento**: banco Intel funzionante e documentato in `SERVER.md`; gate 2-G, 2-H e 2-I superati; chiavetta nuova pronta. Le fasi 2.2-2.6 si validano poi sul tablet, come previsto.
 
+### Dopo la seconda sessione sul Chuwi (2026-12-03) — approvato
+
+**Esito** (registri della chiavetta in `log/tablet/sessione-2-chiavetta/`): con "dalla chiavetta" si arriva alla home e la grafica va. Difetti: (1) voci "auto" e "in RAM": Android parte ma drm_hwcomposer non trova il pannello e va "headless", resta la console (probabile corsa con i915); (2) schermo sempre verticale e tocco sfasato: il kernel dichiara il pannello "normale", `chuwi-schermo-scelta` non ruota, l'IDC ruota il tocco di 90°; Debian usa `video=DSI-1:panel_orientation=right_side_up`; (3) il touchscreen (porta interna 1-4) si scollega quando c'è l'hub: succede **anche su Debian** (dmesg del 2026-12-03 13:37), quindi è hardware/alimentazione, non correggibile da noi: limite noto, ripiego hub alimentato. Wi-Fi e rotazione automatica: mai sviluppati (fasi 3.1, 3.4).
+
+**Decisione dell'utente (2026-12-03, pomeriggio)**: entro stasera devono funzionare Wi-Fi, Bluetooth, orientamento dello schermo e touchscreen, con supporto **a tutti i dispositivi consumer** (PC fissi, portatili, 2-in-1, tablet). Si anticipano quindi 3.1, 3.2 e 3.4, generiche. Il kernel ha già quasi tutti i driver come moduli (Wi-Fi Intel/Realtek/MediaTek/Atheros/Broadcom, BT USB e UART, touch I2C-HID/Goodix/Silead, sensori IIO e HID sensor hub).
+
+| Binario | Fase | Cartella propria | Contenuto | Prova in isolamento |
+|---|---|---|---|---|
+| 3-A Wi-Fi | 3.1 | `hal/wifi/` | HAL Wi-Fi, wificond, wpa_supplicant su nl80211, per qualunque driver | QEMU con `mac80211_hwsim`: Android vede una rete e si collega |
+| 3-B Bluetooth | 3.2 | `hal/bluetooth/` | HAL Bluetooth sul canale HCI di Linux, per qualunque adattatore (USB, UART) | QEMU con adattatore virtuale (`hci_vhci` o simile): il Bluetooth si accende e cerca dispositivi |
+| 3-D Sensori | 3.4 | `hal/sensori/` | HAL sensori su IIO e HID sensor hub (accelerometro, poi luce e giroscopio se ci sono), matrici dalla tabella `60-sensor.hwdb` di systemd | QEMU con accelerometro finto: la rotazione automatica segue l'inclinazione |
+| 2-J Schermo e tocco | 2.3, 2.5 | `hal/schermo/`, `kernel/`, `live/` | voce del Chuwi nella tabella dei pannelli ruotati del kernel; pannello verticale "normale" ruotato comunque; tocco interno che segue la rotazione dello schermo per ogni touchscreen (non più IDC per modello); attesa del pannello prima del compositore (voci auto/ram) | QEMU: pannello verticale dritto, tocco allineato nei quattro angoli; voci auto e ram arrivano alla home; `prova-schermo.sh` a SI |
+
+Poi: integrazione in `main`, build unica, `check-capitolo-1.sh`, prove dei quattro binari sull'immagine integrata, immagine `tablet-6` e `prove/sessione-tablet-3.md` (con "mostra tocchi" acceso).
+
+**Rischi**: quattro binari che compilano nello stesso albero AOSP (ognuno copia solo la propria cartella; la coda serializza le build); il Bluetooth via canale HCI può non caricare i firmware di alcuni adattatori; il tempo.
+
 ### 2.1 Immagine live
 
 - **Cosa si fa**: l'immagine del capitolo 1 diventa avviabile da chiavetta: il sistema viene caricato in RAM se la memoria basta, altrimenti letto dalla chiavetta; i dati dell'utente stanno in RAM; un menu di avvio precede la partenza (senza scelta di modalità: vedi fase 4.5). I dischi interni non vengono montati.
