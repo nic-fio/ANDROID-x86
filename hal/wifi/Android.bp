@@ -1,6 +1,22 @@
-// Regole di avvio del Wi-Fi (cartelle dei dati di wpa_supplicant e hostapd). Vedi chuwi-wifi.rc e LEGGIMI.md.
-// Il resto del Wi-Fi sono moduli gia' presenti in AOSP: nessun codice nostro.
+// Wi-Fi (binario 3-A). Vedi LEGGIMI.md.
 
+// Libreria "del fornitore" generica dell'HAL Wi-Fi di AOSP (vedi libwifi_hal_generica.cpp). Il nome
+// "libwifi-hal-desktop" e' quello che libwifi-hal (frameworks/opt/net/wifi/libwifi_hal/Android.bp) cerca
+// quando BOARD_WLAN_DEVICE = desktop (frammento-board.mk): AOSP non la porta nell'albero, la forniamo noi.
+cc_library_static {
+    name: "libwifi-hal-desktop",
+    vendor: true,
+    srcs: ["libwifi_hal_generica.cpp"],
+    header_libs: ["wifi_legacy_headers"],
+    shared_libs: ["liblog"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+}
+
+// Regole di avvio del Wi-Fi: cartelle dei dati di wpa_supplicant e hostapd, caricamento di ccm.
 prebuilt_etc {
     name: "chuwi-wifi.rc",
     src: "chuwi-wifi.rc",

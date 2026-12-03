@@ -30,9 +30,19 @@ PRODUCT_COPY_FILES += \
     $(WIFI_PATH)/etc/wpa_supplicant_overlay.conf:$(TARGET_COPY_OUT_VENDOR)/etc/wifi/wpa_supplicant_overlay.conf \
     $(WIFI_PATH)/etc/p2p_supplicant_overlay.conf:$(TARGET_COPY_OUT_VENDOR)/etc/wifi/p2p_supplicant_overlay.conf
 
+# Banca dati dei canali ammessi per paese (wireless-regdb di AOSP, firmata): il kernel la cerca in
+# /vendor/firmware (firmware_class.path) e, senza, resta nel dominio "mondo" (canali 5 GHz solo in
+# ascolto passivo, 12-14 spenti). Il paese lo imposta il framework tramite il supplicante.
+PRODUCT_COPY_FILES += \
+    external/wireless-regdb/regulatory.db:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db \
+    external/wireless-regdb/regulatory.db.p7s:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db.p7s
+
 # wlan.driver.status: l'HAL (libwifi-hal) considera il driver "caricato" solo se questa proprieta' e' "ok";
 # il driver e' un modulo del kernel gia' caricato, quindi si dichiara subito (come cuttlefish).
 # wifi.interface (wlan0) e' gia' in chuwiandroid_x86_64.mk: il kernel chiama sempre "wlanN" le
 # interfacce nl80211 e la prima e' wlan0, qualunque sia il driver.
+# wifi.direct.interface: i driver nl80211 moderni dichiarano il dispositivo P2P (P2P_DEVICE) e il kernel
+# lo chiama "p2p-dev-<interfaccia>"; e' il nome che il supplicante usa e che l'HAL deve conoscere.
 PRODUCT_VENDOR_PROPERTIES += \
-    wlan.driver.status=ok
+    wlan.driver.status=ok \
+    wifi.direct.interface=p2p-dev-wlan0

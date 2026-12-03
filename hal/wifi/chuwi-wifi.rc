@@ -17,4 +17,4 @@ on post-fs-data
 # parte. Provato in QEMU con mac80211_hwsim. Se il kernel lo avra' fisso (=y) il comando fallisce
 # senza danno ("modulo gia' presente / non trovato"). Il file va tenuto finche' il kernel non lo ha =y.
 on early-boot
-    exec u:r:modprobe:s0 -- /system/bin/modprobe -a -d /vendor/lib/modules ccm.ko
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor/lib/modules ccm.ko

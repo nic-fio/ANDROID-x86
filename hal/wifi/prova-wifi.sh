@@ -7,7 +7,7 @@
 # (hostapd di Android in modo a riga di comando: uno WPA2-PSK, uno WPA3-SAE) con un server DHCP
 # (dnsmasq di Android). La radio rimasta (wlan0) e' quella che usa Android. Poi, SOLO con i comandi
 # del sistema ("cmd wifi ..."), controlla in sequenza:
-#   1. HAL Wi-Fi, supplicante e hostapd presenti; ccm(aes) disponibile (serve a mac80211 per WPA2);
+#   1. HAL Wi-Fi, supplicante e hostapd presenti; modulo ccm presente (serve a mac80211 per WPA2);
 #   2. Wi-Fi acceso da "cmd wifi set-wifi-enabled enabled";
 #   3. la scansione vede le due reti simulate;
 #   4. collegamento WPA2 con password riuscito e IP preso dal DHCP, ping al punto d'accesso;
@@ -36,7 +36,7 @@ PASSWORD=password-di-prova-3A
 
 usage() {
     cat <<'EOF'
-uso: prova-wifi.sh [--prodotti <cartella>] [--cartella <cartella di lavoro>] [--tieni]
+uso: prova-wifi.sh [--prodotti <cartella>] [--cartella <cartella di lavoro>] [--tieni] [--carica-ccm]
      prova-wifi.sh --stato
      prova-wifi.sh --help
 
@@ -49,6 +49,8 @@ WPA3, DHCP, assenza di rifiuti SELinux, riaccensione. Vedere l'intestazione dell
                    <cartella>/risultati/
   --tieni          non spegnere la macchina virtuale alla fine (per guardare a mano: adb connect
                    127.0.0.1:5581)
+  --carica-ccm     SOLO DIAGNOSI: se ccm(aes) manca lo carica la prova (modprobe) invece di fallire; serve a
+                   provare il resto su immagini senza la riga di avvio di chuwi-wifi.rc. Il gate si fa senza.
 Registro: /media/CHUWI-ANDROID/log/prova-wifi-<data>.log; stato: log/prova-wifi.stato
 Porta adb dell'host: 5581 (QEMU_PORTA_ADB). Mai spegne QEMU altrui: ferma solo quella della propria porta.
 EOF
@@ -63,6 +65,7 @@ errore_uso() {
 prodotti=$PRODOTTI_PREDEFINITI
 cartella=$CARTELLA_PREDEFINITA
 tieni=0
+carica_ccm=0
 while [ $# -gt 0 ]; do
     case "$1" in
         -h | --help) usage; exit 0 ;;
@@ -71,6 +74,7 @@ while [ $# -gt 0 ]; do
             exit 0
             ;;
         --tieni) tieni=1; shift ;;
+        --carica-ccm) carica_ccm=1; shift ;;
         --prodotti | --cartella)
             [ $# -ge 2 ] || errore_uso "manca il valore dopo $1"
             case "$1" in
@@ -158,9 +162,16 @@ g "service list" 2>/dev/null | grep -q 'android.hardware.wifi.IWifi/default' || 
 say "1. HAL Wi-Fi in esecuzione e registrato"
 motivo="mancano wpa_supplicant/hostapd in /vendor/bin/hw o i modelli di configurazione"
 g "ls /vendor/bin/hw/wpa_supplicant /vendor/bin/hw/hostapd /vendor/bin/hw/android.hardware.wifi-service /vendor/etc/wifi/wpa_supplicant.conf" >>"$REG" 2>&1 || exit 1
-motivo="ccm(aes) non disponibile nel kernel (serve a mac80211 per WPA2: modulo ccm, vedere LEGGIMI.md)"
-g "grep -q 'ccm(aes)' /proc/crypto" || exit 1
-say "   ccm(aes) disponibile"
+# ccm e' un "modello" del kernel: l'algoritmo ccm(aes) compare in /proc/crypto solo al primo uso, quindi si
+# controlla che il modulo ccm sia caricato (o fisso nel kernel: voce in /proc/crypto o in /sys/module).
+ccm_presente='grep -q "^ccm " /proc/modules || grep -q "ccm" /proc/crypto || [ -d /sys/module/ccm ]'
+if [ "$carica_ccm" -eq 1 ] && ! g "$ccm_presente"; then
+    say "   ATTENZIONE (--carica-ccm): ccm(aes) mancava all'avvio, lo carico a mano"
+    g "modprobe -d /vendor/lib/modules ccm" >>"$REG" 2>&1 || true
+fi
+motivo="modulo ccm non caricato (serve a mac80211 per WPA2: lo carica chuwi-wifi.rc, vedere LEGGIMI.md)"
+g "$ccm_presente" || exit 1
+say "   modulo ccm (ccm(aes)) presente"
 
 # ---------- 2. radio simulate e punti d'accesso ----------
 motivo="caricamento di mac80211_hwsim fallito"
