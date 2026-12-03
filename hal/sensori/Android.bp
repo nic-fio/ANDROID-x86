@@ -1,0 +1,85 @@
+// HAL sensori AIDL sui sensori IIO (binario 3-D, fase 3.4). Vedi LEGGIMI.md.
+// Nessun codice di AOSP viene copiato in modo letterale: dell'HAL di esempio
+// (hardware/interfaces/sensors/aidl/default, Apache-2.0) si riprende lo schema delle chiamate AIDL e
+// della coda FMQ; il rilevamento IIO, la tabella hwdb e le matrici sono nostri (src/logica/).
+
+// Dati di systemd (LGPL-2.1-or-later): solo la tabella hwdb, installata come file di dati a parte e
+// letta a tempo di esecuzione; non e' collegata al nostro codice.
+license {
+    name: "chuwi_sensori_license_hwdb",
+    visibility: [":__subpackages__"],
+    license_kinds: ["SPDX-license-identifier-LGPL-2.1"],
+    license_text: [
+        "dati/LGPL-2.1.txt",
+        "dati/LICENZA-hwdb.txt",
+    ],
+}
+
+// La tabella di orientamento dei sensori di systemd (systemd 257.13, hwdb.d/60-sensor.hwdb), senza
+// modifiche: /vendor/etc/chuwi-sensori/60-sensor.hwdb.
+prebuilt_etc {
+    name: "chuwi-sensori-hwdb",
+    src: "dati/60-sensor.hwdb",
+    filename: "60-sensor.hwdb",
+    sub_dir: "chuwi-sensori",
+    vendor: true,
+    licenses: ["chuwi_sensori_license_hwdb"],
+}
+
+vintf_fragment {
+    name: "android.hardware.sensors-chuwi.xml",
+    src: "chuwi-sensori.xml",
+    vendor: true,
+}
+
+// Logica pura (hwdb, matrici, rilevamento IIO, lettura sysfs): senza Android, provata anche sul server
+// con g++ (prova/logica.sh).
+cc_library_static {
+    name: "libchuwisensorilogica",
+    vendor: true,
+    srcs: [
+        "src/logica/Hwdb.cpp",
+        "src/logica/Lettore.cpp",
+        "src/logica/Matrice.cpp",
+        "src/logica/Sensori.cpp",
+    ],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+}
+
+cc_binary {
+    name: "android.hardware.sensors-service.chuwi",
+    relative_install_path: "hw",
+    vendor: true,
+    srcs: [
+        "src/DrmPannello.cpp",
+        "src/SensoriHal.cpp",
+        "src/main.cpp",
+    ],
+    shared_libs: [
+        "android.hardware.sensors-V3-ndk",
+        "libbase",
+        "libbinder_ndk",
+        "libcutils",
+        "libdrm",
+        "libfmq",
+        "liblog",
+        "libutils",
+    ],
+    static_libs: [
+        "android.hardware.common-V2-ndk",
+        "android.hardware.common.fmq-V1-ndk",
+        "libchuwisensorilogica",
+    ],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    init_rc: ["chuwi-sensori.rc"],
+    vintf_fragment_modules: ["android.hardware.sensors-chuwi.xml"],
+    required: ["chuwi-sensori-hwdb"],
+}
