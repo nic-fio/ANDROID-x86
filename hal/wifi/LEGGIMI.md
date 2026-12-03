@@ -52,6 +52,19 @@ driver chiamasse la sua unica interfaccia con un nome diverso da `wlan0`, servir
 Soluzione piu' pulita, da decidere con chi tocca il kernel: `CONFIG_CRYPTO_CCM=y` (e `CONFIG_CFG80211=y`) in
 `kernel/android.config`; allora la riga dell'rc diventa inutile ma innocua.
 
+### Moduli che i driver chiedono con `request_module` (softdep)
+
+Il kernel di Android non puo' lanciare modprobe (`CONFIG_STATIC_USERMODEHELPER_PATH` vuoto), quindi ogni
+`request_module` dei driver fallisce. Trovati nel kernel 7.3 (`kernel/prepara-per-aosp.sh` scrive per ciascuno
+una riga `softdep` nel `.modinfo` dei moduli; depmod la porta in `modules.softdep`, libmodprobe la legge e la applica
+quando ueventd carica il driver per alias):
+- `iwlwifi` -> `post: iwlmvm iwldvm iwlmld` (modo operativo; senza, niente `wlan0`);
+- `brcmfmac` -> `post: brcmfmac_wcc brcmfmac_cyw brcmfmac_bca` (modulo del fornitore del firmware);
+- `mac80211` -> `pre: ccm` (come sopra: la riga dell'rc diventa ridondante).
+Non coperti: `mt76` (`airoha-npu`/`airoha-eth`: solo SoC Airoha), `ipw2200` (moduli `libipw_crypt_*`: solo `wext`, che
+Android non usa), protocolli Bluetooth (`bt-proto-N`: rfcomm, bnep, hidp; lo stack Bluetooth di Android non li usa).
+Prova: `script/prove/prova-softdep.sh <prodotti>` (`SOFTDEP: SI/NO`).
+
 ### Ethernet e Wi-Fi
 
 Come su ogni Android, se c'e' un cavo Ethernet attivo il sistema usa quello e non chiede il Wi-Fi

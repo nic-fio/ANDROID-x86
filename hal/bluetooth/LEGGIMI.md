@@ -31,7 +31,7 @@ Se il firmware manca in `/vendor/firmware` l'adattatore resta inutilizzabile (in
 - Più adattatori: si usa il primo (indice più basso).
 - Scollegando l'adattatore a Bluetooth acceso lo stack ripartirà da solo e tornerà acceso al ricollegamento (provato), ma le connessioni in corso cadono.
 - L'accoppiamento di tastiere, mouse e cuffie non è provato in QEMU (il controller simulato ha solo beacon BLE): va provato sul tablet.
-- `modprobe` del guest scrive `softdep lines in modules.softdep must have at least 4 entries`: il file `modules.softdep` del kernel ha righe che il modprobe di Android non capisce. Innocuo (i moduli si caricano), ma riguarda il componente `moduli`.
+- (risolto) `modprobe` del guest scriveva `softdep lines in modules.softdep must have at least 4 entries`: righe senza `pre:`/`post:` (cifs); `kernel/prepara-per-aosp.sh` ora le porta a `pre:`.
 
 ## Prova (`prova-bluetooth.sh`)
 
