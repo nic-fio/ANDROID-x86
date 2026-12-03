@@ -84,7 +84,7 @@ Tutti con prefisso `com.android.`.
 | Pacchetto | Che cos'è | Categoria |
 |---|---|---|
 | `android.hardware.wifi-service`, `wpa_supplicant`, `hostapd` | Wi-Fi | HAL |
-| `android.hardware.bluetooth-service.default` | Bluetooth | HAL |
+| `android.hardware.bluetooth-service.chuwi` | Bluetooth (derivato dall HAL di AOSP, `hal/bluetooth`) | HAL |
 | `android.hardware.audio.service` | audio | HAL |
 | `android.hardware.health-service.example`, `...health.storage-service.default` | batteria e stato della memoria | HAL (obbligatorio) |
 | `android.hardware.security.keymint-service` | chiavi custodite in software (accettato 2026-11-27) | HAL |
@@ -93,7 +93,7 @@ Tutti con prefisso `com.android.`.
 | `android.hardware.lights-service.example` | luci e retroilluminazione (versione di prova di AOSP: l'HAL vero della luminosità è da scrivere) | HAL |
 | `android.hidl.allocator@1.0-service` | memoria condivisa fra servizi vecchi | HAL |
 | `android.system.suspend-service` | sospensione | nucleo (`base_system.mk:31`) |
-| `android.hardware.sensors-service.multihal` (`@opz`) | sensori (versione dell'emulatore; l'HAL IIO è da scrivere) | HAL transitorio |
+| `android.hardware.sensors-service.chuwi` | sensori IIO (`hal/sensori`), con la tabella `60-sensor.hwdb` di systemd (LGPL, dato) | HAL |
 | `...graphics.composer3-service.ranchu`, `...graphics.allocator-service.ranchu`, `...allocator-service.minigbm` (`@opz`) | grafica dell'emulatore, finché non c'è quella nostra (fase 1.5) | HAL transitori |
 
 ## 5. Eccezioni al controllo Google/proprietari (approvarle è parte dell'approvazione)

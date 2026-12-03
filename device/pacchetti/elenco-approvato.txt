@@ -3,6 +3,7 @@
 # Elenco dei pacchetti dell'immagine CHUWI-ANDROID, in forma leggibile da macchina.
 # È la verità per script/prove/controllo-pacchetti.sh (gate 1.6). Spiegazioni in ELENCO.md.
 # Approvato dall'utente il 2026-11-29 (gate 1.6). Ogni modifica successiva richiede una nuova approvazione.
+# Aggiornato il 2026-12-03 su decisione dell utente (Wi-Fi, Bluetooth, sensori per tutti i dispositivi): HAL Wi-Fi da opzionale a richiesto, HAL Bluetooth e sensori sostituiti dai nostri.
 #
 # Sintassi (una voce per riga, commenti con #):
 #   apk:<nome>    nome del file senza .apk (overlay compresi)
@@ -134,17 +135,17 @@ apex:com.android.hardware.authsecret       @opz
 apex:com.android.hardware.neuralnetworks   @opz
 
 # ---------------------------------------------------------------- HAL: servizi in */bin/hw/
-hal:android.hardware.wifi-service                     @opz   # arriva con il Wi-Fi (capitolo 3): ora l'immagine ha solo wpa_supplicant e hostapd
+hal:android.hardware.wifi-service                            # Wi-Fi generico (hal/wifi, 2026-12-03)
 hal:wpa_supplicant
 hal:hostapd
-hal:android.hardware.bluetooth-service.default
+hal:android.hardware.bluetooth-service.chuwi                  # Bluetooth generico, derivato dall HAL di AOSP (hal/bluetooth, 2026-12-03)
 hal:android.hardware.health-service.example
 hal:android.hardware.health.storage-service.default    @opz   # stato di salute della memoria: non serve all'avvio, da riprendere con la memoria interna
 hal:android.hardware.drm-service-lazy.clearkey
 hal:android.hardware.lights-service.example            @opz   # luminosita': arriva con l'HAL vero della retroilluminazione (capitolo 3)
 hal:android.hidl.allocator@1.0-service
 hal:android.system.suspend-service                             # sospensione (base_system.mk:31)
-hal:android.hardware.sensors-service.multihal                  @opz   # transitorio, da sostituire con l'HAL IIO
+hal:android.hardware.sensors-service.chuwi                    # sensori IIO generici (hal/sensori, 2026-12-03)
 hal:android.hardware.graphics.composer3-service.ranchu         @opz   # transitorio fino al capitolo 1.5
 hal:android.hardware.graphics.allocator-service.ranchu         @opz   # transitorio fino al capitolo 1.5
 hal:android.hardware.graphics.allocator-service.minigbm        @opz   # transitorio fino al capitolo 1.5
