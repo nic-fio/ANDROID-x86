@@ -82,12 +82,12 @@ che la matrice di systemd sia l'esatta inversa della rotazione `right_side_up` c
 riferimento del pannello sia il verso scelto per `R`. A tablet appoggiato i grezzi (x=229, y=-305, z=3857, scala
 0,002395) danno (0,55; -0,73; 9,24) m/s^2: z positivo con lo schermo in su, come Android.
 
-**Se il ragionamento fosse sbagliato** si corregge senza ricompilare (vedi sotto): le proprieta' si rileggono a ogni accensione del sensore.
+**Se il ragionamento fosse sbagliato** si corregge senza ricompilare (vedi sotto): le proprieta' si rileggono ogni 2 secondi mentre il sensore e' acceso.
 
 ## Proprieta' di correzione (senza ricompilare, senza riavviare)
 
-Su build userdebug/eng, da `adb root` (la shell normale non puo' scrivere proprieta' vendor: neverallow di AOSP). Valgono dalla prossima accensione del sensore
-(spegni/riaccendi la rotazione automatica, o `stop vendor.sensors-chuwi; start vendor.sensors-chuwi`).
+Su build userdebug/eng, da `adb root` (la shell normale non puo' scrivere proprieta' vendor: neverallow di AOSP). Valgono entro 2 secondi, senza spegnere
+nulla (il framework tiene il sensore acceso a lungo; la rotazione del pannello letta da DRM si rinnova ogni 10 secondi).
 
 | Proprieta' | Valore | Effetto |
 |---|---|---|
