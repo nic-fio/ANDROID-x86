@@ -1,9 +1,9 @@
 # Frammento di prodotto del Bluetooth (binario 3-B, fase 3.2).
 # Raccolto da solo dal prodotto principale (device/chuwiandroid/x86_64) da vendor/chuwiandroid/*/.
 #
-# L'HAL e' quello di AOSP (android.hardware.bluetooth-service.default, in device/hal.mk): parla con
-# l'adattatore tramite il canale utente del socket HCI di Linux, quindi funziona con qualunque
-# adattatore che il kernel gestisce (USB, UART/serdev) e i firmware li carica il kernel. Vedi LEGGIMI.md.
+# L'HAL parla con l'adattatore tramite il canale utente del socket HCI di Linux (come quello di AOSP,
+# android.hardware.bluetooth-service.default, da cui deriva), quindi funziona con qualunque adattatore
+# che il kernel gestisce (USB, UART/serdev) e i firmware li carica il kernel. Vedi LEGGIMI.md.
 #
 # Qui si dichiarano le funzioni hardware: senza android.hardware.bluetooth system_server non avvia
 # il servizio Bluetooth ("Bluetooth Hardware Not Present") e Impostazioni non mostra l'interruttore.
@@ -16,3 +16,7 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.bluetooth.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth.xml \
     frameworks/native/data/etc/android.hardware.bluetooth_le.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth_le.xml \
     $(BLUETOOTH_PATH)/chuwi-bluetooth.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/chuwi-bluetooth.rc
+
+# HAL: la nostra versione (hal/), che prende il posto di android.hardware.bluetooth-service.default
+# di device/hal.mk (overrides in Android.bp) con lo stesso file installato.
+PRODUCT_PACKAGES += android.hardware.bluetooth-service.chuwi

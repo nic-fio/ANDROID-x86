@@ -13,11 +13,11 @@
 # Controlli (il primo che fallisce non ferma gli altri; tutti i problemi finiscono nel motivo):
 #   1. il sistema dichiara android.hardware.bluetooth(_le) e il servizio bluetooth_manager esiste;
 #   2. SENZA adattatore: "cmd bluetooth_manager enable" non fa cadere ne' l'HAL ne' l'app Bluetooth
-#      (l'HAL aspetta l'adattatore; stato BLE_TURNING_ON/ON, nessun processo ucciso in 25 s);
+#      (stato BLE_TURNING_ON, nessun crash in 25 s); poi si uccide il processo Bluetooth mentre aspetta;
 #   3. /dev/rfkill ha permessi e etichetta dell'HAL (se i prodotti hanno il componente);
 #   4. adattatore collegato a caldo: stato ON (dumpsys bluetooth_manager) entro 60 s, con indirizzo;
 #   5. ricerca (classica + BLE, app ProvaBluetooth): parte senza errori, e vede almeno un dispositivo simulato;
-#   6. spegnimento e riaccensione: tornano a ON;
+#   6. adattatore scollegato e ricollegato a stack acceso: torna a ON; poi spegnimento e riaccensione;
 #   7. nessun rifiuto SELinux (avc) che riguardi i domini hal_bluetooth_default, bluetooth, vendor_modprobe
 #      o l'etichetta di /dev/rfkill.
 set -Eeuo pipefail
@@ -128,12 +128,15 @@ trap pulizia EXIT
 
 SERIALE=127.0.0.1:$PORTA
 A() { timeout 90 "$ADB" -s "$SERIALE" "$@"; }
-sh() { A shell "$@" 2>&1 | tr -d '\r'; }
+# sempre riuscita: il codice d'uscita del comando remoto non interessa (set -e / pipefail)
+sh() { A shell "$@" 2>&1 | tr -d '\r' || true; }
 PROBLEMI=()
 problema() { PROBLEMI+=("$1"); echo "PROBLEMA: $1"; }
 
 echo "== 0. Controller simulato (root-canal) e VM"
-"$STRUMENTI/root-canal" >"$D/root-canal.log" 2>&1 &
+# root-canal e' un programma dell'host: le sue librerie (libbase, ...) stanno in out/host di AOSP
+LD_LIBRARY_PATH=$LAVORO/aosp/out/host/linux-x86/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} \
+    "$STRUMENTI/root-canal" >"$D/root-canal.log" 2>&1 &
 PID_RC=$!
 sleep 2
 kill -0 "$PID_RC" 2>/dev/null || { finale "NO (root-canal non parte, vedere $D/root-canal.log)"; exit 1; }
@@ -174,8 +177,11 @@ echo "== 1. Funzioni dichiarate e servizio"
 sh "pm list features" >"$D/features.txt"
 grep -q 'android.hardware.bluetooth$' "$D/features.txt" || problema "manca la funzione android.hardware.bluetooth"
 grep -q 'android.hardware.bluetooth_le' "$D/features.txt" || problema "manca la funzione android.hardware.bluetooth_le"
-sh "service list" | grep -q 'bluetooth_manager' || problema "il servizio bluetooth_manager non esiste"
-sh "service list" | grep -q 'android.hardware.bluetooth.IBluetoothHci/default' || problema "l'HAL IBluetoothHci/default non e' registrato"
+# su file e non in pipe: con pipefail "grep -q" chiude prima e la pipe risulterebbe fallita
+# ("dumpsys -l" e non "service list": quest'ultimo interroga ogni servizio e subito dopo l'avvio si ferma a meta')
+sh "dumpsys -l" >"$D/servizi.txt"
+grep -q 'bluetooth_manager' "$D/servizi.txt" || problema "il servizio bluetooth_manager non esiste"
+sh "pidof android.hardware.bluetooth-service.default" | grep -q '[0-9]' || problema "il processo dell'HAL Bluetooth non gira"
 sh "lsmod" >"$D/lsmod-iniziale.txt"
 grep -q '^bluetooth ' "$D/lsmod-iniziale.txt" || problema "il modulo bluetooth non e' caricato all'avvio (senza, l'HAL fallisce e lo stack si riavvia di continuo)"
 
@@ -192,11 +198,15 @@ echo "HAL: pid $HAL0 -> $HAL1; stato: $(stato_bt)"
 sh "logcat -d -b crash" >"$D/crash-senza-adattatore.txt" || true
 grep -q -i 'bluetooth' "$D/crash-senza-adattatore.txt" && problema "senza adattatore e' caduto un processo Bluetooth (vedere crash-senza-adattatore.txt)"
 case "$(stato_bt)" in BLE_TURNING_ON | TURNING_ON | ON | BLE_ON) ;; *) problema "senza adattatore lo stato e' '$(stato_bt)' (atteso: in accensione)" ;; esac
+# il processo Bluetooth muore mentre aspetta (come dopo un riavvio dello stack): l'adattatore che
+# arriva dopo non deve trovare l'HAL in uno stato bloccato (punto 4)
+sh "kill -9 \$(pidof com.android.bluetooth)" >/dev/null || true
+sleep 8
 
 echo "== 3. /dev/rfkill"
 RFK=$(sh "ls -lZ /dev/rfkill")
 echo "$RFK"
-if sh "ls /vendor/etc/init/chuwi-bluetooth.rc" | grep -q chuwi-bluetooth.rc; then
+if [ "$(sh 'ls /vendor/etc/init/chuwi-bluetooth.rc')" = /vendor/etc/init/chuwi-bluetooth.rc ]; then
     echo "$RFK" | grep -q 'bluetooth *bluetooth' || problema "/dev/rfkill non e' dell'utente bluetooth: $RFK"
     echo "$RFK" | grep -q 'chuwi_rfkill_device' || problema "/dev/rfkill non ha l'etichetta chuwi_rfkill_device: $RFK"
 else
@@ -205,8 +215,8 @@ fi
 
 echo "== 4. Adattatore collegato a caldo"
 A push "$STRUMENTI/chuwi-bt-ponte-vhci" /data/local/tmp/ponte >"$D/push.txt" 2>&1 || problema "invio del ponte al guest non riuscito"
-sh "chmod 755 /data/local/tmp/ponte; modprobe -d /vendor/lib/modules hci_vhci 2>&1 | grep -v softdep; ls /dev/vhci" >"$D/vhci.txt"
-grep -q '/dev/vhci' "$D/vhci.txt" || problema "/dev/vhci non c'e' (modulo hci_vhci non caricato: $(tail -n 2 "$D/vhci.txt" | tr '\n' ' '))"
+sh "chmod 755 /data/local/tmp/ponte; modprobe -d /vendor/lib/modules hci_vhci 2>&1 | grep -v softdep; for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/vhci ] && break; sleep 1; done; [ -e /dev/vhci ] && echo VHCI-PRESENTE" >"$D/vhci.txt"
+grep -q 'VHCI-PRESENTE' "$D/vhci.txt" || problema "/dev/vhci non c'e' (modulo hci_vhci non caricato: $(tail -n 2 "$D/vhci.txt" | tr '\n' ' '))"
 sh "(nohup /data/local/tmp/ponte 10.0.2.2 $PORTA_HCI >/data/local/tmp/ponte.log 2>&1 &); sleep 4; cat /data/local/tmp/ponte.log; ls /sys/class/bluetooth" >"$D/ponte.txt"
 grep -q 'ponte pronto' "$D/ponte.txt" || problema "il ponte non e' partito: $(cat "$D/ponte.txt" | tr '\n' ' ')"
 grep -q 'hci0' "$D/ponte.txt" || problema "il kernel non ha creato hci0"
@@ -239,6 +249,15 @@ else
     problema "installazione di ProvaBluetooth non riuscita ($(tail -n 1 "$D/install.txt"))"
 fi
 
+echo "== 6a. Adattatore scollegato e ricollegato (stack acceso)"
+sh "pkill ponte" >/dev/null || true
+sleep 15
+echo "stato dopo lo scollegamento: $(stato_bt)"
+sh "(nohup /data/local/tmp/ponte 10.0.2.2 $PORTA_HCI >/data/local/tmp/ponte.log 2>&1 &); sleep 4; ls /sys/class/bluetooth" >"$D/ponte2.txt"
+grep -q 'hci0' "$D/ponte2.txt" || problema "dopo il ricollegamento il kernel non ha creato hci0"
+attendi_stato ON 120 || problema "dopo lo scollegamento e il ricollegamento il Bluetooth non torna a ON (stato: $(stato_bt))"
+echo "stato: $(stato_bt)"
+
 echo "== 6. Spegnimento e riaccensione"
 sh "cmd bluetooth_manager disable" >/dev/null || true
 attendi_stato OFF 30 || problema "il Bluetooth non va a OFF (stato: $(stato_bt))"
@@ -256,7 +275,8 @@ if [ -s "$D/avc-bluetooth.txt" ]; then
     head -n 5 "$D/avc-bluetooth.txt"
 fi
 sh "logcat -d -b crash" >"$D/crash.txt" || true
-grep -q -i -E 'bluetooth' "$D/crash.txt" && problema "e' caduto un processo Bluetooth durante la prova (vedere crash.txt)"
+# (solo una nota: scollegare l'adattatore a stack acceso fa ripartire lo stack, e' previsto)
+grep -q -i -E 'bluetooth' "$D/crash.txt" && echo "nota: durante la prova e' ripartito un processo Bluetooth (vedere crash.txt)"
 sh "dumpsys bluetooth_manager" >"$D/dumpsys-finale.txt"
 
 if [ ${#PROBLEMI[@]} -eq 0 ]; then

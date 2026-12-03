@@ -7,5 +7,6 @@ type chuwi_rfkill_device, dev_type;
 # aprire l'adattatore e la blocca alla chiusura.
 allow hal_bluetooth_default chuwi_rfkill_device:chr_file rw_file_perms;
 
-# chown/chmod di /dev/rfkill fatti da init (chuwi-bluetooth.rc).
-allow init chuwi_rfkill_device:chr_file { getattr setattr };
+# wait/chown/chmod di /dev/rfkill fatti dai comandi del file init del vendor (chuwi-bluetooth.rc),
+# che girano nel dominio vendor_init.
+allow vendor_init chuwi_rfkill_device:chr_file { getattr setattr };
