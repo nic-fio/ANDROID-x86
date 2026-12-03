@@ -24,6 +24,9 @@ inline constexpr const char* kPropMatrice = "persist.vendor.chuwi.sensori.matric
 inline constexpr const char* kPropMatriceFinale = "persist.vendor.chuwi.sensori.matrice_finale";
 inline constexpr const char* kPropSchermo = "persist.vendor.chuwi.sensori.schermo";
 inline constexpr const char* kPropHwdb = "persist.vendor.chuwi.sensori.hwdb";
+// Rotazione in piu' (0/90/180/270 gradi) applicata per ultima, sopra a tutto il resto: il rimedio piu'
+// semplice se i valori che Android riceve sono ruotati di un multiplo di 90 gradi (vedi LEGGIMI.md).
+inline constexpr const char* kPropCorrezione = "persist.vendor.chuwi.sensori.correzione";
 // Solo build debuggable (ro.debuggable=1): accelerometro simulato.
 inline constexpr const char* kPropProvaAttiva = "debug.chuwi.sensori.prova_attiva";
 inline constexpr const char* kPropProva = "debug.chuwi.sensori.prova";
@@ -63,7 +66,7 @@ int rotazioneSchermo(const Proprieta& prop, const std::function<int()>& daDrm, s
 // Matrice totale sensore -> riferimento NATURALE del dispositivo (quello di Android), per un sensore
 // trovato da trovaSensori. Ordine: kPropMatriceFinale; altrimenti
 // daPannelloANaturale(rotazione) * (kPropMatrice oppure s.montaggio). Per i sensori simulati il
-// montaggio e' sempre l'identita'.
+// montaggio e' sempre l'identita'. Alla fine, in ogni caso, kPropCorrezione (se 90/180/270).
 Matrice matriceFinale(const SensoreDescr& s, const Proprieta& prop, int rotazione, std::string* origine);
 
 }  // namespace chuwi::sensori

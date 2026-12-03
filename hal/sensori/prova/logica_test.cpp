@@ -198,6 +198,16 @@ int main(int argc, char** argv) {
             p2.m[kPropMatriceFinale] = "rotta";
             mf = matriceFinale(*a, p2, 90, &orig);
             CHECK(mf == Matrice::daPannelloANaturale(90), "override finale non valido ignorato");
+            // correzione finale: osservato (g,0,0) con il tablet dritto -> correzione 90 lo porta a (0,g,0)
+            ProprietaFinte p4 = prop;
+            p4.m[kPropCorrezione] = "90";
+            mf = matriceFinale(*a, p4, 90, &orig);
+            CHECK(mf == Matrice::daPannelloANaturale(90), "correzione 90 su identita': %s", mf.testo().c_str());
+            Vec3 c = mf.applica({9.81, 0, 0});
+            CHECK(vicino(c.x, 0) && vicino(c.y, 9.81), "(g,0,0) -> (0,g,0): %g %g", c.x, c.y);
+            CHECK(orig.find("correzione 90") != std::string::npos, "origine: %s", orig.c_str());
+            p4.m[kPropCorrezione] = "45";
+            CHECK(matriceFinale(*a, p4, 90, &orig) == Matrice::identita(), "correzione non valida ignorata");
             // hwdb spento da proprieta': identita' del sensore
             ProprietaFinte p3 = prop;
             p3.m[kPropHwdb] = "0";

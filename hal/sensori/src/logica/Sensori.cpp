@@ -278,24 +278,31 @@ int rotazioneSchermo(const Proprieta& prop, const std::function<int()>& daDrm, s
 
 Matrice matriceFinale(const SensoreDescr& s, const Proprieta& prop, int rotazione, std::string* origine) {
     Matrice m;
+    std::string desc;
     std::string t = prop.leggi(kPropMatriceFinale, "");
-    if (!t.empty()) {
-        if (Matrice::analizza(t, &m)) {
-            if (origine) *origine = std::string("proprieta' ") + kPropMatriceFinale;
-            return m;
+    if (!t.empty() && Matrice::analizza(t, &m)) {
+        desc = std::string("proprieta' ") + kPropMatriceFinale;
+    } else {
+        Matrice mont = s.montaggio;
+        std::string orig = s.origineMontaggio;
+        if (!s.simulato && s.tipo != Tipo::Luce) {
+            t = prop.leggi(kPropMatrice, "");
+            Matrice p;
+            if (!t.empty() && Matrice::analizza(t, &p)) {
+                mont = p;
+                orig = std::string("proprieta' ") + kPropMatrice;
+            }
         }
+        m = Matrice::daPannelloANaturale(rotazione).per(mont);
+        desc = "montaggio: " + orig + "; rotazione schermo " + std::to_string(rotazione);
     }
-    Matrice mont = s.montaggio;
-    std::string orig = s.origineMontaggio;
-    if (!s.simulato && s.tipo != Tipo::Luce) {
-        t = prop.leggi(kPropMatrice, "");
-        if (!t.empty() && Matrice::analizza(t, &m)) {
-            mont = m;
-            orig = std::string("proprieta' ") + kPropMatrice;
-        }
+    const std::string extra = prop.leggi(kPropCorrezione, "0");
+    if (extra == "90" || extra == "180" || extra == "270") {
+        m = Matrice::daPannelloANaturale(atoi(extra.c_str())).per(m);
+        desc += "; correzione " + extra;
     }
-    if (origine) *origine = "montaggio: " + orig + "; rotazione schermo " + std::to_string(rotazione);
-    return Matrice::daPannelloANaturale(rotazione).per(mont);
+    if (origine) *origine = desc;
+    return m;
 }
 
 }  // namespace chuwi::sensori
