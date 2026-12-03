@@ -6,6 +6,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 
 ## Punto di ripresa
 
+- **Dove siamo (2026-12-03, notte tarda)**: quarta sessione sul Chuwi letta (`log/tablet/sessione-4-chiavetta/`): tocco, fluidità (grafica Intel vera), rotazione, input USB, Bluetooth (vede i dispositivi) a posto; Wi-Fi senza reti perché `iwlmvm` non viene mai caricato (`request_module` non funziona su Android). Approvati dall'utente: correzione del Wi-Fi e **banco misto** (Android in container podman sul tablet + VM sul server), sezioni "Dopo la quarta sessione" e "Banco misto". In corso: correzione Wi-Fi e kernel di Debian con binder. Da chiedere: rete alternativa per Debian (tethering USB o adattatore) per il passo 3b.
 - **Dove siamo (2026-12-03, notte)**: terza sessione sul Chuwi letta (voce "dalla chiavetta": schermo fermo, input riconosciuto). Causa dello schermo fermo trovata e riprodotta in QEMU: `brightness`/`bl_power` della retroilluminazione scrivibili solo da root, drm_hwcomposer (utente system) fallisce e l'errore fa scartare ogni fotogramma a SurfaceFlinger (35 `presentOrValidate BAD_PARAMETER` su 35 preceduti dall'errore di luminosità). Corretto con regole ueventd generiche e patch `patch-aosp/grafica/0005`. Verifica Vulkan fallita (ripiego software): corsa con i nodi `/dev/dri` ipotizzata, non provata; ora la scelta aspetta i nodi, riprova, registra il motivo e segnala `ATTENZIONE: GRAFICA SOFTWARE`. Prove a SI: `CHECK CAPITOLO 1` (`log/check-capitolo-1-2026-12-03-2036.log`), `SCHERMO`, `LIVE SCHERMO`, `PROVA SCELTA` (63 casi), nodi-tardi, `RETROILLUMINAZIONE`. **Prossimo passo: quarta sessione sul Chuwi** con `prove/sessione-tablet-3.md`, immagine `lavoro/tablet-7/live.img` (sha256 `af590f83…0a95`); nei registri cercare `nodi DRM della card`, `vendor.chuwi.gpu.tentativi`, `ATTENZIONE: GRAFICA SOFTWARE`. Aperti: righe sporadiche `NOT_VALIDATED`; banco Intel non usato.
 - **Dove siamo (2026-12-03, sera)**: seconda sessione sul Chuwi letta (home raggiunta solo con "dalla chiavetta"; schermo verticale e tocco sfasato; Wi-Fi e rotazione mai fatti). Su decisione dell'utente sviluppati in giornata, generici per tutti i dispositivi consumer: 3-A Wi-Fi, 3-B Bluetooth, 3-D sensori/rotazione, 2-J schermo e tocco (voce del Chuwi nelle quirk del kernel, tocco che segue l'orientamento di installazione con patch `patch-aosp/tocco/`, causa vera delle voci auto/ram: `vendor.hwc.drm.device` impostata troppo tardi). Tutto unito in `main`; build integrata `log/compila-2026-12-03-1638.log`; sull'immagine integrata `WIFI`, `BLUETOOTH`, `SENSORI` (SI alla seconda esecuzione: la prima, con 5 VM insieme, NO per log vuoto, da tenere d'occhio), `SCHERMO`, `LIVE SCHERMO`, `PACCHETTI`, `CHECK CAPITOLO 1` (`log/check-capitolo-1-2026-12-03-1751.log`) tutte a SI. **Prossimo passo: terza sessione sul Chuwi** con `prove/sessione-tablet-3.md`, immagine `lavoro/tablet-6/live.img` (sha256 `9635d27b…3cde`, mostra tocchi acceso). Limite noto: il touchscreen del Chuwi si scollega con l'hub USB collegato, anche su Debian (alimentazione). Da decidere: `CONFIG_CRYPTO_CCM=y`/`CFG80211=y` nel kernel (oggi caricati da `chuwi-wifi.rc`); rifiuto SELinux `system_server` su sysfs `country` da indagare.
 - **Dove siamo (2026-12-03, mattina)**: prima sessione sul Chuwi fallita: schermo nero con il puntatore. Causa trovata nei registri: il driver Vulkan Intel rifiuta i buffer di minigbm (compressione CCS). Piano di correzione nel capitolo 2, sezione "Dopo la prima sessione sul Chuwi" (binari 2-G banco Intel in VM, 2-H minigbm, 2-I canale di diagnosi), in attesa dell'OK dell'utente.
@@ -425,6 +426,40 @@ Poi: integrazione in `main`, build unica, `check-capitolo-1.sh`, prove dei quatt
 **Rischi**: se la causa non è la corsa, il passo 1 non basta. Il passo 1 però fa comparire il motivo vero nei registri della prossima sessione, e il passo 3 garantisce comunque uno schermo vivo.
 
 **Completamento**: in QEMU la scelta trova la scheda anche con il nodo in ritardo; il ripiego software con pannello ruotato arriva alla home e risponde ai clic; `check-capitolo-1.sh`, `SCHERMO`, `LIVE SCHERMO` a SI sull'immagine nuova.
+
+### Dopo la quarta sessione sul Chuwi (2026-12-03, notte) — in attesa dell'OK
+
+**Esito** (annotazioni dell'utente e registri della chiavetta, un solo avvio registrato; copia in `log/tablet/sessione-4-chiavetta/`): tocco a posto, schermo fluido (grafica vera: `vendor.chuwi.gpu.card=/dev/dri/card1`, nessuna `ATTENZIONE: GRAFICA SOFTWARE`, nessun `BAD_PARAMETER`), rotazione automatica funzionante, tastiera e mouse USB funzionanti, Bluetooth acceso e vede i dispositivi (abbinamento non provato). **Wi-Fi: nessuna rete.**
+
+**Causa del Wi-Fi**: il driver Intel è fatto di due pezzi: `iwlwifi` (base) e il "modo operativo" `iwlmvm` (o `iwlmld`, `iwldvm` per altre schede), che crea davvero `wlan0`. `iwlwifi` si carica, poi chiede al kernel di caricare `iwlmvm` (`request_module`): su Android questa richiesta non funziona (lo stesso problema già visto per `ccm`). Così `iwlmvm` non si carica mai, `wlan0` non esiste e l'HAL risponde `Unknown iface name: wlan0` finché il framework spegne il Wi-Fi. Su Debian, con lo stesso tablet, si vede `op_mode iwlmvm` e firmware `so-a0-hr-b0-89`, che c'è anche nella nostra immagine. In QEMU non era emerso perché la scheda simulata è un modulo solo.
+
+**Passi** (un binario Sonnet, cartelle `kernel/` e `hal/wifi/`):
+1. Elenco generico: si cercano nei sorgenti del kernel i driver di rete senza fili (e Bluetooth) che caricano altri moduli con `request_module` (modi operativi Intel, moduli per fornitore di `brcmfmac`, altri se ci sono).
+2. Per ciascuno, una riga "carica insieme" (`softdep … post:`) aggiunta da `prepara-per-aosp.sh` a `modules.softdep`: quando ueventd carica `iwlwifi` per la scheda trovata, carica anche i suoi modi operativi. Nessun nome di dispositivo, solo di driver; sulle macchine senza quella scheda non si carica nulla in più.
+3. Kernel: `CONFIG_IWLMLD=m` (le schede Intel Wi-Fi 7 recenti lo richiedono al posto di `iwlmvm`). Si decide anche `CONFIG_CRYPTO_CCM`/`CFG80211`, rimasti aperti.
+4. Prova in QEMU: nell'immagine, `modprobe` di `iwlwifi` come lo fa ueventd deve portare con sé `iwlmvm`/`iwldvm`/`iwlmld` (senza scheda vera); `WIFI` (scheda simulata) e `CHECK CAPITOLO 1` di nuovo a SI.
+5. Immagine `tablet-8`, foglio della quinta sessione: Wi-Fi (reti, collegamento, pagina web) e abbinamento Bluetooth, più un giro rapido sul resto.
+
+**Rischi**: il `modprobe` di Android capisce solo parte della sintassi di `modules.softdep` (oggi stampa già un avviso): va verificato che le righe nuove siano lette. Se poi il firmware non partisse, i registri lo diranno (ora `iwlwifi` non arrivava nemmeno a quel punto).
+
+**Completamento**: punti 4 a SI; sul tablet il Wi-Fi vede le reti e carica una pagina.
+
+### Banco misto: Android in container sul tablet + VM sul server (approvato 2026-12-03, notte)
+
+**Perché**: QEMU non ha nulla dell'hardware del Chuwi; tutti i difetti delle sessioni 1-4 erano legati all'hardware e la VM non poteva vederli. Una prova in QEMU **non vale** come prova dell'hardware.
+
+**Passi**:
+1. Correzione del Wi-Fi (sezione sopra), indipendente.
+2. **Kernel di Debian con binder** (binario D-K): dalla configurazione del kernel attuale di Debian (procedura di `~/Documenti/INTEL-CAMERA/scripts`: `build-tablet-debug.sh`, `installa-kernel-prova.sh`) si aggiunge solo `CONFIG_ANDROID_BINDER_IPC=y` e `CONFIG_ANDROID_BINDERFS=y` (più quanto serve davvero ad Android in container, elencato e motivato). Compilazione sul server, installazione come voce in più sulla ESP; il kernel attuale e `startup.nsh` restano intatti. L'avvio lo fa l'utente.
+3. **Android in container** (binario D-C, cartella `banco/`), per gradi:
+   - 3a: senza schermo; grafica Intel vera dal nodo render; si guarda con `scrcpy`. Si provano Mesa ANV, ANGLE, minigbm, sensori, rotazione. Progetti esistenti (redroid e simili) solo come documentazione.
+   - 3b: Wi-Fi (scheda passata allo spazio di rete del container) e Bluetooth. **Serve un'altra rete per Debian** (tethering USB o adattatore), altrimenti la sessione resta isolata.
+   - 3c, facoltativo: schermo vero con Debian in console (compositore, luminosità).
+4. **Regole**: ogni modifica che riguarda l'hardware si prova prima nel container; la VM resta per la non regressione; la chiavetta solo per ciò che il container non copre (avvio, ueventd e caricamento moduli, SELinux, sospensione). `CLAUDE.md` aggiornato: sul tablet anche il container, niente compilazioni.
+
+**Rischi**: l'immagine è fatta per partire da sola su una macchina, non in un container (init, montaggi, proprietà di avvio): il 3a richiederà adattamenti, da tenere fuori dall'immagine della chiavetta o dietro una proprietà. Memoria: Android circa 1 GB a riposo, sul tablet 5 GB liberi + 8 GB di swap.
+
+**Completamento**: 3a con la home visibile in `scrcpy` e `vendor.chuwi.gpu` su Vulkan Intel; 3b con una rete vista e collegata dal container.
 
 ### 2.1 Immagine live
 
