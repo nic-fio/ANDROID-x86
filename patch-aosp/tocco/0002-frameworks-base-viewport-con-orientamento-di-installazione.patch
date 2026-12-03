@@ -1,0 +1,93 @@
+frameworks/base: il viewport del display porta l'orientamento di installazione del pannello
+
+Riempie DisplayViewport.installOrientation (nuovo campo, usato da InputReader: vedi 0001): in Java
+(DisplayViewport, DisplayDevice.populateViewportLocked, da DisplayDeviceInfo.installOrientation che arriva
+da SurfaceFlinger) e nel JNI che lo passa a inputflinger.
+
+--- a/frameworks/base/core/jni/android_hardware_display_DisplayViewport.cpp
++++ b/frameworks/base/core/jni/android_hardware_display_DisplayViewport.cpp
+@@ -36,6 +36,7 @@
+     jfieldID displayId;
+     jfieldID isActive;
+     jfieldID orientation;
++    jfieldID installOrientation;
+     jfieldID logicalFrame;
+     jfieldID physicalFrame;
+     jfieldID deviceWidth;
+@@ -67,6 +68,9 @@
+     viewport->isActive = env->GetBooleanField(viewportObj, gDisplayViewportClassInfo.isActive);
+     jint orientation = env->GetIntField(viewportObj, gDisplayViewportClassInfo.orientation);
+     viewport->orientation = static_cast<ui::Rotation>(orientation);
++    jint installOrientation =
++            env->GetIntField(viewportObj, gDisplayViewportClassInfo.installOrientation);
++    viewport->installOrientation = static_cast<ui::Rotation>(installOrientation);
+     viewport->deviceWidth = env->GetIntField(viewportObj, gDisplayViewportClassInfo.deviceWidth);
+     viewport->deviceHeight = env->GetIntField(viewportObj, gDisplayViewportClassInfo.deviceHeight);
+ 
+@@ -121,6 +125,9 @@
+     gDisplayViewportClassInfo.orientation = GetFieldIDOrDie(env,
+             gDisplayViewportClassInfo.clazz, "orientation", "I");
+ 
++    gDisplayViewportClassInfo.installOrientation = GetFieldIDOrDie(env,
++            gDisplayViewportClassInfo.clazz, "installOrientation", "I");
++
+     gDisplayViewportClassInfo.deviceWidth = GetFieldIDOrDie(env,
+             gDisplayViewportClassInfo.clazz, "deviceWidth", "I");
+ 
+--- a/frameworks/base/core/java/android/hardware/display/DisplayViewport.java
++++ b/frameworks/base/core/java/android/hardware/display/DisplayViewport.java
+@@ -59,6 +59,12 @@
+     // The rotation applied to the physical coordinate system.
+     public int orientation;
+ 
++    // The rotation with which the panel is installed relative to the natural orientation of its
++    // content (DisplayInfo#installOrientation, a Surface.ROTATION_* value). deviceWidth and
++    // deviceHeight already account for it; touchscreens report in the panel's own coordinates and
++    // use it to rotate them.
++    public int installOrientation;
++
+     // The portion of the logical display that are presented on this physical display.
+     public final Rect logicalFrame = new Rect();
+ 
+@@ -95,6 +101,7 @@
+         isActive = viewport.isActive;
+         displayId = viewport.displayId;
+         orientation = viewport.orientation;
++        installOrientation = viewport.installOrientation;
+         logicalFrame.set(viewport.logicalFrame);
+         physicalFrame.set(viewport.physicalFrame);
+         deviceWidth = viewport.deviceWidth;
+@@ -131,6 +138,7 @@
+               && isActive == other.isActive
+               && displayId == other.displayId
+               && orientation == other.orientation
++              && installOrientation == other.installOrientation
+               && logicalFrame.equals(other.logicalFrame)
+               && physicalFrame.equals(other.physicalFrame)
+               && deviceWidth == other.deviceWidth
+@@ -151,6 +159,7 @@
+         result += prime * result + (isActive ? 1 : 0);
+         result += prime * result + displayId;
+         result += prime * result + orientation;
++        result += prime * result + installOrientation;
+         result += prime * result + logicalFrame.hashCode();
+         result += prime * result + physicalFrame.hashCode();
+         result += prime * result + deviceWidth;
+@@ -176,6 +185,7 @@
+                 + ", uniqueId='" + uniqueId + "'"
+                 + ", physicalPort=" + physicalPort
+                 + ", orientation=" + orientation
++                + ", installOrientation=" + installOrientation
+                 + ", densityDpi=" + densityDpi
+                 + ", xDpi=" + xDpi
+                 + ", yDpi=" + yDpi
+--- a/frameworks/base/services/core/java/com/android/server/display/DisplayDevice.java
++++ b/frameworks/base/services/core/java/com/android/server/display/DisplayDevice.java
+@@ -443,6 +443,7 @@
+      */
+     public final void populateViewportLocked(DisplayViewport viewport) {
+         viewport.orientation = mCurrentOrientation;
++        viewport.installOrientation = getDisplayDeviceInfoLocked().installOrientation;
+ 
+         if (mCurrentLayerStackRect != null) {
+             viewport.logicalFrame.set(mCurrentLayerStackRect);

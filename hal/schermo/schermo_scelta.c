@@ -31,19 +31,31 @@
  * Orientamento di base (SurfaceFlinger, installOrientation): un pannello verticale di natura
  * (altezza > larghezza) di uno schermo interno deve comparire dritto in orizzontale come su un
  * tablet.
- *  - se il kernel dichiara "panel orientation" (VBT, tabella dei modelli, video=...:panel_orientation=)
- *    drm_hwcomposer lo passa a SurfaceFlinger e qui non si tocca nulla (ORIENTATION_0, la
- *    proprieta' di SurfaceFlinger che ignora il valore di drm_hwcomposer resta spenta);
- *  - se il kernel non dichiara nulla, ripiego: rotazione di 90 gradi (o il valore di
- *    androidboot.chuwi.rotazione=0|90|180|270 sulla riga di comando, se c'e'), e si accende
- *    debug.sf.ignore_hwc_physical_display_orientation perche' SurfaceFlinger legga la nostra
- *    proprieta' al posto di quella (assente) di drm_hwcomposer. Il verso giusto (90 o 270) dipende
- *    da come e' montato il pannello e non e' ricavabile dai dati dichiarati: si corregge con il
- *    parametro del kernel, senza ricompilare.
+ *  - se il kernel dichiara un "panel orientation" diverso da Normal (VBT, tabella dei modelli di
+ *    drm_panel_orientation_quirks.c, video=...:panel_orientation=) drm_hwcomposer lo passa a
+ *    SurfaceFlinger (RIGHT_UP -> installOrientation 90, LEFT_UP -> 270, BOTTOM_UP -> 180) e qui non si
+ *    tocca nulla (ORIENTATION_0, la proprieta' di SurfaceFlinger che ignora il valore di
+ *    drm_hwcomposer resta spenta);
+ *  - se il kernel non dichiara nulla, OPPURE dichiara "Normal" (i915 espone la proprieta' con valore
+ *    Normal anche quando non sa nulla del pannello: un pannello interno verticale di natura
+ *    dichiarato Normal e' il caso normale dei tablet, e si tratta come non dichiarato), ripiego:
+ *    rotazione di 90 gradi (o il valore di androidboot.chuwi.rotazione=0|90|180|270 sulla riga di
+ *    comando, se c'e'), e si accende debug.sf.ignore_hwc_physical_display_orientation perche'
+ *    SurfaceFlinger legga la nostra proprieta' al posto di quella (Normal) di drm_hwcomposer. Il
+ *    ripiego a 90 ha lo stesso verso di RIGHT_UP (la voce piu' diffusa fra i tablet con pannello
+ *    verticale); il verso giusto (90 o 270) dipende da come e' montato il pannello e non e'
+ *    ricavabile dai dati dichiarati: si corregge con il parametro del kernel o con la voce del
+ *    modello nel kernel, senza ricompilare Android. Un pannello orizzontale o esterno non si ruota.
  *  - androidboot.chuwi.rotazione ha la precedenza su tutto (anche sui pannelli orizzontali).
- * Il tocco segue da solo: InputReader e' sensibile all'orientamento (touch.orientationAware = 1
- * di default per i touchscreen) e il framework compone la rotazione di installazione con
- * quella del display.
+ * Il tocco segue la rotazione di installazione per ogni touchscreen diretto: lo compone il
+ * framework (patch-aosp/tocco: TouchInputMapper somma installOrientation del display alla
+ * rotazione del dispositivo); qui non serve altro.
+ *
+ * Attesa: si aspetta un connettore collegato (al piu' 6 s); poi si rilegge finche' due letture di
+ * fila di TUTTI i connettori collegati di tutte le schede sono identiche (nomi, modi, misure,
+ * orientamento: i driver completano EDID e proprieta' dopo il primo hotplug), al piu' 2 s. Il
+ * servizio gira in init, prima di tutto cio' che usa lo schermo (zygote, SurfaceFlinger,
+ * drm_hwcomposer): il compositore parte con i connettori gia' stabili.
  *
  * Prova fuori da Android: compilato con -DCHUWI_PROVA (prima di tutto con --logica, che esegue la
  * tabella dei casi sulle funzioni di decisione e stampa "LOGICA: SI/NO"; poi a mano nel guest di
@@ -76,6 +88,8 @@
 
 #define ATTESA_PREDEFINITA_MS 6000
 #define ASSESTAMENTO_MS 300
+#define ASSESTAMENTO_MAX_MS 2000
+#define ORIENTAMENTO_KERNEL_NORMAL 0 /* DRM_MODE_PANEL_ORIENTATION_NORMAL (valore dell'enum della proprieta') */
 #define PASSO_MS 100
 #define MAX_SCHEDE 16
 #define CONNETTORE_COLLEGATO 1 /* drm_mode_get_connector.connection (DRM_MODE_CONNECTED di libdrm) */
@@ -103,6 +117,7 @@ struct schermo {
     int mm_l, mm_a;
     int ha_orientamento; /* "panel orientation" dichiarata dal kernel */
     int orientamento_kernel;
+    unsigned long firma; /* impronta di tutti i connettori collegati di tutte le schede */
 };
 
 static int prova_stampa; /* stampa invece di impostare le proprieta' */
@@ -236,12 +251,14 @@ static int scegli_orientamento(const struct schermo *s, int rotazione_forzata, i
                                                          : "orizzontale o assente";
         return 0;
     }
-    if (s->ha_orientamento) {
+    if (s->ha_orientamento && s->orientamento_kernel != ORIENTAMENTO_KERNEL_NORMAL) {
         *motivo = "dichiarata dal kernel (la passa drm_hwcomposer)";
         return 0;
     }
     *ignora_hwc = 1;
-    *motivo = "pannello verticale senza orientamento dichiarato: ripiego a 90";
+    *motivo = s->ha_orientamento
+        ? "pannello interno verticale dichiarato Normal dal kernel: trattato come non dichiarato, ripiego a 90"
+        : "pannello interno verticale senza orientamento dichiarato: ripiego a 90";
     return 90;
 }
 
@@ -339,6 +356,18 @@ static int leggi_connettore(int fd, int scheda, uint32_t id, struct schermo *s)
             break;
         }
     }
+    /* impronta del connettore (FNV-1a su nome, modo scelto, numero di modi, misure, orientamento) */
+    {
+        unsigned long h = 1469598103934665603UL;
+        const char *n = s->nome;
+        for (; *n; n++)
+            h = (h ^ (unsigned char)*n) * 1099511628211UL;
+        int campi[] = {s->largh_px, s->alt_px, (int)c.count_modes, s->mm_l, s->mm_a,
+                       s->ha_orientamento, s->orientamento_kernel};
+        for (size_t k = 0; k < sizeof campi / sizeof campi[0]; k++)
+            h = (h ^ (unsigned long)(unsigned int)campi[k]) * 1099511628211UL;
+        s->firma = h;
+    }
     ok = 1;
 fine:
     free(modi); free(prop); free(valori);
@@ -350,6 +379,7 @@ static int cerca_schermo(struct schermo *primo)
 {
     struct schermo migliore;
     int ho = 0;
+    unsigned long totale = 0; /* somma delle impronte di tutti i connettori collegati */
     memset(&migliore, 0, sizeof migliore);
     for (int n = 0; n < MAX_SCHEDE; n++) {
         char percorso[32];
@@ -372,6 +402,7 @@ static int cerca_schermo(struct schermo *primo)
                         struct schermo s;
                         if (!leggi_connettore(fd, n, ids[i], &s))
                             continue;
+                        totale += s.firma;
                         /* primo interno; altrimenti primo qualunque */
                         if (!ho || (s.interno && !migliore.interno)) {
                             migliore = s;
@@ -384,8 +415,10 @@ static int cerca_schermo(struct schermo *primo)
         }
         close(fd);
     }
-    if (ho)
+    if (ho) {
         *primo = migliore;
+        primo->firma = totale;
+    }
     return ho;
 }
 
@@ -460,6 +493,23 @@ static int prova_logica(void)
     struct schermo nessuno = {0};
     caso_orientamento("DSI verticale, kernel tace -> 90 + ignora hwc", dsi, -1, 90, 1);
     caso_orientamento("DSI verticale, kernel dichiara -> nulla (lo passa hwc)", dsi_kernel, -1, 0, 0);
+    struct schermo dsi_normal = dsi; /* i915: proprieta' presente, valore Normal, il pannello non e' noto */
+    dsi_normal.ha_orientamento = 1;
+    dsi_normal.orientamento_kernel = 0;
+    caso_orientamento("DSI verticale, kernel dichiara Normal -> come non dichiarato: 90 + ignora hwc", dsi_normal, -1, 90, 1);
+    struct schermo dsi_sx = dsi_kernel;
+    dsi_sx.orientamento_kernel = 2; /* left side up */
+    caso_orientamento("DSI verticale, kernel dichiara left side up -> nulla (lo passa hwc)", dsi_sx, -1, 0, 0);
+    struct schermo dsi_giu = dsi_kernel;
+    dsi_giu.orientamento_kernel = 1; /* upside down */
+    caso_orientamento("DSI verticale, kernel dichiara upside down -> nulla (lo passa hwc)", dsi_giu, -1, 0, 0);
+    struct schermo hdmi_normal = hdmi_v;
+    hdmi_normal.ha_orientamento = 1;
+    caso_orientamento("HDMI verticale dichiarato Normal (pivot) -> nulla", hdmi_normal, -1, 0, 0);
+    struct schermo orizz_normal = {.trovato = 1, .interno = 1, .largh_px = 1920, .alt_px = 1080,
+                                   .ha_orientamento = 1, .orientamento_kernel = 0};
+    caso_orientamento("interno orizzontale dichiarato Normal -> nulla", orizz_normal, -1, 0, 0);
+    caso_orientamento("forzata 270 su pannello dichiarato Normal", dsi_normal, 270, 270, 1);
     caso_orientamento("Virtual verticale -> 90", virt_v, -1, 90, 1);
     caso_orientamento("HDMI verticale (monitor in pivot) -> nulla", hdmi_v, -1, 0, 0);
     caso_orientamento("interno orizzontale -> nulla", orizz, -1, 0, 0);
@@ -568,10 +618,25 @@ int main(int argc, char **argv)
         usleep(PASSO_MS * 1000);
     }
     if (trovato) {
-        usleep(ASSESTAMENTO_MS * 1000);
-        struct schermo s2;
-        if (cerca_schermo(&s2))
-            s = s2;
+        /* assestamento: si rilegge finche' due letture di fila sono identiche (tutti i connettori
+         * collegati di tutte le schede), al piu' ASSESTAMENTO_MAX_MS; poi si parte comunque */
+        long inizio_ass = ora_ms();
+        int stabile = 0;
+        for (;;) {
+            usleep(ASSESTAMENTO_MS * 1000);
+            struct schermo s2;
+            int ancora = cerca_schermo(&s2);
+            if (ancora && s2.firma == s.firma) {
+                stabile = 1;
+                break;
+            }
+            if (ancora)
+                s = s2;
+            if (ora_ms() - inizio_ass >= ASSESTAMENTO_MAX_MS)
+                break;
+        }
+        registro("connettori %s dopo %ld ms di assestamento", stabile ? "stabili" : "ancora in cambiamento",
+                 ora_ms() - inizio_ass);
     }
 
     const char *origine = "ripiego";

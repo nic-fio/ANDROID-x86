@@ -18,7 +18,7 @@
 #    una copia della partizione vendor (prova/prepara-prodotti.sh), con il binario compilato per l'host in
 #    modo statico (-DCHUWI_PROVA) dietro un piccolo script che ne copia l'esito nelle proprieta'. Stesso .rc,
 #    stessa logica; NON provati: Android.bp, le regole SELinux (SELinux permissive per forza, i domini
-#    non esistono nella policy dei prodotti) e il file IDC. Il modo e' scritto nel registro.
+#    non esistono nella policy dei prodotti). Il modo e' scritto nel registro.
 # In entrambi i modi si prova una COPIA dei prodotti (vendor ritoccata: EDID di prova, firmware tolto; nuovo
 # super.img); gli originali e l'albero AOSP non vengono toccati.
 set -Eeuo pipefail
@@ -38,11 +38,19 @@ ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
 
 # Scenari: nome | larghezza px | altezza px | larghezza mm | altezza mm | parametri extra del kernel |
 #          densita' attesa | orientamento atteso | ignora_hwc atteso | dimensione logica attesa | disposizione attesa
+# (nessun file IDC: il tocco segue da solo la rotazione di installazione, patch-aosp/tocco; i connettori
+#  di virtio-gpu non dichiarano nulla: "video=Virtual-1:panel_orientation=..." li fa dichiarare dal kernel,
+#  come farebbe i915 per un pannello noto o con una voce nella tabella dei modelli)
 SCENARI=(
     "tab10|1200|1920|135|217||240|ORIENTATION_90|1|1920x1200|cw"
+    "hi10|800|1280|135|216||160|ORIENTATION_90|1|1280x800|cw"
+    "tab10-normale|1200|1920|135|217|video=Virtual-1:panel_orientation=normal|240|ORIENTATION_90|1|1920x1200|cw"
+    "tab10-destra|1200|1920|135|217|video=Virtual-1:panel_orientation=right_side_up|240|ORIENTATION_0|0|1920x1200|cw"
+    "tab10-sinistra|1200|1920|135|217|video=Virtual-1:panel_orientation=left_side_up|240|ORIENTATION_0|0|1920x1200|ccw"
     "mon24|1920|1080|531|299||160|ORIENTATION_0|0|1920x1080|id"
     "tab10-270|1200|1920|135|217|androidboot.chuwi.rotazione=270|240|ORIENTATION_270|1|1920x1200|ccw"
     "senza-misure|1200|1920|0|0||240|ORIENTATION_90|1|1920x1200|cw"
+    "tab10-mostra|1200|1920|135|217|androidboot.chuwi.mostra_tocchi=1|240|ORIENTATION_90|1|1920x1200|cw"
 )
 
 usage() {
@@ -57,11 +65,19 @@ schermi virtuali diversi e tocco virtuale. Vedere l'intestazione dello script pe
                    (predefinito: aosp/out/target/product/chuwiandroid_x86_64)
   --cartella DIR   cartella di lavoro (predefinito: /media/CHUWI-ANDROID/lavoro/2-E); i risultati e le
                    schermate stanno in <cartella>/risultati/<scenario>/
-  --scenari LISTA  scenari da eseguire (predefiniti: tab10,mon24,tab10-270,senza-misure)
-                     tab10         tablet da 10" 1200x1920 (EDID 135x217 mm): densita' 240, immagine ruotata, 1920x1200
-                     mon24         monitor da 24" 1920x1080 (EDID 531x299 mm): densita' 160, nessuna rotazione
-                     tab10-270     come tab10 con androidboot.chuwi.rotazione=270 (verso opposto)
-                     senza-misure  1200x1920 con EDID senza dimensioni fisiche: ripiego dalla risoluzione, 240
+  --scenari LISTA  scenari da eseguire (predefiniti: tutti)
+                     tab10          tablet da 10" 1200x1920 (EDID 135x217 mm), il kernel non dichiara nulla: densita' 240,
+                                    ripiego a 90, immagine ruotata, 1920x1200, tocco allineato (senza IDC)
+                     hi10           pannello 800x1280 135x216 mm (come il Chuwi Hi10 X1): densita' 160, ripiego a 90
+                     tab10-normale  come tab10 con il kernel che dichiara "Normal" (come i915 senza voce del modello): ripiego a 90
+                     tab10-destra   il kernel dichiara right_side_up: lo passa drm_hwcomposer (90), il servizio non tocca nulla
+                     tab10-sinistra il kernel dichiara left_side_up: drm_hwcomposer da 270, verso opposto
+                     mon24          monitor da 24" 1920x1080 (EDID 531x299 mm): densita' 160, nessuna rotazione
+                     tab10-270      come tab10 con androidboot.chuwi.rotazione=270 (verso opposto)
+                     senza-misure   1200x1920 con EDID senza dimensioni fisiche: ripiego dalla risoluzione, 240
+                     tab10-mostra   come tab10 con androidboot.chuwi.mostra_tocchi=1: show_touches e pointer_location
+                                    accesi da soli dopo l'avvio (build debuggable)
+  il tocco di ogni scenario si prova con il touchscreen virtuale di QEMU montato come il pannello, senza file IDC
   --senza-qemu     solo la logica (nessuna macchina virtuale)
 Registro: /media/CHUWI-ANDROID/log/prova-schermo-<data>.log; stato: log/prova-schermo.stato
 Porta adb dell'host: 5585 (QEMU_PORTA_ADB). Mai spegne QEMU altrui: ferma solo quella della propria porta.
@@ -199,17 +215,10 @@ for s in "${scenari[@]}"; do
     ris=$cartella/risultati/$nome
     rm -rf "$ris"
     mkdir -p "$ris"
-    # IDC di prova del touchscreen virtuale: touch.orientation uguale all'orientamento atteso dello schermo
-    # (la regola che l'IDC del Chuwi applica: il tocco deve ruotare come l'immagine; vedere LEGGIMI.md)
-    idc=""
-    if [ "$or_att" != ORIENTATION_0 ]; then
-        idc=$cartella/prova/idc-$nome.idc
-        printf '# SOLO PROVA: il touchscreen virtuale di QEMU e'"'"' montato come il pannello\ntouch.orientation = %s\n' "$or_att" >"$idc"
-    fi
     motivo="preparazione dei prodotti di prova fallita (vedere $REG)"
     LAV=$cartella/prova/lav-$nome
     mkdir -p "$LAV"
-    bash "$DIR/prova/prepara-prodotti.sh" "$prodotti" "$LAV" "$modo" "$EDIDDIR" "$statico" "$DIR/chuwi-schermo-scelta.rc" ${idc:+"$idc"} >>"$REG" 2>&1 || exit 1
+    bash "$DIR/prova/prepara-prodotti.sh" "$prodotti" "$LAV" "$modo" "$EDIDDIR" "$statico" "$DIR/chuwi-schermo-scelta.rc" >>"$REG" 2>&1 || exit 1
     PRODOTTI_PROVA=$LAV/prodotti
     RUN=$LOG/avvio-qemu-$PORTA.run
     cmd="drm.edid_firmware=Virtual-1:edid/$nome.bin $extra"
@@ -244,9 +253,25 @@ for s in "${scenari[@]}"; do
     wm_size=$(sh_g 'wm size' | sed -n 's/.*Physical size: //p' | head -n 1)
     wm_dens=$(sh_g 'wm density' | sed -n 's/.*Physical density: //p' | head -n 1)
     inst=$(grep -o 'installOrientation=[0-9]*' "$ris/dumpsys-display.txt" | head -n 1)
+    # installOrientation che SurfaceFlinger riferisce al framework: dall'orientamento in cui l'immagine e'
+    # disposta sul pannello (cw = 90, ccw = 270, id = 0), qualunque ne sia l'origine (servizio o kernel)
+    case "$rot_att" in cw) inst_att=1 ;; ccw) inst_att=3 ;; *) inst_att=0 ;; esac
+    [ "$inst" = "installOrientation=$inst_att" ] || errori+=("$inst, atteso installOrientation=$inst_att")
     say "  wm size: $wm_size (atteso $log_att); wm density: $wm_dens (atteso $dens_att); $inst"
     [ "$wm_size" = "$log_att" ] || errori+=("dimensione logica $wm_size, attesa $log_att")
     [ "$wm_dens" = "$dens_att" ] || errori+=("densita' di wm $wm_dens, attesa $dens_att")
+    case "$extra" in
+        *mostra_tocchi=1*)
+            st=""; pl=""
+            for _ in 1 2 3 4 5 6 7 8 9 10; do
+                st=$(sh_g 'settings get system show_touches'); pl=$(sh_g 'settings get system pointer_location')
+                [ "$st" = 1 ] && [ "$pl" = 1 ] && break
+                sleep 3
+            done
+            say "  mostra tocchi: show_touches=$st pointer_location=$pl (attesi 1 e 1)"
+            [ "$st" = 1 ] && [ "$pl" = 1 ] || errori+=("mostra_tocchi=1 non ha acceso show_touches/pointer_location")
+            ;;
+    esac
     grep -q 'QEMU Virtio MultiTouch' "$ris/dumpsys-input.txt" || errori+=("il touchscreen virtuale non compare in dumpsys input")
     if python3 -I "$DIR/prova/tocco.py" "$ADB" "$seriale" "$cartella/prova/qmp.sock" "$RUN/monitor.sock" "$ris" "$nome" \
         --rotazione-attesa "$rot_att" >"$ris/tocco.txt" 2>&1; then :; else errori+=("tocco: $(tail -n 1 "$ris/tocco.txt")"); fi

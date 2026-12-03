@@ -25,3 +25,17 @@ on init
     # comando forza la rotazione): SurfaceFlinger ignora allora il valore di drm_hwcomposer
     # (sempre "normale") e usa la proprieta' qui sopra. Letta alla partenza di SurfaceFlinger.
     setprop debug.sf.ignore_hwc_physical_display_orientation ${vendor.chuwi.schermo.ignora_hwc}
+
+# "Mostra tocchi" e posizione del puntatore (settings system show_touches e pointer_location) per le
+# prove sul tablet: solo nelle build debuggable e solo se la riga di comando del kernel ha
+# androidboot.chuwi.mostra_tocchi=1 (init la esporta come ro.boot.chuwi.mostra_tocchi; la live la aggiunge
+# con crea-immagine-live.sh --mostra-tocchi). Dopo boot_completed il servizio "settings" risponde.
+service chuwi_mostra_tocchi /system/bin/sh -c "settings put system show_touches 1; settings put system pointer_location 1"
+    user shell
+    group shell
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1 && property:ro.debuggable=1 && property:ro.boot.chuwi.mostra_tocchi=1
+    start chuwi_mostra_tocchi
