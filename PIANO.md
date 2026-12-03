@@ -93,7 +93,7 @@ Check finale: ☑ completezza · ☑ ripetizione (con riserve, vedi registro) ·
 | 2.1 Immagine live | 2-A, 2-B, 2-F | ☑ | ☑ | ☑ |
 | 2.2 Canale di diagnosi | 2-C | ☑ | ☑ | ☐ |
 | 2.3 Primo avvio sul Chuwi | 2-D | ☑ | ☑ | ☐ |
-| 2.4 Grafica sul Chuwi | 2-G, 2-H | ☐ | ☐ | ☐ |
+| 2.4 Grafica sul Chuwi | 2-G ☑, 2-H | ☐ | ☐ | ☐ |
 | 2.5 Tocco e schermo | 2-E | ☑ | ☑ | ☐ |
 | 2.6 Disco intatto sul tablet | 2-F | — | — | ☐ |
 
@@ -753,6 +753,8 @@ Quattro binari insieme.
 | 2.1 Immagine live | 2026-12-02 | superato | immagine live nuova (`lavoro/gate-2.1/live.img`, `log/gate-2.1-crea.out`) eseguita dal `meccanico`, controllo a campione della sessione principale: `prova-live.sh` → `LIVE: SI` (`log/prova-live-2026-12-02-233411.log`): 8 GB modalità ram (soglia 4924 MiB, MemTotal 7931), chiavetta staccata con `device_del`, 81/81 pacchetti dopo il distacco; 4 GB modalità chiavetta (MemTotal 3904); `disco-intatto.sh --live` → `DISCO INTATTO: SI` a 8 GB (`log/disco-intatto-2026-12-02-233546.log`) e a 4 GB (`…-233753.log`) |
 | Binario 2-E (schermo e tocco) | 2026-12-03 | superato | revisione APPROVATO (servizio C, .rc, sepolicy letti); compilato nei prodotti (build `log/compila-2026-12-02-2353.log`, senza la diagnosi); `hal/schermo/prova-schermo.sh` in modo vero (SELinux come nei prodotti) → `SCHERMO: SI` su 4 scenari: 10" 1200x1920 → 240 dpi e home in orizzontale dritta, 24" 1920x1080 → 160, rotazione forzata 270, EDID senza misure → ripiego 240; tocco ai 4 angoli, centro e due dita con errore < 0,1% (`log/2-E-prova-vera.out`, schermate in `lavoro/2-E/risultati/`); nessun rifiuto SELinux del servizio. Limite dichiarato: rotazione del tocco solo con l'IDC specifico del Chuwi (`Vendor_1234_Product_abcd.idc`), soluzione generica da decidere con l'utente |
 | Binario 2-C (diagnosi) | 2026-12-03 | superato alla terza consegna | 1ª revisione DA CORREGGERE (riserva cercata su qualunque disco → solo sul disco di avvio); 2ª DA CORREGGERE (15 violazioni neverallow scoperte dalla compilazione vera → servizio nel dominio `su`, solo build debuggable); APPROVATO. Prove: `prova-diagnosi.sh` A/B/C → `DIAGNOSI: SI` (`log/2C-prova-FIN6.out`, con disco esca intatto); sull'immagine del tablet (`lavoro/tablet-1/live.img`, copia) in QEMU UEFI con usb-net → `LIVE DIAGNOSI: SI` (`log/2C-prova-live2.out`): home raggiunta, kmsg con le righe dello stadio zero, logcat e istantanee arrivati al ricevitore, stessi registri sulla partizione chuwi-log della chiavetta. Gate 2.2 da validare sul tablet vero (il gate chiede un PC reale o il tablet) |
+| Gate di binario 2-G (banco Intel) | 2026-12-03 | SI | UHD 770 del server passata a una VM (vfio a caldo); dopo il kernel senza PXP (`kernel/android.config` sez. 19) il banco riproduce il difetto del tablet: `log/prova-banco-intel-2026-12-03-085322/logcat.txt:17262` (vkCreateImage 3294895293), crash RenderThread, `vendor.chuwi.gpu.vulkan=intel`; immagine `lavoro/tablet-2/live.img` sha256 `0d07fc1f…c4a6` |
+| Gate di binario 2-I (diagnosi) | 2026-12-03 | SI | il telefono non era collegato (nessun dispositivo USB di rete nei registri); aggiunti wake lock e righe per ogni passo; `prova-diagnosi.sh` A, B, C, D (USB tardiva) SI: `log/2-I-prova-finale3.out` |
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-29 — apertura del capitolo 2, fasi e gate riletti e confermati dall'utente senza ritocchi; precisata la 2.2: canale di diagnosi = tethering USB del telefono, più registri sulla chiavetta.
