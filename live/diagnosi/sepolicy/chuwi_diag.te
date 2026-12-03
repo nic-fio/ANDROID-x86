@@ -11,3 +11,9 @@ type chuwi_diag_file, file_type, dev_type;
 allow chuwi_diag_file chuwi_diag_file:filesystem associate;
 # Lo script non ha un tipo proprio: init non puo' eseguire direttamente un file vendor (neverallow), quindi
 # il servizio lancia /system/bin/sh <script> e lo script e' un semplice file vendor letto dalla shell.
+
+# installd misura le quote dei file system montati (quotactl, permesso "quotaget") e prova anche
+# la riserva montata con context=chuwi_diag_file. La riserva e' una partizione di diagnosi senza
+# app dentro: la misura non serve e fallire e' innocuo (installd prosegue). Si silenzia il rifiuto,
+# senza concedere nulla (dontaudit).
+dontaudit installd chuwi_diag_file:filesystem quotaget;

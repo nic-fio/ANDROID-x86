@@ -8,3 +8,7 @@ type sysfs_backlight, fs_type, sysfs_type;
 # Gli attributi sysfs della scheda (uevent, vendor, device...) usano il tipo sysfs_gpu di AOSP:
 # il servizio li etichetta all'avvio e i domini grafici (gpu_sphal_domain: app, SurfaceFlinger,
 # bootanim, gralloc, composer, system_server...) li leggono per regola di AOSP.
+
+# /proc/sys/dev/i915: parametri sysctl del driver i915 (oggi solo perf_stream_paranoid), letti da
+# ANV all'avvio (regola in hal_graphics.te). L'etichetta si applica con genfscon (genfs_contexts).
+type proc_i915_perf, fs_type, proc_type;

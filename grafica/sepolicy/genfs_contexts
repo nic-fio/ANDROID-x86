@@ -1,3 +1,5 @@
 # La cartella /sys/class/backlight e i suoi collegamenti; i file veri (brightness...) stanno sotto
 # il dispositivo e li etichetta il servizio chuwi-gpu-scelta all'avvio.
 genfscon sysfs /class/backlight u:object_r:sysfs_backlight:s0
+# sysctl del driver i915 (perf_stream_paranoid): letti da ANV; vedi file.te e hal_graphics.te.
+genfscon proc /sys/dev/i915 u:object_r:proc_i915_perf:s0

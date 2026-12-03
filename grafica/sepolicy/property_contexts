@@ -2,3 +2,7 @@ vendor.chuwi.gpu.   u:object_r:vendor_chuwi_gpu_prop:s0
 vendor.hwc.         u:object_r:vendor_chuwi_hwc_prop:s0
 ro.vendor.hwc.      u:object_r:vendor_chuwi_hwc_prop:s0
 vendor.chuwi.hwc.   u:object_r:vendor_chuwi_hwc_prop:s0
+# Opzioni di debug di Mesa (ANV, RADV, ANGLE: vendor.mesa.*) e di minigbm (vendor.minigbm.debug):
+# i processi grafici le cercano all'avvio e non sono mai impostate (vedi property.te).
+vendor.mesa.        u:object_r:vendor_chuwi_gfxdbg_prop:s0
+vendor.minigbm.     u:object_r:vendor_chuwi_gfxdbg_prop:s0

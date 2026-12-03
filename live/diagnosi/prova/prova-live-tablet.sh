@@ -10,7 +10,10 @@
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin
 LAVORO=/media/CHUWI-ANDROID
+case ${1:-} in -h | --help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; -*) echo "opzione sconosciuta: $1" >&2; exit 2 ;; esac
 IMG=${1:-$LAVORO/lavoro/tablet-1/live.img}
+[ -f "$IMG" ] || { echo "LIVE DIAGNOSI: NO (immagine non trovata: $IMG)"; exit 1; }
+RIC_NOSTRO=0
 AREA=$LAVORO/lavoro/2-C/prova-live
 PORTA=5583
 PROVE=$LAVORO/script/prove
@@ -21,7 +24,8 @@ ADB=$HOSTBIN/adb
 no() { echo "LIVE DIAGNOSI: NO ($1)"; exit 1; }
 fermati() {
     QEMU_TIENI=1 QEMU_PORTA_ADB=$PORTA "$PROVE/avvio-qemu.sh" --ferma >/dev/null 2>&1 || true
-    DIAGNOSI_PIDFILE=$LAVORO/log/ricevitore-diagnosi.pid bash "$RIC" --ferma >/dev/null 2>&1 || true
+    # si spegne solo il ricevitore avviato da questa prova, mai quello vero gia' attivo
+    [ "$RIC_NOSTRO" = 1 ] && DIAGNOSI_PIDFILE=$LAVORO/log/ricevitore-diagnosi.pid bash "$RIC" --ferma >/dev/null 2>&1 || true
 }
 trap fermati EXIT
 
@@ -35,6 +39,7 @@ echo "offset chuwi-log: $off"
 
 ss -ltn | grep -q ':8765 ' && no "la porta 8765 e' occupata (un ricevitore vero e' gia' attivo)"
 bash "$RIC" --cartella "$AREA/tablet" >/dev/null || no "ricevitore non partito"
+RIC_NOSTRO=1
 
 esito=0
 QEMU_PORTA_ADB=$PORTA QEMU_MEM=8192 QEMU_DISCO_TIPO=usb QEMU_TIENI=1 \

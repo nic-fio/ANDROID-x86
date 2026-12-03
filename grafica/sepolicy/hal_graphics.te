@@ -18,6 +18,17 @@ get_prop(hal_graphics_composer_default, vendor_chuwi_hwc_prop)
 # isolated_compute_app e sepolicy_test vieta agli isolati di leggere proprieta' vendor.
 get_prop({ hal_graphics_allocator hal_graphics_composer surfaceflinger bootanim system_server mediaswcodec appdomain -isolated_app_all }, vendor_chuwi_gpu_prop)
 
+# Opzioni di debug di Mesa e di minigbm (vendor.mesa.*, vendor.minigbm.*, property.te): le cercano
+# tutti i processi che caricano il driver Vulkan o il gralloc, system_server e mediaswcodec compresi.
+get_prop({ hal_graphics_allocator hal_graphics_composer surfaceflinger bootanim system_server mediaswcodec chuwi_gpu_scelta appdomain -isolated_app_all }, vendor_chuwi_gfxdbg_prop)
+
+# ANV (Mesa) controlla /proc/sys/dev/i915/perf_stream_paranoid (se le metriche di prestazione
+# i915 sono permesse a tutti: un numero 0/1) quando inizializza il dispositivo. Senza etichetta il
+# file e' "proc" generico: il rifiuto compariva per ogni processo che usa ANV (app, system_server,
+# bootanim). Tipo proprio, sola lettura, solo per i domini che caricano il driver Vulkan; il file
+# dice solo se un utente puo' aprire flussi di metriche, nessun dato della scheda ne' dell'utente.
+r_dir_file({ surfaceflinger bootanim system_server mediaswcodec chuwi_gpu_scelta appdomain -isolated_app_all }, proc_i915_perf)
+
 # Il driver software (SwiftShader, "pastel") genera codice a tempo di esecuzione. Le app e
 # system_server lo hanno gia' da AOSP (PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER).
 allow surfaceflinger self:process execmem;
