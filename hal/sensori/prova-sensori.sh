@@ -152,40 +152,52 @@ grep -qi 'accelerometer' "$REG.sensorservice-0" && nota "(sensorservice elenca g
 nota "   servizio $(sh_g "pidof $SERVIZIO") ok; HAL: $(grep -c . "$REG.sensorservice-0") righe di sensorservice"
 
 # --- B. accelerometro simulato ---
-nota "B. accelerometro simulato"
-sh_g "setprop debug.chuwi.sensori.prova_attiva 1; setprop debug.chuwi.sensori.prova 0,9.81,0; setprop persist.vendor.chuwi.sensori.schermo 0; setprop persist.vendor.chuwi.sensori.correzione 0; stop $RC_SERVIZIO; start $RC_SERVIZIO" >/dev/null
-elenca() { sh_g 'dumpsys sensorservice' | grep -qi 'IIO chuwi-prova Accelerometer'; }
-trovato=0
-for _ in $(seq 1 15); do
-    if elenca; then trovato=1; break; fi
-    sleep 2
-done
-if [ "$trovato" -eq 0 ]; then
-    nota "sensorservice non ha riletto l'elenco dopo il riavvio dell'HAL: riavvio il framework"
-    sh_g 'setprop ctl.restart zygote' >/dev/null
-    sleep 25
-    for _ in $(seq 1 60); do
-        [ "$(sh_g 'getprop sys.boot_completed')" = 1 ] && break
-        sleep 3
-    done
-    timeout 20 "$ADB" connect "$seriale" >/dev/null 2>&1 || true
-    timeout 20 "$ADB" -s "$seriale" root >/dev/null 2>&1 || true
-    sleep 3
-    timeout 20 "$ADB" connect "$seriale" >/dev/null 2>&1 || true
+# Riavvia l'HAL e aspetta che dumpsys sensorservice elenchi un sensore col nome dato ($1, espressione per
+# grep -i). Se sensorservice non rilegge l'elenco da solo, riavvia il framework (zygote).
+riavvia_hal_e_attendi() {
+    local nome=$1 trovato=0
+    sh_g "stop $RC_SERVIZIO; start $RC_SERVIZIO" >/dev/null
     for _ in $(seq 1 15); do
-        if elenca; then trovato=1; break; fi
+        if sh_g 'dumpsys sensorservice' | grep -qi "$nome"; then trovato=1; break; fi
         sleep 2
     done
+    if [ "$trovato" -eq 0 ]; then
+        nota "sensorservice non ha riletto l'elenco dopo il riavvio dell'HAL: riavvio il framework"
+        sh_g 'setprop ctl.restart zygote' >/dev/null
+        sleep 25
+        for _ in $(seq 1 60); do
+            [ "$(sh_g 'getprop sys.boot_completed')" = 1 ] && break
+            sleep 3
+        done
+        timeout 20 "$ADB" connect "$seriale" >/dev/null 2>&1 || true
+        timeout 20 "$ADB" -s "$seriale" root >/dev/null 2>&1 || true
+        sleep 3
+        timeout 20 "$ADB" connect "$seriale" >/dev/null 2>&1 || true
+        for _ in $(seq 1 15); do
+            if sh_g 'dumpsys sensorservice' | grep -qi "$nome"; then trovato=1; break; fi
+            sleep 2
+        done
+    fi
+    [ "$trovato" -eq 1 ]
+}
+
+nota "B. accelerometro simulato"
+sh_g "setprop debug.chuwi.sensori.prova_attiva 1; setprop debug.chuwi.sensori.prova 0,9.81,0; setprop persist.vendor.chuwi.sensori.schermo 0; setprop persist.vendor.chuwi.sensori.correzione 0" >/dev/null
+if riavvia_hal_e_attendi 'IIO chuwi-prova Accelerometer'; then
+    sh_g 'dumpsys sensorservice' >"$REG.sensorservice-1" || true
+    nota "   dumpsys sensorservice elenca: $(grep -i 'IIO chuwi-prova Accelerometer' "$REG.sensorservice-1" | head -n 1 | sed 's/^ *//')"
+else
+    sh_g 'dumpsys sensorservice' >"$REG.sensorservice-1" || true
+    errori+=("dumpsys sensorservice non elenca l'accelerometro simulato")
 fi
-sh_g 'dumpsys sensorservice' >"$REG.sensorservice-1" || true
-[ "$trovato" -eq 1 ] || errori+=("dumpsys sensorservice non elenca l'accelerometro simulato")
-[ "$trovato" -eq 1 ] && nota "   dumpsys sensorservice elenca: $(grep -i 'IIO chuwi-prova Accelerometer' "$REG.sensorservice-1" | head -n 1 | sed 's/^ *//')"
 
 # --- C. rotazione del display ---
 rotazione() { # rotazione corrente del display 0 (0..3)
     sh_g 'dumpsys window displays' | grep -o 'mCurrentRotation=ROTATION_[0-9]*' | head -n 1 | sed 's/.*ROTATION_//'
 }
-proposta() { sh_g 'dumpsys window displays' | grep -o 'sensorRotation=[A-Za-z0-9_]*' | head -n 1; }
+# La rotazione del pannello e le correzioni si rileggono a ogni accensione del sensore: si spegne e si
+# riaccende la rotazione automatica.
+riaccendi() { sh_g 'settings put system accelerometer_rotation 0' >/dev/null; sleep 2; sh_g 'settings put system accelerometer_rotation 1' >/dev/null; sleep 3; }
 nota "C. rotazione automatica"
 sh_g 'settings put system accelerometer_rotation 1; settings put system user_rotation 0' >/dev/null
 sh_g 'wm set-ignore-orientation-request false' >/dev/null || true
@@ -213,8 +225,6 @@ prova_rotazione "capovolto" "0,-9.81,0" 180
 # --- D. catena delle matrici: stesso valore simulato, pannello ruotato ---
 nota "D. catena delle matrici (rotazione del pannello forzata)"
 sh_g "setprop debug.chuwi.sensori.prova 9.81,0,0" >/dev/null
-# La rotazione si rilegge a ogni accensione del sensore: spegne e riaccende la rotazione automatica.
-riaccendi() { sh_g 'settings put system accelerometer_rotation 0' >/dev/null; sleep 2; sh_g 'settings put system accelerometer_rotation 1' >/dev/null; sleep 3; }
 # schermo 90: naturale = R90 * (g,0,0) = (0,g,0) -> dritto (0); schermo 270 -> (0,-g,0) -> capovolto (180); schermo 0 -> (g,0,0) -> 90
 for caso in "90:0" "270:180" "0:90"; do
     sch=${caso%%:*}; att=${caso##*:}
@@ -227,8 +237,54 @@ for caso in "90:0" "270:180" "0:90"; do
 done
 sh_g "setprop persist.vendor.chuwi.sensori.schermo auto" >/dev/null
 
-# --- E. SELinux ---
-nota "E. SELinux"
+# --- E. sensore IIO finto (dati del Chuwi Hi10 X1) nel sysfs del guest ---
+# Prova il percorso VERO: rilevamento in /sys/bus/iio/devices, matrice dalla tabella hwdb di systemd con la
+# stringa DMI del Chuwi, scala, lettura dei file. Un tmpfs con l'etichetta di sysfs copre
+# /sys/bus/iio/devices (QEMU non ha sensori IIO; il kernel nostro non ha IIO_SW_DEVICE) e un file e'
+# montato sopra /sys/class/dmi/id/modalias. Tutto sparisce allo spegnimento della macchina virtuale.
+nota "E. sensore IIO finto con i dati del Chuwi (hwdb, scala, lettura sysfs)"
+DMI_CHUWI='dmi:bvnAmericanMegatrendsInternational,LLC.:bvrSA10C.N1195.24071902.014:bd09/20/2024:br5.25:efr1.2:svnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:pnHi10X1:pvrDefaultstring:rvnDefaultstring:rnDefaultstring:rvrDefaultstring:cvnDefaultstring:ct30:cvrDefaultstring:skuDefaultstring:pfaDefaultstring:'
+IIO=/sys/bus/iio/devices
+sh_g "echo '$DMI_CHUWI' > /data/local/tmp/dmi_modalias; chcon u:object_r:sysfs:s0 /data/local/tmp/dmi_modalias; mount --bind /data/local/tmp/dmi_modalias /sys/class/dmi/id/modalias" >/dev/null || true
+sh_g "mount -t tmpfs -o context=u:object_r:sysfs:s0 tmpfs $IIO && mkdir -p $IIO/chuwi-i2c/iio:device0 && echo acpi:NSA2513:NSA2513: > $IIO/chuwi-i2c/modalias && ln -s /sys/bus/i2c $IIO/chuwi-i2c/subsystem && ln -s chuwi-i2c/iio:device0 $IIO/iio:device0 && echo da217 > $IIO/chuwi-i2c/iio:device0/name && echo 0.002395019 > $IIO/chuwi-i2c/iio:device0/in_accel_scale" >/dev/null
+iio_raw() { sh_g "cd $IIO/chuwi-i2c/iio:device0 && echo $1 > in_accel_x_raw && echo $2 > in_accel_y_raw && echo $3 > in_accel_z_raw" >/dev/null; }
+iio_raw 229 -305 3857   # i valori letti sul tablet appoggiato
+[ "$(sh_g "cat /sys/class/dmi/id/modalias")" = "$DMI_CHUWI" ] || errori+=("il file DMI di prova non e' visibile")
+sh_g "setprop debug.chuwi.sensori.prova_attiva 0; setprop persist.vendor.chuwi.sensori.schermo 90" >/dev/null
+if riavvia_hal_e_attendi 'IIO da217 Accelerometer'; then
+    nota "   dumpsys sensorservice elenca: $(sh_g 'dumpsys sensorservice' | grep -i 'IIO da217 Accelerometer' | head -n 1 | sed 's/^ *//')"
+    # Accende il sensore (rotazione automatica) e controlla la matrice totale: con il pannello a 90 e' l'identita'.
+    riaccendi
+    sh_g 'logcat -d -s chuwi-sensori' >"$REG.hal-iio" || true
+    grep -q 'da hwdb (sensor:modalias:acpi:NSA2513:NSA2513::dmi:.*pnHi10X1' "$REG.hal-iio" || errori+=("la voce hwdb del Hi10 X1 non e' stata usata (vedere $REG.hal-iio)")
+    ml=$(grep 'matrice totale' "$REG.hal-iio" | tail -n 1 || true)
+    nota "   ${ml#*: }"
+    echo "$ml" | grep -q 'matrice totale \[1, 0, 0; 0, 1, 0; 0, 0, 1\]' || errori+=("con pannello 90 la matrice totale del Chuwi doveva essere l'identita'")
+    # Inclinazione (pannello 90: naturale = grezzo): valori grezzi -> rotazione attesa del display.
+    for caso in "0 4096 0:0:dritto" "4096 0 0:90:x positivo" "0 4096 0:0:dritto di nuovo" "-4096 0 0:270:x negativo" "0 -4096 0:180:capovolto"; do
+        v=${caso%%:*}; resto=${caso#*:}; att=${resto%%:*}; nome=${resto#*:}
+        iio_raw $v
+        r=""
+        for _ in $(seq 1 12); do sleep 1; r=$(rotazione); [ "$r" = "$att" ] && break; done
+        nota "   sensore finto, raw ($v), pannello 90: rotazione display = $r (attesa $att, $nome)"
+        [ "$r" = "$att" ] || errori+=("IIO finto, $nome: rotazione $r, attesa $att")
+    done
+    # Senza forzare il pannello (QEMU: DRM dichiara 0): totale = matrice di systemd; raw (-4096,0,0) -> naturale (0,g,0).
+    sh_g "setprop persist.vendor.chuwi.sensori.schermo auto" >/dev/null
+    riaccendi
+    iio_raw -4096 0 0
+    r=""
+    for _ in $(seq 1 12); do sleep 1; r=$(rotazione); [ "$r" = 0 ] && break; done
+    nota "   pannello 'auto' (DRM: normale), raw (-4096 0 0): rotazione display = $r (attesa 0); $(sh_g 'logcat -d -s chuwi-sensori' | grep 'matrice totale' | tail -n 1 | sed 's/.*matrice totale/matrice totale/')"
+    [ "$r" = 0 ] || errori+=("IIO finto, pannello auto: rotazione $r, attesa 0")
+    # Giroscopio e luce (HID sensor hub): provati dalla logica (prova/logica.sh), non qui.
+else
+    errori+=("dumpsys sensorservice non elenca il sensore IIO finto")
+fi
+sh_g "umount /sys/class/dmi/id/modalias; umount $IIO" >/dev/null || true
+
+# --- F. SELinux ---
+nota "F. SELinux"
 sh_g 'logcat -d' >"$REG.logcat" || true
 sh_g 'dmesg' >"$REG.dmesg" || true
 negati=$(cat "$REG.logcat" "$REG.dmesg" | grep -c 'avc: *denied.*hal_sensors_default' || true)
