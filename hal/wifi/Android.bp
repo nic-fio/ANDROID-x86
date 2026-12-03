@@ -1,0 +1,9 @@
+// Regole di avvio del Wi-Fi (cartelle dei dati di wpa_supplicant e hostapd). Vedi chuwi-wifi.rc e LEGGIMI.md.
+// Il resto del Wi-Fi sono moduli gia' presenti in AOSP: nessun codice nostro.
+
+prebuilt_etc {
+    name: "chuwi-wifi.rc",
+    src: "chuwi-wifi.rc",
+    sub_dir: "init",
+    vendor: true,
+}

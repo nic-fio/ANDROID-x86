@@ -1,0 +1,20 @@
+# Wi-Fi (binario 3-A). Vedi hal/wifi/LEGGIMI.md.
+#
+# Cartelle di lavoro di wpa_supplicant (socket di controllo e configurazione) e di hostapd, a
+# proprieta' dell'utente wifi (le etichette SELinux sono quelle di AOSP: wpa_data_file, hostapd_data_file).
+# hostapd.android.rc di AOSP crea gia' /data/vendor/wifi e /data/vendor/wifi/hostapd: qui si ripete,
+# senza danno, per non dipendere dall'ordine, e si aggiungono quelle del supplicante.
+on post-fs-data
+    mkdir /data/vendor/wifi 0770 wifi wifi
+    mkdir /data/vendor/wifi/wpa 0770 wifi wifi
+    mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
+    mkdir /data/vendor/wifi/hostapd 0770 wifi wifi
+    mkdir /data/vendor/wifi/hostapd/sockets 0770 wifi wifi
+
+# ccm(aes): mac80211 lo alloca per OGNI chiave CCMP (WPA2), anche con driver che cifrano in hardware
+# (iwlwifi). Nel kernel e' un modulo (ccm.ko, CONFIG_CRYPTO_CCM=m) e la richiesta automatica del
+# kernel (request_module) non funziona su Android: senza questa riga "key addition failed" e WPA2 non
+# parte. Provato in QEMU con mac80211_hwsim. Se il kernel lo avra' fisso (=y) il comando fallisce
+# senza danno ("modulo gia' presente / non trovato"). Il file va tenuto finche' il kernel non lo ha =y.
+on early-boot
+    exec u:r:modprobe:s0 -- /system/bin/modprobe -a -d /vendor/lib/modules ccm.ko
