@@ -50,8 +50,32 @@ entro 8 s: il figlio viene ucciso) il ripiego e' `pastel` e il motivo e' in
 Vale anche per il driver forzato. Cosi' una scheda di un produttore noto ma troppo vecchia per
 Mesa ricade sul software senza elenchi di modelli. Non si verifica `pastel`.
 
+**Nodi di `/dev/dri` e riprove (terza sessione sul Chuwi, 2026-12-03).** La scheda compare in sysfs
+prima che ueventd (che carica i moduli per modalias e puo' lavorare per decine di secondi) abbia creato
+i suoi nodi: senza `renderD128` ANV non vede nessun dispositivo ("nessun dispositivo fisico") e la
+verifica ricadeva sul software. Ora, scelta la scheda, il servizio aspetta (al massimo `--attesa-nodi-ms`,
+10 s) che esistano il suo `cardN` e, se deve verificare un driver di produttore, i suoi `renderD*` (i nomi
+li dice sysfs: `/sys/class/drm/cardN/device/drm/`). Se la verifica fallisce in modo che puo' essere
+transitorio (nessun dispositivo, istanza non creata, apertura fallita, dispositivo di un altro produttore)
+la ripete, fino a 3 volte (`--tentativi`) con 0,7 s di pausa (`--riprova-ms`), sempre dentro la stessa
+scadenza dei nodi; crash, blocco, libreria assente non si ripetono. Nel registro (`logcat`, tag
+`chuwi-gpu`): `nodi DRM della cardN presenti: ... (dopo N ms)` oppure, se mancano, un avviso e le righe
+`diagnosi:` (per ogni voce di `/dev/dri` modo, proprietario e, per i render, l'esito di `open()` col
+dominio e l'utente del servizio; quel che dichiara sysfs), `verifica: tentativo i/n fallito (...)`, e,
+se dopo l'attesa i nodi mancano ancora, il motivo diventa `vulkan.intel.so: nodi DRM assenti (renderD128),
+ripiego software`. Il massimo che init resta fermo (guasti compresi): schede 10 s + nodi 10 s + una
+verifica (8 s) o i tentativi rapidi dentro la scadenza dei nodi; all'avvio normale circa 1,2 s.
+Nuove proprieta': `vendor.chuwi.gpu.nodi` (`ok` o `mancano <nodi>`, stato finale), `vendor.chuwi.gpu.tentativi`
+(quante verifiche eseguite, 0 se non c'e' stata verifica), `vendor.chuwi.gpu.degradata`.
+
+**Software su una scheda vera, ben visibile.** Se la scheda scelta e' di un produttore con driver nostro
+(Intel, AMD, Nvidia) ma si finisce sul software (verifica fallita), `vendor.chuwi.gpu.degradata=1` e due righe
+`ATTENZIONE: GRAFICA SOFTWARE su una scheda ...` a livello ERROR nel registro (finiscono anche in `logcat.log`
+della diagnosi), con il motivo. Non vale se il software e' stato chiesto (`androidboot.hardware.vulkan=pastel`) ne'
+per virtio-gpu, schermi di base e produttori senza driver nostro: li' il software e' la regola.
+
 Proprieta' scritte dal servizio: `vendor.chuwi.gpu.{vulkan,card,motivo,cpuvulkan,
-fence_inaffidabile,sfocatura,pronto}` (`card` solo se c'e' una scheda). Init le copia, una volta sola, in
+fence_inaffidabile,sfocatura,nodi,tentativi,degradata,pronto}` (`card`, `nodi` e `tentativi` solo se c'e' una scheda). Init le copia, una volta sola, in
 `ro.hardware.vulkan`, `ro.cpuvulkan.version` (4206592 = Vulkan 1.3 solo per `pastel`, 0 con una
 scheda), `ro.vendor.hwc.drm.present_fence_not_reliable` e `debug.sf.vsync_reactor_ignore_present_fences`
 (true solo per `pastel`), `ro.surface_flinger.supports_background_blur` (0 per `pastel`, 1 con una
@@ -90,6 +114,25 @@ fidarsene) oppure con una nostra patch a RADV che ricalcola il layout dal buffer
 ANV: allora si cancella la riga dal `.rc` e si ripete `prove/prova-scheda-vera.sh` con la scheda
 (nessun crash `0x60`). Costo della proprieta': ANGLE non ammortizza l'allocazione della swapchain e
 non ricicla i semafori di presentazione (trascurabile alla misura: p99 6,4 ms contro 16,7).
+
+## Retroilluminazione e schermo fermo (terza sessione sul Chuwi, 2026-12-03)
+
+Sintomo: l'immagine si fermava dopo pochi secondi (tocco e tastiera sembravano morti, ma l'input c'era);
+SurfaceFlinger scriveva `presentOrValidate failed for display 0: BAD_PARAMETER (4)` decine di volte. **Non era**
+SwiftShader ne' il pannello ruotato. Nei registri (`log/tablet/sessione-3-chiavetta/20261203-183006-8513a7f2/logcat.log`)
+ogni `presentOrValidate failed` segue di pochi millisecondi un `drmhwc: Failed to set brightness to N at
+/sys/class/backlight/intel_backlight/brightness (13)` (EACCES): 35 su 35. Catena: i file `brightness` e `bl_power` della
+retroilluminazione sono di root con modo 0644; drm_hwcomposer (utente `system`) non li puo' scrivere; ogni cambio di
+luminosita' (l'attenuazione dello schermo prima dello spegnimento ne fa decine di fila) torna come errore del gruppo di
+comandi che contiene anche `presentOrValidate`; SurfaceFlinger scarta il fotogramma e ripete. Nessun rifiuto SELinux (le
+scritture sono permesse da `hal_graphics.te`, e `etichette sysfs 29/29`). Nella seconda sessione la stessa scrittura
+falliva una volta, lo stesso errore una volta, e passava inosservata. Le prove in QEMU non lo vedevano perche' una VM non ha
+una retroilluminazione (`HasBacklight()` falso, SurfaceFlinger non manda mai la luminosita').
+Correzioni: (1) `device/moduli/ueventd.rc`: regole sysfs per `/sys/class/backlight/*` (`brightness`, `bl_power` 0664
+system system), valide per qualunque retroilluminazione; (2) `patch-aosp/grafica/0005`: un errore di scrittura della
+retroilluminazione resta nel registro ma non diventa piu' un errore del comando, quindi non puo' fermare lo schermo
+nemmeno per un altro motivo. Prova in QEMU con una retroilluminazione finta (modulo `kernel/prova/backlight-finto/`):
+`prove/prova-retroilluminazione.sh`.
 
 ## Nessun dispositivo DRM (vkms)
 

@@ -1,0 +1,37 @@
+Patch 0005 - drm_hwcomposer: un errore di scrittura della retroilluminazione non blocca la composizione
+=====================================================================
+File toccati (external/drm_hwcomposer): hwc3/ComposerClient.cpp (ExecuteSetDisplayBrightness).
+
+Perche': sul Chuwi (terza sessione, 2026-12-03) l'immagine si fermava dopo pochi secondi, con
+SurfaceFlinger che scriveva 35 volte "presentOrValidate failed for display 0: BAD_PARAMETER" e
+drm_hwcomposer "Failed to set brightness to N at /sys/class/backlight/intel_backlight/brightness
+(13)" (EACCES: il file e' di root, 0644, e il compositore gira come utente system). Ogni errore di
+scrittura della luminosita' veniva riportato a SurfaceFlinger come errore (kBadParameter) del gruppo
+di comandi che contiene anche presentOrValidate: SurfaceFlinger scartava il fotogramma. La luminosita'
+cambia da sola (attenuazione dello schermo prima dello spegnimento), quindi lo schermo restava
+fermo e il tocco sembrava morto. Nei registri ogni presentOrValidate fallito segue di pochi
+millisecondi un "Failed to set brightness" (grafica/LEGGIMI.md, sezione "Retroilluminazione").
+La causa dei permessi si corregge con le regole di ueventd (device/moduli/ueventd.rc); questa
+patch evita che qualunque altro difetto della retroilluminazione (driver del kernel che rifiuta il
+valore, file non scrivibile) possa mai fermare lo schermo: l'errore resta nel registro
+(SysfsBacklightController lo scrive), ma non diventa un errore del comando.
+Per toglierla: patch-aosp/applica-patch.sh --componente grafica --togli
+
+diff --git a/external/drm_hwcomposer/hwc3/ComposerClient.cpp b/external/drm_hwcomposer/hwc3/ComposerClient.cpp
+--- a/external/drm_hwcomposer/hwc3/ComposerClient.cpp
++++ b/external/drm_hwcomposer/hwc3/ComposerClient.cpp
+@@ -1796,8 +1796,13 @@
+     return;
+   }
+ 
++  // CHUWI: una retroilluminazione che non si riesce a scrivere (permessi di sysfs, driver del
++  // kernel che rifiuta il valore) non deve far fallire l'intero gruppo di comandi: un errore qui
++  // arriva a SurfaceFlinger come errore di presentOrValidate (BAD_PARAMETER), che scarta il
++  // fotogramma, e ogni cambio di luminosita' (attenuazione prima dello spegnimento, cursore della
++  // luminosita') congela lo schermo. SetBrightness ha gia' scritto il motivo nel registro.
+   if (!display->SetBrightness(brightness.brightness)) {
+-    cmd_result_writer_->AddError(hwc3::Error::kBadParameter);
++    ALOGW("setDisplayBrightness: scrittura della retroilluminazione fallita, comandi proseguiti");
+   }
+ }
+ 

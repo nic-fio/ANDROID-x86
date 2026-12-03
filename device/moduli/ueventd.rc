@@ -5,3 +5,13 @@
 # Il ueventd.rc di sistema importa questo file (system/core/rootdir/ueventd.rc:1).
 # Nessun elenco di moduli legato a un modello: l'unico elenco è modules.alias, prodotto da depmod.
 modalias_handling enabled
+
+# Retroilluminazione (/sys/class/backlight/<nome>: intel_backlight, amdgpu_bl0, acpi_video0...): nel
+# kernel brightness e bl_power sono di root, 0644, e drm_hwcomposer (utente system) non puo' scriverli:
+# ogni cambio di luminosita' (anche l'attenuazione prima dello spegnimento) falliva con EACCES e, prima
+# di patch-aosp/grafica/0005, faceva scartare il fotogramma a SurfaceFlinger (presentOrValidate
+# BAD_PARAMETER, schermo fermo: Chuwi, terza sessione, 2026-12-03). Regole per nome di classe, valide
+# per ogni retroilluminazione di ogni macchina; ueventd le applica quando il dispositivo compare.
+# (L'etichetta SELinux sysfs_backlight la mette chuwi-gpu-scelta, grafica/scelta.)
+/sys/class/backlight/*   brightness   0664   system   system
+/sys/class/backlight/*   bl_power      0664   system   system
