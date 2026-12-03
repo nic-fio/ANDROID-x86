@@ -21,7 +21,8 @@ PARTI_EXT4=(chuwi-log=512)
 usage() {
     cat <<'EOS'
 uso: crea-immagine-live.sh <cartella dei prodotti> <immagine di uscita> [opzioni]
-Opzioni: --console-seriale (console=ttyS0, per le prove), --selinux enforcing|permissive (solo diagnosi), --cmdline TESTO (ripetibile),
+Opzioni: --console-seriale (console=ttyS0, per le prove), --mostra-tocchi (androidboot.chuwi.mostra_tocchi=1: show_touches e posizione del puntatore
+         accesi dopo l'avvio, solo build debuggable), --selinux enforcing|permissive (solo diagnosi), --cmdline TESTO (ripetibile),
          --timeout SEC, --titolo TESTO, --bootloader FILE (passate a crea-immagine.sh).
 La cartella dei prodotti e' out/target/product/<nome>/ (servono kernel, ramdisk.img,
 vendor_ramdisk.img, system/vendor/product/system_ext/system_dlkm.img, super_empty.img).
@@ -38,6 +39,7 @@ while [ $# -gt 0 ]; do
         -h | --help) usage; exit 0 ;;
         --selinux) selinux=$2; shift 2 ;;
         --console-seriale) extra+=(--cmdline console=ttyS0); shift ;;
+        --mostra-tocchi) extra+=(--cmdline androidboot.chuwi.mostra_tocchi=1); shift ;;
         --cmdline | --timeout | --titolo | --bootloader) passa+=("$1" "$2"); shift 2 ;;
         -*) echo "opzione sconosciuta: $1" >&2; exit 2 ;;
         *) if [ -z "$prodotti" ]; then prodotti=$1; elif [ -z "$uscita" ]; then uscita=$1; else echo "troppi parametri" >&2; exit 2; fi; shift ;;

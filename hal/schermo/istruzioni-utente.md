@@ -17,15 +17,16 @@ c'e') sul lato corto in alto.
 
 Se la home e' **capovolta** (sottosopra) oppure **coricata su un fianco**: non e' un guasto, e' la direzione
 di montaggio del pannello, che il sistema non puo' indovinare dai dati dichiarati. Scrivilo e ci pensiamo noi
-(lo schermo si corregge con un parametro all'avvio; il tocco richiede anche una modifica al file di
-configurazione del tocco e una ricompilazione).
+(il verso si corregge con la voce del Chuwi nel kernel o, per provare, con il parametro
+`androidboot.chuwi.rotazione=270` all'avvio; il tocco segue da solo l'immagine, senza altre modifiche).
 
 ## 2. Tocco ai quattro angoli e al centro
 
-Con il tablet orizzontale e la home dritta, abilita il puntatore del tocco: **Impostazioni, Sistema, Opzioni
-sviluppatore, "Mostra tocchi"** (acceso). Ogni volta che appoggi un dito compare un piccolo cerchio.
-Se le Opzioni sviluppatore non ci sono: Impostazioni, Informazioni sul tablet, tocca sette volte
-"Numero build".
+Con il tablet orizzontale e la home dritta serve il puntatore del tocco. Nelle immagini di prova e' gia'
+acceso (parametro `androidboot.chuwi.mostra_tocchi=1`, `crea-immagine-live.sh --mostra-tocchi`: oltre ai
+cerchi compare la barra con le coordinate in alto). Altrimenti: **Impostazioni, Sistema, Opzioni sviluppatore,
+"Mostra tocchi"** (acceso; se le Opzioni sviluppatore non ci sono: Informazioni sul tablet, sette tocchi su
+"Numero build"). Ogni volta che appoggi un dito compare un piccolo cerchio.
 
 Appoggia **un dito alla volta** e osserva dove compare il cerchio:
 

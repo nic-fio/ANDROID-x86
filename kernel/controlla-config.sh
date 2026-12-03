@@ -172,6 +172,10 @@ done
 for k in VIDEO_GC5035 VIDEO_GC8034 VIDEO_INTEL_IPU6 IPU_BRIDGE INTEL_SKL_INT3472 PINCTRL_ALDERLAKE; do
     verifica "CONFIG_$k" m "fotocamere: modulo"
 done
+# Banchi di prova di sensori e tocco (android.config, sezione 20): moduli.
+for k in IIO_SW_DEVICE IIO_SIMPLE_DUMMY TOUCHSCREEN_WACOM_I2C; do
+    verifica "CONFIG_$k" m "sensori e tocco: modulo"
+done
 # Moduli non compressi e senza obbligo di firma (decisione 6).
 verifica CONFIG_MODULES y "decisione 6"
 verifica CONFIG_MODULE_COMPRESS n "decisione 6: moduli non compressi"

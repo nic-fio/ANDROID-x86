@@ -55,7 +55,7 @@ fence_inaffidabile,sfocatura,pronto}` (`card` solo se c'e' una scheda). Init le 
 `ro.hardware.vulkan`, `ro.cpuvulkan.version` (4206592 = Vulkan 1.3 solo per `pastel`, 0 con una
 scheda), `ro.vendor.hwc.drm.present_fence_not_reliable` e `debug.sf.vsync_reactor_ignore_present_fences`
 (true solo per `pastel`), `ro.surface_flinger.supports_background_blur` (0 per `pastel`, 1 con una
-scheda: da verificare in 2.4) e `vendor.hwc.drm.device` (regola `on property:vendor.chuwi.gpu.card=*`, non scatta senza scheda).
+scheda: da verificare in 2.4) e `vendor.hwc.drm.device` (impostata in `on init` subito dopo la scelta della scheda, perche' il compositore la legge una volta sola alla partenza; la regola `on property:vendor.chuwi.gpu.card=*` resta per il secondo passaggio con vkms, non scatta senza scheda. Una regola sola `on property:` arrivava dopo la partenza del compositore, che senza la proprieta' usa `/dev/dri/card%` e si ferma al primo numero mancante: sul Chuwi card0 e' la scheda firmware, sparita, e i915 e' card1 -> compositore senza schermo; binario 2-J).
 Il frammento di prodotto dichiara Vulkan livello 1 / versione 1.3 / compute 0 (minimo comune dei
 quattro driver), `PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER`, `service.sf.prime_shader_cache=0`,
 `ro.surface_flinger.{has_HDR_display,has_wide_color_display,use_color_management,protected_contents}=false`

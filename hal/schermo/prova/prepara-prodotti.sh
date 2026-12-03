@@ -69,7 +69,11 @@ EOF
 fi
 
 echo "=== 2. nuova vendor.img (erofs) ==="
-FC=$(ls /media/CHUWI-ANDROID/aosp/out/target/product/chuwiandroid_x86_64/obj/ETC/file_contexts.bin_intermediates/file_contexts.bin 2>/dev/null || true)
+# etichette SELinux: file_contexts.bin accanto ai prodotti (se la copia dei prodotti lo contiene: e' quello della
+# loro stessa build), altrimenti quello dell'albero AOSP (solo se la build e' ferma e coincide con i prodotti)
+FC=""
+[ -f "$PRODOTTI/file_contexts.bin" ] && FC=$PRODOTTI/file_contexts.bin
+[ -n "$FC" ] || FC=$(ls /media/CHUWI-ANDROID/aosp/out/target/product/chuwiandroid_x86_64/obj/ETC/file_contexts.bin_intermediates/file_contexts.bin 2>/dev/null || true)
 if [ -n "$FC" ] && cp "$FC" "$LAV/file_contexts.bin" && "$HOSTBIN/mkfs.erofs" -zlz4hc -T 1230768000 --mount-point /vendor \
     --file-contexts "$LAV/file_contexts.bin" "$LAV/vendor.img" "$ALB" >"$LAV/mkfs.log" 2>&1; then
     echo "con le etichette SELinux di AOSP"

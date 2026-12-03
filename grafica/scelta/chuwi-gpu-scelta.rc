@@ -57,8 +57,21 @@ on init
 # vendor.chuwi.gpu.card esiste solo se c'e' almeno una scheda DRM: senza scheda questa regola
 # non scatta e non c'e' nessun setprop con valore vuoto. (vendor.hwc.drm.device non e' ro:
 # se la regola scattasse piu' volte non sarebbe un errore.)
+# Serve per il solo secondo passaggio (vkms, dopo init): nel primo passaggio la proprieta' e' gia'
+# impostata dalla regola "on init" qui sotto.
 on property:vendor.chuwi.gpu.card=*
     setprop vendor.hwc.drm.device ${vendor.chuwi.gpu.card}
+
+# Il compositore deve trovare la scheda scelta GIA' alla partenza. Una regola "on property:" non basta:
+# init la mette in coda dietro le azioni di late-init e la esegue anche secondi dopo (sul Chuwi
+# 2026-12-03: 2,8 s dopo l'impostazione della proprieta'), a volte dopo la partenza di
+# vendor.hwcomposer-3, che legge vendor.hwc.drm.device una volta sola all'avvio. Senza la proprieta'
+# usa il modello /dev/dri/card% e si ferma al primo numero che manca: sul Chuwi la scheda
+# firmware (simpledrm, card0) sparisce quando i915 prende il controllo e i915 e' card1, quindi non
+# trovava nulla ("No pipelines available. Creating null-display for headless mode"), Android partiva
+# senza schermo. Impostandola qui, subito dopo exec_start, e' pronta prima di qualunque servizio.
+on init
+    setprop vendor.hwc.drm.device ${vendor.chuwi.gpu.card:-}
 
 # Nessun dispositivo DRM (caso "d": nessun driver di scheda caricato e nessun framebuffer di
 # base): il servizio imposta senza_drm=1 e questa regola carica il modulo vkms (schermo virtuale,
