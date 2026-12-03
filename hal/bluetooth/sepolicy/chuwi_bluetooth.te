@@ -8,13 +8,8 @@ type chuwi_rfkill_device, dev_type;
 allow hal_bluetooth_default chuwi_rfkill_device:chr_file rw_file_perms;
 
 # modprobe (dominio vendor_modprobe di AOSP) che carica il modulo bluetooth all'avvio: tenta una
-# scrittura sul proprio portachiavi del kernel, che non serve (il modulo si carica comunque).
-dontaudit vendor_modprobe self:key write;
-
-# SystemUI gira come platform_app (non come systemui_app) e legge la proprieta' del Bluetooth LE Audio
-# persist.bluetooth.leaudio_dynamic_switcher.mode (bluetooth_lea_prop); senza permesso la lettura
-# fallisce a ogni apertura del pannello del volume.
-get_prop(platform_app, bluetooth_lea_prop)
+# scrittura sul proprio portachiavi del kernel (come fa init con init:key); il modulo si carica comunque.
+allow vendor_modprobe self:key write;
 
 # wait/chown/chmod di /dev/rfkill fatti dai comandi del file init del vendor (chuwi-bluetooth.rc),
 # che girano nel dominio vendor_init.

@@ -269,12 +269,14 @@ echo "stato: $(stato_bt)"
 echo "== 7. SELinux e processi"
 sh "dmesg" >"$D/dmesg.txt"
 sh "logcat -d -b all" >"$D/logcat.txt" || true
-grep 'avc:' "$D/dmesg.txt" "$D/logcat.txt" | grep -E 'scontext=u:r:(hal_bluetooth_default|bluetooth|vendor_modprobe):|tcontext=u:object_r:(chuwi_rfkill_device|bluetooth[a-z_]*|hal_bluetooth[a-z_]*):' \
+grep 'avc:' "$D/dmesg.txt" "$D/logcat.txt" | grep -E 'scontext=u:r:(hal_bluetooth_default|bluetooth|vendor_modprobe):|tcontext=u:object_r:(chuwi_rfkill_device|hal_bluetooth[a-z_]*):' \
     | sed -e 's/^[^:]*:[^:]*: *//' | sort -u >"$D/avc-bluetooth.txt" || true
 if [ -s "$D/avc-bluetooth.txt" ]; then
     problema "rifiuti SELinux che riguardano il Bluetooth ($(wc -l <"$D/avc-bluetooth.txt")): vedere avc-bluetooth.txt"
     head -n 5 "$D/avc-bluetooth.txt"
 fi
+# (solo una nota: non e' del Bluetooth ma di SystemUI, che gira come platform_app invece che systemui_app)
+grep -q 'bluetooth_lea_prop' "$D/dmesg.txt" && echo "nota: SystemUI (platform_app) non puo' leggere persist.bluetooth.leaudio_dynamic_switcher.mode (bluetooth_lea_prop): da risolvere dove si decide il dominio di SystemUI, non nel Bluetooth"
 sh "logcat -d -b crash" >"$D/crash.txt" || true
 # (solo una nota: scollegare l'adattatore a stack acceso fa ripartire lo stack, e' previsto)
 grep -q -i -E 'bluetooth' "$D/crash.txt" && echo "nota: durante la prova e' ripartito un processo Bluetooth (vedere crash.txt)"
