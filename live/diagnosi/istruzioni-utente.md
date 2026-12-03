@@ -25,8 +25,10 @@ oggi). In un'immagine "user" futura il servizio non parte e la diagnosi non c'è
 4. **Cosa vedere**: nulla di speciale sul tablet. Sul server, dopo pochi secondi, compare una
    cartella `/media/CHUWI-ANDROID/log/tablet/<data-ora>/` (una per ogni avvio del tablet) con
    i file `kmsg.log` (kernel e init), `logcat.log` (sistema, quando parte), `stato.log`
-   (istantanee ogni 15 secondi), `diag.log` (cosa fa la diagnosi: se vi trovi "dhcp bound" la
-   rete va, se vi trovi "riserva: montata" funziona anche la copia sulla chiavetta).
+   (istantanee ogni 15 secondi), `diag.log` (cosa fa la diagnosi, un passo per riga: "wake lock
+   chuwi-diag preso" = il tablet non va in sospensione; "rete: scheda USB ..." = il tablet ha
+   visto il telefono; "dhcp bound" = ha l'indirizzo; "il server ha accettato il primo blocco" = la
+   rete va; "riserva: montata" = funziona anche la copia sulla chiavetta).
    I file crescono finché il tablet è acceso, anche se la home non arriva.
 5. Se la rete non funziona (nessuna cartella dopo un minuto): i registri sono comunque sulla
    chiavetta, nella partizione `chuwi-log`, cartella con data e ora. Si leggono dal Debian del
@@ -37,6 +39,12 @@ oggi). In un'immagine "user" futura il servizio non parte e la diagnosi non c'è
 7. A fine prova, sul server: `ricevitore-diagnosi.sh --ferma`.
 
 ## Se qualcosa non va
+- In `diag.log` (sulla chiavetta, se la rete non va) le righe `all'avvio: usb ...` e
+  `rete: nessuna scheda di rete USB, vedo: ...` dicono cosa il tablet vede sulla porta USB. Se il
+  telefono non compare mai in quell'elenco, il tablet non lo vede: cavo o porta (provare l'altra
+  porta, o un cavo con i dati), non il tethering. Se compare ma senza scheda di rete, il tethering
+  USB non era acceso. Una riga `ATTENZIONE: ... s dall'istantanea precedente` vuol dire che il
+  tablet si e' fermato o e' andato in sospensione.
 - Il tablet non compare: controlla che il telefono abbia il tethering USB acceso e il Wi-Fi
   collegato, e che il ricevitore sul server sia in ascolto (`--stato`).
 - Se il server non è 192.168.0.2 o la porta 8765 è occupata, avvisa: l'indirizzo si cambia
