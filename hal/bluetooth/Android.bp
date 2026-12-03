@@ -1,0 +1,71 @@
+// Strumenti di PROVA del componente Bluetooth (binario 3-B). Nessuno dei due e' in PRODUCT_PACKAGES:
+// si costruiscono a parte con "m chuwi-bt-ponte-vhci ProvaBluetooth" e li usa prova-bluetooth.sh.
+// Vedi LEGGIMI.md. Attenzione (come per ProvaEsc): "m ProvaBluetooth" lascia una copia in
+// out/target/product/<nome>/system/app/ProvaBluetooth, da togliere prima di ricostruire l'immagine
+// (prova-bluetooth.sh --compila lo fa da sola).
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// HAL Bluetooth: derivato da hardware/interfaces/bluetooth/aidl/default di AOSP (vedi LEGGIMI.md,
+// sezione "HAL"). Prende il posto di android.hardware.bluetooth-service.default (overrides): stesso
+// nome di servizio init (vendor.bluetooth-default), stesso dominio SELinux (file_contexts di questa
+// cartella), stessa dichiarazione VINTF; file installato /vendor/bin/hw/android.hardware.bluetooth-service.chuwi.
+cc_binary {
+    name: "android.hardware.bluetooth-service.chuwi",
+    overrides: ["android.hardware.bluetooth-service.default"],
+    relative_install_path: "hw",
+    vendor: true,
+    init_rc: ["hal/chuwi-bluetooth-hal.rc"],
+    vintf_fragments: ["hal/chuwi-bluetooth-hal.xml"],
+    srcs: [
+        "hal/BluetoothHci.cpp",
+        "hal/net_bluetooth_mgmt.cpp",
+        "hal/service.cpp",
+    ],
+    local_include_dirs: ["hal"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+    ],
+    shared_libs: [
+        "android.hardware.bluetooth-V1-ndk",
+        "libbase",
+        "libbinder_ndk",
+        "libcutils",
+        "liblog",
+        "libutils",
+    ],
+    static_libs: [
+        "android.hardware.bluetooth.async",
+        "android.hardware.bluetooth.hci",
+        "libbluetooth_offload_hal",
+    ],
+}
+
+// Ponte tra /dev/vhci e un controller simulato fuori dal guest.
+cc_binary {
+    name: "chuwi-bt-ponte-vhci",
+    vendor: true,
+    srcs: ["prova/ponte_vhci.c"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+}
+
+// App che avvia una ricerca (classica e BLE) e scrive i risultati nel registro.
+android_test_helper_app {
+    name: "ProvaBluetooth",
+    srcs: ["prova/app/src/**/*.java"],
+    manifest: "prova/app/AndroidManifest.xml",
+    sdk_version: "current",
+    test_suites: ["general-tests"],
+    dex_preopt: {
+        enabled: false,
+    },
+    optimize: {
+        enabled: false,
+    },
+}

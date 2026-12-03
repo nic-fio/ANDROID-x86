@@ -1,0 +1,8 @@
+# HAL Bluetooth (binario 3-B): stesso servizio e stesse opzioni di quello di AOSP
+# (hardware/interfaces/bluetooth/aidl/default/bluetooth-service-default.rc), con il nostro eseguibile.
+service vendor.bluetooth-default /vendor/bin/hw/android.hardware.bluetooth-service.chuwi
+    class hal
+    capabilities BLOCK_SUSPEND NET_ADMIN SYS_NICE
+    user bluetooth
+    group bluetooth
+    task_profiles HighPerformance

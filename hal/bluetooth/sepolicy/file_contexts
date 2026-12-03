@@ -1,0 +1,5 @@
+# /dev/rfkill: blocco e sblocco della radio Bluetooth da parte dell'HAL (vedi chuwi-bluetooth.rc)
+/dev/rfkill   u:object_r:chuwi_rfkill_device:s0
+
+# Il nostro HAL (hal/): stesso dominio di quello di AOSP (android.hardware.bluetooth-service.default)
+/(vendor|system/vendor)/bin/hw/android\.hardware\.bluetooth-service\.chuwi   u:object_r:hal_bluetooth_default_exec:s0
