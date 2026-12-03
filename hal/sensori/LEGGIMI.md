@@ -86,7 +86,7 @@ riferimento del pannello sia il verso scelto per `R`. A tablet appoggiato i grez
 
 ## Proprieta' di correzione (senza ricompilare, senza riavviare)
 
-Su build userdebug/eng, con `adb root` (o dalla shell). Valgono dalla prossima accensione del sensore
+Su build userdebug/eng, da `adb root` (la shell normale non puo' scrivere proprieta' vendor: neverallow di AOSP). Valgono dalla prossima accensione del sensore
 (spegni/riaccendi la rotazione automatica, o `stop vendor.sensors-chuwi; start vendor.sensors-chuwi`).
 
 | Proprieta' | Valore | Effetto |
