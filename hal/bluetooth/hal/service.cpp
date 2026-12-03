@@ -25,6 +25,7 @@
 
 #include <android/binder_manager.h>
 #include <android/binder_process.h>
+#include <log/log.h>
 #include <unistd.h>
 
 #include "BluetoothHci.h"

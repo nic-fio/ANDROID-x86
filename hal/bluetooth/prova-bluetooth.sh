@@ -181,18 +181,18 @@ grep -q 'android.hardware.bluetooth_le' "$D/features.txt" || problema "manca la 
 # ("dumpsys -l" e non "service list": quest'ultimo interroga ogni servizio e subito dopo l'avvio si ferma a meta')
 sh "dumpsys -l" >"$D/servizi.txt"
 grep -q 'bluetooth_manager' "$D/servizi.txt" || problema "il servizio bluetooth_manager non esiste"
-sh "pidof android.hardware.bluetooth-service.default" | grep -q '[0-9]' || problema "il processo dell'HAL Bluetooth non gira"
+sh "pidof android.hardware.bluetooth-service.chuwi" | grep -q '[0-9]' || problema "il processo dell'HAL Bluetooth non gira"
 sh "lsmod" >"$D/lsmod-iniziale.txt"
 grep -q '^bluetooth ' "$D/lsmod-iniziale.txt" || problema "il modulo bluetooth non e' caricato all'avvio (senza, l'HAL fallisce e lo stack si riavvia di continuo)"
 
 echo "== 2. Senza adattatore"
 sh "cmd bluetooth_manager disable" >/dev/null || true
 sleep 3
-HAL0=$(pid_di android.hardware.bluetooth-service.default)
+HAL0=$(pid_di android.hardware.bluetooth-service.chuwi)
 sh "logcat -c" >/dev/null || true
 sh "cmd bluetooth_manager enable" >/dev/null || true
 sleep 25
-HAL1=$(pid_di android.hardware.bluetooth-service.default)
+HAL1=$(pid_di android.hardware.bluetooth-service.chuwi)
 echo "HAL: pid $HAL0 -> $HAL1; stato: $(stato_bt)"
 [ -n "$HAL1" ] && [ "$HAL0" = "$HAL1" ] || problema "senza adattatore l'HAL si e' fermato o riavviato (pid $HAL0 -> $HAL1)"
 sh "logcat -d -b crash" >"$D/crash-senza-adattatore.txt" || true
@@ -228,7 +228,8 @@ fi
 sh "dumpsys bluetooth_manager" >"$D/dumpsys-on.txt"
 ADDR=$(sed -n 's/^ *Address: *//p' "$D/dumpsys-on.txt" | head -n 1)
 echo "indirizzo: $ADDR"
-echo "$ADDR" | grep -q -E '^([0-9A-F]{2}:){5}[0-9A-F]{2}$' || problema "indirizzo dell'adattatore assente o non valido: '$ADDR'"
+# dumpsys nasconde i primi quattro byte dell'indirizzo (XX:XX:XX:XX:..): basta che ci sia un indirizzo
+echo "$ADDR" | grep -q -E '^([0-9A-FX]{2}:){5}[0-9A-FX]{2}$' || problema "indirizzo dell'adattatore assente o non valido: '$ADDR'"
 sh "ls /sys/class/bluetooth; dmesg | grep -i -E 'Bluetooth: hci0|hci0:' | tail -n 8" >"$D/kernel-hci.txt"
 
 echo "== 5. Ricerca"

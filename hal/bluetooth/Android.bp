@@ -8,17 +8,16 @@ package {
 }
 
 // HAL Bluetooth: derivato da hardware/interfaces/bluetooth/aidl/default di AOSP (vedi LEGGIMI.md,
-// sezione "HAL"). Prende il posto di android.hardware.bluetooth-service.default (overrides) con lo
-// stesso nome di file, servizio init, dominio SELinux e dichiarazione VINTF: nell'immagine il file e'
-// sempre /vendor/bin/hw/android.hardware.bluetooth-service.default.
+// sezione "HAL"). Prende il posto di android.hardware.bluetooth-service.default (overrides): stesso
+// nome di servizio init (vendor.bluetooth-default), stesso dominio SELinux (file_contexts di questa
+// cartella), stessa dichiarazione VINTF; file installato /vendor/bin/hw/android.hardware.bluetooth-service.chuwi.
 cc_binary {
     name: "android.hardware.bluetooth-service.chuwi",
-    stem: "android.hardware.bluetooth-service.default",
     overrides: ["android.hardware.bluetooth-service.default"],
     relative_install_path: "hw",
     vendor: true,
-    init_rc: ["hal/bluetooth-service-default.rc"],
-    vintf_fragments: ["hal/bluetooth-service-default.xml"],
+    init_rc: ["hal/chuwi-bluetooth-hal.rc"],
+    vintf_fragments: ["hal/chuwi-bluetooth-hal.xml"],
     srcs: [
         "hal/BluetoothHci.cpp",
         "hal/net_bluetooth_mgmt.cpp",
