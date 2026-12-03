@@ -154,16 +154,21 @@ nota "   servizio $(sh_g "pidof $SERVIZIO") ok; HAL: $(grep -c . "$REG.sensorser
 # Riavvia l'HAL e il framework e aspetta che dumpsys sensorservice elenchi un sensore col nome dato
 # ($1, espressione per grep -i).
 riavvia_hal_e_attendi() {
-    local nome=$1 trovato=0
+    local nome=$1 trovato=0 vecchio nuovo
     # sensorservice (dentro system_server) legge l'elenco dei sensori una volta sola, quando si collega
     # all'HAL: dopo un riavvio dell'HAL serve riavviare il framework (zygote). Qui adb resta in piedi.
+    vecchio=$(sh_g 'pidof system_server')
     sh_g "stop $RC_SERVIZIO; start $RC_SERVIZIO; sleep 1; setprop ctl.restart zygote" >/dev/null
-    sleep 20
+    for _ in $(seq 1 60); do   # aspetta il nuovo system_server
+        sleep 3
+        nuovo=$(sh_g 'pidof system_server')
+        [ -n "$nuovo" ] && [ "$nuovo" != "$vecchio" ] && break
+    done
     for _ in $(seq 1 60); do
         sh_g 'dumpsys sensorservice' | grep -q 'devInitCheck' && break
         sleep 3
     done
-    for _ in $(seq 1 10); do
+    for _ in $(seq 1 15); do
         if sh_g 'dumpsys sensorservice' | grep -qi "$nome"; then trovato=1; break; fi
         sleep 2
     done
