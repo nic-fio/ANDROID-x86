@@ -95,16 +95,16 @@ Check finale: ☑ completezza · ☑ ripetizione (con una riserva, vedi registro
 
 Check finale: ☑ completezza · ☑ ripetizione (con riserve, vedi registro) · ☑ regressione · ☑ chiusura — **capitolo chiuso il 2026-11-29**
 
-**Capitolo 2 — Live su chiavetta, primo avvio sul Chuwi** — validate 1 su 6
+**Capitolo 2 — Live su chiavetta, primo avvio sul Chuwi** — validate 4 su 6
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
 | 2.1 Immagine live | 2-A, 2-B, 2-F | ☑ | ☑ | ☑ |
-| 2.2 Canale di diagnosi | 2-C | ☑ | ☑ | ☐ |
-| 2.3 Primo avvio sul Chuwi | 2-D | ☑ | ☑ | ☐ |
-| 2.4 Grafica sul Chuwi | 2-G, 2-H | ☑ | ☑ | ☐ |
-| 2.5 Tocco e schermo | 2-E | ☑ | ☑ | ☐ |
-| 2.6 Disco intatto sul tablet | 2-F | — | — | ☐ |
+| 2.2 Canale di diagnosi | 2-C | ☑ | ☑ | ☑ |
+| 2.3 Primo avvio sul Chuwi | 2-D | ☑ | ☑ | ☑ |
+| 2.4 Grafica sul Chuwi | 2-G, 2-H | ☑ | ☑ | ☑ |
+| 2.5 Tocco e schermo | 2-E, 2-J | ☑ | ☑ | ☐ (manca la prova formale: quattro angoli, più dita) |
+| 2.6 Disco intatto sul tablet | 2-F | — | — | ☐ (manca il controllo formale da Debian) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
@@ -112,24 +112,24 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
-| 3.1 Wi-Fi | 3-A | ☐ | ☐ | ☐ |
-| 3.2 Bluetooth | 3-B | ☐ | ☐ | ☐ |
-| 3.3 Audio | 3-C | ☐ | ☐ | ☐ |
-| 3.4 Sensori e rotazione | 3-D | ☐ | ☐ | ☐ |
-| 3.5 Batteria, luminosità, tasti | 3-E | ☐ | ☐ | ☐ |
+| 3.1 Wi-Fi | 3-A | ☑ | ☑ | ☐ (stabilità in corso: tablet-11) |
+| 3.2 Bluetooth | 3-B | ☑ | ☑ | ☐ (mancano le cuffie Bluetooth) |
+| 3.3 Audio | 3-C | ☐ (3.3-a altoparlanti ☑; microfono in corso, binario M) | ☐ (3.3-a ☑) | ☐ |
+| 3.4 Sensori e rotazione | 3-D | ☑ | ☑ | ☐ (rotazione a posto; manca il confronto dell'elenco dei sensori) |
+| 3.5 Batteria, luminosità, tasti | 3-E | ☑ | ☑ | ☐ (mancano alimentatore e tasto di accensione) |
 | 3.6 Sospensione e spegnimento | 3-F | ☐ | ☐ | ☐ |
-| 3.7 Collegamenti esterni | 3-G | ☐ | ☐ | ☐ |
+| 3.7 Collegamenti esterni | 3-G | ☑ | ☑ | ☐ (manca la chiavetta USB sul tablet) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
-**Capitolo 4 — Browser e app** — validate 1 su 6
+**Capitolo 4 — Browser e app** — validate 0 su 6
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
-| 4.1 Chromium | 4-A (anticipabile) | ☑ | ☐ | ☐ |
-| 4.2 WebView di sistema | 4-B | ☐ | ☐ | ☐ |
-| 4.3 App di base | 4-C | ☐ | ☐ | ☐ |
-| 4.4 Maschera di primo avvio | 4-D (anticipabile) | ☑ | ☐ | ☐ |
+| 4.1 Chromium | 4-A (anticipato) | ☑ | ☑ | ☐ (manca la tastiera a schermo, binario T, e la procedura di aggiornamento) |
+| 4.2 WebView di sistema | 4-B (anticipato) | ☑ | ☑ | ☐ |
+| 4.3 App di base | 4-C | ☐ (tastiera a schermo in corso, binario T) | ☐ | ☐ |
+| 4.4 Maschera di primo avvio | 4-D (anticipato) | ☑ | ☑ | ☐ (spenta nella live) |
 | 4.5 Finestre automatiche | 4-E | ☐ | ☐ | ☐ |
 | 4.6 Altre app ad hoc | 4-F (anticipabili) | ☐ | ☐ | ☐ |
 
@@ -147,7 +147,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
-**Capitolo 6 — Chiusura della live** — validate 1 su 6
+**Capitolo 6 — Chiusura della live** — validate 0 su 6
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
@@ -904,6 +904,12 @@ Quattro binari insieme.
 | Gate di binario 2-I (diagnosi) | 2026-12-03 | SI | il telefono non era collegato (nessun dispositivo USB di rete nei registri); aggiunti wake lock e righe per ogni passo; `prova-diagnosi.sh` A, B, C, D (USB tardiva) SI: `log/2-I-prova-finale3.out` |
 | Gate di binario 2-H (gralloc0 di minigbm, strada B) | 2026-12-03 | SI | banco Intel `BANCO INTEL: SI` (`log/prova-banco-intel-2026-12-03-090818/`, Mesa "Using gralloc0 CrOS API", home in `prove/2-H-home-banco-intel.png`); `CHECK CAPITOLO 1: SI` (`log/check-capitolo-1-2026-12-03-0909.log`); RX 6800 `SCHEDA VERA: SI`, 0% fotogrammi oltre 16,7 ms (`log/prova-scheda-vera-2026-12-03-094851`); restano rifiuti SELinux non fatali da chiudere prima del tablet |
 | Immagine tablet-5 (prima della seconda sessione) | 2026-12-03 | SI | con le regole SELinux per `chuwi_gpu_scelta` (45ee54c); `BANCO INTEL: SI` (`log/banco-intel-tablet5.out`), `LIVE DIAGNOSI: SI` (`log/live-diag-tablet5.out`); `check-capitolo-1-2026-12-03-1035.log` 16/17 SI, NO saltuario su 1.5-simpledrm (screenrecord, file vuoto), ripetuta due volte da sola: SI e SI (`log/simpledrm-ripetizione-1.log`, `-2.log`, 149 e 147 fotogrammi); sha256 `8345a077…27fd` |
+| **2.2 Canale di diagnosi, gate** | 2026-12-03 | **superato** | registri completi di avvii sul tablet letti dalla partizione `chuwi-log` della chiavetta anche senza home (prima sessione, schermo nero: causa CCS trovata nei registri); copie in `log/tablet/` sul server (`2026-12-03-chiavetta`, `sessione-2…5-chiavetta`). Il tethering USB non è stato usato (telefono non collegato): resta la riserva, che è bastata. Spunta messa il 2026-12-04, in ritardo |
+| **2.3 Primo avvio sul Chuwi, gate** | 2026-12-03 | **superato** | home raggiunta (seconda sessione con la voce "dalla chiavetta", quarta con l'avvio normale); registri archiviati in `log/tablet/`; correzioni tutte generiche e rivedute dalla sessione principale (minigbm, retroilluminazione via ueventd, softdep, quirk del pannello nel kernel dichiarata). Spunta in ritardo |
+| **2.4 Grafica sul Chuwi, gate** | 2026-12-03 | **superato** | quarta sessione: `vendor.chuwi.gpu.card=/dev/dri/card1`, nessuna `ATTENZIONE: GRAFICA SOFTWARE`, nessun `BAD_PARAMETER` (`log/tablet/sessione-4-chiavetta/`); l'utente conferma la fluidità (quarta sessione) e il video 1440p fluido in Chromium (settima). Spunta in ritardo |
+| Gate di binario 3-A, 3-B, 3-D, 2-J (Wi-Fi, Bluetooth, sensori, schermo e tocco) | 2026-12-03 | SI | rivisti dalla sessione principale e uniti a `main`; build `log/compila-2026-12-03-1638.log`; `WIFI`, `BLUETOOTH`, `SENSORI`, `SCHERMO`, `LIVE SCHERMO`, `CHECK CAPITOLO 1` a SI (`log/check-capitolo-1-2026-12-03-1751.log`); poi softdep Wi-Fi (`SOFTDEP: SI`), profili Bluetooth (controllo 8), conversione dei sensori (`log/prova-sensori-2026-12-04-133450.log*`) |
+| Gate di binario 3-C parziale (3.3-a altoparlanti), 3-E, 3-G, 4-A, 4-B, 4-D | 2026-12-04 | SI | rivisti dalla sessione principale e uniti a `main`; `AUDIO`, `ALIMENTAZIONE`, `USB` (`log/prova-usb-2026-12-04-150021`), `BROWSER`, `PRIMO AVVIO` a SI; chiavetta `tablet-10` (`log/prepara-tablet-2026-12-04-1518.log`) |
+| Prove sul tablet dei capitoli 3 e 4, parziali (non chiudono le fasi) | 2026-12-04 | in corso | sesta-ottava sessione, esito riferito dall'utente: Bluetooth tastiera e mouse, rotazione nei versi giusti, altoparlanti e volume, luminosità, percentuale della batteria, Chromium con video e audio, VLC a posto; Wi-Fi instabile poi molto migliorato (misura A/B/C, punto di ripresa); difetti aperti: tastiera a schermo, microfono, fotocamere. Mancanti per i gate: elencati nel tabellone accanto a ogni fase |
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-29 — apertura del capitolo 2, fasi e gate riletti e confermati dall'utente senza ritocchi; precisata la 2.2: canale di diagnosi = tethering USB del telefono, più registri sulla chiavetta.
