@@ -1,0 +1,11 @@
+# Scatola nera (binario S). Il servizio chuwi_nera (init.scatola-nera.rc) gira nel dominio "su", come il canale di
+# diagnosi: esiste solo nelle build userdebug/eng, e' permissive ed e' esente dai neverallow che un dominio vendor
+# normale non potrebbe rispettare (leggere kmsg e logcat, montare una partizione, leggere i dati dell'app).
+# Resta solo l'etichetta dei file in /dev/chuwi-nera e della partizione montata (context=chuwi_nera_file).
+# dev_type: l'etichetta si applica a un percorso sotto /dev (richiesto da sepolicy_dev_type_test).
+type chuwi_nera_file, file_type, dev_type;
+# La partizione si monta con context=chuwi_nera_file: il tipo deve potersi associare al proprio file system.
+allow chuwi_nera_file chuwi_nera_file:filesystem associate;
+
+# installd misura le quote dei file system montati e prova anche questa: la misura non serve, fallire e' innocuo.
+dontaudit installd chuwi_nera_file:filesystem quotaget;

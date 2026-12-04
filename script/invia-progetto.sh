@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Passo unico dalla copia git (tablet) al server: invia i file tracciati di device/, grafica/, avvio/,
-# patch-aosp/, script/, kernel/, app/prova-esc, app/vlc, app/browser e app/primo-avvio alla copia del progetto sul server
+# patch-aosp/, script/, kernel/, app/prova-esc, app/vlc, app/browser, app/primo-avvio e app/scatola-nera alla copia del progetto sul server
 # (/media/CHUWI-ANDROID/progetto, con rsync --delete sul server per ogni cartella: i file tolti da git spariscono)
 # e poi lancia sul server sincronizza.sh, che porta la copia del progetto nelle posizioni da cui si
 # lanciano script e build (aosp/..., script/, kernel/, dopo-riavvio.sh). Da lanciare sul tablet (o dove
@@ -11,9 +11,10 @@ SERVER=${CHUWI_SERVER:-nicfio@192.168.0.2}
 DEST=/media/CHUWI-ANDROID/progetto
 # Cartelle inviate. NON si inviano (non servono al server): analisi/, prove/ (schermate) e i documenti.
 # app/browser si invia dal 2026-12-04 (i suoi APK stanno in prebuilt/, fuori da git); app/primo-avvio dal
-# 2026-12-04 (compilato e provato; entra nell'immagine solo con CHUWI_PRIMO_AVVIO=1, vedi il suo frammento).
+# 2026-12-04 (compilato e provato; entra nell'immagine solo con CHUWI_PRIMO_AVVIO=1, vedi il suo frammento);
+# app/scatola-nera dal 2026-12-04 (scatola nera delle chiavette di sviluppo, vedi il suo LEGGIMI.md).
 CARTELLE=(device grafica avvio patch-aosp script kernel live hal)
-APP=(prova-esc vlc browser primo-avvio)
+APP=(prova-esc vlc browser primo-avvio scatola-nera)
 
 usage() {
     cat <<'EOF'
@@ -21,7 +22,7 @@ uso: invia-progetto.sh [--prova] [--senza-sincronizza] [--tutto]
      invia-progetto.sh --help
 
 Invia al server (nicfio@192.168.0.2, variabile CHUWI_SERVER per cambiarlo) i file TRACCIATI da git delle
-cartelle device/ grafica/ avvio/ patch-aosp/ script/ kernel/, app/prova-esc, app/vlc, app/browser e app/primo-avvio, nella copia del progetto
+cartelle device/ grafica/ avvio/ patch-aosp/ script/ kernel/, app/prova-esc, app/vlc, app/browser, app/primo-avvio e app/scatola-nera, nella copia del progetto
 /media/CHUWI-ANDROID/progetto (rsync --delete per cartella), scrive progetto/.versione (commit e se c'erano
 modifiche non committate) e lancia sincronizza.sh sul server: copia nelle posizioni in uso (sorgenti AOSP,
 script/, kernel/, dopo-riavvio.sh; NON src/, out/, esterni/ del kernel).

@@ -1,0 +1,11 @@
+// Overlay di SystemUI (RRO statico nella partizione vendor): il riquadro "Segnalibro" della scatola nera fra quelli
+// visibili per predefinito nelle impostazioni rapide. Vedi res/values/config.xml.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+runtime_resource_overlay {
+    name: "chuwi_overlay_scatola_nera_qs",
+    soc_specific: true,
+    sdk_version: "current",
+}

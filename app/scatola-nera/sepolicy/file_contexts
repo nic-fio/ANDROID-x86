@@ -1,0 +1,2 @@
+# Scatola nera (binario S): cartella in RAM e punto di montaggio della partizione chuwi-log.
+/dev/chuwi-nera(/.*)?               u:object_r:chuwi_nera_file:s0

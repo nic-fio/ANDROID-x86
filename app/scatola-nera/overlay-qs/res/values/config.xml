@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Riquadri predefiniti delle impostazioni rapide di SystemUI (Android 17: QSHost sceglie la prima lista, o la
+         seconda con il riquadro internet separato, secondo un flag): le due liste di AOSP, identiche, piu' il
+         riquadro Segnalibro della scatola nera (servizio SegnalibroTile dell'app ScatolaNeraSegnalibro) in fondo.
+         Valgono solo finche' l'utente non ha ancora scelto i propri riquadri (impostazione sysui_qs_tiles):
+         sulla live e' sempre cosi'. Se la lista di AOSP cambia, aggiornare queste due. -->
+    <string name="quick_settings_tiles_default" translatable="false">
+        internet,bt,dnd,cast,flashlight,airplane,rotation,wallet,alarm,controls,screenrecord,battery,custom(org.chuwiandroid.scatolanera/org.chuwiandroid.scatolanera.SegnalibroTile)
+    </string>
+    <string name="quick_settings_tiles_default_split" translatable="false">
+        wifi,bt,cell,cast,dnd,wallet,airplane,rotation,flashlight,battery,alarm,controls,screenrecord,custom(org.chuwiandroid.scatolanera/org.chuwiandroid.scatolanera.SegnalibroTile)
+    </string>
+</resources>

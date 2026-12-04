@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+     package="org.chuwiandroid.scatolanera">
+
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
+
+    <!-- Registra 10 s dal microfono (sorgente MIC) quando si tocca il riquadro; concesso per predefinito
+         (default-permissions-org.chuwiandroid.scatolanera.xml). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@drawable/ic_segnalibro"
+        android:allowBackup="false">
+
+        <!-- Riquadro delle impostazioni rapide: al tocco apre SegnalibroActivity. -->
+        <service android:name=".SegnalibroTile"
+             android:exported="true"
+             android:label="@string/tile_label"
+             android:icon="@drawable/ic_segnalibro"
+             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+        </service>
+
+        <!-- Il segnalibro vero e proprio; compare anche fra le app (ripiego se il riquadro non si vede). -->
+        <activity android:name=".SegnalibroActivity"
+             android:exported="true"
+             android:label="@string/app_name"
+             android:launchMode="singleTask"
+             android:excludeFromRecents="true"
+             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
+             android:showWhenLocked="true"
+             android:turnScreenOn="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

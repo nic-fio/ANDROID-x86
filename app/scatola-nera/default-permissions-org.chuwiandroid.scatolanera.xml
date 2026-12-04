@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Permessi concessi per predefinito all'app del segnalibro della scatola nera: il microfono (registra 10 s
+  ~ con AudioRecord al tocco del riquadro). Concessi gia' al primo avvio, senza finestra di richiesta.
+  -->
+<exceptions>
+    <exception package="org.chuwiandroid.scatolanera">
+        <permission name="android.permission.RECORD_AUDIO" fixed="false"/>
+    </exception>
+</exceptions>

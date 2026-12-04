@@ -1,0 +1,26 @@
+// Scatola nera (binario S): app del segnalibro (riquadro nelle impostazioni rapide + attivita' che registra 10 s dal
+// microfono con AudioRecord) e permesso del microfono concesso per predefinito. Vedi LEGGIMI.md.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_app {
+    name: "ScatolaNeraSegnalibro",
+    srcs: ["src/**/*.java"],
+    sdk_version: "current",
+    system_ext_specific: true,
+    privileged: true,
+    optimize: {
+        enabled: false,
+    },
+}
+
+// Permesso del microfono concesso per predefinito (DefaultPermissionGrantPolicy legge etc/default-permissions
+// anche in system_ext).
+prebuilt_etc {
+    name: "default_permissions_org.chuwiandroid.scatolanera",
+    system_ext_specific: true,
+    sub_dir: "default-permissions",
+    src: "default-permissions-org.chuwiandroid.scatolanera.xml",
+    filename_from_src: true,
+}

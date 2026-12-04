@@ -1,0 +1,19 @@
+# CHUWI-ANDROID - scatola nera (binario S). Il servizio parte solo se la build l'ha accesa
+# (ro.vendor.chuwi.scatola_nera=1, variabile di prodotto CHUWI_SCATOLA_NERA) e lo script esce subito se la
+# riga di comando del kernel ha chuwi.scatola_nera=0: vedi chuwi-scatola-nera.sh e LEGGIMI.md.
+
+on init && property:ro.vendor.chuwi.scatola_nera=1
+    # Cartella in RAM per i flussi e punto di montaggio della partizione chuwi-log (etichette: sepolicy/file_contexts).
+    mkdir /dev/chuwi-nera 0700 root root
+    mkdir /dev/chuwi-nera/log 0700 root root
+    start chuwi_nera
+
+# Tramite la shell di sistema: init non puo' eseguire direttamente un file vendor in un altro dominio.
+service chuwi_nera /system/bin/sh /vendor/bin/chuwi-scatola-nera.sh
+    class core
+    user root
+    group root
+    # Dominio "su": solo nelle build userdebug/eng (come la diagnosi); in una build "user" il servizio non c'e'.
+    seclabel u:r:su:s0
+    oneshot
+    disabled
