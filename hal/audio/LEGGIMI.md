@@ -99,8 +99,8 @@ trovate in QEMU con una scheda HDA virtuale (intel-hda + hda-duplex, stessa fami
    (nel dump del codec `Amp-In vals: [0x80 0x80]`, bit 7 = muto), e i potenziamenti del microfono a zero. Anche con
    il flusso aperto il suono sarebbe silenzio. Il servizio `chuwi-audio-volumi` ora imposta, per nome e tipo:
    `[<x>] Capture Switch` -> acceso; `[<x>] Capture Volume` -> 75% (`LIVELLO_REGISTRAZIONE`);
-   `<x Mic> Boost Volume` ("Internal Mic Boost", "Mic Boost", ...) -> 66% (`LIVELLO_MIC_BOOST`, sulla scala
-   0/10/20/30 dB del Realtek e' +20 dB); un selettore `Input Source` / `Capture Source`, se c'e', sulla voce
+   `<x Mic> Boost Volume` ("Internal Mic Boost", "Mic Boost", ...) -> 0% (`LIVELLO_MIC_BOOST`: sul Chuwi,
+   microfono digitale del Realtek, +20 dB saturavano e davano solo crepitii; prova del 2026-12-04); un selettore `Input Source` / `Capture Source`, se c'e', sulla voce
    "Internal Mic" (altrimenti la prima che contiene "Mic"). Non tocca `Mic Playback ...`. Esito per scheda nella
    proprieta' `vendor.chuwi.audio.ingresso` (`<scheda>:<scritti>/<confermati>`). Nessuna regola SELinux nuova
    (stessi nodi `/dev/snd/controlC*` e stessa proprieta').

@@ -49,7 +49,7 @@
 #define LIVELLO_DIGITALE 100 /* Master, PCM: volumi "digitali", al massimo */
 #define LIVELLO_USCITA 90    /* Speaker, Headphone, ...: un poco sotto il massimo dell'amplificatore */
 #define LIVELLO_REGISTRAZIONE 75 /* Capture Volume: margine prima di saturare */
-#define LIVELLO_MIC_BOOST 66     /* "Mic Boost": su scala 0/10/20/30 dB e' +20 dB; da ritoccare dopo la prova sul tablet */
+#define LIVELLO_MIC_BOOST 0      /* "Mic Boost" a zero: sul Chuwi (microfono digitale) +20 dB saturano, solo crepitii (prova del 2026-12-04) */
 
 struct radice {
     const char *nome;
