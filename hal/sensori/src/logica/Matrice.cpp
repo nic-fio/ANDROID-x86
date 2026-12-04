@@ -26,6 +26,15 @@ bool Matrice::analizza(const std::string& testo, Matrice* fuori) {
     return true;
 }
 
+Matrice Matrice::daLinuxAdAndroid() {
+    // Linux (Windows-like): tablet dritto -> y = -g, ruotato in senso orario -> x = +g.
+    // Android: dritto -> y = +g, ruotato in senso orario -> x = -g. z (fuori dallo schermo) uguale.
+    Matrice c;
+    c.m[0][0] = -1;
+    c.m[1][1] = -1;
+    return c;
+}
+
 Matrice Matrice::daPannelloANaturale(int gradi) {
     // DRM "panel orientation": RIGHT_UP = "il lato destro del pannello coincide col lato alto della
     // scocca" (drm_connector.h); drm_hwcomposer lo traduce in ROT_90 = installOrientation 90. Dunque

@@ -293,8 +293,15 @@ Matrice matriceFinale(const SensoreDescr& s, const Proprieta& prop, int rotazion
                 orig = std::string("proprieta' ") + kPropMatrice;
             }
         }
-        m = Matrice::daPannelloANaturale(rotazione).per(mont);
-        desc = "montaggio: " + orig + "; rotazione schermo " + std::to_string(rotazione);
+        // Accelerometro e giroscopio IIO veri: la matrice di montaggio (hwdb, kernel, proprieta', identita')
+        // e' nella convenzione di Linux/systemd; prima di ruotare per il pannello si passa a quella di Android.
+        // Luce e sensori simulati (gia' nel riferimento del pannello, convenzione Android) non si convertono.
+        const bool daConvertire = !s.simulato && s.tipo != Tipo::Luce;
+        m = Matrice::daPannelloANaturale(rotazione);
+        if (daConvertire) m = m.per(Matrice::daLinuxAdAndroid());
+        m = m.per(mont);
+        desc = "montaggio: " + orig + (daConvertire ? " (convenzione Linux -> Android)" : "") + "; rotazione schermo " +
+               std::to_string(rotazione);
     }
     const std::string extra = prop.leggi(kPropCorrezione, "0");
     if (extra == "90" || extra == "180" || extra == "270") {

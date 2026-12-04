@@ -22,6 +22,10 @@ struct Matrice {
     // dispositivo, per un pannello installato ruotato di `gradi` (0, 90, 180, 270: stessi valori di
     // installOrientation / ro.surface_flinger.primary_display_orientation). Ragionamento nel LEGGIMI.
     static Matrice daPannelloANaturale(int gradi);
+    // Conversione dalla convenzione degli assi di Linux (systemd / iio-sensor-proxy: "normale" = accel_y < 0,
+    // "left-up" = accel_x > 0) a quella di Android (dritto = y = +g): rotazione di 180 gradi attorno a z,
+    // diag(-1, -1, 1). Va applicata dopo la matrice di montaggio dei sensori IIO veri. Ragionamento nel LEGGIMI.
+    static Matrice daLinuxAdAndroid();
 
     Vec3 applica(const Vec3& v) const;
     Matrice per(const Matrice& b) const;  // this * b: prima b, poi this

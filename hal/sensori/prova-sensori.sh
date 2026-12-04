@@ -259,15 +259,18 @@ iio_raw 229 -305 3857   # i valori letti sul tablet appoggiato
 sh_g "setprop debug.chuwi.sensori.prova_attiva 0; setprop persist.vendor.chuwi.sensori.schermo 90" >/dev/null
 if riavvia_hal_e_attendi 'IIO da217 Accelerometer'; then
     nota "   dumpsys sensorservice elenca: $(sh_g 'dumpsys sensorservice' | grep -i 'IIO da217 Accelerometer' | head -n 1 | sed 's/^ *//')"
-    # Accende il sensore (rotazione automatica) e controlla la matrice totale: con il pannello a 90 e' l'identita'.
+    # Accende il sensore (rotazione automatica) e controlla la matrice totale: con il pannello a 90 R(90) * M e'
+    # l'identita' e resta la conversione Linux -> Android, diag(-1, -1, 1).
     riaccendi
     sh_g 'logcat -d -s chuwi-sensori' >"$REG.hal-iio" || true
     grep -q 'montaggio: hwdb (sensor:modalias:acpi:NSA2513:NSA2513::dmi:.*pnHi10X1' "$REG.hal-iio" || errori+=("la voce hwdb del Hi10 X1 non e' stata usata (vedere $REG.hal-iio)")
     ml=$(grep 'matrice totale' "$REG.hal-iio" | tail -n 1 || true)
     nota "   ${ml#*: }"
-    echo "$ml" | grep -q 'matrice totale \[1, 0, 0; 0, 1, 0; 0, 0, 1\]' || errori+=("con pannello 90 la matrice totale del Chuwi doveva essere l'identita'")
-    # Inclinazione (pannello 90: naturale = grezzo): valori grezzi -> rotazione attesa del display.
-    for caso in "0 4096 0:0:dritto" "4096 0 0:1:x positivo" "0 4096 0:0:dritto di nuovo" "-4096 0 0:3:x negativo" "0 -4096 0:2:capovolto"; do
+    echo "$ml" | grep -q 'matrice totale \[-1, 0, 0; 0, -1, 0; 0, 0, 1\]' || errori+=("con pannello 90 la matrice totale del Chuwi doveva essere diag(-1, -1, 1)")
+    # Inclinazione (pannello 90: naturale = -x, -y, z del grezzo): valori grezzi -> rotazione attesa del display.
+    # Sono le misure fatte sul Chuwi vero (Debian, scala 0,002395): dritto y = -g; girato in senso orario x = +g
+    # (Android: ROTATION_270 = 3); poi y = +g (capovolto); poi x = -g (girato in senso antiorario, ROTATION_90 = 1).
+    for caso in "0 -4000 0:0:dritto (misura Chuwi)" "4000 0 0:3:girato in senso orario (misura Chuwi)" "0 -4000 0:0:dritto di nuovo" "0 3400 0:2:capovolto (misura Chuwi)" "-3500 0 0:1:girato in senso antiorario (misura Chuwi)"; do
         v=${caso%%:*}; resto=${caso#*:}; att=${resto%%:*}; nome=${resto#*:}
         iio_raw $v
         r=""
@@ -275,13 +278,13 @@ if riavvia_hal_e_attendi 'IIO da217 Accelerometer'; then
         nota "   sensore finto, raw ($v), pannello 90: rotazione display = $r (attesa $att, $nome)"
         [ "$r" = "$att" ] || errori+=("IIO finto, $nome: rotazione $r, attesa $att")
     done
-    # Senza forzare il pannello (QEMU: DRM dichiara 0): totale = matrice di systemd; raw (-4096,0,0) -> naturale (0,g,0).
+    # Senza forzare il pannello (QEMU: DRM dichiara 0): totale = diag(-1,-1,1) * matrice di systemd; raw (4096,0,0) -> naturale (0,g,0).
     sh_g "setprop persist.vendor.chuwi.sensori.schermo auto" >/dev/null
     riaccendi
-    iio_raw -4096 0 0
+    iio_raw 4096 0 0
     r=""
     for _ in $(seq 1 12); do sleep 1; r=$(rotazione); [ "$r" = 0 ] && break; done
-    nota "   pannello 'auto' (DRM: normale), raw (-4096 0 0): rotazione display = $r (attesa 0); $(sh_g 'logcat -d -s chuwi-sensori' | grep 'matrice totale' | tail -n 1 | sed 's/.*matrice totale/matrice totale/')"
+    nota "   pannello 'auto' (DRM: normale), raw (4096 0 0): rotazione display = $r (attesa 0); $(sh_g 'logcat -d -s chuwi-sensori' | grep 'matrice totale' | tail -n 1 | sed 's/.*matrice totale/matrice totale/')"
     [ "$r" = 0 ] || errori+=("IIO finto, pannello auto: rotazione $r, attesa 0")
     # Giroscopio e luce (HID sensor hub): provati dalla logica (prova/logica.sh), non qui.
 else

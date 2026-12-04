@@ -65,7 +65,8 @@ int rotazioneSchermo(const Proprieta& prop, const std::function<int()>& daDrm, s
 
 // Matrice totale sensore -> riferimento NATURALE del dispositivo (quello di Android), per un sensore
 // trovato da trovaSensori. Ordine: kPropMatriceFinale; altrimenti
-// daPannelloANaturale(rotazione) * (kPropMatrice oppure s.montaggio). Per i sensori simulati il
+// daPannelloANaturale(rotazione) * C * (kPropMatrice oppure s.montaggio), con C = daLinuxAdAndroid() per
+// accelerometro e giroscopio IIO veri (non luce, non simulati: C = identita'). Per i sensori simulati il
 // montaggio e' sempre l'identita'. Alla fine, in ogni caso, kPropCorrezione (se 90/180/270).
 Matrice matriceFinale(const SensoreDescr& s, const Proprieta& prop, int rotazione, std::string* origine);
 

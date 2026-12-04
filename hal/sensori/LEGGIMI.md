@@ -59,14 +59,26 @@ passato da drm_hwcomposer; vedi `hal/schermo/LEGGIMI.md`). Quindi gli assi dei s
 (verso il bordo alto quando l'immagine e' dritta), z fuori dallo schermo. Sul Chuwi, con il pannello verticale
 ruotato di 90 per avere l'immagine in orizzontale, il naturale e' l'orizzontale (1280x800).
 
-**Cosa da' systemd.** Dal commento in testa a `60-sensor.hwdb`: per i dispositivi con il pannello montato non
+**Cosa da' systemd (riferimento).** Dal commento in testa a `60-sensor.hwdb`: per i dispositivi con il pannello montato non
 dritto "ACCEL_MOUNT_MATRIX should be such that the x and y axis matches the x and y axis of the display, not
 those of the casing". La matrice porta cioe' i valori nel riferimento del **pannello cosi' come lo vede il
 kernel** (assi nativi del pannello, prima di `panel_orientation`); il desktop poi ruota l'uscita in base
 all'orientamento calcolato su quegli assi.
 
-**Cosa facciamo.** Totale = `R(installOrientation) * M`, dove `M` e' la matrice di montaggio (hwdb, kernel,
-identita': sensore -> pannello) e `R` porta un vettore dal pannello al naturale. `R` si ricava da DRM
+**Convenzione di Linux, diversa da quella di Android.** La matrice di systemd (e la `mount_matrix` del kernel, e
+l'identita' quando manca tutto) e' scritta per `iio-sensor-proxy` e systemd, che considerano "normale" il dispositivo
+con `accel_y < 0` e "left-up" quello con `accel_x > 0`: e' la convenzione dei sensori di Windows. Android e' il
+contrario: tablet dritto = `y = +g`, ruotato in senso orario = `x = -g`, appoggiato schermo in su = `z = +g`. I due
+riferimenti differiscono quindi di una rotazione di 180 gradi nel piano dello schermo, con `z` uguale:
+`C = diag(-1, -1, 1)` (`Matrice::daLinuxAdAndroid`). Vale per ogni origine della matrice di montaggio, perche'
+iio-sensor-proxy la applica allo stesso modo ovunque.
+
+**Cosa facciamo.** Totale = `R(installOrientation) * C * M`, dove `M` e' la matrice di montaggio (hwdb, kernel,
+proprieta' `matrice`, identita': sensore -> pannello, convenzione Linux), `C` e' la conversione sopra e `R` porta un
+vettore dal pannello al naturale. `C` si applica solo ad accelerometro e giroscopio IIO veri: non alla luce (e' un
+numero solo) ne' all'accelerometro simulato di prova, i cui valori sono gia' scritti nel riferimento del pannello
+in convenzione Android. `matrice_finale` sostituisce tutta la catena (compresa `C`); `correzione` resta l'ultima
+rotazione, sopra a tutto. `R` si ricava da DRM
 (`drm_connector.h`): `RIGHT_UP` = "il lato destro del pannello coincide col lato alto della scocca" = ROT_90 in
 drm_hwcomposer = `installOrientation` 90, dunque `x_pannello = +y_naturale`, `y_pannello = -x_naturale`, cioe'
 `x_nat = -y_pan`, `y_nat = x_pan` (`Matrice::daPannelloANaturale`; 270 e' l'inversa, 180 ribalta x e y).
@@ -76,11 +88,15 @@ da DRM (`src/DrmPannello.cpp`): cosi' segue sia il ripiego di `chuwi-schermo-sce
 da nessuna proprieta' di quel componente.
 
 **Controprova sul Chuwi (stesso tablet, Debian).** Li' il kernel e' avviato con `panel_orientation=right_side_up`
-e systemd da' `M = 0, 1, 0; -1, 0, 0; 0, 0, 1`. `R(90) * M` = identita': i valori grezzi del da217 *sono gia'*
-nel riferimento naturale (il chip e' montato allineato alla scocca in orizzontale, la scelta piu' plausibile). Il fatto
-che la matrice di systemd sia l'esatta inversa della rotazione `right_side_up` conferma sia che sia scritta nel
-riferimento del pannello sia il verso scelto per `R`. A tablet appoggiato i grezzi (x=229, y=-305, z=3857, scala
-0,002395) danno (0,55; -0,73; 9,24) m/s^2: z positivo con lo schermo in su, come Android.
+e systemd da' `M = 0, 1, 0; -1, 0, 0; 0, 0, 1`. `R(90) * M` = identita': il chip e' montato allineato alla scocca in
+orizzontale, quindi i valori grezzi del da217 sono nel riferimento naturale **ma in convenzione Linux**. Il fatto
+che la matrice di systemd sia l'esatta inversa della rotazione `right_side_up` conferma il verso scelto per `R`.
+Misura dei grezzi (scala 0,002395, tablet in orizzontale, fotocamera in alto = naturale): dritto `y` circa -4000
+(cioe' -g); ruotato di 90 gradi in senso orario `x` circa +4000; poi `y` circa +3400; poi `x` circa -3500; appoggiato piatto,
+schermo in su, `z` circa +3880. Android vuole il contrario su `x` e `y` (dritto `y = +g`, orario `x = -g`, piatto `z = +g`).
+Una prima versione passava i grezzi cosi' come erano (totale = identita') e la rotazione automatica andava al
+contrario: ruotando in senso anti-orario lo schermo girava in senso orario. Con `C` il totale sul Chuwi e'
+`-1, 0, 0; 0, -1, 0; 0, 0, 1`: dritto -> `y = +g`, orario -> `x = -g` (ROTATION_270), piatto -> `z = +g`.
 
 **Se il ragionamento fosse sbagliato** si corregge senza ricompilare (vedi sotto): le proprieta' si rileggono ogni 2 secondi mentre il sensore e' acceso.
 
@@ -93,8 +109,8 @@ nulla (il framework tiene il sensore acceso a lungo; la rotazione del pannello l
 |---|---|---|
 | `persist.vendor.chuwi.sensori.correzione` | `90`, `180`, `270` | rotazione in piu' applicata per ultima, sopra a tutto: il rimedio piu' semplice |
 | `persist.vendor.chuwi.sensori.schermo` | `0`, `90`, `180`, `270`, `auto` | rotazione di installazione del pannello al posto di quella rilevata |
-| `persist.vendor.chuwi.sensori.matrice` | `a, b, c; d, e, f; g, h, i` | al posto di hwdb e kernel (riferimento del pannello, come `ACCEL_MOUNT_MATRIX`) |
-| `persist.vendor.chuwi.sensori.matrice_finale` | idem | sostituisce tutta la catena (sensore -> naturale) |
+| `persist.vendor.chuwi.sensori.matrice` | `a, b, c; d, e, f; g, h, i` | al posto di hwdb e kernel (riferimento del pannello e convenzione Linux, come `ACCEL_MOUNT_MATRIX`; `C` si applica dopo) |
+| `persist.vendor.chuwi.sensori.matrice_finale` | idem | sostituisce tutta la catena (sensore -> naturale, convenzione Android, compresa `C`) |
 | `persist.vendor.chuwi.sensori.hwdb` | `0` | non usare la tabella di systemd |
 
 Per provare senza sensori (solo build debuggable): `debug.chuwi.sensori.prova_attiva=1` e poi riavviare il servizio;

@@ -120,6 +120,10 @@ int main(int argc, char** argv) {
         CHECK(Matrice::daPannelloANaturale(90).per(Matrice::daPannelloANaturale(270)) == Matrice::identita(), "90*270=id");
         CHECK(Matrice::daPannelloANaturale(90).per(Matrice::daPannelloANaturale(90)) == Matrice::daPannelloANaturale(180), "90*90=180");
         CHECK(Matrice::daPannelloANaturale(-90) == Matrice::daPannelloANaturale(270), "-90=270");
+        CHECK(Matrice::daLinuxAdAndroid().testo() == "-1, 0, 0; 0, -1, 0; 0, 0, 1", "Linux->Android: %s",
+              Matrice::daLinuxAdAndroid().testo().c_str());
+        CHECK(Matrice::daLinuxAdAndroid().per(Matrice::daLinuxAdAndroid()) == Matrice::identita(), "C*C=id");
+        CHECK(Matrice::daLinuxAdAndroid() == Matrice::daPannelloANaturale(180), "C = rotazione di 180");
     }
 
     printf("[2] lettore hwdb\n");
@@ -178,36 +182,47 @@ int main(int argc, char** argv) {
                   "valori %g %g %g", raw.x, raw.y, raw.z);
             std::string orig;
             // Schermo ruotato di 90 (RIGHT_UP, come Debian: video=DSI-1:panel_orientation=right_side_up):
-            // il sensore e' allineato alla scocca, quindi il risultato e' il vettore grezzo.
+            // R(90) * M = identita', resta la conversione Linux -> Android: diag(-1, -1, 1) (misura sul Chuwi vero).
             Matrice mf = matriceFinale(*a, prop, 90, &orig);
-            CHECK(mf == Matrice::identita(), "con schermo 90 la matrice totale e' l'identita': %s", mf.testo().c_str());
+            CHECK(mf.testo() == "-1, 0, 0; 0, -1, 0; 0, 0, 1", "con schermo 90 la matrice totale e' diag(-1,-1,1): %s",
+                  mf.testo().c_str());
             Vec3 n = mf.applica(raw);
-            CHECK(vicino(n.x, raw.x) && vicino(n.y, raw.y) && vicino(n.z, 9.237, 0.01), "naturale %g %g %g", n.x, n.y, n.z);
-            // Schermo non ruotato: resta la matrice di systemd (riferimento del pannello)
+            CHECK(vicino(n.x, -raw.x) && vicino(n.y, -raw.y) && vicino(n.z, 9.237, 0.01), "naturale %g %g %g", n.x, n.y, n.z);
+            // Misura sul Chuwi vero (scala 0,002395): dritto y = -4000 -> Android y = +g; ruotato in senso
+            // orario x = +4000 -> Android x = -g; piatto z = +3880 -> z = +g.
+            n = mf.applica({0, -4000 * 0.002395019, 0});
+            CHECK(vicino(n.x, 0) && vicino(n.y, 9.58, 0.01), "dritto -> y=+g: %g %g", n.x, n.y);
+            n = mf.applica({4000 * 0.002395019, 0, 0});
+            CHECK(vicino(n.x, -9.58, 0.01) && vicino(n.y, 0), "orario -> x=-g: %g %g", n.x, n.y);
+            n = mf.applica({0, 0, 3880 * 0.002395019});
+            CHECK(vicino(n.z, 9.29, 0.01), "piatto -> z=+g: %g", n.z);
+            // Schermo non ruotato: matrice di systemd (riferimento del pannello) e poi conversione Linux -> Android
             mf = matriceFinale(*a, prop, 0, &orig);
-            CHECK(mf.testo() == "0, 1, 0; -1, 0, 0; 0, 0, 1", "con schermo 0: %s", mf.testo().c_str());
+            CHECK(mf.testo() == "0, -1, 0; 1, 0, 0; 0, 0, 1", "con schermo 0: %s", mf.testo().c_str());
             // Correzioni da proprieta'
             ProprietaFinte p2 = prop;
             p2.m[kPropMatrice] = "1, 0, 0; 0, 1, 0; 0, 0, 1";
             mf = matriceFinale(*a, p2, 90, &orig);
-            CHECK(mf == Matrice::daPannelloANaturale(90), "override matrice: %s", mf.testo().c_str());
+            CHECK(mf == Matrice::daPannelloANaturale(90).per(Matrice::daLinuxAdAndroid()), "override matrice: %s",
+                  mf.testo().c_str());
             CHECK(orig.find(kPropMatrice) != std::string::npos, "origine override: %s", orig.c_str());
             p2.m[kPropMatriceFinale] = "-1, 0, 0; 0, -1, 0; 0, 0, 1";
             mf = matriceFinale(*a, p2, 90, &orig);
             CHECK(mf.testo() == "-1, 0, 0; 0, -1, 0; 0, 0, 1", "override finale: %s", mf.testo().c_str());
             p2.m[kPropMatriceFinale] = "rotta";
             mf = matriceFinale(*a, p2, 90, &orig);
-            CHECK(mf == Matrice::daPannelloANaturale(90), "override finale non valido ignorato");
-            // correzione finale: osservato (g,0,0) con il tablet dritto -> correzione 90 lo porta a (0,g,0)
+            CHECK(mf == Matrice::daPannelloANaturale(90).per(Matrice::daLinuxAdAndroid()), "override finale non valido ignorato");
+            // correzione finale (ultima, sopra a tutto): R(90) * diag(-1,-1,1), (g,0,0) -> (0,-g,0)
             ProprietaFinte p4 = prop;
             p4.m[kPropCorrezione] = "90";
             mf = matriceFinale(*a, p4, 90, &orig);
-            CHECK(mf == Matrice::daPannelloANaturale(90), "correzione 90 su identita': %s", mf.testo().c_str());
+            CHECK(mf == Matrice::daPannelloANaturale(90).per(Matrice::daLinuxAdAndroid()), "correzione 90: %s",
+                  mf.testo().c_str());
             Vec3 c = mf.applica({9.81, 0, 0});
-            CHECK(vicino(c.x, 0) && vicino(c.y, 9.81), "(g,0,0) -> (0,g,0): %g %g", c.x, c.y);
+            CHECK(vicino(c.x, 0) && vicino(c.y, -9.81), "(g,0,0) -> (0,-g,0): %g %g", c.x, c.y);
             CHECK(orig.find("correzione 90") != std::string::npos, "origine: %s", orig.c_str());
             p4.m[kPropCorrezione] = "45";
-            CHECK(matriceFinale(*a, p4, 90, &orig) == Matrice::identita(), "correzione non valida ignorata");
+            CHECK(matriceFinale(*a, p4, 90, &orig) == Matrice::daLinuxAdAndroid(), "correzione non valida ignorata");
             // hwdb spento da proprieta': identita' del sensore
             ProprietaFinte p3 = prop;
             p3.m[kPropHwdb] = "0";
@@ -321,6 +336,14 @@ int main(int argc, char** argv) {
         CHECK(gi && gi->montaggio.testo() == "0, 1, 0; -1, 0, 0; 0, 0, 1", "giroscopio eredita: %s",
               gi ? gi->montaggio.testo().c_str() : "");
         CHECK(gi && gi->origineMontaggio.find("ereditata") == 0, "origine %s", gi ? gi->origineMontaggio.c_str() : "");
+        // la conversione Linux -> Android vale per giroscopio e accelerometro, non per la luce
+        {
+            std::string o;
+            CHECK(gi && matriceFinale(*gi, prop, 0, &o) == Matrice::daLinuxAdAndroid().per(gi->montaggio),
+                  "giroscopio: conversione Linux -> Android");
+            CHECK(lu && matriceFinale(*lu, prop, 90, &o) == Matrice::daPannelloANaturale(90).per(lu->montaggio),
+                  "luce: nessuna conversione");
+        }
         // luce "in lux" gia' pronta
         scrivi(l / "in_illuminance_input", "321.5");
         v = trovaSensori(s.radice, hwdb, prop, nullptr);
