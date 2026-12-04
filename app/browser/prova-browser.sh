@@ -217,9 +217,10 @@ for _ in 1 2 3 4 5; do
     tocca_testo "No thanks" || tocca_testo "Allow" || tocca_testo "Continue" || break
     sleep 3
 done
-# con il permesso concesso si riapre la pagina (la prima richiesta e' fallita con ERR_LOCAL_NETWORK_PERMISSION_MISSING)
-sh "am start -a android.intent.action.VIEW -d '$URL' -p $PKG_BROWSER" >/dev/null 2>&1 || true
-sleep 10
+# con il permesso concesso si riapre la pagina da capo (la prima richiesta e' fallita con
+# ERR_LOCAL_NETWORK_PERMISSION_MISSING; riaprirla sopra le finestre dava una schermata nera)
+sh "am force-stop $PKG_BROWSER; am start -a android.intent.action.VIEW -d '$URL' -p $PKG_BROWSER" >/dev/null 2>&1 || true
+sleep 12
 IN_PRIMO=$(in_primo_piano)
 echo "in primo piano: ${IN_PRIMO:-?}"
 case "$IN_PRIMO" in *chromium* | *chrome*) ;; *) problema "il browser non e' in primo piano (${IN_PRIMO:-?})" ;; esac
@@ -247,7 +248,6 @@ else
     case "$TITOLO" in *probably* | *maybe*) echo "H.264+AAC riproducibili nel browser: ${TITOLO#PROVA-BROWSER-OK }" ;; *) [ "$RETE" != si ] || problema "il browser non dichiara H.264+AAC riproducibili (titolo: $TITOLO)" ;; esac
 fi
 A forward --remove "tcp:$PORTA_DEVTOOLS" >/dev/null 2>&1 || true
-sleep 3 # la schermata subito dopo la riapertura della pagina puo' essere nera (transizione)
 schermata browser-pagina
 
 if [ -n "$ESTERNA" ]; then
