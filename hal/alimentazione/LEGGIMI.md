@@ -9,11 +9,23 @@ passano da EventHub con la mappatura generica `Generic.kl`. Questa cartella cont
 - **Senza batteria** (VM, PC fissi): `healthd` scrive `No battery devices found`, `dumpsys battery` dice `present: false`,
   nessun alimentatore, e il framework considera il dispositivo alimentato (`BatteryService.isPoweredLocked`: stato della
   batteria sconosciuto = alimentato, `dumpsys power` `mIsPowered=true`). Nessun intervento necessario; la prova lo controlla.
-- **Alimentatore e batteria a caldo**: l'HAL di salute riceve gli uevent `power_supply` e scopre da solo i caricatori nuovi
-  (`updateChargerPresence`), quindi i cambiamenti compaiono subito. Per provarlo in QEMU si usa il modulo `test_power` del
-  kernel (`CONFIG_TEST_POWER=m`, `kernel/android.config` sezione 22): crea `test_ac`, `test_battery`, `test_usb` e i suoi
-  parametri in `/sys/module/test_power/parameters/` (`ac_online`, `usb_online`, `battery_status`, `battery_capacity`,
-  `battery_present`) li cambiano mandando gli uevent. Non si carica da solo.
+- **Difetto trovato e corretto: SELinux**. In enforcing l'HAL di salute non poteva leggere nemmeno `type` dei file di
+  `/sys/class/power_supply` (`avc: denied { read } name="type" ... tcontext=u:object_r:sysfs:s0`): AOSP chiede ai vendor di
+  etichettare `sysfs_batteryinfo` ogni file letto dall'HAL, ma i percorsi cambiano da macchina a macchina e un `genfscon` non
+  basta. Visto identico sul Chuwi (registro della quinta sessione: due rifiuti e `healthd: No battery devices found`) e in
+  QEMU con `test_power`. Regola generica in `sepolicy/hal_health.te` (`allow hal_health_default sysfs:file r_file_perms`:
+  l'HAL e' un dominio del vendor e legge solo quei file).
+- **Alimentatore e batteria**: una volta letti i file, ogni cambiamento arriva da solo (uevent `power_supply` -> aggiornamento
+  immediato: nella prova la latenza e' sotto il secondo). Limite dell'HAL di esempio di AOSP: batteria e alimentatori si
+  cercano UNA volta all'avvio del servizio, quelli che compaiono dopo non si vedono finche' il servizio non riparte (nella
+  prova, `test_power` caricato a sistema acceso richiede un riavvio del servizio: e' una NOTA, non un errore). Sul Chuwi e sui
+  PC i moduli `ac` e `battery` si caricano nel coldboot, prima del servizio; da verificare sul tablet che anche i caricatori
+  USB-C (`ucsi`), se esistono, ci siano gia' all'avvio (di solito la porta registra l'alimentatore anche senza cavo).
+- **Prova in QEMU**: il modulo `test_power` del kernel (`CONFIG_TEST_POWER=m`, `kernel/android.config` sezione 22) crea
+  `test_ac`, `test_battery`, `test_usb`; i parametri in `/sys/module/test_power/parameters/` li cambiano mandando gli uevent,
+  con parole precise: `ac_online`/`usb_online` `on`|`off`, `battery_present` `true`|`false`, `battery_status`
+  `charging`|`discharging`|`not-charging`|`full`, `battery_capacity` 0-100 (un `0` o `1` al posto di `on`/`off` viene
+  rifiutato). Non si carica da solo.
 - **Tasti**: nessun file `.kl`/`.idc` aggiuntivo serve. Sul Chuwi (registro della quinta sessione) i dispositivi sono
   "Power Button" (due: ACPI fisso e PNP0C0C), "Sleep Button", "Intel HID events" (volume e rotazione), "Lid Switch",
   "Video Bus", la tastiera PS/2: EventHub li classifica KEYBOARD e usa `Generic.kl`, che mappa KEY_POWER, KEY_VOLUMEUP,
@@ -25,7 +37,7 @@ passano da EventHub con la mappatura generica `Generic.kl`. Questa cartella cont
 
 ## Prova
 
-`prova-alimentazione.sh` (`--help`; ultima riga `ALIMENTAZIONE: SI` / `ALIMENTAZIONE: NO (motivo)`; porta adb 5593;
+`prova-alimentazione.sh` (`--help`; ultima riga `ALIMENTAZIONE: SI` / `ALIMENTAZIONE: NO (motivo)`; porta adb 5601;
 registri in `log/prova-alimentazione-<data>/`), da lanciare sul server:
 - A. senza batteria: `present: false`, `mIsPowered=true`, servizio health in esecuzione, nessun errore di health;
 - B. con `test_power` caricato a sistema acceso: alimentatore e USB scollegati e ricollegati, stato (in carica, carica

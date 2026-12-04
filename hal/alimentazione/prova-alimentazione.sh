@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prova ripetibile del passo 3.5 (alimentatore, batteria, tasti fisici di accensione e volume) in QEMU. Da
 # lanciare sul server come nicfio, senza root. Ultima riga: "ALIMENTAZIONE: SI" oppure
-# "ALIMENTAZIONE: NO (<motivo>)". Porta adb dell'host: 5593 (QEMU_PORTA_ADB). Mai spegne QEMU altrui:
+# "ALIMENTAZIONE: NO (<motivo>)". Porta adb dell'host: 5601 (QEMU_PORTA_ADB). Mai spegne QEMU altrui:
 # ferma solo quella della propria porta.
 #
 # Metodo: una sola VM (QEMU normale, prodotti nostri, SELinux enforcing, nessuna batteria: QEMU non ne ha).
@@ -33,7 +33,7 @@ LOG=${PROVA_ALIMENTAZIONE_LOG:-$LAVORO/log}
 NOME=prova-alimentazione
 STATO=$LOG/$NOME.stato
 PRODOTTI_PREDEFINITI=$LAVORO/aosp/out/target/product/chuwiandroid_x86_64
-PORTA=${QEMU_PORTA_ADB:-5593}
+PORTA=${QEMU_PORTA_ADB:-5601}
 AVVIO_QEMU=${AVVIO_QEMU:-$LAVORO/script/prove/avvio-qemu.sh}
 ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
 [ -x "$ADB" ] || ADB=$(command -v adb 2>/dev/null || true)
@@ -53,7 +53,7 @@ uinput con i nomi di soc_button_array, intel-hid e ACPI) arrivano ad Android; pr
 lunga = menu di spegnimento. Vedere l'intestazione dello script.
   --prodotti DIR   prodotti della build, in sola lettura, da avviare in QEMU
                    (predefinito: aosp/out/target/product/chuwiandroid_x86_64)
-Porta adb della VM: 5593 (QEMU_PORTA_ADB). Registri: /media/CHUWI-ANDROID/log/prova-alimentazione-<data>/.
+Porta adb della VM: 5601 (QEMU_PORTA_ADB). Registri: /media/CHUWI-ANDROID/log/prova-alimentazione-<data>/.
 Stato: log/prova-alimentazione.stato. Ultima riga: ALIMENTAZIONE: SI | ALIMENTAZIONE: NO (<motivo>).
 EOS
 }
@@ -152,9 +152,15 @@ attendi_alimentato() { # <true|false> [secondi]: aspetta dumpsys power mIsPowere
         sleep 1
     done
 }
-param() { sh "echo $2 > /sys/module/test_power/parameters/$1"; } # test_power: param <nome> <valore>
+# test_power: param <nome> <valore>. Valori: ac_online e usb_online on|off; battery_present true|false;
+# battery_status charging|discharging|not-charging|full; battery_capacity 0-100 (le parole sono quelle del
+# modulo, drivers/power/supply/test_power.c: un "1" o "0" al posto di on/off viene rifiutato e non cambia nulla)
+param() { sh "echo $2 > /sys/module/test_power/parameters/$1"; }
 cambia() { # <campo di dumpsys battery> <valore> <parametro test_power> <valore> <descrizione>: imposta e verifica entro ATTESA_MAX
     param "$3" "$4" >>"$D/test_power.txt"
+    if grep -q "Invalid argument\|write error\|Permission" "$D/test_power.txt"; then
+        problema "$5: test_power ha rifiutato $3=$4 ($(tail -n 1 "$D/test_power.txt"))"
+    fi
     if attendi_campo "$1" "$2"; then
         echo "  $5: dumpsys battery \"$1: $2\" dopo $LAT s"
     else
@@ -250,12 +256,12 @@ else
         attendi_campo present true 20 || problema "nemmeno dopo il riavvio del servizio health dumpsys battery vede la batteria di test_power"
     fi
     # i valori iniziali di test_power: capacita' 50, alimentatore e USB collegati
-    cambia "AC powered" true ac_online 1 "alimentatore collegato"
-    cambia "USB powered" true usb_online 1 "USB collegato"
+    cambia "AC powered" true ac_online on "alimentatore collegato"
+    cambia "USB powered" true usb_online on "USB collegato"
     # scollegato: niente piu' alimentazione
     param battery_status discharging >>"$D/test_power.txt"
-    cambia "AC powered" false ac_online 0 "alimentatore scollegato"
-    cambia "USB powered" false usb_online 0 "USB scollegato"
+    cambia "AC powered" false ac_online off "alimentatore scollegato"
+    cambia "USB powered" false usb_online off "USB scollegato"
     if attendi_alimentato false; then
         echo "  dumpsys power mIsPowered=false dopo $LAT s"
     else
@@ -264,7 +270,7 @@ else
     sh "cat /sys/class/power_supply/test_battery/status /sys/class/power_supply/test_ac/online" >"$D/sysfs-scollegato.txt"
     # ricollegato, in carica
     param battery_status charging >>"$D/test_power.txt"
-    cambia "AC powered" true ac_online 1 "alimentatore ricollegato"
+    cambia "AC powered" true ac_online on "alimentatore ricollegato"
     if attendi_campo status 2; then echo "  status: 2 (in carica) dopo $LAT s"; else problema "in carica: dumpsys battery status=$(campo "$(batt)" status) invece di 2"; fi
     if attendi_alimentato true; then
         echo "  dumpsys power mIsPowered=true dopo $LAT s"
@@ -283,8 +289,8 @@ else
     if attendi_campo status 4; then echo "  status: 4 (non in carica) dopo $LAT s"; else problema "non in carica: dumpsys battery status=$(campo "$(batt)" status) invece di 4"; fi
     # batteria tolta con l'alimentatore collegato
     param battery_status charging >>"$D/test_power.txt"
-    cambia present false battery_present 0 "batteria tolta"
-    cambia present true battery_present 1 "batteria rimessa"
+    cambia present false battery_present false "batteria tolta"
+    cambia present true battery_present true "batteria rimessa"
     batt >"$D/battery-B.txt"
     # modulo scaricato: batteria e alimentatore spariscono, di nuovo "alimentato senza batteria"
     sh "rmmod test_power" >"$D/rmmod.txt"

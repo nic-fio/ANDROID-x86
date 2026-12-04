@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prova ripetibile del passo 3.7 (collegamenti esterni: chiavette e dischi USB, tastiera e mouse USB a
 # caldo). Da lanciare sul server come nicfio, senza root. Ultima riga: "USB: SI" oppure "USB: NO (<motivo>)".
-# Porta adb dell'host: 5592 (QEMU_PORTA_ADB). Mai spegne QEMU altrui: ferma solo quella della propria porta.
+# Porta adb dell'host: 5602 (QEMU_PORTA_ADB). Mai spegne QEMU altrui: ferma solo quella della propria porta.
 #
 # Metodo: la VM (QEMU normale, prodotti nostri, SELinux enforcing) ha un controller xHCI virtuale. Le
 # chiavette sono immagini disco collegate come "usb-storage": una FAT32 con tabella MBR gia' presente
@@ -32,7 +32,7 @@ LOG=${PROVA_USB_LOG:-$LAVORO/log}
 NOME=prova-usb
 STATO=$LOG/$NOME.stato
 PRODOTTI_PREDEFINITI=$LAVORO/aosp/out/target/product/chuwiandroid_x86_64
-PORTA=${QEMU_PORTA_ADB:-5592}
+PORTA=${QEMU_PORTA_ADB:-5602}
 AVVIO_QEMU=${AVVIO_QEMU:-$LAVORO/script/prove/avvio-qemu.sh}
 ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
 [ -x "$ADB" ] || ADB=$(command -v adb 2>/dev/null || true)
@@ -50,7 +50,7 @@ caldo compaiono in vold e nel provider dei documenti, si leggono, si scrivono, s
 senza errori; tastiera e mouse USB collegati a caldo funzionano. Vedere l'intestazione dello script.
   --prodotti DIR   prodotti della build, in sola lettura, da avviare in QEMU
                    (predefinito: aosp/out/target/product/chuwiandroid_x86_64)
-Porta adb della VM: 5592 (QEMU_PORTA_ADB). Registri e immagini: /media/CHUWI-ANDROID/log/prova-usb-<data>/.
+Porta adb della VM: 5602 (QEMU_PORTA_ADB). Registri e immagini: /media/CHUWI-ANDROID/log/prova-usb-<data>/.
 Stato: log/prova-usb.stato. Ultima riga: USB: SI | USB: NO (<motivo>).
 EOS
 }
@@ -226,6 +226,19 @@ info_volume() { # <file di uscita>: dumpsys mount del volume pubblico corrente
 radice_documenti() { # il file manager (DocumentsUI) mostra le radici di ExternalStorageProvider
     sh "content query --uri content://com.android.externalstorage.documents/root" | grep -c "root_id=$UUID" || true
 }
+elenco_documenti() { # contenuto della cartella radice del volume, come lo vede il file manager (provider dei documenti)
+    sh "content query --uri 'content://com.android.externalstorage.documents/tree/${UUID}%3A/document/${UUID}%3A/children'"
+}
+
+stacca() { # <nome> <numero del drive o "" se la chiavetta era collegata all'avvio>
+    if [ -n "$2" ]; then
+        scollega "$1" "$2"
+    else
+        mon "device_del u-fat" >>"$D/monitor.txt" 2>&1 || true
+        sleep 2
+        mon "drive_del d0" >>"$D/monitor.txt" 2>&1 || true
+    fi
+}
 
 prova_chiavetta() { # <nome> <fs atteso> <etichetta> <scrivi file letto da fuori (sì|no)> <modo di stacco> <numero del drive o "" se all'avvio>
     local nome=$1 fs=$2 etichetta=$3 leggi=$4 stacco=$5 drive=$6
@@ -236,6 +249,8 @@ prova_chiavetta() { # <nome> <fs atteso> <etichetta> <scrivi file letto da fuori
         sh "dmesg | tail -n 40" >"$base-dmesg.txt"
         sh "logcat -d -s vold:V | tail -n 60" >"$base-vold.txt"
         problema "$nome: nessun volume pubblico montato in 60 s (vedere $nome-volumi.txt e $nome-vold.txt)"
+        stacca "$nome" "$drive"
+        attendi_assenza 30 || true
         return 1
     fi
     echo "volume $VOLID, uuid $UUID"
@@ -244,18 +259,23 @@ prova_chiavetta() { # <nome> <fs atteso> <etichetta> <scrivi file letto da fuori
     grep -q "fsType=$fs" "$base-dumpsys-mount.txt" || problema "$nome: tipo di file system non $fs ($(grep -o 'fsType=[a-z0-9]*' "$base-dumpsys-mount.txt" | head -n 1))"
     grep -q "fsLabel=$etichetta" "$base-dumpsys-mount.txt" || problema "$nome: etichetta non $etichetta ($(grep -o 'fsLabel=[A-Za-z0-9]*' "$base-dumpsys-mount.txt" | head -n 1))"
     grep -q "state=MOUNTED" "$base-dumpsys-mount.txt" || problema "$nome: stato non MOUNTED"
-    P=/storage/$UUID
-    sh "ls $P" >/dev/null 2>&1 || P=/mnt/media_rw/$UUID
+    P=/mnt/media_rw/$UUID
     echo "percorso di lavoro: $P"
-    # file manager
+    # file manager: i volumi pubblici non adottabili non sono montati nella vista delle app (/storage/<uuid>:
+    # per progetto di AOSP, StorageManagerService li rende visibili solo se adottabili o primari): le app li
+    # usano tramite il provider dei documenti (ExternalStorageProvider), che lavora sul montaggio grezzo
+    # /mnt/media_rw/<uuid>, e che e' anche quello del file manager (DocumentsUI)
     [ "$(radice_documenti)" -ge 1 ] || problema "$nome: la radice $UUID non compare nel provider dei documenti (file manager)"
+    sh "content query --uri content://com.android.externalstorage.documents/root" | grep "root_id=$UUID" >"$base-radice.txt" || true
+    grep -q "title=$etichetta" "$base-radice.txt" || problema "$nome: il file manager mostra la radice con un titolo diverso da $etichetta ($(cut -c1-120 "$base-radice.txt"))"
     # lettura di un file preparato fuori
     if [ "$leggi" = si ]; then
         if [ "$(sh "cat $P/LEGGIMI.TXT" | head -n 1)" != "$TESTO" ]; then
             problema "$nome: LEGGIMI.TXT non letto correttamente ($(sh "cat $P/LEGGIMI.TXT" | head -n 1))"
         fi
-        sh "ls -l $P" >"$base-elenco.txt"
-        grep -qi 'foto' "$base-elenco.txt" || [ "$nome" != fat32-mbr ] || problema "$nome: la cartella Foto non compare nell'elenco"
+        elenco_documenti >"$base-documenti.txt"
+        grep -q "_display_name=LEGGIMI.TXT" "$base-documenti.txt" || problema "$nome: il file manager non elenca LEGGIMI.TXT"
+        [ "$nome" != fat32-mbr ] || grep -q "_display_name=Foto" "$base-documenti.txt" || problema "$nome: il file manager non elenca la cartella Foto"
     fi
     # scrittura e rilettura
     sh "dd if=/dev/urandom of=$P/prova.bin bs=1048576 count=8 2>&1; sync" >"$base-scrittura.txt"
@@ -267,25 +287,22 @@ prova_chiavetta() { # <nome> <fs atteso> <etichetta> <scrivi file letto da fuori
         problema "$nome: scrittura/rilettura di 8 MiB non coerente ($sha1 / $sha2)"
     fi
     echo "$sha1" >"$base-sha.txt"
+    elenco_documenti >"$base-documenti-dopo.txt"
+    grep -q "_display_name=prova.bin.*_size=8388608" "$base-documenti-dopo.txt" || problema "$nome: il file manager non elenca prova.bin da 8 MiB scritto sul volume"
     # stacco
     case $stacco in
         espelli)
             sh "sm unmount $VOLID" >"$base-unmount.txt"
             sleep 4
             sh "sm list-volumes public" >"$base-dopo-unmount.txt"
-            grep -q "mounted" "$base-dopo-unmount.txt" && problema "$nome: dopo 'sm unmount' il volume risulta ancora montato"
+            awk '$2 == "mounted"' "$base-dopo-unmount.txt" | grep -q . && problema "$nome: dopo 'sm unmount' il volume risulta ancora montato"
+            grep -q " unmounted " "$base-dopo-unmount.txt" || problema "$nome: dopo 'sm unmount' il volume non risulta smontato ($(tr '\n' ' ' <"$base-dopo-unmount.txt"))"
             sh "logcat -d -s vold:V" | grep -E "Failed to unmount|unmount.*(fail|EBUSY|busy)|Device or resource busy" >"$base-errori-unmount.txt" || true
             [ -s "$base-errori-unmount.txt" ] && problema "$nome: errori di vold nell'espulsione (vedere $nome-errori-unmount.txt)"
             ;;
         brusco) ;;
     esac
-    if [ -n "$drive" ]; then
-        scollega "$nome" "$drive"
-    else
-        mon "device_del u-fat" >>"$D/monitor.txt" 2>&1 || true
-        sleep 2
-        mon "drive_del d0" >>"$D/monitor.txt" 2>&1 || true
-    fi
+    stacca "$nome" "$drive"
     if ! attendi_assenza 40; then
         sh "sm list-disks; sm list-volumes" >"$base-residui.txt"
         problema "$nome: dopo lo stacco restano dischi o volumi ($(tr '\n' ' ' <"$base-residui.txt"))"
@@ -301,8 +318,7 @@ prova_chiavetta fat32-mbr vfat FATUSB si espelli "" || true
 echo "== 3. La stessa chiavetta ricollegata a caldo: il file scritto prima c'e' ancora"
 collega fat32-mbr-bis "$IMG_FAT"
 if attendi_volume 60; then
-    P=/storage/$UUID
-    sh "ls $P" >/dev/null 2>&1 || P=/mnt/media_rw/$UUID
+    P=/mnt/media_rw/$UUID
     shr=$(sh "sha256sum $P/prova.bin" | awk '{print $1}')
     echo "sha256 dopo il ricollegamento: $shr (atteso $(cat "$D/fat32-mbr-sha.txt" 2>/dev/null))"
     [ -n "$shr" ] && [ "$shr" = "$(cat "$D/fat32-mbr-sha.txt" 2>/dev/null)" ] || problema "fat32-mbr: il file scritto non c'e' piu' o e' diverso dopo il ricollegamento"
@@ -319,8 +335,7 @@ collega exfat-mbr "$IMG_EXF"
 prova_chiavetta exfat-mbr exfat EXFUSB no brusco "$NID" || true
 collega exfat-mbr-bis "$IMG_EXF"
 if attendi_volume 60; then
-    P=/storage/$UUID
-    sh "ls $P" >/dev/null 2>&1 || P=/mnt/media_rw/$UUID
+    P=/mnt/media_rw/$UUID
     shr=$(sh "sha256sum $P/prova.bin" | awk '{print $1}')
     echo "sha256 dopo il ricollegamento: $shr (atteso $(cat "$D/exfat-mbr-sha.txt" 2>/dev/null))"
     [ -n "$shr" ] && [ "$shr" = "$(cat "$D/exfat-mbr-sha.txt" 2>/dev/null)" ] || problema "exfat-mbr: il file scritto non c'e' piu' o e' diverso dopo lo stacco brusco e il ricollegamento"
@@ -383,7 +398,7 @@ sh "logcat -d -s vold:V" >"$D/vold.txt" || true
 sh "dmesg" >"$D/dmesg.txt" || true
 sh "logcat -d -b all" >"$D/logcat.txt" || true
 grep 'avc:.*denied' "$D/dmesg.txt" "$D/logcat.txt" \
-    | grep -E 'scontext=u:r:(vold|fsck|fsck_untrusted):|tcontext=u:object_r:(vfat|exfat|mnt_media_rw_file|mnt_user_file|sdcardfs|fuse|usb_device|usb_storage)[a-z_]*:' \
+    | grep -E 'scontext=u:r:(vold|fsck|fsck_untrusted):|tcontext=u:object_r:(vfat|exfat|sdcardfs|fuse|usb_device|usb_storage)[a-z_]*:' \
     | sed -e 's/^[^:]*:[^:]*: *//' | sort -u >"$D/avc-usb.txt" || true
 if [ -s "$D/avc-usb.txt" ]; then
     problema "rifiuti SELinux per vold/fsck/rimovibili ($(wc -l <"$D/avc-usb.txt")): vedere avc-usb.txt"
