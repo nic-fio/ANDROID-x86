@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# Prepara l'immagine per il tablet dopo una build riuscita e lancia tutte le prove, sempre nello stesso modo.
+# Da lanciare sul server come utente nicfio (niente root). Si stacca in background e ritorna subito.
+set -Eeuo pipefail
+
+LAVORO=/media/CHUWI-ANDROID
+AOSP=$LAVORO/aosp
+LOG=$LAVORO/log
+PROGETTO=$LAVORO/progetto
+NOME=prepara-tablet
+STATO=$LOG/$NOME.stato
+LUCCHETTO=$LOG/$NOME.lock
+PORTA=5588
+PRODOTTO=chuwiandroid_x86_64
+FILE_PRODOTTI="kernel kernel_cmdline.txt product.img ramdisk.img super_empty.img system_dlkm.img system_ext.img system.img vendor.img vendor_ramdisk.img"
+USCITA=${OUT_DIR:-out}
+case $USCITA in /*) ;; *) USCITA=$AOSP/$USCITA ;; esac
+CARTELLA_OUT=$USCITA/target/product/$PRODOTTO
+SELF=$(readlink -f "$0")
+
+usage() {
+    cat <<'EOF2'
+uso: prepara-tablet.sh <nome>      (es. tablet-10)
+     prepara-tablet.sh --stato
+     prepara-tablet.sh --help
+
+Da lanciare sul server dopo una build riuscita. Si stacca in background e ritorna subito.
+Lavora in /media/CHUWI-ANDROID/lavoro/<nome> (il nome non deve esistere già):
+  1. copia i prodotti da aosp/${OUT_DIR:-out}/target/product/chuwiandroid_x86_64 in prodotti/
+     (errore se ne manca uno) e scrive SHA256-prodotti.txt;
+  2. crea live.img (+ live.img.sha256) e live-seriale.img (con --console-seriale);
+  3. lancia in sequenza, mai in parallelo, tutte sulla porta adb 5588 salvo la bluetooth:
+     prova-live (live-seriale.img), prova-live-schermo (live-seriale.img: legge il menu dalla
+     console seriale), prova-softdep e prova-bluetooth (sulla cartella out, che ha super.img);
+  4. riepilogo: una riga per prova, sha256 dell'immagine, e ultima riga
+     "PREPARA TABLET: SI" oppure "PREPARA TABLET: NO (<prove fallite>)".
+Controlli iniziali: cartella out presente, ultima build finita con FINITO OK (log/compila.stato),
+nessuna build in corso o in coda, nessuna VM sulla porta 5588, nome libero.
+Le prove usano la copia del progetto in /media/CHUWI-ANDROID/progetto (inviarla prima con invia-progetto.sh).
+Variabile OUT_DIR come in compila.sh. Uscite delle prove: lavoro/<nome>/prove/<prova>.out
+Registro: /media/CHUWI-ANDROID/log/prepara-tablet-<AAAA-MM-GG-HHMM>.log
+Stato (una riga): /media/CHUWI-ANDROID/log/prepara-tablet.stato
+  IN CORSO | FINITO OK | FALLITO: <motivo>
+EOF2
+}
+
+errore_uso() {
+    echo "prepara-tablet.sh: $1" >&2
+    echo "provare: prepara-tablet.sh --help" >&2
+    exit 2
+}
+
+fallisci() {
+    echo "prepara-tablet.sh: $1" >&2
+    exit 1
+}
+
+in_corso() { # $1 = file lucchetto
+    ! ( exec 8>>"$1"; flock -n 8 ) 2>/dev/null
+}
+
+mostra_stato() {
+    if [ -f "$STATO" ]; then echo "Stato: $(cat "$STATO")"; else echo "Stato: nessuna preparazione registrata"; fi
+    if [ -d "$LOG" ] && in_corso "$LUCCHETTO"; then echo "Processo: in esecuzione"; else echo "Processo: non in esecuzione"; fi
+    local ultimo
+    ultimo=$(ls -1 "$LOG"/$NOME-*.log 2>/dev/null | tail -n 1 || true)
+    if [ -n "$ultimo" ]; then
+        echo "Registro: $ultimo"
+        echo "--- ultime righe ---"
+        tail -n 15 "$ultimo"
+    fi
+}
+
+porta_occupata() {
+    ss -ltn 2>/dev/null | awk -v p=":$PORTA" '$4 ~ p"$" {f=1} END{exit !f}' || pgrep -f "hostfwd=tcp:127.0.0.1:$PORTA-" >/dev/null 2>&1
+}
+
+# --- Lavoratore (parte staccato in background) ---
+lavoratore() {
+    local nome=$1 D=$LAVORO/lavoro/$1
+    local prod=$D/prodotti fallite="" riepilogo=() f p
+    passo="errore imprevisto"
+    finale=0
+    trap 'rc=$?; if [ "$rc" -ne 0 ] && [ "$finale" -eq 0 ]; then
+              echo "FALLITO: $passo" >"$STATO"; echo "[$(date +%T)] FALLITO: $passo"
+              echo "PREPARA TABLET: NO ($passo)"; fi' EXIT
+    cd "$LAVORO"
+    echo "=== prepara-tablet.sh: $nome, prodotti da $CARTELLA_OUT, inizio $(date '+%F %T') ==="
+
+    passo="copia dei prodotti"
+    mkdir -p "$prod" "$D/prove"
+    for f in $FILE_PRODOTTI; do
+        [ -f "$CARTELLA_OUT/$f" ] || fallisci "manca $CARTELLA_OUT/$f"
+        cp --reflink=auto "$CARTELLA_OUT/$f" "$prod/$f"
+    done
+    (cd "$prod" && sha256sum $FILE_PRODOTTI >"$D/SHA256-prodotti.txt")
+    echo "[$(date +%T)] prodotti copiati in $prod"
+
+    passo="creazione di live.img"
+    bash "$PROGETTO/live/crea-immagine-live.sh" "$prod" "$D/live.img" >"$D/prove/crea-live.out" 2>&1
+    (cd "$D" && sha256sum live.img >live.img.sha256)
+    passo="creazione di live-seriale.img"
+    bash "$PROGETTO/live/crea-immagine-live.sh" "$prod" "$D/live-seriale.img" --console-seriale >"$D/prove/crea-live-seriale.out" 2>&1
+    echo "[$(date +%T)] immagini create"
+
+    export LIVE_PORTA_ADB=$PORTA LIVE_SCHERMO_PORTA=$PORTA QEMU_PORTA_ADB=$PORTA
+    export LIVE_SCHERMO_CARTELLA=$D/live-schermo # senza, la prova scrive in lavoro/2-J
+    # prova <nome> <comando...>: ultima riga della prova nel riepilogo; SI solo se finisce con ": SI" (o ": SI (dettagli)")
+    prova() {
+        local n=$1 ult rc=0
+        shift
+        passo="prova $n"
+        echo "[$(date +%T)] prova $n: $*"
+        "$@" >"$D/prove/$n.out" 2>&1 </dev/null || rc=$?
+        ult=$(tail -n 1 "$D/prove/$n.out" 2>/dev/null || true)
+        riepilogo+=("$n: ${ult:-(nessun output, codice $rc)}")
+        case $ult in
+            *": SI" | *": SI ("*) ;; # alcune prove aggiungono dettagli tra parentesi dopo SI
+            *) fallite="${fallite:+$fallite, }$n" ;;
+        esac
+    }
+    prova prova-live bash "$PROGETTO/live/prove/prova-live.sh" "$D/live-seriale.img"
+    prova prova-live-schermo bash "$PROGETTO/live/prove/prova-live-schermo.sh" "$D/live-seriale.img"
+    prova prova-softdep bash "$PROGETTO/script/prove/prova-softdep.sh" "$CARTELLA_OUT"
+    # la bluetooth usa la propria porta predefinita
+    prova prova-bluetooth env -u QEMU_PORTA_ADB bash "$PROGETTO/hal/bluetooth/prova-bluetooth.sh" --prodotti "$CARTELLA_OUT"
+
+    echo "=== RIEPILOGO $nome ==="
+    for p in "${riepilogo[@]}"; do echo "$p"; done
+    echo "sha256 $(cat "$D/live.img.sha256")"
+    finale=1
+    if [ -z "$fallite" ]; then
+        echo "FINITO OK" >"$STATO"
+        echo "PREPARA TABLET: SI"
+    else
+        echo "FALLITO: prove fallite: $fallite" >"$STATO"
+        echo "PREPARA TABLET: NO ($fallite)"
+        exit 1
+    fi
+}
+
+# --- Avvio ---
+case "${1:-}" in
+    -h | --help) usage; exit 0 ;;
+    --stato) mostra_stato; exit 0 ;;
+    --interno) shift; lavoratore "$@"; exit 0 ;; # uso riservato: lo chiama lo script stesso
+    -*) errore_uso "opzione sconosciuta: $1" ;;
+    "") errore_uso "manca il nome (es. tablet-10)" ;;
+esac
+[ $# -eq 1 ] || errore_uso "troppi parametri"
+nome=$1
+[[ "$nome" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || errore_uso "nome non valido: $nome"
+
+[ -d "$LOG" ] || fallisci "cartella $LOG non trovata (lanciare dopo-riavvio.sh)"
+[ -d "$CARTELLA_OUT" ] || fallisci "cartella dei prodotti $CARTELLA_OUT non trovata"
+[ "$(cat "$LOG/compila.stato" 2>/dev/null || true)" = "FINITO OK" ] ||
+    fallisci "l'ultima build non risulta finita bene (log/compila.stato: $(cat "$LOG/compila.stato" 2>/dev/null || echo assente))"
+for l in "$LOG/compila.lock" "$LOG/build.lock"; do
+    ! in_corso "$l" || fallisci "una build è in corso o in coda ($l occupato)"
+done
+for f in "$PROGETTO/live/crea-immagine-live.sh" "$PROGETTO/live/prove/prova-live.sh" "$PROGETTO/live/prove/prova-live-schermo.sh" \
+    "$PROGETTO/script/prove/prova-softdep.sh" "$PROGETTO/hal/bluetooth/prova-bluetooth.sh"; do
+    [ -f "$f" ] || fallisci "manca $f (inviare il progetto con invia-progetto.sh)"
+done
+[ ! -e "$LAVORO/lavoro/$nome" ] || fallisci "il nome $nome è già usato ($LAVORO/lavoro/$nome esiste)"
+! porta_occupata || fallisci "la porta $PORTA è occupata (VM ancora accesa?): spegnerla prima"
+
+exec 8>>"$LUCCHETTO"
+flock -n 8 || fallisci "una preparazione è già in corso (vedere: prepara-tablet.sh --stato)"
+
+REG=$LOG/$NOME-$(date +%F-%H%M).log
+echo "IN CORSO" >"$STATO"
+setsid nohup bash "$SELF" --interno "$nome" >>"$REG" 2>&1 </dev/null &
+echo "Preparazione avviata in background ($nome, pid $!)."
+echo "Registro: $REG"
+echo "Controllo: $SELF --stato"
