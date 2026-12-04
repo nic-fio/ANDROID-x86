@@ -7,6 +7,10 @@
 blocklist vkms.ko
 # Se acceso si prenderebbe la prima scheda audio.
 blocklist snd-aloop.ko
+# Il cicalino del PC come scheda audio ("PC-Speaker", un beep): sulle macchine con il cicalino prenderebbe la
+# scheda 0 e l'HAL audio, che suona su scheda 0 dispositivo 0, finirebbe li' invece che sull'uscita vera
+# (provato in QEMU: pcsp scheda 0, HDA scheda 1, wav registrato vuoto). Android non lo usa.
+blocklist snd-pcsp.ko
 # Il cicalino del PC: Android non lo usa e gli alias lo caricano due volte (in registro:
 # "Driver 'pcspkr' is already registered", visto nella prova di isolamento del 2026-11-28).
 blocklist pcspkr.ko

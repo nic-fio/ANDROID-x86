@@ -4,8 +4,14 @@
 # un livello sensato i comandi di riproduzione standard (Master, Speaker, Headphone, PCM, ...) di ogni
 # scheda presente e di quelle che compaiono dopo (il probe del controller HDA e' differito, le schede
 # USB si collegano a caldo). Resta in attesa su /dev/snd (inotify): nessun costo a riposo.
-# Classe hal: parte con gli altri HAL, prima di audioserver (classe main).
+# Parte appena logd e' pronto (logd.ready): prima, i messaggi di registro dei servizi si perdono (la
+# prova non vedrebbe cosa e' stato impostato); ben prima di audioserver e di ogni app. Se logd riparte,
+# "start" su un servizio gia' attivo non fa nulla.
 service chuwi_audio_volumi /vendor/bin/chuwi-audio-volumi
     class hal
+    disabled
     user system
     group system audio
+
+on property:logd.ready=true
+    start chuwi_audio_volumi

@@ -31,7 +31,8 @@ controller, quindi al probe tutti i driver dei codec sono registrati.
 
 ## Volumi: `chuwi-audio-volumi`
 
-Servizio C (`audio_volumi.c`, solo libc e liblog), classe `hal`, utente `system`, gruppo `audio`. Parla con
+Servizio C (`audio_volumi.c`, solo libc e liblog), classe `hal` ma `disabled` e avviato da `on property:logd.ready=true`
+(prima i messaggi di registro dei servizi si perdono), utente `system`, gruppo `audio`. Parla con
 `/dev/snd/controlC<n>` via ioctl `SNDRV_CTL_IOCTL_ELEM_*`. Per ogni scheda presente (e per ogni nuova scheda, via
 inotify su `/dev/snd`: probe HDA differito, USB a caldo) imposta, per nome e tipo:
 - `<radice> Playback Switch` -> acceso;
@@ -43,6 +44,13 @@ ritoccare dopo la prova sul tablet. `--una-volta` applica alle schede presenti e
 
 SELinux (`sepolicy/`): dominio `chuwi_audio_volumi`, solo `audio_device` (dir: lettura e watch; nodi: rw + ioctl) e
 `device:dir` (lettura e watch, per aspettare la nascita di `/dev/snd`). Niente permissive, niente domini larghi.
+
+## Scheda 0 = uscita analogica: `snd-pcsp` in blocklist
+
+Sulle macchine con il cicalino del PC il modulo `snd-pcsp` registra una scheda "PC-Speaker" e, caricato prima della
+scheda HDA, prendeva il numero 0 (provato in QEMU: pcsp scheda 0, HDA scheda 1, e l'HAL suonava sul cicalino). Android
+non lo usa: `device/moduli/blocklist.txt` ora lo esclude (come `snd-aloop` e `pcspkr`), cosi' la prima scheda reale e'
+la 0. Resta il limite dichiarato: scheda 0 dispositivo 0 per scelta (la selezione automatica e' del resto della 3.3).
 
 ## Configurazione audio
 
