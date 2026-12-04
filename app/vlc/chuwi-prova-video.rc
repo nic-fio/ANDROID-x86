@@ -1,0 +1,21 @@
+# Spezzone di prova per audio e video (app/vlc/): solo nelle build debuggable.
+#
+# L'immagine porta il file in /product/media/prova/ (sola lettura). La /data della live sta in RAM e
+# parte vuota a ogni avvio, quindi dopo sys.boot_completed=1 (utente 0 sbloccato, /sdcard montata) il
+# file si copia in /sdcard/Movies/: la libreria di VLC (MediaStore) lo trova da sola.
+#
+# Come chuwi_mostra_tocchi (hal/schermo/chuwi-schermo-scelta.rc) gira nel dominio "shell" (quello di
+# adb shell, che sulle build debuggable puo' gia' fare esattamente questa copia attraverso /sdcard):
+# nessuna regola SELinux nuova e nessun dominio nuovo. Il servizio non esiste nelle build "user" (il
+# file .rc lo installa PRODUCT_PACKAGES_DEBUG) e la regola scatta solo con ro.debuggable=1.
+# Il ciclo aspetta (al piu' un minuto) che /sdcard sia scrivibile; cp -n non sovrascrive.
+
+service chuwi_prova_video /system/bin/sh -c "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do mkdir -p /sdcard/Movies && break; sleep 2; done; cp -n /product/media/prova/*.mp4 /sdcard/Movies/"
+    user shell
+    group shell
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1 && property:ro.debuggable=1
+    start chuwi_prova_video

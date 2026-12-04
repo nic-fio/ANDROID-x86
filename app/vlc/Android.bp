@@ -1,0 +1,26 @@
+// VLC per Android e file di prova per audio e video, solo build di sviluppo (vedi LEGGIMI.md).
+// I file scaricati (APK, spezzone) e il loro Android.bp stanno in prebuilt/ e li prepara
+// scarica-vlc.sh (non in git).
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// VLC per Android (VideoLAN): GPL-2.0-or-later (libvlc e parti LGPL-2.1-or-later).
+license {
+    name: "chuwiandroid_vlc_license",
+    visibility: ["//visibility:public"],
+    license_kinds: [
+        "SPDX-license-identifier-GPL-2.0-or-later",
+        "SPDX-license-identifier-LGPL-2.1-or-later",
+    ],
+    license_text: ["LICENZE.txt"],
+}
+
+// Servizio init che copia lo spezzone di prova in /sdcard/Movies (solo ro.debuggable=1).
+prebuilt_etc {
+    name: "chuwi-prova-video.rc",
+    src: "chuwi-prova-video.rc",
+    sub_dir: "init",
+    soc_specific: true,
+}

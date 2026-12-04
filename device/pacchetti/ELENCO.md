@@ -23,6 +23,7 @@ Categorie: **app visibile** (ha un'icona o è ciò che l'utente usa), **servizio
 | `Settings` | Impostazioni | app visibile | |
 | `Launcher3QuickStep` | schermata iniziale, con modalità a finestre e schermata dei Recenti | app visibile | è il Launcher3 di AOSP nella variante che gestisce i Recenti: la variante semplice (`Launcher3`) non li ha |
 | `PrimoAvvio` | la nostra maschera di primo avvio (lingua, tastiera, fuso) | app visibile | **non ancora in build** (`app/primo-avvio/`): voce `@opz`; prende il posto di `Provision` |
+| `VLC` | riproduttore multimediale VLC per Android 3.7.1 (VideoLAN, GPL), APK ufficiale x86_64 precompilato (cartella `app/vlc/`) | app visibile | **solo build di sviluppo** (userdebug/eng; `PRODUCT_PACKAGES_DEBUG`): voce `@opz`; deciso dall'utente il 2026-12-04 per provare audio e video sul tablet, insieme a uno spezzone di Big Buck Bunny (CC BY 3.0) che non è un pacchetto |
 
 Nient'altro di visibile: nessun telefono, SMS, rubrica, calendario, e-mail, musica, galleria, fotocamera, sveglia, calcolatrice, sfondi animati.
 
@@ -103,6 +104,7 @@ Il controllo segnala quattro cose: componenti **Google**, **proprietari**, **sen
 | Componente | Perché lo segnala | Perché lo si ammette |
 |---|---|---|
 | `webview` | binario precompilato (Chromium 145 compilato da Google) | scelta già presa: WebView di AOSP per ora; sarà sostituito dal nostro Chromium |
+| `VLC` | APK ufficiale di VideoLAN, precompilato e già firmato (`android_app_import`, `presigned`) | solo build di sviluppo, GPL e senza servizi Google; sha256 fissato in `app/vlc/scarica-vlc.sh` e uguale a quello pubblicato da VideoLAN (decisione dell'utente del 2026-12-04) |
 | `Chromium` (futuro) | sarà importato come precompilato | lo compiliamo noi dai sorgenti ufficiali |
 | `apex:com.android.apex.cts.shim` | precompilato di AOSP in `system/apex/shim/prebuilts` | APEX di prova vuoto che AOSP richiede |
 | firmware (`firmware:*`, `modulo:linux_firmware_*`) | blob senza sorgente, licenze dei produttori | pacchetto completo dei firmware Linux: scelta già presa (capitolo 1.3); nell'immagine di riferimento non ce ne sono |

@@ -1,0 +1,15 @@
+CHUWI-ANDROID, app/vlc: componenti di terzi per le build di sviluppo
+
+VLC per Android 3.7.1 (APK ufficiale x86_64, org.videolan.vlc)
+  Copyright VideoLAN e autori di VLC. Licenza: GNU GPL versione 2 o successiva (libvlc e altre
+  parti: GNU LGPL versione 2.1 o successiva).
+  Origine: https://get.videolan.org/vlc-android/3.7.1/VLC-Android-3.7.1-x86_64.apk
+  Sorgenti: https://code.videolan.org/videolan/vlc-android
+  Testi delle licenze: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html e
+  https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+
+Big Buck Bunny (spezzone di 45 s)
+  (c) copyright 2008, Blender Foundation / www.bigbuckbunny.org
+  Licenza: Creative Commons Attribution 3.0 (CC BY 3.0), https://creativecommons.org/licenses/by/3.0/
+  Origine: https://download.blender.org/demo/movies/BBB/ (versione "sunflower" 1080p 30 fps)
+  Modifiche: ritaglio di 45 secondi e audio ricodificato in AAC stereo.

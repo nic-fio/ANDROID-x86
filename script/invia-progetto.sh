@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Passo unico dalla copia git (tablet) al server: invia i file tracciati di device/, grafica/, avvio/,
-# patch-aosp/, script/, kernel/ e app/prova-esc alla copia del progetto sul server
+# patch-aosp/, script/, kernel/, app/prova-esc e app/vlc alla copia del progetto sul server
 # (/media/CHUWI-ANDROID/progetto, con rsync --delete sul server per ogni cartella: i file tolti da git spariscono)
 # e poi lancia sul server sincronizza.sh, che porta la copia del progetto nelle posizioni da cui si
 # lanciano script e build (aosp/..., script/, kernel/, dopo-riavvio.sh). Da lanciare sul tablet (o dove
@@ -13,7 +13,7 @@ DEST=/media/CHUWI-ANDROID/progetto
 # app/primo-avvio e app/browser (capitolo 4: sincronizza.sh li porterebbe in vendor/chuwiandroid e Soong li
 # leggerebbe), analisi/, prove/ (schermate) e i documenti. --tutto invia anche app/primo-avvio e app/browser.
 CARTELLE=(device grafica avvio patch-aosp script kernel live hal)
-APP=(prova-esc)
+APP=(prova-esc vlc)
 
 usage() {
     cat <<'EOF'
@@ -21,7 +21,7 @@ uso: invia-progetto.sh [--prova] [--senza-sincronizza] [--tutto]
      invia-progetto.sh --help
 
 Invia al server (nicfio@192.168.0.2, variabile CHUWI_SERVER per cambiarlo) i file TRACCIATI da git delle
-cartelle device/ grafica/ avvio/ patch-aosp/ script/ kernel/ e app/prova-esc, nella copia del progetto
+cartelle device/ grafica/ avvio/ patch-aosp/ script/ kernel/, app/prova-esc e app/vlc, nella copia del progetto
 /media/CHUWI-ANDROID/progetto (rsync --delete per cartella), scrive progetto/.versione (commit e se c'erano
 modifiche non committate) e lancia sincronizza.sh sul server: copia nelle posizioni in uso (sorgenti AOSP,
 script/, kernel/, dopo-riavvio.sh; NON src/, out/, esterni/ del kernel).

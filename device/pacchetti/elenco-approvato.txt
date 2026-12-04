@@ -4,6 +4,7 @@
 # È la verità per script/prove/controllo-pacchetti.sh (gate 1.6). Spiegazioni in ELENCO.md.
 # Approvato dall'utente il 2026-11-29 (gate 1.6). Ogni modifica successiva richiede una nuova approvazione.
 # Aggiornato il 2026-12-03 su decisione dell utente (Wi-Fi, Bluetooth, sensori per tutti i dispositivi): HAL Wi-Fi da opzionale a richiesto, HAL Bluetooth e sensori sostituiti dai nostri.
+# Aggiornato il 2026-12-04 su decisione dell'utente (prove audio/video sul tablet): VLC per Android come @opz, solo build di sviluppo.
 #
 # Sintassi (una voce per riga, commenti con #):
 #   apk:<nome>    nome del file senza .apk (overlay compresi)
@@ -27,6 +28,7 @@ apk:Settings                        # com.android.settings: Impostazioni
 apk:Launcher3QuickStep              # com.android.launcher3: launcher con modalità a finestre e Recenti
 apk:SystemUI                        # com.android.systemui: barra di stato, notifiche, Recenti
 apk:PrimoAvvio               @opz   # org.chuwiandroid.primoavvio: maschera di primo avvio (app/primo-avvio/)
+apk:VLC                      @opz   # org.videolan.vlc: VLC per Android 3.7.1 (app/vlc/), solo build di sviluppo (userdebug/eng), deciso dall'utente il 2026-12-04
 apk:Provision                       # com.android.provision: segna il dispositivo come configurato finche' PrimoAvvio non e' in build (decisione 2026-11-29; lo sostituisce PrimoAvvio) (device/chuwiandroid_x86_64.mk, CHUWI_PACCHETTI_EXTRA)
 
 # ---------------------------------------------------------------- APK: servizi di sistema indispensabili
@@ -152,6 +154,7 @@ hal:android.hardware.graphics.allocator-service.minigbm        @opz   # transito
 
 # ---------------------------------------------------------------- eccezioni (componenti segnalati dal controllo ma voluti)
 eccezione SENZA-SORGENTE apk:webview            # WebView precompilato di AOSP (Chromium 145 di Google): provvisorio, sostituito dal nostro
+eccezione SENZA-SORGENTE apk:VLC                # APK ufficiale di VideoLAN (GPL, nessun servizio Google), precompilato e presigned, solo build di sviluppo (app/vlc/)
 eccezione SENZA-SORGENTE apk:Chromium           # compilato da noi dai sorgenti ufficiali di Chromium (app/browser/) e importato come precompilato
 eccezione SENZA-SORGENTE apex:com.android.apex.cts.shim   # APEX di prova di AOSP (system/apex/shim/prebuilts), richiesto dal sistema
 eccezione FIRMWARE firmware:*                   # pacchetto completo dei firmware Linux, deciso (FATTIBILITA.md, scelte già prese, capitolo 1.3)
