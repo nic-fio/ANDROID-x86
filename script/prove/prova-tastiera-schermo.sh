@@ -55,7 +55,7 @@ presente) cambiando solo il tipo di chassis nella tabella SMBIOS (-smbios file=,
        InputMethodManagerService non serve: e' vero anche con la tastiera fisica, perche' l'app
        chiede esplicitamente la tastiera)
     6. tasto volume: dal monitor di QEMU "sendkey volumedown" e "sendkey volumeup" sulla tastiera PS/2;
-       almeno uno cambia il volume di uno stream (dumpsys audio, prima e dopo)
+       due volumedown poi due volumeup a un secondo l'uno dall'altro (il primo tasto dopo una pausa mostra solo la finestra del volume): le righe "Current:" di dumpsys audio cambiano a ogni coppia
     7. nessun rifiuto SELinux (avc: denied) che nomini chuwi_tastiera_scelta o la sua proprieta'
   chassis 30 (tablet) con una tastiera USB (-device qemu-xhci -device usb-kbd)
     gli stessi controlli 1-4, 6 e 7 del tablet senza tastiera USB; al 5: Android vede keyboard=2 e la
@@ -217,9 +217,10 @@ sys.stdout.write(leggi().decode("utf-8", "replace"))
 ' "$sock" "$1" | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | tr -d '\r'
 }
 
-# Indici di volume di ogni stream da "dumpsys audio": una riga "STREAM_X=N" per stream.
+# Volumi di ogni stream da "dumpsys audio": le righe "Current:" (indice per dispositivo di uscita) di tutti
+# gli stream. Non basta "streamVolume:": non segue il dispositivo di uscita attivo.
 volumi() {
-    sh "dumpsys audio" | awk '/^- STREAM_[A-Z_]+:/ { st = $2; sub(":", "", st) } /streamVolume:/ { sub(/.*streamVolume:/, ""); print st "=" $1 }'
+    sh "dumpsys audio" | grep -E '^   Current:'
 }
 
 # caso <nome> <chassis> <1 = tablet, 0 = portatile> [usb = aggiunge una tastiera USB di QEMU]
@@ -342,25 +343,27 @@ caso() {
             sleep 2
         fi
         sh "input keyevent KEYCODE_WAKEUP" >/dev/null || true
+        # il primo tasto dopo una pausa mostra solo la finestra del volume (comportamento di Android), i
+        # successivi, a distanza di un secondo, cambiano l'indice: due volumedown, poi due volumeup
         volumi >"$d/volumi-0.txt"
         monitor_qemu "sendkey volumedown" >/dev/null 2>&1 || problema "$nome: monitor di QEMU non raggiungibile (sendkey volumedown)"
-        sleep 3
+        sleep 1
+        monitor_qemu "sendkey volumedown" >/dev/null 2>&1 || true
+        sleep 1
         volumi >"$d/volumi-1.txt"
         monitor_qemu "sendkey volumeup" >/dev/null 2>&1 || true
-        sleep 3
-        volumi >"$d/volumi-2.txt"
-        monitor_qemu "sendkey volumeup" >/dev/null 2>&1 || true
-        sleep 3
-        volumi >"$d/volumi-3.txt"
         sleep 1
-        echo "volumi prima:    $(tr '\n' ' ' <"$d/volumi-0.txt")"
-        echo "dopo volumedown: $(tr '\n' ' ' <"$d/volumi-1.txt")"
-        echo "dopo volumeup:   $(tr '\n' ' ' <"$d/volumi-2.txt")"
-        echo "dopo volumeup:   $(tr '\n' ' ' <"$d/volumi-3.txt")"
+        monitor_qemu "sendkey volumeup" >/dev/null 2>&1 || true
+        sleep 1
+        volumi >"$d/volumi-2.txt"
+        sleep 1
+        echo "volumi prima:      $(md5sum <"$d/volumi-0.txt" | cut -c1-8) ($(wc -l <"$d/volumi-0.txt") righe)"
+        echo "dopo 2 volumedown: $(md5sum <"$d/volumi-1.txt" | cut -c1-8)"
+        echo "dopo 2 volumeup:   $(md5sum <"$d/volumi-2.txt" | cut -c1-8)"
         grep -E 'KEY_VOLUME|MSC_SCAN' "$d/getevent-i8042.txt" 2>/dev/null | head -n 8 || true
         if [ ! -s "$d/volumi-0.txt" ]; then
             problema "$nome: dumpsys audio non da gli indici di volume"
-        elif cmp -s "$d/volumi-0.txt" "$d/volumi-1.txt" && cmp -s "$d/volumi-1.txt" "$d/volumi-2.txt" && cmp -s "$d/volumi-2.txt" "$d/volumi-3.txt"; then
+        elif cmp -s "$d/volumi-0.txt" "$d/volumi-1.txt" || cmp -s "$d/volumi-1.txt" "$d/volumi-2.txt"; then
             problema "$nome: i tasti volume della tastiera PS/2 non hanno cambiato il volume in Android"
         else
             echo "il volume e' cambiato: i tasti volume della i8042 arrivano ad Android"
