@@ -10,4 +10,11 @@
          overlays). Con una tastiera fisica la barra resta: Esc,
          Alt+Tab e le altre scorciatoie funzionano comunque. -->
     <bool name="config_showNavigationBar" translatable="false">true</bool>
+
+    <!-- Pressione lunga del tasto di accensione (3.5): il valore predefinito di AOSP e' 5 (assistente,
+         pensato per i telefoni); qui si vuole il menu di spegnimento (spegni, riavvia), come sui
+         tablet e sui PC: 1 = LONG_PRESS_POWER_GLOBAL_ACTIONS. Quella breve resta quella di AOSP
+         (config_shortPressOnPowerBehavior = 1: spegne/accende lo schermo). Vale per qualunque
+         dispositivo di input che mandi KEYCODE_POWER (ACPI, soc_button_array, intel-hid). -->
+    <integer name="config_longPressOnPowerBehavior" translatable="false">1</integer>
 </resources>

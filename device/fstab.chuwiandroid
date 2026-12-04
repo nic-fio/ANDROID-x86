@@ -21,3 +21,8 @@ system_dlkm  /system_dlkm erofs  ro            wait,logical,first_stage_mount
 /dev/block/by-name/userdata  /data      ext4  noatime,nosuid,nodev,errors=remount-ro  wait,check,quota,formattable
 # Swap compresso in RAM: metà della memoria.
 /dev/block/zram0  none  swap  defaults  zramsize=50%
+# Chiavette e dischi USB (3.7): vold li gestisce da solo (archivio rimovibile "public", FAT/exFAT).
+# Percorso del disco in sysfs, valido per ogni controller (xHCI PCI o di piattaforma, hub compresi):
+# /devices/<bus>/<controller>/usbN/.../block/sdX; i lettori di schede MMC/SD interni (mmcblk) e i
+# dischi del bus PCI (NVMe, SATA) non corrispondono, quindi non si toccano. Nessun nome di modello.
+/devices/*/usb*/*/block/sd*  auto  auto  defaults  voldmanaged=usb:auto

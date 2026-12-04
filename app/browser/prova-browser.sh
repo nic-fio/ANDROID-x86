@@ -223,7 +223,6 @@ sleep 10
 IN_PRIMO=$(in_primo_piano)
 echo "in primo piano: ${IN_PRIMO:-?}"
 case "$IN_PRIMO" in *chromium* | *chrome*) ;; *) problema "il browser non e' in primo piano (${IN_PRIMO:-?})" ;; esac
-schermata browser-pagina
 PORTA_DEVTOOLS=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
 A forward "tcp:$PORTA_DEVTOOLS" localabstract:chrome_devtools_remote >/dev/null 2>&1 || true
 TITOLO=
@@ -248,6 +247,8 @@ else
     case "$TITOLO" in *probably* | *maybe*) echo "H.264+AAC riproducibili nel browser: ${TITOLO#PROVA-BROWSER-OK }" ;; *) [ "$RETE" != si ] || problema "il browser non dichiara H.264+AAC riproducibili (titolo: $TITOLO)" ;; esac
 fi
 A forward --remove "tcp:$PORTA_DEVTOOLS" >/dev/null 2>&1 || true
+sleep 3 # la schermata subito dopo la riapertura della pagina puo' essere nera (transizione)
+schermata browser-pagina
 
 if [ -n "$ESTERNA" ]; then
     echo "== 4. Pagina esterna (informativa): $ESTERNA"
