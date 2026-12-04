@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prova browser CHUWI-ANDROID</title>
+<style>
+  body { font-family: sans-serif; font-size: 36px; margin: 40px; background: #fff; color: #111; }
+  h1 { color: #0a58ca; }
+  #esito { padding: 16px; border: 4px solid #0a58ca; }
+</style>
+</head>
+<body>
+<h1>Chromium di CHUWI-ANDROID</h1>
+<p>Se leggi questa pagina il browser funziona.</p>
+<p id="esito">JavaScript spento</p>
+<script>
+  // Risultato leggibile dalla prova (titolo della scheda) e a schermo.
+  var v = document.createElement('video');
+  var h264 = v.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"');
+  var testo = 'JavaScript acceso: ' + (6 * 7) + '; H.264+AAC: ' + (h264 || 'no');
+  document.getElementById('esito').textContent = testo;
+  document.title = 'PROVA-BROWSER-OK ' + (h264 || 'no');
+</script>
+</body>
+</html>

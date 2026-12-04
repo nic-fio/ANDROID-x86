@@ -15,8 +15,8 @@ Categorie: **app visibile** (ha un'icona o è ciò che l'utente usa), **servizio
 
 | Pacchetto | Che cos'è | Categoria | Note |
 |---|---|---|---|
-| `Chromium` | il nostro browser, compilato da noi (cartella `app/browser/`) | app visibile | **non ancora in build**: voce `@opz`, il posto è la variabile `CHUWI_PACCHETTI_EXTRA`; nome del modulo da confermare |
-| `webview` | WebView di sistema: il motore che le app usano per mostrare pagine web | servizio | già pronto in AOSP (`com.android.webview`, Chromium 145 di Google, precompilato): provvisorio, vedi dubbi |
+| `Chromium` | il nostro browser, compilato da noi (cartella `app/browser/`, `org.chromium.chrome.stable`) | app visibile | in build dal 2026-12-04 (app di sistema in `/product`), se `prepara-browser.sh` ha preparato `prebuilt/` |
+| `ChuwiWebView` | WebView di sistema (`com.android.webview`), compilato da noi dagli stessi sorgenti del browser: il motore che le app usano per mostrare pagine web | servizio | prende il posto di `webview` di AOSP (`overrides`); `webview` resta nell'elenco come `@opz` solo per le build senza `prebuilt/` |
 | `DocumentsUI` | file manager (anche l'elenco «Download») | app visibile | |
 | `PackageInstaller` | installa gli APK | app visibile | nucleo di AOSP |
 | `LatinIME` | tastiera a schermo | app visibile | |
@@ -103,9 +103,9 @@ Il controllo segnala quattro cose: componenti **Google**, **proprietari**, **sen
 
 | Componente | Perché lo segnala | Perché lo si ammette |
 |---|---|---|
-| `webview` | binario precompilato (Chromium 145 compilato da Google) | scelta già presa: WebView di AOSP per ora; sarà sostituito dal nostro Chromium |
+| `webview` | binario precompilato (Chromium 145 compilato da Google) | solo transitorio (`@opz`): sostituito da `ChuwiWebView` quando c'è `prebuilt/` di `app/browser` |
 | `VLC` | APK ufficiale di VideoLAN, precompilato (`android_app_import`, firmato di nuovo con la chiave di sviluppo della build) | solo build di sviluppo, GPL e senza servizi Google; sha256 fissato in `app/vlc/scarica-vlc.sh` e uguale a quello pubblicato da VideoLAN (decisione dell'utente del 2026-12-04) |
-| `Chromium` (futuro) | sarà importato come precompilato | lo compiliamo noi dai sorgenti ufficiali |
+| `Chromium`, `ChuwiWebView` | importati come precompilati (`android_app_import`, firmati di nuovo con la chiave di sviluppo della build) | li compiliamo noi dai sorgenti ufficiali di Chromium (`app/browser/`), codec H.264/AAC accesi (decisione del 2026-11-27) |
 | `apex:com.android.apex.cts.shim` | precompilato di AOSP in `system/apex/shim/prebuilts` | APEX di prova vuoto che AOSP richiede |
 | firmware (`firmware:*`, `modulo:linux_firmware_*`) | blob senza sorgente, licenze dei produttori | pacchetto completo dei firmware Linux: scelta già presa (capitolo 1.3); nell'immagine di riferimento non ce ne sono |
 

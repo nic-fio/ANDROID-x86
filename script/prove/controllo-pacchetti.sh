@@ -543,7 +543,7 @@ def costruisci_immagine(radice, voci, extra_apk=(), togli=(), licenza_proprietar
             totale_apk += 1
             if crea_apk(aapt2, android_jar, prodotto + p, pkg, lavoro):
                 veri += 1
-            tipo_mod = "webview_app_import" if n == "webview" else "android_app"
+            tipo_mod = "android_app_import" if n in ("Chromium", "ChuwiWebView") else ("webview_app_import" if n == "webview" else "android_app")
             cart = "packages/apps/" + n
             part = "installed-files.txt"
         elif t == "apex":
@@ -632,12 +632,12 @@ def autoprova():
     prova("04-manca-Settings", False, ["apk:Settings"], togli=[("apk", "Settings")])
     prova("05-licenza-proprietaria", False, ["LICENZA", "legacy_proprietary"], licenza_proprietaria="Settings")
     prova("06-pacchetto-qualcomm", False, ["PROPRIETARIO", "com.qualcomm.qti.foo"], extra_apk=[("QtiFoo", "com.qualcomm.qti.foo")])
-    # senza le righe di eccezione il WebView precompilato deve essere segnalato
+    # senza le righe di eccezione il WebView precompilato (nostro, importato) deve essere segnalato
     senza_ecc = os.path.join(base, "elenco-senza-eccezioni.txt")
     os.makedirs(base, exist_ok=True)
     with open(senza_ecc, "w", encoding="utf-8") as f:
         f.write("".join(l for l in open(ELENCO, encoding="utf-8") if not l.lstrip().startswith("eccezione ")))
-    prova("07-senza-eccezioni", False, ["SENZA-SORGENTE", "apk:webview"], elenco=senza_ecc)
+    prova("07-senza-eccezioni", False, ["SENZA-SORGENTE", "apk:ChuwiWebView"], elenco=senza_ecc)
     prova("08-richiedi-approvato", stato == "APPROVATO", [] if stato == "APPROVATO" else ["STATO: " + stato],
           opz_run=("--richiedi-approvato",))
     n_ok = sum(1 for x in risultati if x)

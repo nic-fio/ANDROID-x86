@@ -54,7 +54,9 @@ BOARD_USES_SYSTEM_OTHER_ODEX :=
 # Partizioni dinamiche dentro "super". La capienza è una soglia per l'immagine intera di AOSP
 # (il riferimento ne richiede 2,5 GiB), non legata a una macchina; si può alzare dalla riga di
 # comando con CHUWIANDROID_DYNAMIC_PARTITIONS_SIZE (in byte) e va scesa dalla fase 1.6.
-CHUWIANDROID_DYNAMIC_PARTITIONS_SIZE ?= 3221225472
+# 2026-12-04: da 3 a 3,5 GiB. Con Chromium (app/browser, circa +125 MB compressi in erofs) il margine
+# sui 3 GiB sarebbe stato di una quindicina di MB.
+CHUWIANDROID_DYNAMIC_PARTITIONS_SIZE ?= 3758096384
 BOARD_BUILD_SUPER_IMAGE_BY_DEFAULT := true
 # "super" = gruppo + 8 MiB di metadati (stesso schema di goldfish).
 BOARD_SUPER_PARTITION_SIZE := $(shell expr $(CHUWIANDROID_DYNAMIC_PARTITIONS_SIZE) + 8388608)

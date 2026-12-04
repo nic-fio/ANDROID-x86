@@ -5,6 +5,7 @@
 # Approvato dall'utente il 2026-11-29 (gate 1.6). Ogni modifica successiva richiede una nuova approvazione.
 # Aggiornato il 2026-12-03 su decisione dell utente (Wi-Fi, Bluetooth, sensori per tutti i dispositivi): HAL Wi-Fi da opzionale a richiesto, HAL Bluetooth e sensori sostituiti dai nostri.
 # Aggiornato il 2026-12-04 su decisione dell'utente (prove audio/video sul tablet): VLC per Android come @opz, solo build di sviluppo.
+# Aggiornato il 2026-12-04 (binari 4-A/4-B anticipati, decisioni del 2026-11-27): Chromium e ChuwiWebView (com.android.webview, da Chromium 159) richiesti; il webview di AOSP resta @opz transitorio.
 #
 # Sintassi (una voce per riga, commenti con #):
 #   apk:<nome>    nome del file senza .apk (overlay compresi)
@@ -19,8 +20,9 @@
 #                 Approvare l'elenco vuol dire approvare anche le eccezioni.
 
 # ---------------------------------------------------------------- APK: app visibili e servizi di interfaccia
-apk:Chromium                 @opz   # org.chromium.chrome: il nostro Chromium (app/browser/); nome del modulo da confermare
-apk:webview                         # com.android.webview: WebView di sistema (precompilato di AOSP, provvisorio)
+apk:Chromium                        # org.chromium.chrome.stable: il nostro Chromium, browser di sistema (app/browser/)
+apk:ChuwiWebView                    # com.android.webview: il nostro WebView di sistema, da Chromium (app/browser/); sostituisce il modulo webview di AOSP
+apk:webview                  @opz   # com.android.webview: WebView precompilato di AOSP, solo se manca prebuilt/ di app/browser (transitorio)
 apk:DocumentsUI                     # com.android.documentsui: file manager (anche Downloads: VIEW_DOWNLOADS)
 apk:PackageInstaller                # com.android.packageinstaller: installer di APK
 apk:LatinIME                        # com.android.inputmethod.latin: tastiera a schermo
@@ -156,6 +158,7 @@ hal:android.hardware.graphics.allocator-service.minigbm        @opz   # transito
 eccezione SENZA-SORGENTE apk:webview            # WebView precompilato di AOSP (Chromium 145 di Google): provvisorio, sostituito dal nostro
 eccezione SENZA-SORGENTE apk:VLC                # APK ufficiale di VideoLAN (GPL, nessun servizio Google), precompilato, solo build di sviluppo (app/vlc/)
 eccezione SENZA-SORGENTE apk:Chromium           # compilato da noi dai sorgenti ufficiali di Chromium (app/browser/) e importato come precompilato
+eccezione SENZA-SORGENTE apk:ChuwiWebView       # WebView compilato da noi dai sorgenti ufficiali di Chromium (app/browser/) e importato come precompilato
 eccezione SENZA-SORGENTE apex:com.android.apex.cts.shim   # APEX di prova di AOSP (system/apex/shim/prebuilts), richiesto dal sistema
 eccezione FIRMWARE firmware:*                   # pacchetto completo dei firmware Linux, deciso (FATTIBILITA.md, scelte già prese, capitolo 1.3)
 eccezione LICENZA modulo:linux_firmware_*         # idem (licenze dei produttori dei firmware)

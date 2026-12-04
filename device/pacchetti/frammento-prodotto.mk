@@ -53,11 +53,10 @@ $(call inherit-product-if-exists, external/hyphenation-patterns/patterns.mk)
 $(call inherit-product-if-exists, frameworks/base/data/keyboards/keyboards.mk)
 
 # ---------------------------------------------------------------- app di base concordate
-# Browser: il nostro Chromium e la maschera di primo avvio non sono ancora nella build (si
-# compilano a parte: app/browser/, app/primo-avvio/). Il posto è questa variabile: quando i
-# moduli esistono nell'albero si imposta CHUWI_PACCHETTI_EXTRA := Chromium PrimoAvvio (nomi da
-# confermare) e nell'elenco si tolgono i @opz. Il WebView di sistema (webview) arriva già da
-# media_product.mk.
+# Browser: il nostro Chromium e il nostro WebView di sistema arrivano da app/browser/frammento-prodotto.mk
+# (raccolto da device/raccolta.mk; moduli Chromium e ChuwiWebView, il secondo sostituisce il "webview"
+# di media_product.mk con "overrides"). La maschera di primo avvio (app/primo-avvio/) arriva allo stesso
+# modo o da CHUWI_PACCHETTI_EXTRA.
 CHUWI_PACCHETTI_EXTRA ?=
 PRODUCT_PACKAGES += $(CHUWI_PACCHETTI_EXTRA)
 

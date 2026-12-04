@@ -1,0 +1,22 @@
+// App di prova minima per app/browser/prova-browser.sh: un'attivita' che mostra una pagina in un
+// WebView e scrive nel registro (tag ProvaWebView) quale pacchetto WebView e' in uso, il titolo e
+// l'indirizzo della pagina caricata, il risultato di alcuni controlli in JavaScript. NON e' nell'immagine:
+// e' un "test helper app" (come app/prova-esc: si compila a parte con "m ProvaWebView" e la prova la
+// installa con adb sulla VM). Dopo "m ProvaWebView" togliere
+// out/target/product/<nome>/system/app/ProvaWebView (cartella di preparazione, non l'immagine gia' fatta).
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_test_helper_app {
+    name: "ProvaWebView",
+    srcs: ["src/**/*.java"],
+    sdk_version: "current",
+    test_suites: ["general-tests"],
+    dex_preopt: {
+        enabled: false,
+    },
+    optimize: {
+        enabled: false,
+    },
+}

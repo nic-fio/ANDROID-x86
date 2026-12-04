@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Passo unico dalla copia git (tablet) al server: invia i file tracciati di device/, grafica/, avvio/,
-# patch-aosp/, script/, kernel/, app/prova-esc e app/vlc alla copia del progetto sul server
+# patch-aosp/, script/, kernel/, app/prova-esc, app/vlc e app/browser alla copia del progetto sul server
 # (/media/CHUWI-ANDROID/progetto, con rsync --delete sul server per ogni cartella: i file tolti da git spariscono)
 # e poi lancia sul server sincronizza.sh, che porta la copia del progetto nelle posizioni da cui si
 # lanciano script e build (aosp/..., script/, kernel/, dopo-riavvio.sh). Da lanciare sul tablet (o dove
@@ -10,10 +10,11 @@ set -Eeuo pipefail
 SERVER=${CHUWI_SERVER:-nicfio@192.168.0.2}
 DEST=/media/CHUWI-ANDROID/progetto
 # Cartelle inviate. NON si inviano (non sono ancora da integrare nell'albero AOSP, o non servono al server):
-# app/primo-avvio e app/browser (capitolo 4: sincronizza.sh li porterebbe in vendor/chuwiandroid e Soong li
-# leggerebbe), analisi/, prove/ (schermate) e i documenti. --tutto invia anche app/primo-avvio e app/browser.
+# app/primo-avvio (capitolo 4: sincronizza.sh lo porterebbe in vendor/chuwiandroid e Soong lo leggerebbe),
+# analisi/, prove/ (schermate) e i documenti. --tutto invia anche app/primo-avvio. app/browser si invia
+# dal 2026-12-04 (i suoi APK stanno in prebuilt/, fuori da git).
 CARTELLE=(device grafica avvio patch-aosp script kernel live hal)
-APP=(prova-esc vlc)
+APP=(prova-esc vlc browser)
 
 usage() {
     cat <<'EOF'
@@ -21,13 +22,13 @@ uso: invia-progetto.sh [--prova] [--senza-sincronizza] [--tutto]
      invia-progetto.sh --help
 
 Invia al server (nicfio@192.168.0.2, variabile CHUWI_SERVER per cambiarlo) i file TRACCIATI da git delle
-cartelle device/ grafica/ avvio/ patch-aosp/ script/ kernel/, app/prova-esc e app/vlc, nella copia del progetto
+cartelle device/ grafica/ avvio/ patch-aosp/ script/ kernel/, app/prova-esc, app/vlc e app/browser, nella copia del progetto
 /media/CHUWI-ANDROID/progetto (rsync --delete per cartella), scrive progetto/.versione (commit e se c'erano
 modifiche non committate) e lancia sincronizza.sh sul server: copia nelle posizioni in uso (sorgenti AOSP,
 script/, kernel/, dopo-riavvio.sh; NON src/, out/, esterni/ del kernel).
   --prova              rsync -n sul server: mostra che cosa cambierebbe nella copia del progetto, non invia ne' sincronizza
   --senza-sincronizza  invia ma non lancia sincronizza.sh
-  --tutto              invia anche app/primo-avvio e app/browser (di solito no: vedi sopra)
+  --tutto              invia anche app/primo-avvio (di solito no: vedi sopra)
 Dopo l'invio check-capitolo-1.sh controlla (sincronizza.sh --verifica) che le copie in uso coincidano con
 la copia del progetto; una prova va fatta solo con copie allineate.
 EOF
@@ -40,7 +41,7 @@ for a in "$@"; do
         -h | --help) usage; exit 0 ;;
         --prova) PROVA=1 ;;
         --senza-sincronizza) SINCRONIZZA=0 ;;
-        --tutto) APP+=(primo-avvio browser) ;;
+        --tutto) APP+=(primo-avvio) ;;
         *) echo "invia-progetto.sh: argomento sconosciuto: $a (provare --help)" >&2; exit 2 ;;
     esac
 done
