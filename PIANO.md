@@ -493,6 +493,32 @@ Poi: integrazione in `main`, build unica, `check-capitolo-1.sh`, prove dei quatt
 
 **Completamento**: sul tablet download grande e un'ora di uso senza "offline", con i registri dello script a conferma; gate 3.1 eseguito.
 
+### Dopo l'ottava sessione (2026-12-04): tastiera a schermo e microfono — approvato (fotocamere rinviate al capitolo 5)
+
+Richiesta dell'utente: restano tre punti, tastiera a schermo assente, microfono e fotocamere che non funzionano. Decisione dell'utente: le fotocamere restano al loro capitolo (lavoro pesante), prima tastiera a schermo e microfono. Due binari indipendenti, in parallelo (T e M); ognuno con un `programmatore` Sonnet, prova in QEMU, poi build unica e chiavetta `tablet-12`.
+
+**T — Tastiera a schermo** (fa parte della 4.3; piccolo)
+- *Causa trovata* (dal tablet sotto Debian, stesso hardware): il kernel crea sempre `AT Translated Set 2 keyboard` (porta i8042, `serio0`) anche se al tablet non è attaccata nessuna tastiera; Android la conta come tastiera fisica completa e quindi nasconde la tastiera a schermo (LatinIME è nell'immagine). Con la tastiera Bluetooth collegata è il comportamento normale di Android.
+- *Correzione generica*: se il firmware dichiara la macchina tablet o convertibile (DMI `chassis_type` 30, 31 o 32; il Chuwi dice 30), la tastiera i8042 non si conta come tastiera fisica (file IDC o proprietà scelta all'avvio dal servizio che già legge l'hardware); in più l'opzione di Android "mostra la tastiera a schermo anche con quella fisica" accesa per predefinito sulle stesse macchine, così con la tastiera Bluetooth si possono avere tutte e due. Sui portatili veri (chassis 9/10) nulla cambia.
+- *Prova in QEMU*: macchina con chassis 30 e tastiera PS/2 → tocco su un campo di testo, la tastiera a schermo compare (`dumpsys input_method`: `mInputShown=true`); con chassis 10 → non compare.
+- *Gate sul tablet*: tocco sulla barra di Chromium → compare la tastiera; si scrive un indirizzo.
+
+**M — Microfono** (resto della 3.3, solo microfono incorporato e microfono delle cuffie)
+- *Situazione*: il microfono incorporato del Chuwi è analogico sul codec Realtek ALC269VC (pin fisso "Internal Mic"), registrazione dalla scheda 0 dispositivo 0; la policy audio lo dichiara già. Probabili cause, da verificare: comandi di registrazione del mixer spenti o a zero all'avvio (`Capture`, `Internal Mic Boost`, sorgente d'ingresso), regola SELinux o permesso, HAL che non apre l'ingresso.
+- *Passi*: diagnosi in QEMU con una scheda HDA virtuale che riceve un file audio come ingresso; il servizio dei volumi (`hal/audio/audio_volumi.c`) accende e regola anche i comandi standard di registrazione, senza nomi legati al modello; passaggio automatico al microfono delle cuffie quando si inseriscono (evento "Mic" già presente nel kernel).
+- *Prova in QEMU*: registrazione di 5 s da Android che contiene il suono iniettato (non silenzio).
+- *Gate sul tablet*: con un'app di registrazione (o una pagina web di prova in Chromium) si registra la voce e la si riascolta.
+
+**F — Fotocamere** (RINVIATO al capitolo 5, decisione dell'utente; appunti per allora) (apertura del capitolo 5, fasi e gate come scritti più sotto)
+- *Situazione*: i driver dei sensori sono già nel nostro kernel (binario 5-A); sul Debian del progetto `../INTEL-CAMERA` le due fotocamere funzionano con libcamera (gestore "simple" con ISP software). Manca tutto il lato Android: libcamera recente dentro AOSP (5-B), il ponte verso il servizio fotocamera di Android (5-C, adattato da Raspberry Vanilla), l'HAL per le webcam USB (5-D).
+- *Ordine*: 5-B e 5-D subito in parallelo, 5-C dopo 5-B; prova di tutto in QEMU con la fotocamera virtuale del kernel (`vivid`/`vimc`); la pagina di prova 5-E dopo.
+- *Gate sul tablet*: quelli della 5.1-5.4 (sensori agganciati, fotogramma da riga di comando, anteprima nell'app Fotocamera di AOSP da tutte e due, webcam USB se disponibile).
+- È il lavoro più lungo (più giorni): la chiavetta `tablet-12` può uscire con T e M senza aspettare F.
+
+**Rischi**: la tastiera i8042 potrebbe servire su qualche convertibile con tastiera vera attaccata sulla porta PS/2 (raro: le tastiere staccabili sono quasi sempre USB; e l'opzione "mostra anche con quella fisica" copre il caso); ISP software di libcamera lento sull'N100 alle risoluzioni piene (si parte da 1280x720); libcamera 0.7 da compilare dentro AOSP (meson → Android.bp) è il pezzo più incerto.
+
+**Completamento**: gate T e M eseguiti sul tablet con `tablet-12` e registrati.
+
 ### 2.1 Immagine live
 
 - **Cosa si fa**: l'immagine del capitolo 1 diventa avviabile da chiavetta: il sistema viene caricato in RAM se la memoria basta, altrimenti letto dalla chiavetta; i dati dell'utente stanno in RAM; un menu di avvio precede la partenza (senza scelta di modalità: vedi fase 4.5). I dischi interni non vengono montati.
