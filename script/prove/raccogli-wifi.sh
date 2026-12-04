@@ -646,6 +646,7 @@ fase() { # $1 = A|B, $2 = durata in secondi
     istantanea "$f" || { ferma_collettori; return 1; }
     misura_fase "$nome" fine
     ferma_collettori
+    rm -f "$f/.blocco" "$f/.blocco.grezzo"
     say "=== Fase $nome finita ($(wc -l <"$f/istantanee.txt") righe di istantanee, $(wc -l <"$f/logcat.txt") di logcat) ==="
 }
 
@@ -885,11 +886,19 @@ exit 0
 EOF
     cat >"$d/raccogli-wifi-velocita.sh" <<'EOF'
 # raccogli-wifi: misura di velocita' con nc (non ci sono curl ne' wget). uso: raccogli-wifi-velocita.sh HOST PORTA PERCORSO SECONDI
+# La richiesta HTTP/1.0 e' scritta a mano. Lo standard input di nc resta aperto (sleep) finche' la risposta non e'
+# arrivata: con la chiusura immediata della scrittura alcuni server (CDN) rispondono 400 o niente. Il tempo si
+# prende appena nc ha finito (il sleep viene poi fermato).
 H=$1; P=$2; U=$3; T=$4
+R=/data/local/tmp/raccogli-wifi-vel.$$
 s=$(date +%s%N)
-n=$(printf 'GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: raccogli-wifi\r\nConnection: close\r\n\r\n' "$U" "$H" | timeout "$T" nc "$H" "$P" 2>/dev/null | wc -c)
-e=$(date +%s%N)
-echo "MISURA byte=$(echo $n) inizio_ns=$s fine_ns=$e"
+( printf 'GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: raccogli-wifi\r\nConnection: close\r\n\r\n' "$U" "$H"; sleep "$T" & echo $! > "$R.pid"; wait ) | {
+    n=$(timeout "$T" nc "$H" "$P" 2>/dev/null | wc -c)
+    e=$(date +%s%N)
+    echo "MISURA byte=$(echo $n) inizio_ns=$s fine_ns=$e"
+    kill $(cat "$R.pid" 2>/dev/null) 2>/dev/null
+}
+rm -f "$R.pid"
 exit 0
 EOF
 }
