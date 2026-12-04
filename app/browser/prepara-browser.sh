@@ -94,9 +94,9 @@ fi
 passo="codec: proprietary_codecs = true assente da args.gn"
 grep -q '^proprietary_codecs = true$' "$ARGS_OUT"
 passo="codec: decodificatore H.264 non trovato nella libreria del browser"
-unzip -p "$APKS/ChromePublic.apk" lib/x86_64/libchrome.so | strings -n 6 | grep -q -E 'h264_dp_nnz|AVC1 Coding'
+[ "$(unzip -p "$APKS/ChromePublic.apk" lib/x86_64/libchrome.so | strings -n 6 | grep -c -E 'h264_dp_nnz|AVC1 Coding')" -gt 0 ] # senza grep -q: con pipefail darebbe SIGPIPE
 passo="codec: decodificatore H.264 non trovato nella libreria del WebView"
-unzip -p "$APKS/SystemWebView64.apk" lib/x86_64/libwebviewchromium.so | strings -n 6 | grep -q -E 'h264_dp_nnz|AVC1 Coding'
+[ "$(unzip -p "$APKS/SystemWebView64.apk" lib/x86_64/libwebviewchromium.so | strings -n 6 | grep -c -E 'h264_dp_nnz|AVC1 Coding')" -gt 0 ] # senza grep -q: con pipefail darebbe SIGPIPE
 echo "codec: proprietary_codecs = true e H.264 presente nelle due librerie"
 
 passo="scrittura di $DEST"
