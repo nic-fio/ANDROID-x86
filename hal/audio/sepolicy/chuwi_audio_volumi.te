@@ -11,3 +11,6 @@ allow chuwi_audio_volumi audio_device:chr_file rw_file_perms;
 # Se all'avvio /dev/snd non esiste ancora (nessuna scheda comparsa), il servizio aspetta la sua creazione
 # con un controllo inotify su /dev (solo creazione di nuove voci).
 allow chuwi_audio_volumi device:dir { r_dir_perms watch };
+
+# stdio_to_kmsg (file rc): i messaggi del servizio vanno anche nel registro del kernel
+allow chuwi_audio_volumi kmsg_device:chr_file w_file_perms;

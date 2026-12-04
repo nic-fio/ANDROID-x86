@@ -56,9 +56,13 @@ static const struct radice RADICI[] = {
 
 static int voci_prova; /* --una-volta: stampa anche su stdout */
 
+/* registro di Android (logcat) e stderr: con "stdio_to_kmsg" nel file rc finisce anche nel registro del
+ * kernel (dmesg), che a differenza di logcat non perde nulla nei primi secondi; --una-volta anche su stdout */
 #define DIRE(...)                       \
     do {                                \
         ALOGI(__VA_ARGS__);             \
+        fprintf(stderr, "chuwi-audio-volumi: " __VA_ARGS__); \
+        fprintf(stderr, "\n");          \
         if (voci_prova) {               \
             printf(__VA_ARGS__);        \
             printf("\n");               \
@@ -170,14 +174,22 @@ static int applica_scheda(int n) {
 
 static void applica_presenti(void) {
     DIR *d = opendir("/dev/snd");
-    if (!d) return;
+    if (!d) {
+        DIRE("/dev/snd non si apre: %s", strerror(errno));
+        return;
+    }
+    int trovate = 0;
     struct dirent *e;
     while ((e = readdir(d)) != NULL) {
         int n;
         char c;
-        if (sscanf(e->d_name, "controlC%d%c", &n, &c) == 1 && n >= 0 && n < MAX_SCHEDE) applica_scheda(n);
+        if (sscanf(e->d_name, "controlC%d%c", &n, &c) == 1 && n >= 0 && n < MAX_SCHEDE) {
+            trovate++;
+            applica_scheda(n);
+        }
     }
     closedir(d);
+    DIRE("schede presenti all'avvio: %d", trovate);
 }
 
 int main(int argc, char **argv) {

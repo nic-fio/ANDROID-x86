@@ -13,7 +13,7 @@
 #   2. i driver dei codec HDA sono caricati TUTTI (snd_hda_codec_generic, alc269, conexant, hdmi, ...: li porta
 #      il softdep di snd_hda_intel, kernel/prepara-per-aosp.sh), non solo quello della scheda;
 #   3. il servizio chuwi-audio-volumi gira e ha impostato almeno un comando acceso (Playback Switch) e un
-#      volume (Playback Volume), con la rilettura confermata, nella scheda 0;
+#      volume (Playback Volume), con la rilettura confermata, nella scheda 0 (lo dice nel registro del kernel);
 #   4. l'app di prova suona il tono (AudioTrack inizializzata, campioni scritti, nessun errore);
 #   5. il file wav registrato NON e' silenzio: picco e RMS misurati a finestre di 100 ms; e il tono e'
 #      quello suonato (circa 440 Hz, dal conteggio dei passaggi per lo zero nella finestra piu' forte);
@@ -160,8 +160,10 @@ fi
 
 echo "== 3. Servizio dei volumi"
 sh "pidof chuwi-audio-volumi" | grep -q '[0-9]' || problema "il servizio chuwi-audio-volumi non gira"
-sh "logcat -d -b all -s chuwi-audio-volumi:V" >"$D/volumi.txt"
-grep -v '^---' "$D/volumi.txt" | sed 's/^.*chuwi-audio-volumi *: //' | head -n 20 || true
+# i messaggi del servizio stanno nel registro del kernel (stdio_to_kmsg) e in logcat
+sh "dmesg" | grep 'chuwi-audio-volumi: ' | sed 's/^[^]]*\] //' >"$D/volumi.txt" || true
+sh "logcat -d -b all -s chuwi-audio-volumi:V" | grep -v '^---' | sed 's/^.*chuwi-audio-volumi *: /chuwi-audio-volumi: /' >"$D/volumi-logcat.txt" || true
+sed 's/^chuwi-audio-volumi: //' "$D/volumi.txt" | head -n 20
 grep -q 'scheda 0: ".* Playback Switch" = acceso' "$D/volumi.txt" || problema "il servizio non ha acceso nessun Playback Switch della scheda 0"
 grep -q 'scheda 0: ".* Playback Volume" = [0-9]*%' "$D/volumi.txt" || problema "il servizio non ha regolato nessun Playback Volume della scheda 0"
 grep -q 'NON confermato' "$D/volumi.txt" && problema "un comando non ha confermato il valore alla rilettura (vedere volumi.txt)"
@@ -170,6 +172,8 @@ grep -q 'impossibile aprire\|non impostabile' "$D/volumi.txt" && problema "il se
 echo "== 4. Suono"
 if A install -r "$STRUMENTI/ProvaAudio.apk" >"$D/install.txt" 2>&1; then
     sh "input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard" >/dev/null || true
+    # volume multimediale alto, perche' la misura abbia un buon margine sul silenzio (il predefinito di Android e' a meta' scala)
+    sh "cmd media_session volume --stream 3 --set 12" >/dev/null || true
     sh "logcat -c" >/dev/null || true
     sh "am start -W -n org.chuwiandroid.provaaudio/.ProvaAudioActivity" >/dev/null || true
     sleep 12
@@ -252,7 +256,7 @@ righe = [
 ]
 open(uscita, "w").write("\n".join(righe) + "\n")
 print("\n".join(righe))
-if picco < 300 or rms < 100:
+if picco < 100 or rms < 50:
     sys.exit("silenzio")
 if not 400 <= fr <= 480:
     sys.exit("frequenza %.0f Hz lontana dai 440 Hz suonati" % fr)

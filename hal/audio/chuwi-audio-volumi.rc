@@ -10,6 +10,7 @@
 service chuwi_audio_volumi /vendor/bin/chuwi-audio-volumi
     class hal
     disabled
+    stdio_to_kmsg
     user system
     group system audio
 
