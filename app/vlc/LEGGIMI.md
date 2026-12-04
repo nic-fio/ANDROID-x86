@@ -39,7 +39,7 @@ Il file di prova è un ritaglio del film intero (`ffmpeg` 7.1, serve solo la pri
 ## Come entra nella build
 
 - `frammento-prodotto.mk`: se la variante non è `user` e `prebuilt/` esiste, aggiunge a
-  `PRODUCT_PACKAGES_DEBUG` i moduli `VLC` (`android_app_import`, `presigned`, in `/product`, senza
+  `PRODUCT_PACKAGES_DEBUG` i moduli `VLC` (`android_app_import`, `presigned` e `preprocessed`, in `/product`, senza
   precompilazione dex) e `chuwi-prova-video.rc`, e copia lo spezzone in `/product/media/prova/`.
 - `chuwi-prova-video.rc`: con `ro.debuggable=1`, a `sys.boot_completed=1`, un servizio `oneshot` nel
   dominio `shell` (come `chuwi_mostra_tocchi`; nessuna regola SELinux nuova, niente permissive) copia lo

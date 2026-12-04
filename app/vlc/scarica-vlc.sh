@@ -127,6 +127,8 @@ android_app_import {
     name: "VLC",
     apk: "VLC.apk",
     presigned: true,
+    // targetSdk 36: firma v2, la build non deve toccare l'APK (JNI e dex restano come sono).
+    preprocessed: true,
     product_specific: true,
     privileged: false,
     // Circa 40 MB di dex: la precompilazione AOT non serve e rallenta la build.
