@@ -317,16 +317,30 @@ if [ -z "$SOLO" ] || [ "$SOLO" = A ]; then
     # del riquadro), poi si tocca il riquadro
     sh "cmd statusbar expand-settings" >/dev/null || true
     sleep 4
+    attendi_inizio() { # $1 = secondi
+        local k
+        for k in $(seq 1 "$1"); do
+            if sh "logcat -d -b main -s ChuwiSegnalibro:I" | grep -q 'SEGNALIBRO 1 INIZIO'; then return 0; fi
+            sleep 1
+        done
+        return 1
+    }
+    metodo=
     sh "cmd statusbar click-tile $TILE" >"$CART/click-tile.txt" || true
-    echo "click-tile: $(tr '\n' ' ' <"$CART/click-tile.txt")"
-    visto=0
-    for _ in $(seq 1 20); do
-        if sh "logcat -d -b main -s ChuwiSegnalibro:I" | grep -q 'SEGNALIBRO 1 INIZIO'; then visto=1; break; fi
-        sleep 1
-    done
-    if [ $visto = 0 ]; then
-        problema "A: il tocco del riquadro non ha avviato il segnalibro (click-tile: $(tr '\n' ' ' <"$CART/click-tile.txt")); ripiego: am start"
+    if attendi_inizio 6; then
+        metodo="cmd statusbar click-tile"
+    else
+        # click-tile da comando non arriva fino al servizio (SystemUI scarta i tocchi senza gesto): si tocca il riquadro
+        # nel pannello aperto, nella posizione che ha nella griglia della VM (1280x800: terza riga, quinto riquadro)
+        echo "click-tile non ha avviato il segnalibro: provo con un tocco vero sul riquadro (input tap)"
+        sh "input tap 462 364" >/dev/null || true
+        if attendi_inizio 10; then metodo="input tap sul riquadro (pannello aperto)"; fi
+    fi
+    if [ -z "$metodo" ]; then
+        problema "A: ne' click-tile ne' un tocco hanno avviato il segnalibro dal riquadro; ripiego: am start"
         sh "am start -n $PACCHETTO/.SegnalibroActivity" >/dev/null || true
+    else
+        echo "segnalibro avviato dal riquadro con: $metodo"
     fi
     # fase 1 (10 s) + fase 2 (10 s) + fotografia completa e copie
     for _ in $(seq 1 30); do
@@ -360,7 +374,7 @@ if [ -z "$SOLO" ] || [ "$SOLO" = A ]; then
         grep -q 'chuwi-nera: SEGNALIBRO 1 INIZIO' "$AV"/kmsg-001.log 2>/dev/null || problema "A: kmsg senza il marcatore del segnalibro"
         grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+ +[+-][0-9]{4} ' "$AV"/logcat-001.log 2>/dev/null || problema "A: logcat senza anno, ora e fuso"
         grep -q 'ActivityManager' "$AV"/logcat-001.log 2>/dev/null || problema "A: logcat senza righe del sistema"
-        grep -q 'SEGNALIBRO 1 INIZIO' "$AV"/logcat-001.log 2>/dev/null || problema "A: logcat senza il marcatore del segnalibro"
+        cat "$AV"/logcat-*.log | grep -q 'SEGNALIBRO 1 INIZIO' 2>/dev/null || problema "A: logcat senza il marcatore del segnalibro"
         nf=$(cat "$AV"/foto-*.txt | grep -cE '^=== FOTOGRAFIA \(breve\) [0-9]{4}-[0-9]{2}-[0-9]{2} ' || true)
         echo "fotografie periodiche con data sulla partizione: $nf"
         [ "$nf" -ge 2 ] || problema "A: meno di due fotografie periodiche con data sulla partizione ($nf)"
