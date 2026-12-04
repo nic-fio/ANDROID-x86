@@ -313,10 +313,14 @@ if [ -z "$SOLO" ] || [ "$SOLO" = A ]; then
     echo "--- tocco del riquadro"
     sh "input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard" >/dev/null || true
     sh "logcat -c -b main" >/dev/null || true
+    # come l'utente: prima si apre il pannello delle impostazioni rapide (e' allora che SystemUI collega il servizio
+    # del riquadro), poi si tocca il riquadro
+    sh "cmd statusbar expand-settings" >/dev/null || true
+    sleep 4
     sh "cmd statusbar click-tile $TILE" >"$CART/click-tile.txt" || true
     echo "click-tile: $(tr '\n' ' ' <"$CART/click-tile.txt")"
     visto=0
-    for _ in $(seq 1 10); do
+    for _ in $(seq 1 20); do
         if sh "logcat -d -b main -s ChuwiSegnalibro:I" | grep -q 'SEGNALIBRO 1 INIZIO'; then visto=1; break; fi
         sleep 1
     done

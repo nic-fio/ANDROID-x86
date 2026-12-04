@@ -9,3 +9,9 @@ allow chuwi_nera_file chuwi_nera_file:filesystem associate;
 
 # installd misura le quote dei file system montati e prova anche questa: la misura non serve, fallire e' innocuo.
 dontaudit installd chuwi_nera_file:filesystem quotaget;
+
+# Il servizio (dominio su, permissive) monta la partizione con context=chuwi_nera_file e ne misura lo spazio (df):
+# senza queste regole ogni montaggio lascerebbe rifiuti nel registro. Solo build userdebug/eng, dove "su" esiste.
+userdebug_or_eng(`
+    allow su chuwi_nera_file:filesystem { mount unmount remount relabelfrom relabelto getattr };
+')
