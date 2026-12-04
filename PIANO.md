@@ -180,6 +180,7 @@ Regole:
    - *chiusura*: documenti aggiornati, revisore APPROVATO, OK dell'utente.
 6. **Apertura di capitolo.** Ciò che si scopre in un capitolo può cambiare i successivi. All'apertura di ogni capitolo le sue fasi e i suoi gate si rileggono alla luce di quanto appreso e l'utente li conferma o li corregge; da quel momento vale la regola 4.
 7. **Registro.** In fondo a questo file: per ogni gate, data, esito e dove sta la traccia. A capitolo chiuso, il suo dettaglio si riduce a poche righe; il registro resta.
+8. **L'hardware si legge, non si suppone** (lezione del microfono, 2026-12-04). Ogni binario che tocca un componente hardware comincia leggendo i dati reali dal tablet (da Debian: codec e pin, tipo di collegamento, scale dei comandi, driver, firmware) e la configurazione che ne fa Debian; i dati vanno in `ANALISI-TABLET.md` prima di scrivere codice. La prova in QEMU convalida il codice, non le ipotesi sull'hardware.
 
 Dentro ogni fase: il `programmatore` scrive, il `meccanico` lancia build e prove e legge i registri, la sessione principale revisiona.
 

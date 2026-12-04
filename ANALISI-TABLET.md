@@ -23,7 +23,7 @@ Durante la scansione il tablet era collegato a un monitor esterno, a un hub USB 
 | Uscite video | 3 DisplayPort (via USB-C) + 1 HDMI | `i915` | ok | monitor esterno: non prioritario |
 | Wi-Fi | Intel CNVi (8086:54f0) | `iwlwifi` | ok | ben supportato, serve il firmware |
 | Bluetooth | Intel AX201 (8087:0026) | `btusb` | ok | ben supportato, serve il firmware |
-| Audio | HDA Intel standard (scheda "HDA Intel PCH") | `snd_hda_intel` | ok | semplice, nessun DSP particolare |
+| Audio | HDA Intel standard (scheda "HDA Intel PCH"), codec Realtek ALC269VC; pin letti da `/proc/asound/card0/codec#0` il 2026-12-04: altoparlanti 0x14 (fisso), cuffie 0x15 (jack), **microfono interno 0x12 digitale (DMIC, "Conn = Digital")**, microfono delle cuffie 0x18 analogico (jack, VREF 80%) | `snd_hda_intel`, `snd_hda_codec_realtek` | ok | nessun DSP; il DMIC non regge il Mic Boost (+10 dB a passo): a +20 dB solo crepitii. Debian usa Boost 0, Capture 92% |
 | Accelerometro | ACPI `NSA2513`, chip da217 | `da280` (IIO) | ok | HAL sensori basato su IIO, serve per la rotazione |
 | Hub sensori Intel (ISH) | presente (8086:54fc) | `intel_ish_ipc` | caricato | da capire se espone altri sensori |
 | Fotocamere | Intel IPU6 (8086:462e) + sensori GC5035 e GC8034 | `intel-ipu6`, `ipu_bridge` | IPU6 attivo; ai due sensori non è agganciato nessun driver su questo kernel | libcamera con ISP software |
