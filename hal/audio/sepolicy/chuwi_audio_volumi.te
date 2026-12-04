@@ -12,5 +12,7 @@ allow chuwi_audio_volumi audio_device:chr_file rw_file_perms;
 # con un controllo inotify su /dev (solo creazione di nuove voci).
 allow chuwi_audio_volumi device:dir { r_dir_perms watch };
 
-# stdio_to_kmsg (file rc): i messaggi del servizio vanno anche nel registro del kernel
-allow chuwi_audio_volumi kmsg_device:chr_file w_file_perms;
+# stdio_to_kmsg (file rc): i messaggi del servizio vanno anche nel registro del kernel (nelle build debuggable
+# init apre /dev/kmsg_debug, altrimenti /dev/kmsg). Nei primi secondi di avvio logd perde i messaggi dei servizi:
+# e' qui che la prova li legge.
+allow chuwi_audio_volumi { kmsg_device kmsg_debug_device }:chr_file w_file_perms;
