@@ -1,0 +1,3 @@
+# vendor.chuwi.tastiera.*: scritte dal servizio di scelta (chuwi-tastiera-scelta), lette da init; "public"
+# perche' le legga anche la shell di adb nelle build debuggable (prove, diagnosi): non c'e' nulla di riservato.
+vendor_public_prop(vendor_chuwi_tastiera_prop)

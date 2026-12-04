@@ -1,0 +1,3 @@
+# La regola rc di chuwi-tastiera-scelta.rc (on property:... vendor.chuwi.tastiera.tablet=1) gira in
+# vendor_init: legge la proprieta' scritta dal servizio.
+get_prop(vendor_init, vendor_chuwi_tastiera_prop)

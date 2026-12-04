@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+     package="org.chuwiandroid.provatastiera">
+
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
+
+    <application
+        android:label="ProvaTastiera"
+        android:allowBackup="false"
+        android:hasCode="true">
+        <activity android:name=".ProvaTastieraActivity"
+             android:exported="true"
+             android:windowSoftInputMode="stateAlwaysVisible">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

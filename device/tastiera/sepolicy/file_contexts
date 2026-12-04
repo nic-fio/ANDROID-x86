@@ -1,0 +1,2 @@
+# Servizio di scelta della tastiera
+/vendor/bin/chuwi-tastiera-scelta                                           u:object_r:chuwi_tastiera_scelta_exec:s0

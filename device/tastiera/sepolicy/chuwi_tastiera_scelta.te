@@ -1,0 +1,16 @@
+# Servizio di scelta della tastiera (chuwi-tastiera-scelta). Parte da init (start in
+# chuwi-tastiera-scelta.rc): legge DMI, imposta vendor.chuwi.tastiera.* e su tablet stacca la porta
+# i8042 della tastiera scrivendo bind_mode e drvctl in /sys/bus/serio/devices/serioN.
+type chuwi_tastiera_scelta, domain;
+type chuwi_tastiera_scelta_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(chuwi_tastiera_scelta)
+
+# chassis_type (/sys/class/dmi/id, collegamento a /sys/devices/virtual/dmi/id) e description delle porte serio
+r_dir_file(chuwi_tastiera_scelta, sysfs)
+# bind_mode e drvctl delle porte serio (nel kernel hanno l'etichetta generica "sysfs")
+allow chuwi_tastiera_scelta sysfs:file w_file_perms;
+
+# androidboot.chuwi.tastiera dalla riga di comando del kernel (ro.boot.*)
+get_prop(chuwi_tastiera_scelta, bootloader_prop)
+
+set_prop(chuwi_tastiera_scelta, vendor_chuwi_tastiera_prop)
