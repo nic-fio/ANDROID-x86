@@ -374,14 +374,14 @@ if [ -z "$SOLO" ] || [ "$SOLO" = A ]; then
         grep -q 'chuwi-nera: SEGNALIBRO 1 INIZIO' "$AV"/kmsg-001.log 2>/dev/null || problema "A: kmsg senza il marcatore del segnalibro"
         grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]+ +[+-][0-9]{4} ' "$AV"/logcat-001.log 2>/dev/null || problema "A: logcat senza anno, ora e fuso"
         grep -q 'ActivityManager' "$AV"/logcat-001.log 2>/dev/null || problema "A: logcat senza righe del sistema"
-        cat "$AV"/logcat-*.log | grep -q 'SEGNALIBRO 1 INIZIO' 2>/dev/null || problema "A: logcat senza il marcatore del segnalibro"
-        nf=$(cat "$AV"/foto-*.txt | grep -cE '^=== FOTOGRAFIA \(breve\) [0-9]{4}-[0-9]{2}-[0-9]{2} ' || true)
+        grep -q 'SEGNALIBRO 1 INIZIO' "$AV"/logcat-*.log 2>/dev/null || problema "A: logcat senza il marcatore del segnalibro"
+        nf=$(grep -hcE '^=== FOTOGRAFIA \(breve\) [0-9]{4}-[0-9]{2}-[0-9]{2} ' "$AV"/foto-*.txt | paste -sd+ | bc || true)
         echo "fotografie periodiche con data sulla partizione: $nf"
         [ "$nf" -ge 2 ] || problema "A: meno di due fotografie periodiche con data sulla partizione ($nf)"
         for s in 'wifi: iw dev' 'wifi: cmd wifi status' 'rete: indirizzi' 'audio: schede' 'audio: tinymix scheda 0' 'audio: dumpsys media.audio_flinger' 'ingressi: /proc/bus/input/devices' 'batteria' 'memoria e carico'; do
-            cat "$AV"/foto-*.txt | grep -qF -- "--- $s" || problema "A: le fotografie non hanno la sezione '$s'"
+            grep -qF -- "--- $s" "$AV"/foto-*.txt || problema "A: le fotografie non hanno la sezione '$s'"
         done
-        cat "$AV"/foto-*.txt | grep -qE 'hw_params|closed' || problema "A: le fotografie non hanno lo stato dei flussi ALSA"
+        grep -qE 'hw_params|closed' "$AV"/foto-*.txt || problema "A: le fotografie non hanno lo stato dei flussi ALSA"
         # nessuna data di prova: la prima fotografia deve avere un anno plausibile (la VM ha l'ora dell'host)
         SG=$AV/segnalibro-1
         if [ ! -d "$SG" ]; then
