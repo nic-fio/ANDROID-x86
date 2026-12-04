@@ -1,0 +1,9 @@
+# Regole SELinux di app/browser (Chromium e WebView di sistema).
+#
+# Il processo isolato dei servizi di Chromium (dominio isolated_app, uguale a quello dei servizi
+# isolati di qualunque app) fa due cose che la policy di AOSP vieta e che non servono al
+# funzionamento del browser: cambiare attributi (setattr) ai file dei componenti scaricati che il
+# processo principale gli passa aperti, e cercare il servizio content_capture. Non si apre nulla
+# (sarebbe un permesso in piu' ai processi isolati di tutte le app): si tace la riga di registro.
+dontaudit isolated_app app_data_file:file setattr;
+dontaudit isolated_app content_capture_service:service_manager find;

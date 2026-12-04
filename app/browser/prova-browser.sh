@@ -138,6 +138,26 @@ sleep 2
 echo "SELinux: $(sh getenforce 2>/dev/null || echo ?)"
 VERSIONE_ATTESA=$(cat "$AQUI/VERSIONE" 2>/dev/null || echo "")
 
+# tocca_testo <espressione>: se sullo schermo c'e' un elemento con quel testo (uiautomator dump) lo tocca
+tocca_testo() {
+    sh "uiautomator dump /sdcard/ui-prova.xml" >/dev/null 2>&1 || return 1
+    local xy
+    xy=$(sh "cat /sdcard/ui-prova.xml" | python3 -I -c '
+import re, sys
+rx = re.compile(sys.argv[1], re.I)
+for m in re.finditer(r"<node [^>]*>", sys.stdin.read()):
+    n = m.group(0)
+    t = re.search(r" text=\"([^\"]*)\"", n)
+    b = re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", n)
+    if t and b and rx.fullmatch(t.group(1).replace("&apos;", "\u0027")):
+        x1, y1, x2, y2 = map(int, b.groups())
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break' "$1") || return 1
+    [ -n "$xy" ] || return 1
+    echo "tocco '$1' in $xy"
+    sh "input tap $xy" >/dev/null 2>&1
+}
+
 schermata() { A exec-out screencap -p >"$D/$1.png" 2>/dev/null || true; echo "schermata: $D/$1.png"; }
 in_primo_piano() { sh "dumpsys activity activities" | sed -n 's/.*topResumedActivity=ActivityRecord{[^ ]* [^ ]* \([^ ]*\) .*/\1/p' | head -n 1; }
 
@@ -190,7 +210,13 @@ sh "printf '%s\n' '_ --disable-fre --no-first-run --no-default-browser-check' >/
 sh "logcat -b all -c" >/dev/null 2>&1 || true
 sh "am start -W -a android.intent.action.VIEW -d '$URL' -p $PKG_BROWSER" >"$D/am-start.txt" 2>&1 || true
 head -n 8 "$D/am-start.txt" | sed 's/^/   | /'
-sleep 15
+sleep 8
+# finestre del primo avvio di Chromium: permesso "dispositivi vicini" (si nega) e avviso sulle notifiche
+for _ in 1 2 3 4; do
+    tocca_testo "Don.t allow" || tocca_testo "No thanks" || break
+    sleep 3
+done
+sleep 10
 IN_PRIMO=$(in_primo_piano)
 echo "in primo piano: ${IN_PRIMO:-?}"
 case "$IN_PRIMO" in *chromium* | *chrome*) ;; *) problema "il browser non e' in primo piano (${IN_PRIMO:-?})" ;; esac
