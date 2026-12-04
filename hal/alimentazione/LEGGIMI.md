@@ -11,10 +11,13 @@ passano da EventHub con la mappatura generica `Generic.kl`. Questa cartella cont
   batteria sconosciuto = alimentato, `dumpsys power` `mIsPowered=true`). Nessun intervento necessario; la prova lo controlla.
 - **Difetto trovato e corretto: SELinux**. In enforcing l'HAL di salute non poteva leggere nemmeno `type` dei file di
   `/sys/class/power_supply` (`avc: denied { read } name="type" ... tcontext=u:object_r:sysfs:s0`): AOSP chiede ai vendor di
-  etichettare `sysfs_batteryinfo` ogni file letto dall'HAL, ma i percorsi cambiano da macchina a macchina e un `genfscon` non
-  basta. Visto identico sul Chuwi (registro della quinta sessione: due rifiuti e `healthd: No battery devices found`) e in
-  QEMU con `test_power`. Regola generica in `sepolicy/hal_health.te` (`allow hal_health_default sysfs:file r_file_perms`:
-  l'HAL e' un dominio del vendor e legge solo quei file).
+  etichettare `sysfs_batteryinfo` ogni file letto dall'HAL (le regole per HAL e system_server ci sono gia'), ma i percorsi
+  cambiano da macchina a macchina. Visto identico sul Chuwi (registro della quinta sessione: due rifiuti e `healthd: No battery
+  devices found`) e in QEMU con `test_power`. Soluzione stretta e generica: `sepolicy/file_contexts` con
+  `/sys/devices/.*/power_supply(/.*)?` -> `sysfs_batteryinfo`; ueventd fa restorecon ricorsivo su `/sys` nel coldboot e poi a ogni
+  dispositivo nuovo (`system/core/init/devices.cpp`). Provato in QEMU con `test_power` caricato dopo l'avvio (0 rifiuti); il
+  caso del coldboot (nodi ACPI del tablet) e' lo stesso meccanismo ma si vede solo sul tablet. (Una prima versione con una
+  regola `allow` su tutto sysfs e' stata scartata: troppo larga.)
 - **Alimentatore e batteria**: una volta letti i file, ogni cambiamento arriva da solo (uevent `power_supply` -> aggiornamento
   immediato: nella prova la latenza e' sotto il secondo). Limite dell'HAL di esempio di AOSP: batteria e alimentatori si
   cercano UNA volta all'avvio del servizio, quelli che compaiono dopo non si vedono finche' il servizio non riparte (nella
