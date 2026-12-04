@@ -317,10 +317,10 @@ cerca_tablet_una_volta() { # una scansione (o l'indirizzo dato); 0 = trovato
 attendi_tablet() {
     local fine=$(($(date +%s) + ATTESA)) prossimo=0 info=""
     if [ -n "$INDIRIZZO" ]; then
-        say "Attendo il tablet a $INDIRIZZO (fino a $((ATTESA / 60)) min), senza scansione"
+        say "Attendo il tablet a $INDIRIZZO (fino a ${ATTESA}s), senza scansione"
     else
         info=$(sottorete_server) || true
-        say "Attendo il tablet (fino a $((ATTESA / 60)) min): scansione di ${info:-<sottorete non ricavabile>} per la porta $PORTA_TABLET"
+        say "Attendo il tablet (fino a ${ATTESA}s): scansione di ${info:-<sottorete non ricavabile>} per la porta $PORTA_TABLET"
     fi
     while [ "$(date +%s)" -lt "$fine" ]; do
         if cerca_tablet_una_volta; then return 0; fi
@@ -633,7 +633,7 @@ fase() { # $1 = A|B, $2 = durata in secondi
     FASE_ATTUALE=$nome
     f=$CART/fase-$nome
     mkdir -p "$f"
-    say "=== Fase $nome: $((durata / 60)) min $((durata % 60)) s ==="
+    say "=== Fase $nome: ${durata}s ==="
     avvia_collettori "$f"
     [ "$nome" = B ] && applica_paese
     misura_fase "$nome" inizio
@@ -918,7 +918,7 @@ lavoratore() {
     echo "ora,fase,collegato,freq,segnale,tx,rx,paese_cmd,paese_reg,rete,validata,nonmetered,router_tx,router_rx,router_ms,inet_tx,inet_rx,inet_ms,bt_on,bt_conn,orologio_conf" >"$CART/serie.csv"
     echo "fase,momento,sorgente,byte,secondi,mbit_s,nota" >"$CART/velocita.csv"
     say "=== raccogli-wifi.sh: inizio $(ora); dati in $CART ==="
-    say "Opzioni: attesa $((ATTESA / 60)) min, fase A $((FASE_A / 60)) min, fase B $((FASE_B / 60)) min, paese $PAESE, intervallo $INTERVALLO s${INDIRIZZO:+, indirizzo $INDIRIZZO}"
+    say "Opzioni: attesa ${ATTESA}s, fase A ${FASE_A}s, fase B ${FASE_B}s, paese $PAESE, intervallo $INTERVALLO s${INDIRIZZO:+, indirizzo $INDIRIZZO}"
     motivo="adb non trovato (ne' in AOSP ne' nel PATH; si puo' indicare con ADB=...)"
     [ -n "$ADB" ] && [ -x "$ADB" ] || exit 1
     motivo="manca python3 o curl sul server"
