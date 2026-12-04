@@ -88,8 +88,11 @@ modo_scelto() { sed -n 's/.*modalita. scelta = \([a-z]*\).*/\1/p' "$RUN/seriale.
 verifica_comune() { # <nome>
     local nome=$1
     adbq shell "cat /proc/mounts" >"$RUN/mounts.txt" 2>&1 || true
-    if grep -q -E 'nvme|/dev/block/(sd|vd)' "$RUN/mounts.txt"; then
-        grep -E 'nvme|/dev/block/(sd|vd)' "$RUN/mounts.txt" | sed 's/^/   /' >>"$REG"
+    # Unica eccezione: la partizione chuwi-log della chiavetta USB (sd*) montata dalla scatola nera o dalla
+    # diagnosi nei loro punti fissi; il disco interno (nvme) e ogni altro montaggio restano vietati.
+    grep -E ' /dev/chuwi-(nera/log|diag/riserva) ' "$RUN/mounts.txt" | sed 's/^/   ammesso (chuwi-log della chiavetta): /' >>"$REG" || true
+    if grep -v -E '^/dev/block/sd[a-z]+[0-9]+ /dev/chuwi-(nera/log|diag/riserva) ' "$RUN/mounts.txt" | grep -q -E 'nvme|/dev/block/(sd|vd)'; then
+        grep -v -E '^/dev/block/sd[a-z]+[0-9]+ /dev/chuwi-(nera/log|diag/riserva) ' "$RUN/mounts.txt" | grep -E 'nvme|/dev/block/(sd|vd)' | sed 's/^/   /' >>"$REG"
         motivo="[$nome] un disco e' montato (vedere /proc/mounts in $RUN/mounts.txt)"; return 1
     fi
     grep -q ' /data ' "$RUN/mounts.txt" || { motivo="[$nome] /data non montata"; return 1; }
