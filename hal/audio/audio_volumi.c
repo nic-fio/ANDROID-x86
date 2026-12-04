@@ -8,8 +8,17 @@
  *   "<radice> Playback Switch"  (booleano)  -> acceso
  *   "<radice> Playback Volume"  (intero)    -> percentuale della scala, uguale per tutti i canali
  * con <radice> in: Master, Master Mono, Speaker, Headphone, PCM, Front, Line Out, Bass Speaker.
- * Non tocca i controlli di registrazione ne' i mixaggi del microfono (Mic, Capture, Line, ...), ne'
- * l'uscita digitale (IEC958): niente rientri del microfono, niente effetti collaterali.
+ * Non tocca i mixaggi del microfono verso le uscite ("Mic Playback ...": sarebbe un rientro, il microfono
+ * si sentirebbe negli altoparlanti), ne' l'uscita digitale (IEC958).
+ *
+ * Ingresso (microfono): schede come l'HDA partono con la registrazione muta e a guadagno minimo, e l'HAL
+ * audio di AOSP non tocca il mixer: AudioRecord leggerebbe silenzio. Per nome e tipo:
+ *   "Capture Switch" / "<x> Capture Switch"   (booleano)    -> acceso
+ *   "Capture Volume" / "<x> Capture Volume"   (intero)      -> LIVELLO_REGISTRAZIONE
+ *   "<x Mic> Boost Volume"                    (intero)      -> LIVELLO_MIC_BOOST (Internal Mic Boost, Mic Boost, ...)
+ *   "Input Source" / "Capture Source"         (enumerato)   -> la voce "Internal Mic", altrimenti la prima "Mic"
+ * Il passaggio fra microfono incorporato e microfono delle cuffie lo fa il kernel (modo automatico del driver
+ * HDA generico: nessun "Input Source" sulle macchine come il Chuwi); questo servizio non segue il jack.
  * Nessun nome di scheda o di modello: se un controllo non esiste lo salta.
  *
  * Funzionamento: parla direttamente col nodo /dev/snd/controlC<n> (ioctl di sound/asound.h, nessun
@@ -38,6 +47,8 @@
 #define MAX_SCHEDE 32
 #define LIVELLO_DIGITALE 100 /* Master, PCM: volumi "digitali", al massimo */
 #define LIVELLO_USCITA 90    /* Speaker, Headphone, ...: un poco sotto il massimo dell'amplificatore */
+#define LIVELLO_REGISTRAZIONE 75 /* Capture Volume: margine prima di saturare */
+#define LIVELLO_MIC_BOOST 66     /* "Mic Boost": su scala 0/10/20/30 dB e' +20 dB; da ritoccare dopo la prova sul tablet */
 
 struct radice {
     const char *nome;
@@ -73,17 +84,28 @@ static int voci_prova; /* --una-volta: stampa anche su stdout */
  * scritto. E' la fonte che usa la prova (logcat perde i messaggi dei primi secondi). */
 static int esito_scritti[MAX_SCHEDE], esito_confermati[MAX_SCHEDE];
 static char esito_presente[MAX_SCHEDE];
+/* Stessa cosa per i comandi d'ingresso (registrazione), proprieta' vendor.chuwi.audio.ingresso */
+static int ingresso_scritti[MAX_SCHEDE], ingresso_confermati[MAX_SCHEDE];
 
-static void pubblica(void) {
+struct conti {
+    int scritti[2], confermati[2]; /* indice 0 = uscita, 1 = ingresso */
+};
+
+static void pubblica_una(const char *nome, const int *scritti, const int *confermati) {
     char val[PROP_VALUE_MAX];
     size_t l = 0;
     val[0] = '\0';
     for (int n = 0; n < MAX_SCHEDE && l + 24 < sizeof(val); n++) {
         if (!esito_presente[n]) continue;
-        l += (size_t)snprintf(val + l, sizeof(val) - l, "%s%d:%d/%d", l ? " " : "", n, esito_scritti[n], esito_confermati[n]);
+        l += (size_t)snprintf(val + l, sizeof(val) - l, "%s%d:%d/%d", l ? " " : "", n, scritti[n], confermati[n]);
     }
     if (!val[0]) return;
-    if (__system_property_set("vendor.chuwi.audio.volumi", val) < 0) ALOGW("proprieta' vendor.chuwi.audio.volumi non scritta");
+    if (__system_property_set(nome, val) < 0) ALOGW("proprieta' %s non scritta", nome);
+}
+
+static void pubblica(void) {
+    pubblica_una("vendor.chuwi.audio.volumi", esito_scritti, esito_confermati);
+    pubblica_una("vendor.chuwi.audio.ingresso", ingresso_scritti, ingresso_confermati);
 }
 
 /* Se "nome" e' "<radice> <suffisso>" con radice conosciuta restituisce il livello (0..100), altrimenti -1. */
@@ -98,8 +120,45 @@ static int livello_per(const char *nome, const char *suffisso) {
     return -1;
 }
 
-/* Imposta un controllo; restituisce 1 se l'ha scritto, 0 se non applicabile, -1 se errore. */
-static int imposta(int fd, unsigned int numid, int scheda, int *confermato) {
+/* Vero se "nome" e' "<suffisso>" oppure "<qualcosa> <suffisso>" (maiuscole indifferenti). */
+static int finisce_con(const char *nome, const char *suffisso) {
+    size_t ln = strlen(nome), ls = strlen(suffisso);
+    if (ln < ls || strcasecmp(nome + ln - ls, suffisso) != 0) return 0;
+    return ln == ls || nome[ln - ls - 1] == ' ';
+}
+
+/* Vero se "nome" contiene la parola "Mic" (Mic, Internal Mic, Headset Mic, ...). */
+static int parla_di_mic(const char *nome) {
+    return strcasestr(nome, "mic") != NULL;
+}
+
+/* Sceglie la voce di un selettore d'ingresso ("Input Source", "Capture Source"): "Internal Mic" se c'e', altrimenti la
+ * prima che parla di microfono. Restituisce l'indice, o -1 se non ce n'e' nessuna (il selettore resta com'e'). */
+static int voce_microfono(int fd, unsigned int numid, unsigned int voci, const char **scelta_nome, char *nome_voce) {
+    int scelta = -1;
+    for (unsigned int i = 0; i < voci && i < 64; i++) {
+        struct snd_ctl_elem_info e;
+        memset(&e, 0, sizeof(e));
+        e.id.numid = numid;
+        e.value.enumerated.item = i;
+        if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_INFO, &e) < 0) continue;
+        const char *n = e.value.enumerated.name;
+        if (strcasestr(n, "internal mic") != NULL || strcasestr(n, "int mic") != NULL) {
+            snprintf(nome_voce, 64, "%s", n);
+            *scelta_nome = nome_voce;
+            return (int)i;
+        }
+        if (scelta < 0 && parla_di_mic(n)) {
+            scelta = (int)i;
+            snprintf(nome_voce, 64, "%s", n);
+            *scelta_nome = nome_voce;
+        }
+    }
+    return scelta;
+}
+
+/* Imposta un controllo (uscita o ingresso); restituisce 1 se l'ha scritto, 0 se non applicabile, -1 se errore. */
+static int imposta(int fd, unsigned int numid, int scheda, struct conti *c) {
     struct snd_ctl_elem_info info;
     memset(&info, 0, sizeof(info));
     info.id.numid = numid;
@@ -110,17 +169,37 @@ static int imposta(int fd, unsigned int numid, int scheda, int *confermato) {
     const char *nome = (const char *)info.id.name;
 
     long valore;
-    int percento;
+    int percento = -1;
+    int ingresso = 0;
+    char nome_voce[64] = "";
+    const char *voce = NULL;
     if (info.type == SNDRV_CTL_ELEM_TYPE_BOOLEAN) {
-        if (livello_per(nome, "Playback Switch") < 0) return 0;
-        valore = 1;
-        percento = -1;
+        if (livello_per(nome, "Playback Switch") >= 0) {
+            valore = 1;
+        } else if (finisce_con(nome, "Capture Switch")) {
+            valore = 1;
+            ingresso = 1;
+        } else {
+            return 0;
+        }
     } else if (info.type == SNDRV_CTL_ELEM_TYPE_INTEGER) {
         percento = livello_per(nome, "Playback Volume");
-        if (percento < 0) return 0;
+        if (percento < 0) {
+            if (finisce_con(nome, "Capture Volume")) percento = LIVELLO_REGISTRAZIONE;
+            else if (finisce_con(nome, "Boost Volume") && parla_di_mic(nome)) percento = LIVELLO_MIC_BOOST;
+            else return 0;
+            ingresso = 1;
+        }
         long min = info.value.integer.min, max = info.value.integer.max;
         if (max <= min) return 0;
         valore = min + ((max - min) * percento + 50) / 100;
+    } else if (info.type == SNDRV_CTL_ELEM_TYPE_ENUMERATED) {
+        if (strcasecmp(nome, "Input Source") != 0 && strcasecmp(nome, "Capture Source") != 0 &&
+            !finisce_con(nome, "Capture Source"))
+            return 0;
+        valore = voce_microfono(fd, numid, info.value.enumerated.items, &voce, nome_voce);
+        if (valore < 0) return 0;
+        ingresso = 1;
     } else {
         return 0;
     }
@@ -129,7 +208,10 @@ static int imposta(int fd, unsigned int numid, int scheda, int *confermato) {
     memset(&v, 0, sizeof(v));
     v.id.numid = numid;
     if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_READ, &v) < 0) return -1;
-    for (unsigned int i = 0; i < info.count; i++) v.value.integer.value[i] = valore;
+    for (unsigned int i = 0; i < info.count; i++) {
+        if (info.type == SNDRV_CTL_ELEM_TYPE_ENUMERATED) v.value.enumerated.item[i] = (unsigned int)valore;
+        else v.value.integer.value[i] = valore;
+    }
     if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_WRITE, &v) < 0) return -1;
 
     /* rilettura: un controllo puo' arrotondare, o rifiutare in silenzio */
@@ -137,9 +219,13 @@ static int imposta(int fd, unsigned int numid, int scheda, int *confermato) {
     memset(&r, 0, sizeof(r));
     r.id.numid = numid;
     long letto = -1;
-    if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_READ, &r) == 0) letto = r.value.integer.value[0];
-    if (letto == valore) (*confermato)++;
-    if (percento < 0)
+    if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_READ, &r) == 0)
+        letto = info.type == SNDRV_CTL_ELEM_TYPE_ENUMERATED ? (long)r.value.enumerated.item[0] : r.value.integer.value[0];
+    c->scritti[ingresso]++;
+    if (letto == valore) c->confermati[ingresso]++;
+    if (voce)
+        DIRE("scheda %d: \"%s\" = \"%s\" (voce %ld, letto %ld)", scheda, nome, voce, valore, letto);
+    else if (info.type == SNDRV_CTL_ELEM_TYPE_BOOLEAN)
         DIRE("scheda %d: \"%s\" = acceso%s", scheda, nome, letto == valore ? "" : " (NON confermato alla rilettura)");
     else
         DIRE("scheda %d: \"%s\" = %d%% (%ld nella scala %ld..%ld, letto %ld)", scheda, nome, percento, valore,
@@ -164,7 +250,8 @@ static int applica_scheda(int n) {
     }
 
     struct snd_ctl_elem_id *ids = NULL;
-    int scritti = 0, confermati = 0;
+    struct conti c;
+    memset(&c, 0, sizeof(c));
     for (int giro = 0; giro < 3; giro++) {
         struct snd_ctl_elem_list lista;
         memset(&lista, 0, sizeof(lista));
@@ -178,20 +265,22 @@ static int applica_scheda(int n) {
         if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_LIST, &lista) < 0) break;
         if (lista.used < lista.count) continue; /* cambiata nel frattempo: si rilegge */
         for (unsigned int i = 0; i < lista.used; i++) {
-            int r = imposta(fd, ids[i].numid, n, &confermati);
-            if (r > 0) scritti++;
-            else if (r < 0) ALOGW("scheda %d: controllo %u non impostabile: %s", n, ids[i].numid, strerror(errno));
+            int r = imposta(fd, ids[i].numid, n, &c);
+            if (r < 0) ALOGW("scheda %d: controllo %u non impostabile: %s", n, ids[i].numid, strerror(errno));
         }
         break;
     }
     free(ids);
     close(fd);
-    DIRE("scheda %d: %d controlli impostati (%d confermati)", n, scritti, confermati);
-    esito_scritti[n] = scritti;
-    esito_confermati[n] = confermati;
+    DIRE("scheda %d: %d controlli d'uscita impostati (%d confermati), %d d'ingresso (%d confermati)", n, c.scritti[0],
+         c.confermati[0], c.scritti[1], c.confermati[1]);
+    esito_scritti[n] = c.scritti[0];
+    esito_confermati[n] = c.confermati[0];
+    ingresso_scritti[n] = c.scritti[1];
+    ingresso_confermati[n] = c.confermati[1];
     esito_presente[n] = 1;
     pubblica();
-    return scritti;
+    return c.scritti[0] + c.scritti[1];
 }
 
 static void applica_presenti(void) {
