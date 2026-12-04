@@ -24,6 +24,7 @@
 
             <TextView
                 android:id="@+id/title"
+                android:textColor="?android:attr/textColorPrimary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:textSize="@dimen/text_title"
@@ -32,6 +33,7 @@
 
             <TextView
                 android:id="@+id/subtitle"
+                android:textColor="?android:attr/textColorPrimary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
@@ -41,6 +43,7 @@
 
             <TextView
                 android:id="@+id/label_language"
+                android:textColor="?android:attr/textColorPrimary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:labelFor="@+id/spinner_language"
@@ -58,6 +61,7 @@
 
             <TextView
                 android:id="@+id/label_keyboard"
+                android:textColor="?android:attr/textColorPrimary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:labelFor="@+id/spinner_keyboard"
@@ -74,6 +78,7 @@
 
             <TextView
                 android:id="@+id/hint_keyboard"
+                android:textColor="?android:attr/textColorSecondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="@dimen/field_gap"
@@ -82,6 +87,7 @@
 
             <TextView
                 android:id="@+id/label_timezone"
+                android:textColor="?android:attr/textColorPrimary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:labelFor="@+id/spinner_timezone"
