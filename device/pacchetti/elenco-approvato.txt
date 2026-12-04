@@ -31,7 +31,7 @@ apk:Launcher3QuickStep              # com.android.launcher3: launcher con modali
 apk:SystemUI                        # com.android.systemui: barra di stato, notifiche, Recenti
 apk:PrimoAvvio               @opz   # org.chuwiandroid.primoavvio: maschera di primo avvio (app/primo-avvio/)
 apk:VLC                      @opz   # org.videolan.vlc: VLC per Android 3.7.1 (app/vlc/), solo build di sviluppo (userdebug/eng), deciso dall'utente il 2026-12-04
-apk:Provision                       # com.android.provision: segna il dispositivo come configurato finche' PrimoAvvio non e' in build (decisione 2026-11-29; lo sostituisce PrimoAvvio) (device/chuwiandroid_x86_64.mk, CHUWI_PACCHETTI_EXTRA)
+apk:Provision                @opz   # com.android.provision: (opzionale: con CHUWI_PRIMO_AVVIO=1 lo sostituisce PrimoAvvio) segna il dispositivo come configurato finche' PrimoAvvio non e' in build (decisione 2026-11-29; lo sostituisce PrimoAvvio) (device/chuwiandroid_x86_64.mk, CHUWI_PACCHETTI_EXTRA)
 
 # ---------------------------------------------------------------- APK: servizi di sistema indispensabili
 apk:framework-res                   # android: risorse del framework

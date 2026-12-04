@@ -1,13 +1,10 @@
 package org.chuwiandroid.primoavvio;
 
 import android.icu.text.TimeZoneNames;
-
-import com.android.i18n.timezone.CountryTimeZones;
-import com.android.i18n.timezone.CountryZonesFinder;
-import com.android.i18n.timezone.TimeZoneFinder;
+import android.timezone.CountryTimeZones;
+import android.timezone.TimeZoneFinder;
 
 import java.text.Collator;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -57,29 +54,27 @@ final class TimeZoneOptions {
         List<Item> items = new ArrayList<>();
         Set<String> seen = new HashSet<>();
 
-        CountryZonesFinder finder = TimeZoneFinder.getInstance().getCountryZonesFinder();
-        if (finder != null) {
-            for (String iso : finder.lookupAllCountryIsoCodes()) {
-                CountryTimeZones country = finder.lookupCountryTimeZones(iso);
-                if (country == null) {
+        // android.timezone.TimeZoneFinder (framework) e' l'unica porta che l'immagine con API "stable"
+        // lascia aperta ai dati di fuso (com.android.i18n.timezone non e' visibile a un'app nuova);
+        // non elenca i paesi: si prova ogni codice ISO, quelli senza dati danno null.
+        TimeZoneFinder finder = TimeZoneFinder.getInstance();
+        for (String iso : Locale.getISOCountries()) {
+            CountryTimeZones country = finder.lookupCountryTimeZones(iso);
+            if (country == null) {
+                continue;
+            }
+            String countryName = countryName(iso, uiLocale);
+            for (CountryTimeZones.TimeZoneMapping m : country.getEffectiveTimeZoneMappingsAt(now)) {
+                String id = m.getTimeZoneId();
+                if (!seen.add(id)) {
                     continue;
                 }
-                String countryName = countryName(iso, uiLocale);
-                for (CountryTimeZones.TimeZoneMapping m : country.getTimeZoneMappings()) {
-                    if (!m.isShownInPickerAt(Instant.ofEpochMilli(now))) {
-                        continue;
-                    }
-                    String id = m.getTimeZoneId();
-                    if (!seen.add(id)) {
-                        continue;
-                    }
-                    String city = names.getExemplarLocationName(id);
-                    if (city == null || city.isEmpty()) {
-                        city = id.substring(id.lastIndexOf('/') + 1).replace('_', ' ');
-                    }
-                    String place = countryName.isEmpty() ? city : city + ", " + countryName;
-                    items.add(item(id, place, now));
+                String city = names.getExemplarLocationName(id);
+                if (city == null || city.isEmpty()) {
+                    city = id.substring(id.lastIndexOf('/') + 1).replace('_', ' ');
                 }
+                String place = countryName.isEmpty() ? city : city + ", " + countryName;
+                items.add(item(id, place, now));
             }
         }
         if (items.isEmpty()) {
@@ -128,11 +123,7 @@ final class TimeZoneOptions {
         if (countryIso == null || countryIso.isEmpty()) {
             return UTC;
         }
-        CountryZonesFinder finder = TimeZoneFinder.getInstance().getCountryZonesFinder();
-        if (finder == null) {
-            return UTC;
-        }
-        CountryTimeZones country = finder.lookupCountryTimeZones(countryIso);
+        CountryTimeZones country = TimeZoneFinder.getInstance().lookupCountryTimeZones(countryIso);
         if (country == null || country.getDefaultTimeZoneId() == null) {
             return UTC;
         }
