@@ -779,6 +779,9 @@ genera_riepilogo() {
 chiusura() {
     local rc=$1 esito ifn
     trap - EXIT
+    # Il segnale di arresto puo' arrivare mentre un comando ha stdout rediretto (es. istantanea): bash esegue il
+    # trap con quella redirezione ancora attiva e le righe finali finirebbero nel file sbagliato. Si riapre il registro.
+    exec >>"$LOG/$NOME-$STAMP.log" 2>&1
     if [ "$fermato" -eq 1 ] && [ "$finale" -eq 0 ]; then motivo="fermata con --ferma o segnale di arresto"; fi
     ferma_collettori
     [ -z "$PID_HTTP" ] || kill "$PID_HTTP" 2>/dev/null || true
