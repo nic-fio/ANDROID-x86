@@ -226,6 +226,7 @@ say() { echo "[$(date +%T)] $*"; }
 nota() { NOTE+=("$*"); say "NOTA: $*"; }
 dormi() { sleep "$1" & wait $!; } # interrompibile dal segnale di arresto
 ora() { date '+%F %T'; }
+fmt_d() { if [ "$1" -ge 60 ] && [ $(($1 % 60)) -eq 0 ]; then echo "$(($1 / 60)) min"; else echo "$1 s"; fi; }
 
 # adb con lucchetto e server: il lucchetto (fd 8) non deve restare aperto in un eventuale server adb
 adb() { timeout "$1" "$ADB" "${@:2}" 8>&-; }
@@ -317,15 +318,15 @@ cerca_tablet_una_volta() { # una scansione (o l'indirizzo dato); 0 = trovato
 attendi_tablet() {
     local fine=$(($(date +%s) + ATTESA)) prossimo=0 info=""
     if [ -n "$INDIRIZZO" ]; then
-        say "Attendo il tablet a $INDIRIZZO (fino a ${ATTESA}s), senza scansione"
+        say "Attendo il tablet a $INDIRIZZO (fino a $(fmt_d "$ATTESA")), senza scansione"
     else
         info=$(sottorete_server) || true
-        say "Attendo il tablet (fino a ${ATTESA}s): scansione di ${info:-<sottorete non ricavabile>} per la porta $PORTA_TABLET"
+        say "Attendo il tablet (fino a $(fmt_d "$ATTESA")): scansione di ${info:-<sottorete non ricavabile>} per la porta $PORTA_TABLET"
     fi
     while [ "$(date +%s)" -lt "$fine" ]; do
         if cerca_tablet_una_volta; then return 0; fi
         if [ "$(date +%s)" -ge "$prossimo" ]; then
-            say "ancora in attesa (restano circa $(((fine - $(date +%s)) / 60)) min)"
+            say "ancora in attesa (restano circa $(fmt_d $((fine - $(date +%s)))))"
             prossimo=$(($(date +%s) + 300))
         fi
         dormi 10
@@ -633,7 +634,7 @@ fase() { # $1 = A|B, $2 = durata in secondi
     FASE_ATTUALE=$nome
     f=$CART/fase-$nome
     mkdir -p "$f"
-    say "=== Fase $nome: ${durata}s ==="
+    say "=== Fase $nome: $(fmt_d "$durata") ==="
     avvia_collettori "$f"
     [ "$nome" = B ] && applica_paese
     misura_fase "$nome" inizio
@@ -918,7 +919,7 @@ lavoratore() {
     echo "ora,fase,collegato,freq,segnale,tx,rx,paese_cmd,paese_reg,rete,validata,nonmetered,router_tx,router_rx,router_ms,inet_tx,inet_rx,inet_ms,bt_on,bt_conn,orologio_conf" >"$CART/serie.csv"
     echo "fase,momento,sorgente,byte,secondi,mbit_s,nota" >"$CART/velocita.csv"
     say "=== raccogli-wifi.sh: inizio $(ora); dati in $CART ==="
-    say "Opzioni: attesa ${ATTESA}s, fase A ${FASE_A}s, fase B ${FASE_B}s, paese $PAESE, intervallo $INTERVALLO s${INDIRIZZO:+, indirizzo $INDIRIZZO}"
+    say "Opzioni: attesa $(fmt_d "$ATTESA"), fase A $(fmt_d "$FASE_A"), fase B $(fmt_d "$FASE_B"), paese $PAESE, intervallo $INTERVALLO s${INDIRIZZO:+, indirizzo $INDIRIZZO}"
     motivo="adb non trovato (ne' in AOSP ne' nel PATH; si puo' indicare con ADB=...)"
     [ -n "$ADB" ] && [ -x "$ADB" ] || exit 1
     motivo="manca python3 o curl sul server"
@@ -927,7 +928,7 @@ lavoratore() {
     motivo="server adb non partito"
     adb 20 start-server >/dev/null 2>&1 || exit 1
 
-    motivo="tablet non comparso entro $((ATTESA / 60)) minuti"
+    motivo="tablet non comparso entro $(fmt_d "$ATTESA")"
     attendi_tablet || exit 1
     FASE_ATTUALE=preparazione
 
@@ -939,7 +940,7 @@ lavoratore() {
     raccogli_statico
     if ! grep -q . "$CART/statico/getprop.txt" 2>/dev/null; then nota "getprop vuoto: la raccolta statica non ha prodotto dati"; fi
     avvia_http
-    motivo="collegamento perso e non tornato entro $((PERDITA_MAX / 60)) minuti"
+    motivo="collegamento perso e non tornato entro $(fmt_d "$PERDITA_MAX")"
     fase A "$FASE_A"
     fase B "$FASE_B"
     motivo="errore imprevisto"
