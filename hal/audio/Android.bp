@@ -1,8 +1,8 @@
 // Audio (binario 3-C, passo 3.3-a). Vedi LEGGIMI.md.
 //
 // chuwi-audio-volumi: servizio che accende e regola i comandi di uscita standard di ogni scheda ALSA.
-// ProvaAudio: strumento di PROVA, non in PRODUCT_PACKAGES: si costruisce a parte con "m ProvaAudio" e lo
-// usa prova-audio.sh --compila (che toglie la copia lasciata in out/target/product/<nome>/system/app).
+// ProvaAudio, ProvaMicrofono: strumenti di PROVA, non in PRODUCT_PACKAGES: si costruiscono a parte con "m ProvaAudio ProvaMicrofono" e li
+// usano prova-audio.sh e prova-microfono.sh --compila (che tolgono la copia lasciata in out/target/product/<nome>/system/app).
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
@@ -25,6 +25,22 @@ android_test_helper_app {
     name: "ProvaAudio",
     srcs: ["prova/app/src/**/*.java"],
     manifest: "prova/app/AndroidManifest.xml",
+    sdk_version: "current",
+    test_suites: ["general-tests"],
+    dex_preopt: {
+        enabled: false,
+    },
+    optimize: {
+        enabled: false,
+    },
+}
+
+// App che registra 5 s dal microfono con AudioRecord (sorgente MIC) e scrive i campioni in files/registrazione.raw
+// (tag di registro ProvaMicrofono). Stessa regola di ProvaAudio: strumento di prova, fuori dalle immagini.
+android_test_helper_app {
+    name: "ProvaMicrofono",
+    srcs: ["prova/microfono/src/**/*.java"],
+    manifest: "prova/microfono/AndroidManifest.xml",
     sdk_version: "current",
     test_suites: ["general-tests"],
     dex_preopt: {
