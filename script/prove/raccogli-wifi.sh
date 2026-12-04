@@ -540,8 +540,8 @@ spezza_sezioni() { # $1 = file con righe "@@nome" che aprono le sezioni, $2 = ca
 raccogli_statico() {
     local out=$CART/statico
     mkdir -p "$out"
-    say "Raccolta dei dati statici (dumpsys wifi, getprop, iw phy, moduli, impostazioni, reti salvate)..."
-    if ! adb_t 120 shell sh /data/local/tmp/raccogli-wifi-statico.sh </dev/null >"$CART/statico-grezzo.txt" 2>&1; then
+    say "Raccolta dei dati statici (dumpsys wifi, getprop, iw phy, moduli, impostazioni, reti salvate, sensori, batteria, input)..."
+    if ! adb_t 240 shell sh /data/local/tmp/raccogli-wifi-statico.sh </dev/null >"$CART/statico-grezzo.txt" 2>&1; then
         nota "raccolta statica incompleta (collegamento o tempo scaduti)"
     fi
     tr -d '\r' <"$CART/statico-grezzo.txt" >"$CART/statico-grezzo.tmp" && mv "$CART/statico-grezzo.tmp" "$CART/statico-grezzo.txt"
@@ -1164,6 +1164,9 @@ echo "--- righe di dumpsys wifi su metered ---"; timeout 60 dumpsys wifi 2>&1 | 
 echo "--- risultati della scansione ---"; timeout 15 cmd wifi list-scan-results 2>&1 | head -n 60
 echo "@@bluetooth"; echo "bluetooth_on=$(settings get global bluetooth_on 2>&1)"; timeout 15 dumpsys bluetooth_manager 2>&1 | head -n 200
 echo "@@orologio"; echo "auto_time=$(settings get global auto_time 2>&1)"; timeout 10 dumpsys time_detector 2>&1 | cut -c1-400 | head -n 60
+echo "@@sensori"; ls /sys/bus/iio/devices/ 2>&1; for f in /sys/bus/iio/devices/*/name; do echo "$f: $(cat "$f" 2>&1)"; done; timeout 30 dumpsys sensorservice 2>&1 | head -n 120
+echo "@@batteria"; timeout 10 dumpsys battery 2>&1; for f in /sys/class/power_supply/*/capacity /sys/class/power_supply/*/status /sys/class/power_supply/*/online; do [ -e "$f" ] && echo "$f=$(cat "$f" 2>&1)"; done
+echo "@@input"; timeout 30 dumpsys input 2>&1 | grep -E '^ *[0-9]+: |Classes:|KeyboardType' | head -n 80
 echo "@@fine"
 exit 0
 EOF

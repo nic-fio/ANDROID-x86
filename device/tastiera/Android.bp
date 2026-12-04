@@ -24,3 +24,37 @@ prebuilt_usr_keychars {
     srcs: [":chuwi_keychars_esc_indietro_gen"],
     vendor: true,
 }
+
+// Tastiera a schermo sui tablet (binario T, vedi tastiera_scelta.c e LEGGIMI.md): servizio che all'avvio
+// legge DMI chassis_type e, su tablet/convertibile/staccabile, toglie la tastiera i8042 dal conto delle
+// tastiere fisiche; la regola rc accende anche "mostra tastiera virtuale con quella fisica".
+cc_binary {
+    name: "chuwi-tastiera-scelta",
+    vendor: true,
+    srcs: ["tastiera_scelta.c"],
+    shared_libs: ["liblog"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    init_rc: ["chuwi-tastiera-scelta.rc"],
+}
+
+// App di prova per script/prove/prova-tastiera-schermo.sh: un'attivita' con un campo di testo che prende il
+// fuoco e chiede la tastiera. NON e' nell'immagine: "test helper app" (come ProvaEsc), si compila a parte con
+// "m ProvaTastiera" e la prova la installa con adb sulla VM. Dopo "m ProvaTastiera" togliere
+// out/target/product/<nome>/system/app/ProvaTastiera (cartella di preparazione), prima di ricostruire l'immagine.
+android_test_helper_app {
+    name: "ProvaTastiera",
+    srcs: ["prova/src/**/*.java"],
+    manifest: "prova/AndroidManifest.xml",
+    sdk_version: "current",
+    test_suites: ["general-tests"],
+    dex_preopt: {
+        enabled: false,
+    },
+    optimize: {
+        enabled: false,
+    },
+}
