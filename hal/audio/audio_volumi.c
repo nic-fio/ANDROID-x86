@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/inotify.h>
+#include <sys/system_properties.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
 
@@ -56,18 +57,34 @@ static const struct radice RADICI[] = {
 
 static int voci_prova; /* --una-volta: stampa anche su stdout */
 
-/* registro di Android (logcat) e stderr: con "stdio_to_kmsg" nel file rc finisce anche nel registro del
- * kernel (dmesg), che a differenza di logcat non perde nulla nei primi secondi; --una-volta anche su stdout */
+/* registro di Android (logcat); con --una-volta anche su stdout. ATTENZIONE: nei primi secondi di avvio logd perde
+ * i messaggi dei servizi: l'esito vero e' nella proprieta' vendor.chuwi.audio.volumi (vedi pubblica()) */
 #define DIRE(...)                       \
     do {                                \
         ALOGI(__VA_ARGS__);             \
-        fprintf(stderr, "chuwi-audio-volumi: " __VA_ARGS__); \
-        fprintf(stderr, "\n");          \
         if (voci_prova) {               \
             printf(__VA_ARGS__);        \
             printf("\n");               \
         }                               \
     } while (0)
+
+/* Esito per scheda, pubblicato nella proprieta' vendor.chuwi.audio.volumi: "<scheda>:<scritti>/<confermati>" per ogni scheda,
+ * separate da spazio (es. "0:2/2"): scritti = comandi impostati, confermati = quelli che la rilettura ha trovato al valore
+ * scritto. E' la fonte che usa la prova (logcat perde i messaggi dei primi secondi). */
+static int esito_scritti[MAX_SCHEDE], esito_confermati[MAX_SCHEDE];
+static char esito_presente[MAX_SCHEDE];
+
+static void pubblica(void) {
+    char val[PROP_VALUE_MAX];
+    size_t l = 0;
+    val[0] = '\0';
+    for (int n = 0; n < MAX_SCHEDE && l + 24 < sizeof(val); n++) {
+        if (!esito_presente[n]) continue;
+        l += (size_t)snprintf(val + l, sizeof(val) - l, "%s%d:%d/%d", l ? " " : "", n, esito_scritti[n], esito_confermati[n]);
+    }
+    if (!val[0]) return;
+    if (__system_property_set("vendor.chuwi.audio.volumi", val) < 0) ALOGW("proprieta' vendor.chuwi.audio.volumi non scritta");
+}
 
 /* Se "nome" e' "<radice> <suffisso>" con radice conosciuta restituisce il livello (0..100), altrimenti -1. */
 static int livello_per(const char *nome, const char *suffisso) {
@@ -82,7 +99,7 @@ static int livello_per(const char *nome, const char *suffisso) {
 }
 
 /* Imposta un controllo; restituisce 1 se l'ha scritto, 0 se non applicabile, -1 se errore. */
-static int imposta(int fd, unsigned int numid, int scheda) {
+static int imposta(int fd, unsigned int numid, int scheda, int *confermato) {
     struct snd_ctl_elem_info info;
     memset(&info, 0, sizeof(info));
     info.id.numid = numid;
@@ -121,6 +138,7 @@ static int imposta(int fd, unsigned int numid, int scheda) {
     r.id.numid = numid;
     long letto = -1;
     if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_READ, &r) == 0) letto = r.value.integer.value[0];
+    if (letto == valore) (*confermato)++;
     if (percento < 0)
         DIRE("scheda %d: \"%s\" = acceso%s", scheda, nome, letto == valore ? "" : " (NON confermato alla rilettura)");
     else
@@ -146,7 +164,7 @@ static int applica_scheda(int n) {
     }
 
     struct snd_ctl_elem_id *ids = NULL;
-    int scritti = 0;
+    int scritti = 0, confermati = 0;
     for (int giro = 0; giro < 3; giro++) {
         struct snd_ctl_elem_list lista;
         memset(&lista, 0, sizeof(lista));
@@ -160,7 +178,7 @@ static int applica_scheda(int n) {
         if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_LIST, &lista) < 0) break;
         if (lista.used < lista.count) continue; /* cambiata nel frattempo: si rilegge */
         for (unsigned int i = 0; i < lista.used; i++) {
-            int r = imposta(fd, ids[i].numid, n);
+            int r = imposta(fd, ids[i].numid, n, &confermati);
             if (r > 0) scritti++;
             else if (r < 0) ALOGW("scheda %d: controllo %u non impostabile: %s", n, ids[i].numid, strerror(errno));
         }
@@ -168,7 +186,11 @@ static int applica_scheda(int n) {
     }
     free(ids);
     close(fd);
-    DIRE("scheda %d: %d controlli impostati", n, scritti);
+    DIRE("scheda %d: %d controlli impostati (%d confermati)", n, scritti, confermati);
+    esito_scritti[n] = scritti;
+    esito_confermati[n] = confermati;
+    esito_presente[n] = 1;
+    pubblica();
     return scritti;
 }
 

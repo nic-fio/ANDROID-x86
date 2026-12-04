@@ -42,13 +42,16 @@ e rilegge il valore. Non tocca registrazione (Mic, Capture, Line...) ne' IEC958 
 controllo non esiste lo salta: nessun nome di modello. I livelli (`LIVELLO_*` in cima al sorgente) si possono
 ritoccare dopo la prova sul tablet. `--una-volta` applica alle schede presenti ed esce (stampa anche su stdout).
 
-Registro: i messaggi vanno a logcat e anche a stderr, che `stdio_to_kmsg` porta nel registro del kernel (dmesg,
-riga `chuwi-audio-volumi: scheda N: ...`). Serve perche' nei primi secondi di avvio logd perde i messaggi dei servizi
-(provato: il servizio gira a 3,6 s e logcat non ne ha traccia; dmesg si): la prova legge dmesg.
+Esito: i messaggi vanno a logcat, ma nei primi secondi di avvio logd perde i messaggi dei servizi (provato: il
+servizio gira a 3,6 s e logcat non ne ha traccia). L'esito vero sta quindi nella proprieta' di sola lettura per la
+shell `vendor.chuwi.audio.volumi`: `<scheda>:<scritti>/<confermati>` per ogni scheda, separate da spazio (per esempio
+`0:2/2`: due comandi scritti e due confermati dalla rilettura). La prova legge quella. (Si era provato `stdio_to_kmsg`:
+le build debuggable scrivono su `/dev/kmsg_debug`, di cui il vendor non puo' nemmeno citare l'etichetta, tipo non
+pubblico: scartato.)
 
 SELinux (`sepolicy/`): dominio `chuwi_audio_volumi`, solo `audio_device` (dir: lettura e watch; nodi: rw + ioctl),
-`device:dir` (lettura e watch, per aspettare la nascita di `/dev/snd`) e la scrittura su `kmsg_device` /
-`kmsg_debug_device` (stdio_to_kmsg). Niente permissive, niente domini larghi.
+`device:dir` (lettura e watch, per aspettare la nascita di `/dev/snd`) e la scrittura della propria proprieta'
+(`vendor_chuwi_audio_prop`, `vendor_public_prop`). Niente permissive, niente domini larghi.
 
 ## Scheda 0 = uscita analogica: `snd-pcsp` in blocklist
 
@@ -77,6 +80,6 @@ nessun `Cannot probe codecs`, tutti i driver dei codec caricati, servizio dei vo
 | File | Che cosa |
 |---|---|
 | `audio_volumi.c`, `Android.bp`, `chuwi-audio-volumi.rc` | servizio dei volumi e sua regola init |
-| `sepolicy/` | dominio e etichetta del servizio |
+| `sepolicy/` | dominio, etichetta del binario e proprieta' `vendor.chuwi.audio.*` |
 | `frammento-prodotto.mk` | eredita l'audio di partenza, aggiunge il servizio |
 | `prova-audio.sh`, `prova/app/` | prova in QEMU e app che suona il tono |

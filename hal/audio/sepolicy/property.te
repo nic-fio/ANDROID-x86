@@ -1,0 +1,3 @@
+# vendor.chuwi.audio.*: scritta dal servizio dei volumi (chuwi-audio-volumi); "public" perche' la legga anche la shell di adb
+# nelle build debuggable (prove, diagnosi): non c'e' nulla di riservato.
+vendor_public_prop(vendor_chuwi_audio_prop)

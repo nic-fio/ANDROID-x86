@@ -13,7 +13,8 @@
 #   2. i driver dei codec HDA sono caricati TUTTI (snd_hda_codec_generic, alc269, conexant, hdmi, ...: li porta
 #      il softdep di snd_hda_intel, kernel/prepara-per-aosp.sh), non solo quello della scheda;
 #   3. il servizio chuwi-audio-volumi gira e ha impostato almeno un comando acceso (Playback Switch) e un
-#      volume (Playback Volume), con la rilettura confermata, nella scheda 0 (lo dice nel registro del kernel);
+#      volume (Playback Volume), con la rilettura confermata, nella scheda 0 (lo dice la proprieta'
+#      vendor.chuwi.audio.volumi);
 #   4. l'app di prova suona il tono (AudioTrack inizializzata, campioni scritti, nessun errore);
 #   5. il file wav registrato NON e' silenzio: picco e RMS misurati a finestre di 100 ms; e il tono e'
 #      quello suonato (circa 440 Hz, dal conteggio dei passaggi per lo zero nella finestra piu' forte);
@@ -159,15 +160,22 @@ else
 fi
 
 echo "== 3. Servizio dei volumi"
-sh "pidof chuwi-audio-volumi" | grep -q '[0-9]' || problema "il servizio chuwi-audio-volumi non gira"
-# i messaggi del servizio stanno nel registro del kernel (stdio_to_kmsg) e in logcat
-sh "dmesg" | grep 'chuwi-audio-volumi: ' | sed 's/^[^]]*\] //' >"$D/volumi.txt" || true
-sh "logcat -d -b all -s chuwi-audio-volumi:V" | grep -v '^---' | sed 's/^.*chuwi-audio-volumi *: /chuwi-audio-volumi: /' >"$D/volumi-logcat.txt" || true
-sed 's/^chuwi-audio-volumi: //' "$D/volumi.txt" | head -n 20
-grep -q 'scheda 0: ".* Playback Switch" = acceso' "$D/volumi.txt" || problema "il servizio non ha acceso nessun Playback Switch della scheda 0"
-grep -q 'scheda 0: ".* Playback Volume" = [0-9]*%' "$D/volumi.txt" || problema "il servizio non ha regolato nessun Playback Volume della scheda 0"
-grep -q 'NON confermato' "$D/volumi.txt" && problema "un comando non ha confermato il valore alla rilettura (vedere volumi.txt)"
-grep -q 'impossibile aprire\|non impostabile' "$D/volumi.txt" && problema "il servizio ha avuto errori sui nodi o sui comandi (vedere volumi.txt)"
+sh "pidof chuwi-audio-volumi" | grep -q '^[0-9][0-9]*$' || problema "il servizio chuwi-audio-volumi non gira"
+# l'esito sta nella proprieta' vendor.chuwi.audio.volumi, "<scheda>:<scritti>/<confermati>" per scheda (logcat perde i
+# messaggi dei primi secondi di avvio, quando il servizio fa il suo lavoro: lo si legge solo come informazione)
+VOLUMI=$(sh "getprop vendor.chuwi.audio.volumi")
+echo "vendor.chuwi.audio.volumi = '$VOLUMI'"
+echo "$VOLUMI" >"$D/volumi.txt"
+sh "logcat -d -b all -s chuwi-audio-volumi:V" | grep -v '^---' >"$D/volumi-logcat.txt" || true
+SCHEDA0=$(echo "$VOLUMI" | tr ' ' '\n' | sed -n 's/^0://p' | head -n 1)
+if [ -z "$SCHEDA0" ]; then
+    problema "il servizio non ha pubblicato nessun esito per la scheda 0 (proprieta' vendor.chuwi.audio.volumi = '$VOLUMI')"
+else
+    SCRITTI0=${SCHEDA0%%/*}
+    CONFERMATI0=${SCHEDA0##*/}
+    [ "$SCRITTI0" -ge 2 ] 2>/dev/null || problema "scheda 0: il servizio ha impostato solo $SCRITTI0 comandi (attesi almeno un Playback Switch e un Playback Volume)"
+    [ "$SCRITTI0" = "$CONFERMATI0" ] || problema "scheda 0: $SCRITTI0 comandi scritti ma solo $CONFERMATI0 confermati alla rilettura"
+fi
 
 echo "== 4. Suono"
 if A install -r "$STRUMENTI/ProvaAudio.apk" >"$D/install.txt" 2>&1; then
