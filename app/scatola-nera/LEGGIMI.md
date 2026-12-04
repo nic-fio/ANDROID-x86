@@ -1,0 +1,83 @@
+# Scatola nera (binario S)
+
+Registrazione continua di cosa succede quando Android gira sul tablet, nelle sole chiavette di sviluppo, da leggere
+dopo la sessione da Debian (che gira sullo stesso tablet). Serve per i difetti che vanno e vengono (Wi-Fi instabile,
+microfono che registra solo rumore).
+
+## Cosa registra
+Sulla partizione GPT `chuwi-log` della chiavetta (la stessa del canale di diagnosi 2-C, ext4), in una cartella per
+avvio, `avvio-<contatore>-<data>-<ora>/` (il contatore di avvio, file `contatore` nella radice della partizione,
+serve se l'orologio e' sbagliato; l'ordine di cancellazione segue il contatore):
+
+| File | Contenuto |
+|---|---|
+| `kmsg-NNN.log` | `/dev/kmsg` di continuo. Ogni 30 s la scatola nera vi scrive `chuwi-nera: ORA <data ora> epoch=...`, che lega il tempo del kernel all'ora vera |
+| `logcat-NNN.log` | logcat di tutti i buffer, con anno e fuso |
+| `foto-NNN.txt` | una fotografia ogni 60 s con data e ora: Wi-Fi (`iw dev`, `link`, `station dump`, canale in uso, `cmd wifi status`, `dumpsys wifi` ridotto), rete (indirizzi, rotte, regole), audio (mixer `tinymix` di ogni scheda, `/proc/asound/card*/pcm*/sub*/status` e `hw_params`, `dumpsys media.audio_flinger` ridotto con i contatori di underrun/overrun, `media.audio_policy` breve), ingressi, batteria e temperature, memoria, carico, `top` |
+| `nera-NNN.txt` | gli eventi dello script (partenza, montaggio, potatura, segnalibri) |
+| `segnalibro-N/` | vedi sotto |
+
+I file crescono a pezzi di 8 MiB (`kmsg-001.log`, `kmsg-002.log`, ...). Le scritture sono per aggiunta, con `sync` ogni
+15 s: se si spegne di colpo si perdono al piu' gli ultimi secondi. Se tra una fotografia e la successiva passa molto
+piu' di 60 s (sospensione o sistema bloccato) la fotografia lo segnala con `ATTENZIONE`.
+
+Tetto di spazio: 400 MiB per gli avvii (`chuwi.scatola_nera.tetto=<MiB>` sulla riga di comando per cambiarlo). Oltre il
+tetto (o con meno di 40 MiB liberi) si cancella l'avvio piu' vecchio; se l'avvio in corso da solo supera il tetto si
+tolgono i suoi pezzi piu' vecchi (mai i segnalibri).
+
+Sicurezza: la scatola nera scrive solo in RAM (`/dev/chuwi-nera`) e sulla partizione `chuwi-log` del **disco di
+avvio** (quello con la ESP, `androidboot.boot_part_uuid`). Non cerca e non monta nient'altro, mai il disco interno.
+Senza la partizione (chiavetta senza `chuwi-log`) resta in RAM, con una quantita' limitata di dati.
+
+## Accensione
+- Variabile di prodotto `CHUWI_SCATOLA_NERA` (frammento-prodotto.mk): **predefinita 1** nelle build di sviluppo
+  (userdebug/eng). Con 1 la proprieta' di build `ro.vendor.chuwi.scatola_nera=1` e nell'immagine entrano servizio,
+  app del segnalibro, overlay, permesso del microfono, `tinycap`/`tinymix`/`tinypcminfo`. Con `CHUWI_SCATOLA_NERA=0`
+  (`CHUWI_SCATOLA_NERA=0 script/compila.sh ...`) la proprieta' e' 0 e non entra nulla. Nelle build `user` non entra mai
+  nulla (il servizio gira nel dominio `su`, che li' non c'e').
+- Riga di comando del kernel: `chuwi.scatola_nera=0` la spegne anche in un'immagine che la ha (il servizio parte ed
+  esce subito; con `script/scrivi-chiavetta.sh`/`live/crea-immagine-live.sh` si passa con `--cmdline`).
+- Il servizio e' `chuwi_nera` (`init.scatola-nera.rc`), parte in `on init` come la diagnosi, cosi' il kernel e il logcat
+  si registrano dall'inizio. Dominio `su` (permissive, solo userdebug/eng): come la diagnosi non ha regole SELinux sue,
+  salvo l'etichetta dei file (`sepolicy/`).
+- Con `chuwi.diagnosi=1` insieme: la partizione la monta la diagnosi e la scatola nera usa lo stesso punto di montaggio
+  (un secondo montaggio con un altro contesto SELinux fallirebbe). Le cartelle `avvio-*` sono della scatola nera,
+  quelle `AAAAMMGG-HHMMSS-<id>` della diagnosi.
+
+## Segnalibro
+Un riquadro "Segnalibro" nelle impostazioni rapide (app `ScatolaNeraSegnalibro`, `SegnalibroTile`): e' fra quelli visibili
+per predefinito (overlay `overlay-qs/`, che aggiunge `custom(...)` alle due liste di riquadri di SystemUI; vale finche'
+l'utente non ha scelto i propri riquadri, quindi sempre sulla live) e comunque fra quelli aggiungibili dalla matita.
+L'app compare anche fra le app come "Segnalibro" (ripiego). Al tocco si apre `SegnalibroActivity` (visibile:
+un servizio in secondo piano riceverebbe dal microfono solo silenzio):
+1. scrive nel logcat `SEGNALIBRO <N> INIZIO` (etichetta `ChuwiSegnalibro`; N progressivo): la scatola nera lo vede, scrive
+   un marcatore anche in `kmsg` e crea `segnalibro-N/`;
+2. avviso "Segnalibro N: parla ora (1/2)" e 10 s con `AudioRecord` (sorgente MIC, 48 kHz, stereo se l'HAL lo accetta,
+   altrimenti mono: si registra quello che si e' aperto) in un WAV; l'app scrive `SEGNALIBRO N STAT ...` con picco, RMS,
+   campioni saturati, salti bruschi (crepitii), blocchi vuoti;
+3. `SEGNALIBRO N FASE2 file=<WAV>`: avviso "parla ora (2/2)"; il servizio registra 10 s direttamente dal dispositivo con
+   `tinycap` (primo dispositivo di ingresso ALSA, di solito scheda 0 dispositivo 0; 48000 Hz, 2 canali, 16 bit, come la prova
+   fatta da Debian), copia il WAV dell'app e fa una fotografia completa.
+In `segnalibro-N/`: `app-hal.wav` (via HAL), `diretto.wav` (diretto, `tinycap`), `fotografia.txt` (come la periodica ma
+completa: `dumpsys wifi`, `audio_flinger`, `audio_policy` interi, scansioni Wi-Fi in memoria), `dmesg-recente.txt`,
+`logcat-audio-recente.txt`, `durante-app.txt` (stato dei flussi ALSA a 5 s dall'inizio: formato e frequenza aperti dall'HAL),
+`marcatori.txt` (le righe dell'app), `nota.txt` e `tinycap.txt` (tentativi e errori: se il dispositivo e' occupato si riprova
+fino a 4 volte e si annota, senza bloccarsi).
+
+Il passaggio app -> servizio e' un semplice marcatore nel logcat letto dal servizio (nessuna regola SELinux in piu'). Il
+permesso del microfono lo da' `default-permissions-org.chuwiandroid.scatolanera.xml`.
+
+## Lettura da Debian
+Con la chiavetta collegata, sotto Debian sul tablet: `script/leggi-scatola-nera.sh` (`--help`). Trova `chuwi-log` per nome GPT
+solo su dischi rimovibili o USB, la monta in sola lettura, copia in `log/scatola-nera-<data>/` del progetto e, se il server
+risponde, in `/media/CHUWI-ANDROID/log/scatola-nera-<data>/`, smonta e stampa un sommario; per ogni avvio crea
+`kmsg-datato.log` (righe del kernel con data e ora). Ultima riga `SCATOLA NERA: SI/NO`.
+
+## Prova
+`script/prove/prova-scatola-nera.sh` (server, in background): QEMU con la chiavetta virtuale e il tono iniettato; vedi l'intestazione.
+
+## Limiti
+- Solo build di sviluppo (dominio `su`).
+- Il WAV dell'app passa dalla cartella dei dati dell'app (letta dal servizio come root): se l'app e' disinstallata il WAV manca.
+- L'orologio di Android puo' saltare (NTP): le righe `chuwi-nera: ORA` in `kmsg` e l'anno nel logcat lo rendono visibile.
+- Il riquadro e' visibile per predefinito solo finche' `sysui_qs_tiles` non e' stato scritto (nuova installazione / live).
