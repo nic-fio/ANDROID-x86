@@ -147,7 +147,7 @@ leggi_opzioni() {
                 shift 2 ;;
             --intervallo)
                 [ $# -ge 2 ] || errore_uso "manca il valore di $1"
-                [[ $2 =~ ^[0-9]+$ ]] && [ "$2" -ge 1 ] || errore_uso "intervallo non valido: $2"
+                if ! [[ $2 =~ ^[0-9]+$ ]] || [ "$2" -lt 1 ]; then errore_uso "intervallo non valido: $2"; fi
                 INTERVALLO=$2
                 shift 2 ;;
             --indirizzo)
@@ -178,7 +178,7 @@ mostra_stato() {
     if [ -f "$STATO" ]; then echo "Stato: $(cat "$STATO")"; else echo "Stato: nessuna raccolta registrata"; fi
     if [ -d "$LOG" ] && in_corso "$LUCCHETTO"; then echo "Processo: in esecuzione (pid $(cat "$PIDFILE" 2>/dev/null || echo ?))"; else echo "Processo: non in esecuzione"; fi
     local ultimo cartella
-    ultimo=$(ls -1 "$LOG"/$NOME-*.log 2>/dev/null | tail -n 1 || true)
+    ultimo=$(find "$LOG" -maxdepth 1 -name "$NOME-*.log" 2>/dev/null | sort | tail -n 1 || true)
     if [ -n "$ultimo" ]; then
         echo "Registro: $ultimo"
         cartella=$LOG/wifi-tablet-$(basename "$ultimo" .log | sed "s/^$NOME-//")
@@ -192,7 +192,7 @@ ferma() {
     if ! in_corso "$LUCCHETTO"; then echo "Nessuna raccolta in corso."; exit 0; fi
     local pid
     pid=$(cat "$PIDFILE" 2>/dev/null || true)
-    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || fallisci "raccolta in corso ma pid non trovato ($PIDFILE)"
+    if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then fallisci "raccolta in corso ma pid non trovato ($PIDFILE)"; fi
     kill -TERM "$pid"
     echo "Fermata richiesta (pid $pid): attendo la fine (toglie la forzatura del paese e scrive il riepilogo)..."
     local i
@@ -641,7 +641,7 @@ fase() { # $1 = A|B, $2 = durata in secondi
         istantanea "$f" || { ferma_collettori; return 1; }
         resto=$((INTERVALLO - ($(date +%s) - t0)))
         [ "$resto" -ge 1 ] || resto=1
-        [ "$(($(date +%s) + resto))" -lt "$fine" ] && dormi "$resto" || break
+        if [ "$(($(date +%s) + resto))" -lt "$fine" ]; then dormi "$resto"; else break; fi
     done
     istantanea "$f" || { ferma_collettori; return 1; }
     misura_fase "$nome" fine
@@ -743,8 +743,8 @@ genera_riepilogo() {
         echo "  interfaccia Wi-Fi: $(head -n 1 "$s/interfaccia.txt" 2>/dev/null || echo non rilevata)"
         echo
         echo "POWER SAVE DELLA SCHEDA (iw dev <if> get power_save)"
-        echo "  $(cat "$s/power-save.txt" 2>/dev/null | head -n 1 || true)"
-        echo "  alla fine: $(cat "$CART/power-save-fine.txt" 2>/dev/null | head -n 1 || echo non letto)"
+        echo "  $(head -n 1 "$s/power-save.txt" 2>/dev/null || true)"
+        echo "  alla fine: $(head -n 1 "$CART/power-save-fine.txt" 2>/dev/null || echo non letto)"
         echo "PARAMETRI DEI MODULI (power/coex/uapsd/swcrypto/disable)"
         grep -iE 'power|coex|uapsd|swcrypto|disable' "$s/moduli.txt" 2>/dev/null | sed 's/^/  /' || echo "  non disponibili"
         echo "RETI SALVATE (a consumo)"
@@ -940,11 +940,10 @@ lavoratore() {
 case "${1:-}" in
     -h | --help) usage; exit 0 ;;
     --stato) mostra_stato; exit 0 ;;
-    --ferma) ferma; exit 0 ;;
+    --ferma) ferma ;;
     --collettore) # uso riservato: processo staccato che raccoglie logcat o dmesg
         CART=${RACCOGLI_CART:?}
-        collettore "$2" "$3"
-        exit 0 ;;
+        collettore "$2" "$3" ;;
     --interno) # uso riservato: lo lancia lo script stesso, in background
         shift
         leggi_opzioni "$@"
@@ -953,7 +952,7 @@ case "${1:-}" in
 esac
 
 leggi_opzioni "$@"
-[ -n "$ADB" ] && [ -x "$ADB" ] || fallisci "adb non trovato (ne' in $LAVORO/aosp/out/host/linux-x86/bin ne' nel PATH; si puo' indicare con ADB=...)"
+if [ -z "$ADB" ] || [ ! -x "$ADB" ]; then fallisci "adb non trovato (ne' in $LAVORO/aosp/out/host/linux-x86/bin ne' nel PATH; si puo' indicare con ADB=...)"; fi
 command -v python3 >/dev/null || fallisci "python3 non trovato sul server"
 command -v curl >/dev/null || fallisci "curl non trovato sul server"
 [ -d "$LOG" ] || fallisci "cartella $LOG non trovata (lanciare dopo-riavvio.sh)"
