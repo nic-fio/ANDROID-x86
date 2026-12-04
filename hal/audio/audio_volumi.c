@@ -27,6 +27,7 @@
  * differita, le schede USB si collegano a caldo. Ogni scheda si imposta una volta sola per
  * apparizione del nodo. Con --una-volta applica alle schede presenti ed esce.
  */
+#define _GNU_SOURCE /* strcasestr */
 #define LOG_TAG "chuwi-audio-volumi"
 
 #include <ctype.h>

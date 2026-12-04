@@ -21,6 +21,7 @@ import java.io.IOException;
  *   DISPOSITIVO: tipo=<n>          (tipo AudioDeviceInfo del dispositivo d'ingresso scelto dalla policy)
  *   LETTI: <n>                     (campioni letti; 0 o negativo = errore)
  *   FINE: ok
+ * Con "--ei canali 2" nell'am start registra in stereo (diagnosi: il file e' allora interlacciato a 2 canali).
  * Richiede il permesso RECORD_AUDIO (lo concede prova-microfono.sh con "pm grant"). Parte da "am start" e si chiude da sola.
  */
 public class ProvaMicrofonoActivity extends Activity {
@@ -35,15 +36,16 @@ public class ProvaMicrofonoActivity extends Activity {
     }
 
     private void registra() {
-        int minimo = AudioRecord.getMinBufferSize(FREQ_CAMPIONAMENTO, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT);
+        int canali = getIntent().getIntExtra("canali", 1);
+        int maschera = canali == 2 ? AudioFormat.CHANNEL_IN_STEREO : AudioFormat.CHANNEL_IN_MONO;
+        int minimo = AudioRecord.getMinBufferSize(FREQ_CAMPIONAMENTO, maschera, AudioFormat.ENCODING_PCM_16BIT);
         Log.i(TAG, "BUFFER MINIMO: " + minimo);
         AudioRecord r = new AudioRecord.Builder()
                 .setAudioSource(MediaRecorder.AudioSource.MIC)
                 .setAudioFormat(new AudioFormat.Builder()
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setSampleRate(FREQ_CAMPIONAMENTO)
-                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                        .setChannelMask(maschera)
                         .build())
                 .setBufferSizeInBytes(Math.max(minimo, 4096) * 4)
                 .build();
@@ -54,7 +56,7 @@ public class ProvaMicrofonoActivity extends Activity {
             try (FileOutputStream out = new FileOutputStream(f)) {
                 r.startRecording();
                 Log.i(TAG, "STATO REGISTRAZIONE: " + r.getRecordingState());
-                int voluti = FREQ_CAMPIONAMENTO * SECONDI;
+                int voluti = FREQ_CAMPIONAMENTO * SECONDI * canali; // campioni, non fotogrammi
                 short[] buf = new short[4096];
                 byte[] byt = new byte[buf.length * 2];
                 long fine = System.currentTimeMillis() + (SECONDI + 5) * 1000L; // tetto, se la lettura si blocca
