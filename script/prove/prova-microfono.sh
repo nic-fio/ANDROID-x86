@@ -135,6 +135,7 @@ pcm.chuwi_in {
     type file
     slave.pcm { type null }
     infile "$D/ingresso.raw"
+    file "/dev/null"    # obbligatorio anche senza uscita da registrare
     format raw
 }
 pcm.chuwi_out { type null }
@@ -208,7 +209,7 @@ if A install -r "$STRUMENTI/ProvaMicrofono.apk" >"$D/install.txt" 2>&1; then
     sh "logcat -c" >/dev/null || true
     sh "am start -W -n $PACCHETTO/.ProvaMicrofonoActivity" >/dev/null || true
     sleep 14
-    sh "logcat -d -s ProvaMicrofono:I ProvaMicrofono:E" >"$D/registrazione.txt"
+    sh "logcat -d -s ProvaMicrofono:I" >"$D/registrazione.txt"
     grep -v '^---' "$D/registrazione.txt" || true
     grep -q 'REGISTRATORE: stato=1' "$D/registrazione.txt" || problema "AudioRecord non inizializzato (audioserver, policy o HAL senza ingresso; permesso: $(tr '\n' ' ' <"$D/grant.txt"))"
     LETTI=$(sed -n 's/.*LETTI: *//p' "$D/registrazione.txt" | head -n 1)
