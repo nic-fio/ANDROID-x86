@@ -1,7 +1,8 @@
-# hal/audio/ - binario 3-C, passo 3.3-a: altoparlanti
+# hal/audio/ - binario 3-C: altoparlanti (3.3-a) e microfono incorporato (binario M)
 
 Primo passo dell'audio: far nascere la scheda audio del tablet e fare in modo che il suono dell'uscita analogica
-(scheda 0, dispositivo 0) si senta. Cuffie, microfono, scelta automatica della scheda: resto della 3.3.
+(scheda 0, dispositivo 0) si senta. Poi il microfono incorporato (sezione "Microfono" in fondo). Cuffie (uscita),
+scelta automatica della scheda: resto della 3.3.
 La cartella viene copiata sul server in `aosp/vendor/chuwiandroid/audio/` (`script/sincronizza.sh`); il device
 principale raccoglie da solo `frammento-prodotto.mk` e `sepolicy/`.
 
@@ -38,14 +39,16 @@ inotify su `/dev/snd`: probe HDA differito, USB a caldo) imposta, per nome e tip
 - `<radice> Playback Switch` -> acceso;
 - `<radice> Playback Volume` -> 100% per Master, Master Mono, PCM; 90% per Speaker, Headphone, Front, Line Out,
   Bass Speaker (percentuale della scala del controllo, uguale su tutti i canali);
-e rilegge il valore. Non tocca registrazione (Mic, Capture, Line...) ne' IEC958 ne' i mixaggi del microfono. Se un
-controllo non esiste lo salta: nessun nome di modello. I livelli (`LIVELLO_*` in cima al sorgente) si possono
+e rilegge il valore. Non tocca IEC958 ne' i mixaggi del microfono verso le uscite ("Mic Playback ...": sarebbe un
+rientro). I comandi d'ingresso (registrazione) sono nella sezione "Microfono". Se un controllo non esiste lo salta:
+nessun nome di modello. I livelli (`LIVELLO_*` in cima al sorgente) si possono
 ritoccare dopo la prova sul tablet. `--una-volta` applica alle schede presenti ed esce (stampa anche su stdout).
 
 Esito: i messaggi vanno a logcat, ma nei primi secondi di avvio logd perde i messaggi dei servizi (provato: il
 servizio gira a 3,6 s e logcat non ne ha traccia). L'esito vero sta quindi nella proprieta' di sola lettura per la
 shell `vendor.chuwi.audio.volumi`: `<scheda>:<scritti>/<confermati>` per ogni scheda, separate da spazio (per esempio
-`0:2/2`: due comandi scritti e due confermati dalla rilettura). La prova legge quella. (Si era provato `stdio_to_kmsg`:
+`0:2/2`: due comandi scritti e due confermati dalla rilettura). La prova legge quella; i comandi d'ingresso
+hanno la loro proprieta' `vendor.chuwi.audio.ingresso`, stesso formato. (Si era provato `stdio_to_kmsg`:
 le build debuggable scrivono su `/dev/kmsg_debug`, di cui il vendor non puo' nemmeno citare l'etichetta, tipo non
 pubblico: scartato.)
 
@@ -75,6 +78,50 @@ automatica e' del resto della 3.3.
 nessun `Cannot probe codecs`, tutti i driver dei codec caricati, servizio dei volumi, 0 rifiuti SELinux.
 `prova-audio.sh --compila` costruisce l'app (non e' nell'immagine). Ultima riga `AUDIO: SI/NO (motivo)`.
 
+## Microfono (binario M)
+
+Sul Chuwi il microfono incorporato e' analogico, sul codec Realtek (pin fisso "Internal Mic", scheda 0 dispositivo 0
+in ingresso); il microfono delle cuffie e' un secondo pin (jack con rilevamento). Non registrava per due cause,
+trovate in QEMU con una scheda HDA virtuale (intel-hda + hda-duplex, stessa famiglia di controller):
+
+1. **Profilo d'ingresso della policy** (la causa per cui `AudioRecord` si bloccava): l'HAL AIDL apre la scheda ALSA
+   con esattamente il formato del flusso (tinyalsa, nessuna conversione) e l'ingresso dei codec HDA e' solo
+   stereo (`channels 2..2`, e a 8000-32000 Hz non sempre c'e' un modo hardware). La policy di cuttlefish dichiara
+   per `primary input` anche mono e 8000-32000 Hz: l'app che chiede mono apriva un flusso mono, `proxy_open()`
+   falliva (`cannot set hw params: Invalid argument`, `openProxyForAttachedDevice: failed to open device`), il flusso
+   restava in ERROR e ogni `read()` dell'app si bloccava per sempre (`AudioFlinger: read failed: framesRead=-38` a
+   raffica). Correzione: `device/primary_audio_policy_configuration.xml` (copia di quello di cuttlefish, installata
+   da `audio-stub.mk` al suo posto) con gli ingressi (`primary input`, `mmap_no_irq_in`) solo stereo e 44100/48000 Hz:
+   la policy apre l'ingresso in stereo e AudioFlinger converte canali e frequenza per l'app. E' generico: stereo a
+   44100/48000 Hz lo fa ogni codec HDA (e `snd_hda_codec_generic` e' il driver di tutti). Il resto del file
+   (uscite, telefonia, ...) non cambia.
+2. **Comandi di registrazione muti**: l'HDA parte con `Capture Switch` spento e `Capture Volume` al minimo
+   (nel dump del codec `Amp-In vals: [0x80 0x80]`, bit 7 = muto), e i potenziamenti del microfono a zero. Anche con
+   il flusso aperto il suono sarebbe silenzio. Il servizio `chuwi-audio-volumi` ora imposta, per nome e tipo:
+   `[<x>] Capture Switch` -> acceso; `[<x>] Capture Volume` -> 75% (`LIVELLO_REGISTRAZIONE`);
+   `<x Mic> Boost Volume` ("Internal Mic Boost", "Mic Boost", ...) -> 66% (`LIVELLO_MIC_BOOST`, sulla scala
+   0/10/20/30 dB del Realtek e' +20 dB); un selettore `Input Source` / `Capture Source`, se c'e', sulla voce
+   "Internal Mic" (altrimenti la prima che contiene "Mic"). Non tocca `Mic Playback ...`. Esito per scheda nella
+   proprieta' `vendor.chuwi.audio.ingresso` (`<scheda>:<scritti>/<confermati>`). Nessuna regola SELinux nuova
+   (stessi nodi `/dev/snd/controlC*` e stessa proprieta').
+
+Microfono delle cuffie: il passaggio dal microfono incorporato a quello del jack lo fa il kernel (modo
+"auto-mic" del driver HDA generico: quando il pin esterno rileva l'inserimento commuta il selettore da solo, per
+questo sul Chuwi non c'e' nessun "Input Source" fra i comandi); il servizio non segue il jack. **Non fatto**,
+dichiarato: la policy audio di AOSP non ha dispositivi `Headset`/`Wired headset mic` (ne' le cuffie in uscita:
+manca anche il passaggio dell'uscita agli auricolari, parte del resto della 3.3), quindi Android continua a
+presentare "Built-In Mic" come ingresso anche a cuffie inserite, e il suono che arriva e' quello del pin che
+il kernel ha scelto. I livelli (75% / 66%) si ritoccano dopo la prova sul tablet.
+
+Prova: `script/prove/prova-microfono.sh` (sul server; `--compila` costruisce l'app `ProvaMicrofono`, `--stato`,
+`--help`). QEMU con `intel-hda` + `hda-duplex`; l'ingresso lo da' il backend `alsa` di QEMU puntato, con
+`ALSA_CONFIG_PATH` solo per quel processo, a un PCM `file` di libasound il cui `infile` e' un raw con un tono di
+882 Hz (sull'host non c'e' nessuna scheda; il backend `wav` di QEMU e' solo in uscita). L'app registra 5 s con
+`AudioRecord` (sorgente MIC, mono, 48000 Hz: passa da audioserver, audio policy, HAL e ALSA come ogni app) e scrive i campioni;
+la prova controlla scheda e `Capture Switch` nel dump del codec, esito del servizio, microfono incorporato nella
+policy, dispositivo scelto, assenza di rifiuti SELinux e che il file contenga il tono (non silenzio, frequenza
+corretta, segnale su almeno il 60% delle finestre). Ultima riga `MICROFONO: SI/NO (motivo)`.
+
 ## File
 
 | File | Che cosa |
@@ -83,3 +130,5 @@ nessun `Cannot probe codecs`, tutti i driver dei codec caricati, servizio dei vo
 | `sepolicy/` | dominio, etichetta del binario e proprieta' `vendor.chuwi.audio.*` |
 | `frammento-prodotto.mk` | eredita l'audio di partenza, aggiunge il servizio |
 | `prova-audio.sh`, `prova/app/` | prova in QEMU e app che suona il tono |
+| `prova/microfono/`, `../../script/prove/prova-microfono.sh` | app che registra 5 s e prova in QEMU del microfono |
+| `../../device/primary_audio_policy_configuration.xml` | modulo `primary` della policy con ingressi solo stereo |
