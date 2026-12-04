@@ -472,8 +472,8 @@ raccogli_statico() {
     tr -d '\r' <"$CART/statico-grezzo.txt" >"$CART/statico-grezzo.tmp" && mv "$CART/statico-grezzo.tmp" "$CART/statico-grezzo.txt"
     spezza_sezioni "$CART/statico-grezzo.txt" "$out"
     rm -f "$CART/statico-grezzo.txt"
-    if grep -qiE 'not found|No such device|command failed|Device .* not found' "$out/iw-phy.txt" 2>/dev/null; then
-        nota "nessuna scheda Wi-Fi vista da iw (iw phy: $(head -n 1 "$out/iw-phy.txt")): i dati di collegamento mancheranno"
+    if [ ! -s "$out/iw-phy.txt" ] || grep -qiE 'not found|No such device|command failed' "$out/iw-phy.txt"; then
+        nota "nessuna scheda Wi-Fi vista da iw (iw phy: ${out}/iw-phy.txt vuoto o con errore): i dati di collegamento mancheranno"
     fi
 }
 
@@ -749,7 +749,7 @@ genera_riepilogo() {
         echo "PARAMETRI DEI MODULI (power/coex/uapsd/swcrypto/disable)"
         grep -iE 'power|coex|uapsd|swcrypto|disable' "$s/moduli.txt" 2>/dev/null | sed 's/^/  /' || echo "  non disponibili"
         echo "RETI SALVATE (a consumo)"
-        { grep -iE 'metered' "$s/wifi-config.txt" 2>/dev/null | head -n 10 || true; } | sed 's/^/  /'
+        { grep -oiE 'Metered hint: [a-z]+|meteredOverride[=: ]*[A-Za-z_]+|num_(override_)?(un)?metered: [0-9]+' "$s/wifi-config.txt" 2>/dev/null | sort | uniq -c || true; } | sed 's/^/  /'
         echo "  (dettagli in statico/wifi-config.txt e statico/dumpsys-wifi.txt)"
         echo
         riepilogo_fase A
