@@ -29,7 +29,7 @@ import java.util.Locale;
  *
  * <p>Prende il posto di Provision (stessa dichiarazione HOME + SETUP_WIZARD): compare prima della
  * home, applica le scelte, segna il dispositivo come configurato, disattiva sé stessa e lascia il
- * posto alla home. Funziona con il solo tocco e con la sola tastiera/mouse.
+ * posto alla home. Funziona con il solo tocco e con la sola tastiera/mouse (Tab, frecce, Invio; Ctrl+Invio conferma).
  */
 public class PrimoAvvioActivity extends Activity {
 
@@ -145,9 +145,8 @@ public class PrimoAvvioActivity extends Activity {
         mButtonConfirm.setOnClickListener(v -> confirm());
         mButtonSkip.setOnClickListener(v -> skip());
 
-        // Il pulsante di conferma ha il focus all'inizio: con la tastiera, Invio accetta subito;
-        // Tab e frecce portano alle tre scelte (Invio su una scelta ne apre l'elenco).
-        mButtonConfirm.requestFocus();
+        // Con la tastiera il fuoco parte dal primo campo (la lingua): Invio ne apre l'elenco, Tab e
+        // frecce portano agli altri campi e ai pulsanti, Ctrl+Invio conferma da qualunque punto.
     }
 
     /** Vero se DEVICE_PROVISIONED e USER_SETUP_COMPLETE valgono entrambi 1. */

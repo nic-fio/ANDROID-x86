@@ -51,7 +51,7 @@ virtuale): si prova solo il modo "tocco" e poi si riavvia l'intera VM per docume
   --modo M         tocco | mouse | salta | tutti
   --usa-vm         non avvia nulla: usa la VM gia' accesa sulla porta, installa l'APK (--apk) e lancia la maschera
                    a mano dopo aver azzerato gli indicatori (per mettere a punto la prova su un'immagine senza maschera)
-  --apk FILE       APK di PrimoAvvio (solo con --usa-vm)
+  --apk FILE       APK di PrimoAvvio da installare (solo con --usa-vm; senza, si usa quello gia' nell'immagine)
   --registri DIR   cartella dei registri (predefinita: log/prova-primo-avvio-<data>)
 Uscite: registri, schermate (.png), dumpsys e logcat in quella cartella.
 EOF
@@ -93,9 +93,25 @@ AVVIO=$LAVORO/script/prove/avvio-qemu.sh
 PROBLEMI=()
 say() { echo "$1" | tee -a "$REG"; }
 problema() { PROBLEMI+=("$1"); say "PROBLEMA: $1"; }
-A() { timeout 60 "$ADB" -s "$SER" "$@"; }
+# adb: testo; se il server adb (condiviso con altre prove sul server) perde la VM si riconnette e riprova
+A() {
+    local o r i
+    for i in 1 2 3; do
+        o=$(timeout 60 "$ADB" -s "$SER" "$@" 2>&1); r=$?
+        case $o in
+            *"not found"* | *offline* | *"no devices"*) timeout 20 "$ADB" connect "$SER" >/dev/null 2>&1; sleep 2 ;;
+            *) printf '%s\n' "$o"; return $r ;;
+        esac
+    done
+    printf '%s\n' "$o"
+    return 1
+}
 S() { A shell "$@" | tr -d '\r'; }
-shot() { A exec-out screencap -p >"$D/$1.png" 2>/dev/null || true; say "schermata: $D/$1.png"; }
+shot() {
+    timeout 20 "$ADB" connect "$SER" >/dev/null 2>&1 || true
+    timeout 60 "$ADB" -s "$SER" exec-out screencap -p >"$D/$1.png" 2>/dev/null || true
+    say "schermata: $D/$1.png"
+}
 ferma() { [ "$USA_VM" -eq 1 ] && return 0; QEMU_PORTA_ADB=$PORTA QEMU_PIDFILE=$PIDFILE "$AVVIO" --ferma >/dev/null 2>&1 || true; }
 trap 'ferma' EXIT
 
@@ -258,7 +274,7 @@ prova_modo() { # prova_modo <modo>
     local modo=$1 n=$1 xy x y v
     say "=== modo: $modo"
     if [ "$USA_VM" -eq 1 ]; then
-        A install -r "$APK" >"$D/$n-install.txt" 2>&1 || { problema "$n: installazione dell'APK non riuscita"; return 1; }
+        if [ -n "$APK" ]; then A install -r "$APK" >"$D/$n-install.txt" 2>&1 || { problema "$n: installazione dell'APK non riuscita"; return 1; }; fi
         S "pm enable org.chuwiandroid.primoavvio/.PrimoAvvioActivity; settings put global device_provisioned 0; settings put secure user_setup_complete 0; setprop persist.sys.timezone UTC" >/dev/null || true
         S "am force-stop org.chuwiandroid.primoavvio; input keyevent KEYCODE_HOME; sleep 1; wm dismiss-keyguard; am start -n org.chuwiandroid.primoavvio/.PrimoAvvioActivity" >/dev/null || true
     else
