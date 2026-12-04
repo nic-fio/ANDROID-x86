@@ -5,6 +5,7 @@
 set -Eeuo pipefail
 
 LAVORO=/media/CHUWI-ANDROID
+AOSP=$LAVORO/aosp
 LOG=$LAVORO/log
 NOME=coda-build
 STATO=$LOG/$NOME.stato
@@ -24,6 +25,9 @@ così sul server gira una sola compilazione alla volta.
   -h, --help    mostra questo aiuto
 
 Se il lucchetto è occupato, dice chi lo tiene (file build.lock.info accanto al lucchetto).
+Il comando parte sempre dentro la cartella dei sorgenti AOSP (/media/CHUWI-ANDROID/aosp), da
+qualunque cartella si lanci coda-build.sh: i percorsi relativi vanno scritti a partire da li'
+(es. vendor/chuwiandroid/patch-aosp/applica-patch.sh).
 Il comando eredita l'ambiente (per esempio OUT_DIR=out-zero per una build in una cartella di uscita
 separata, vedi compila.sh).
 Il comando scrive dove scriveva (stdout/stderr); i messaggi di questo script vanno su
@@ -56,6 +60,8 @@ shift
 [ $# -gt 0 ] || errore_uso "manca il comando dopo '--'"
 
 [ -d "$LOG" ] || { echo "coda-build.sh: cartella $LOG non trovata (lanciare dopo-riavvio.sh)" >&2; exit 1; }
+
+[ -d "$AOSP" ] || { echo "coda-build.sh: cartella dei sorgenti $AOSP non trovata" >&2; exit 1; }
 
 REG=$LOG/$NOME-$(date +%F-%H%M).log
 say() { # messaggio su stderr e nel registro
@@ -94,6 +100,7 @@ echo "IN CORSO" >"$STATO"
 say "lucchetto ottenuto, eseguo: $*"
 
 rc=0
+cd "$AOSP"
 "$@" 9>&- || rc=$? # il comando non eredita il lucchetto
 
 finale=1

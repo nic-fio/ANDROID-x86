@@ -24,6 +24,7 @@ uso: compila.sh <bersaglio> [lavori]
      compila.sh --stato
      compila.sh --help
 
+Si puo' lanciare da qualunque cartella: lavora sempre dentro i sorgenti (cd in /media/CHUWI-ANDROID/aosp).
 Compila AOSP in /media/CHUWI-ANDROID/aosp con: source build/envsetup.sh, lunch <bersaglio>,
 m -j<lavori>. Passa da coda-build.sh (una sola compilazione alla volta sul server: se
 ce n'è un'altra in corso aspetta in fila). Si stacca in background e ritorna subito.
@@ -194,6 +195,7 @@ lavori=${2:-$LAVORI_PREDEFINITI}
 
 [ -d "$LOG" ] || { echo "compila.sh: cartella $LOG non trovata (lanciare dopo-riavvio.sh)" >&2; exit 1; }
 sorgenti_presenti || errore_sorgenti
+cd "$AOSP" # sempre nella cartella dei sorgenti, da qualunque cartella sia stato lanciato
 [ -f "$DIR/coda-build.sh" ] || { echo "compila.sh: coda-build.sh non trovato in $DIR" >&2; exit 1; }
 
 # Il lucchetto resta aperto (fd 8) e viene ereditato dal lavoratore: vale finché lui vive.

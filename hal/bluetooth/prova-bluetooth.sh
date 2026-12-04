@@ -19,7 +19,9 @@
 #   5. ricerca (classica + BLE, app ProvaBluetooth): parte senza errori, e vede almeno un dispositivo simulato;
 #   6. adattatore scollegato e ricollegato a stack acceso: torna a ON; poi spegnimento e riaccensione;
 #   7. nessun rifiuto SELinux (avc) che riguardi i domini hal_bluetooth_default, bluetooth, vendor_modprobe
-#      o l'etichetta di /dev/rfkill.
+#      o l'etichetta di /dev/rfkill;
+#   8. a stack acceso (ON) i profili GATT, HID host, A2DP source, AVRCP target e BATTERY sono avviati
+#      (voce "Profile: <servizio>" nel dumpsys, che c'e' solo per i servizi davvero partiti).
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin
 
@@ -281,6 +283,21 @@ sh "logcat -d -b crash" >"$D/crash.txt" || true
 # (solo una nota: scollegare l'adattatore a stack acceso fa ripartire lo stack, e' previsto)
 grep -q -i -E 'bluetooth' "$D/crash.txt" && echo "nota: durante la prova e' ripartito un processo Bluetooth (vedere crash.txt)"
 sh "dumpsys bluetooth_manager" >"$D/dumpsys-finale.txt"
+
+echo "== 8. Profili avviati"
+# ProfileService.dump() scrive "Profile: <nome della classe>" per ogni profilo avviato (registrato in
+# AdapterService): e' lo stato reale, non la sola proprieta' bluetooth.profile.*.enabled.
+if [ "$(stato_bt)" != ON ]; then
+    problema "profili non verificabili: il Bluetooth non e' ON (stato: $(stato_bt))"
+else
+    for coppia in GattService:GATT HidHostService:HID_HOST A2dpService:A2DP AvrcpTargetService:AVRCP BatteryService:BATTERY; do
+        if grep -q "^ *Profile: ${coppia%%:*}\$" "$D/dumpsys-finale.txt"; then
+            echo "profilo avviato: ${coppia#*:}"
+        else
+            problema "il profilo ${coppia#*:} (${coppia%%:*}) non risulta avviato: manca la proprieta' bluetooth.profile.*.enabled o il servizio non e' partito"
+        fi
+    done
+fi
 
 if [ ${#PROBLEMI[@]} -eq 0 ]; then
     finale "SI"
