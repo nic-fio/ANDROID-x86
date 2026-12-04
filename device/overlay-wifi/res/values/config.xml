@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Scansioni periodiche da COLLEGATI, a schermo acceso (secondi tra una e la successiva; finita la
+         lista si ripete l'ultimo valore). Il predefinito di AOSP e' 20, 40, 80, 160: pensato per un
+         telefono con piu' antenne e piu' radio. Su una scheda con una sola antenna (come quella del
+         dispositivo di riferimento, Intel AX101) ogni scansione porta la radio fuori dal canale del
+         collegamento per alcune centinaia di millisecondi: i beacon del router in arrivo in quel momento
+         si perdono e, con segnale debole, bastano per far cadere il collegamento. Misura del 2026-12-04
+         (log/wifi-tablet-2026-12-04-172603): Android scansionava circa ogni 20 s da collegato, Debian
+         sullo stesso tablet con stesso kernel e stesso firmware no, e non cadeva.
+         Qui si dirada senza spegnere: la scansione serve solo a cercare una rete migliore a cui passare
+         e quando il collegamento e' buono non c'e' fretta (60 s, poi 120, poi 300). La ricerca di una
+         rete da scollegati usa un altro elenco (config_wifiDisconnectedScanIntervalScheduleSec), lasciato
+         com'e'. -->
+    <integer-array name="config_wifiConnectedScanIntervalScheduleSec" translatable="false">
+        <item>60</item>
+        <item>120</item>
+        <item>300</item>
+    </integer-array>
+
+    <!-- Idem quando la rete collegata e' l'UNICA rete salvata (nessuna alternativa a cui passare):
+         ancora piu' rado (120 s, poi 300, poi 600). Vuoto in AOSP = vale l'elenco sopra. -->
+    <integer-array name="config_wifiSingleSavedNetworkConnectedScanIntervalScheduleSec" translatable="false">
+        <item>120</item>
+        <item>300</item>
+        <item>600</item>
+    </integer-array>
+</resources>

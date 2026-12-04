@@ -1,0 +1,57 @@
+Patch 0001 (wifi) - external/wpa_supplicant_8: niente scansioni fuori canale su richiesta del router (802.11k)
+===========================================================================================================
+File toccati: external/wpa_supplicant_8/wpa_supplicant/sme.c, external/wpa_supplicant_8/wpa_supplicant/rrm.c
+Si applica con patch-aosp/applica-patch.sh (--componente wifi); per toglierla: --componente wifi --togli.
+
+Problema (misura del 2026-12-04, log/wifi-tablet-2026-12-04-172603, scheda Intel AX101 con una sola antenna):
+all'associazione wpa_supplicant dichiara al router le capacita' 802.11k "Beacon report" passiva, attiva e a
+tabella (RRM Enabled Capabilities). Il router di casa ne approfitta: ogni 10-45 s circa
+manda una Beacon Request (Measurement request type 5), e per ognuna wpa_supplicant lancia SUBITO una scansione
+attiva fuori canale (qui sul canale 6 a 2,4 GHz mentre si e' collegati a 5 GHz, circa 0,2 s con la radio
+lontana dal collegamento: i beacon in arrivo si perdono). Nella stessa misura la prima richiesta di ogni coppia
+veniva respinta dal kernel in meno di 1 ms (nl80211 "Scan trigger failed: ret=-22", prima ancora del driver:
+nessun errore di iwlwifi in dmesg), il router la ripeteva dopo circa mezzo secondo e la seconda andava a buon fine.
+Una richiesta del router non e' una scelta del client: su una radio sola ogni scansione fuori canale a comando
+altrui toglie il collegamento a chi sta scaricando.
+
+Soluzione (generica, vale per ogni scheda): si dichiara solo il "Beacon report" a tabella (risposta dalla cache
+delle scansioni gia' fatte, nessuna attivita' radio); passivo e attivo non si dichiarano piu', e se un router
+li chiede lo stesso si risponde "incapace" (REJECT_INCAPABLE) senza scansionare. Resta tutto il resto di 802.11k
+(Neighbor Report per il roaming, LCI, ecc.): il Wi-Fi di Android non dipende dalle misure attive.
+
+--- a/external/wpa_supplicant_8/wpa_supplicant/sme.c	2026-12-04 17:50:10.953487264 +0100
++++ b/external/wpa_supplicant_8/wpa_supplicant/sme.c	2026-12-04 17:50:10.977354735 +0100
+@@ -383,9 +383,13 @@
+ 	if (wpa_s->drv_rrm_flags & WPA_DRIVER_FLAGS_TX_POWER_INSERTION)
+ 		*pos |= WLAN_RRM_CAPS_LINK_MEASUREMENT;
+ 
+-	*pos |= WLAN_RRM_CAPS_BEACON_REPORT_PASSIVE |
+-		WLAN_RRM_CAPS_BEACON_REPORT_ACTIVE |
+-		WLAN_RRM_CAPS_BEACON_REPORT_TABLE;
++	/*
++	 * Beacon report: only the table mode (answered from the BSS cache, no
++	 * radio activity). Passive and active mode make the AP order an
++	 * off-channel scan at any moment, which on a single-radio client
++	 * interrupts the link to the AP (see wpas_rm_handle_beacon_req()).
++	 */
++	*pos |= WLAN_RRM_CAPS_BEACON_REPORT_TABLE;
+ 
+ 	if (wpa_s->lci)
+ 		pos[1] |= WLAN_RRM_CAPS_LCI_MEASUREMENT;
+--- a/external/wpa_supplicant_8/wpa_supplicant/rrm.c	2026-12-04 17:50:10.960213866 +0100
++++ b/external/wpa_supplicant_8/wpa_supplicant/rrm.c	2026-12-04 17:50:10.977568875 +0100
+@@ -1255,6 +1255,14 @@
+ 	    req->mode != BEACON_REPORT_MODE_TABLE)
+ 		return 0;
+ 
++	if (req->mode != BEACON_REPORT_MODE_TABLE) {
++		/* Passive/active mode need an off-channel scan; not advertised
++		 * in the RRM Enabled Capabilities (sme_auth_handle_rrm()), so
++		 * refuse an AP that asks anyway. */
++		reject_mode = MEASUREMENT_REPORT_MODE_REJECT_INCAPABLE;
++		goto out_reject;
++	}
++
+ 	subelems = req->variable;
+ 	elems_len = len - sizeof(*req);
+ 	rand_interval = le_to_host16(req->rand_interval);
