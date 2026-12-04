@@ -43,7 +43,9 @@ presente) cambiando solo il tipo di chassis nella tabella SMBIOS (-smbios file=,
     4. Settings.Secure show_ime_with_hard_keyboard = 1 (acceso dal servizio dopo boot_completed)
     5. l'app ProvaTastiera (un campo di testo col fuoco, tastiera richiesta) in primo piano:
        Android vede keyboard=1 (nessuna tastiera fisica) e la tastiera a schermo e' mostrata
-       (dumpsys input_method: mInputShown=true)
+       (dumpsys input_method, stato di LatinIME: mIsInputViewShown=true; mInputShown di
+       InputMethodManagerService non serve: e' vero anche con la tastiera fisica, perche' l'app
+       chiede esplicitamente la tastiera)
     6. nessun rifiuto SELinux (avc: denied) che nomini chuwi_tastiera_scelta o la sua proprieta'
   chassis 10 (portatile)
     1. chassis_type vale 10
@@ -233,15 +235,15 @@ caso() {
         grep FUOCO "$d/app.txt" || true
         sh "dumpsys input_method" >"$d/dumpsys-input_method.txt" 2>&1 || true
         sh "dumpsys window windows" >"$d/dumpsys-window.txt" 2>&1 || true
-        mostrata=$(sed -n 's/.*mInputShown=\(true\|false\).*/\1/p' "$d/dumpsys-input_method.txt" | head -n 1)
+        mostrata=$(sed -n 's/.*mIsInputViewShown=\(true\|false\).*/\1/p' "$d/dumpsys-input_method.txt" | head -n 1)
         kb=$(sed -n 's/.*FUOCO keyboard=\([0-9]*\).*/\1/p' "$d/app.txt" | head -n 1)
-        echo "keyboard (Android) = ${kb:-?}; mInputShown = ${mostrata:-?}"
+        echo "keyboard (Android) = ${kb:-?}; mIsInputViewShown = ${mostrata:-?}"
         if [ "$tablet" = 1 ]; then
             [ "$kb" = 1 ] || problema "$nome: Android vede ancora una tastiera fisica (keyboard=${kb:-?}, atteso 1)"
-            [ "$mostrata" = true ] || problema "$nome: la tastiera a schermo non e' mostrata (mInputShown=${mostrata:-?})"
+            [ "$mostrata" = true ] || problema "$nome: la tastiera a schermo non e' mostrata (mIsInputViewShown=${mostrata:-?})"
         else
             [ "$kb" = 2 ] || problema "$nome: la tastiera i8042 non conta come fisica (keyboard=${kb:-?}, atteso 2)"
-            [ "$mostrata" = false ] || problema "$nome: la tastiera a schermo e' mostrata con una tastiera fisica (mInputShown=${mostrata:-?})"
+            [ "$mostrata" = false ] || problema "$nome: la tastiera a schermo e' mostrata con una tastiera fisica (mIsInputViewShown=${mostrata:-?})"
         fi
         A uninstall $PACCHETTO >/dev/null 2>&1 || true
     fi
