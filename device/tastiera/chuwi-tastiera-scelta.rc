@@ -1,6 +1,6 @@
 # Tastiera a schermo sui tablet (binario T). Vedi device/tastiera/LEGGIMI.md e tastiera_scelta.c.
 #
-# Il servizio legge DMI chassis_type; su tablet/convertibile/staccabile (30, 31, 32) stacca la tastiera
+# Il servizio legge DMI chassis_type; su tablet/staccabile (30, 32; non il 31 convertibile, la cui tastiera interna e' la i8042) stacca la tastiera
 # i8042 (che il kernel crea sempre, anche senza tastiera attaccata) cosi' Android non la conta come
 # tastiera fisica e mostra LatinIME; imposta vendor.chuwi.tastiera.tablet a 1 o 0. Non e' atteso da
 # init: la porta i8042 puo' comparire un poco dopo e Android gestisce da se' la scomparsa del

@@ -1,5 +1,5 @@
 /*
- * chuwi-tastiera-scelta: su una macchina che il firmware dichiara tablet, convertibile o staccabile,
+ * chuwi-tastiera-scelta: su una macchina che il firmware dichiara tablet o staccabile,
  * la tastiera i8042 non si conta come tastiera fisica (binario T). Vedi device/tastiera/LEGGIMI.md.
  *
  * Il problema: il kernel crea sempre la porta i8042 della tastiera (serio0, "AT Translated Set 2
@@ -9,8 +9,9 @@
  * IDC non basta: non c'e' un'impostazione che tolga a una tastiera la qualita' di "alfabetica" senza
  * toglierle anche i caratteri.
  *
- * La scelta: all'avvio si legge DMI chassis_type (/sys/class/dmi/id/chassis_type: 30 tablet, 31
- * convertibile, 32 staccabile; tutti gli altri valori, o l'assenza di DMI, sono "portatile/desktop") e:
+ * La scelta: all'avvio si legge DMI chassis_type (/sys/class/dmi/id/chassis_type: 30 tablet, 32
+ * staccabile; tutti gli altri valori, compreso 31 convertibile, o l'assenza di DMI, sono
+ * "portatile/desktop": su un convertibile tipo Yoga la tastiera interna e' proprio la i8042) e:
  *  - si imposta vendor.chuwi.tastiera.tablet a 1 o 0 (la legge init: chuwi-tastiera-scelta.rc accende
  *    "mostra la tastiera a schermo anche con quella fisica" dopo l'avvio);
  *  - se e' 1, la porta "i8042 KBD port" di /sys/bus/serio/devices si mette in bind manuale
@@ -22,9 +23,10 @@
  *    la tastiera a schermo).
  * Sui portatili (chassis 9, 10, ...) il servizio imposta solo la proprieta' a 0 ed esce: nulla cambia.
  *
- * Ripiego manuale, per il caso di un convertibile con tastiera vera sulla porta PS/2: riga di comando
- * del kernel androidboot.chuwi.tastiera=fisica (si comporta da portatile) oppure =schermo (da
- * tablet), che ha la precedenza sul firmware (init la esporta come ro.boot.chuwi.tastiera).
+ * Ripiego manuale: riga di comando del kernel androidboot.chuwi.tastiera=fisica (si comporta da
+ * portatile, per un tablet/staccabile con tastiera vera sulla porta PS/2) oppure =schermo (da tablet,
+ * per esempio un convertibile senza tastiera vera), che ha la precedenza sul firmware (init la esporta
+ * come ro.boot.chuwi.tastiera).
  *
  * La porta i8042 puo' comparire un poco dopo l'avvio di init: sulle macchine "tablet" la si cerca per
  * al piu' 5 s (se la macchina non ha i8042 il servizio finisce da solo; init non lo aspetta).
@@ -102,10 +104,11 @@ static int tipo_chassis(void)
     return atoi(buf);
 }
 
-/* 30 = tablet, 31 = convertibile, 32 = staccabile (specifica SMBIOS, tipo 3) */
+/* 30 = tablet, 32 = staccabile (specifica SMBIOS, tipo 3). Non il 31 (convertibile): sugli Yoga e simili
+ * la tastiera interna e' la i8042. */
 static int chassis_da_tablet(int tipo)
 {
-    return tipo == 30 || tipo == 31 || tipo == 32;
+    return tipo == 30 || tipo == 32;
 }
 
 /* Stacca dal driver ogni porta "i8042 KBD port"; restituisce quante ne ha staccate, o -1 se nessuna. */

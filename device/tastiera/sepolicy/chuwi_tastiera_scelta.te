@@ -5,10 +5,12 @@ type chuwi_tastiera_scelta, domain;
 type chuwi_tastiera_scelta_exec, exec_type, vendor_file_type, file_type;
 init_daemon_domain(chuwi_tastiera_scelta)
 
-# chassis_type (/sys/class/dmi/id, collegamento a /sys/devices/virtual/dmi/id) e description delle porte serio
+# chassis_type (/sys/class/dmi/id, collegamento a /sys/devices/virtual/dmi/id): solo lettura di sysfs generico
 r_dir_file(chuwi_tastiera_scelta, sysfs)
-# bind_mode e drvctl delle porte serio (nel kernel hanno l'etichetta generica "sysfs")
-allow chuwi_tastiera_scelta sysfs:file w_file_perms;
+# porte serio della i8042 (/sys/devices/platform/i8042, etichetta da genfs_contexts): lettura di description e
+# scrittura di bind_mode e drvctl, solo li'
+r_dir_file(chuwi_tastiera_scelta, sysfs_chuwi_serio_i8042)
+allow chuwi_tastiera_scelta sysfs_chuwi_serio_i8042:file w_file_perms;
 
 # androidboot.chuwi.tastiera dalla riga di comando del kernel (ro.boot.*)
 get_prop(chuwi_tastiera_scelta, bootloader_prop)

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Prova della tastiera a schermo sui tablet (binario T, device/tastiera). Su una cartella di prodotti
-# avvia DUE volte la nostra immagine nel banco QEMU (avvio-qemu.sh), sempre con la tastiera PS/2 di QEMU
+# avvia TRE volte la nostra immagine nel banco QEMU (avvio-qemu.sh), sempre con la tastiera PS/2 di QEMU
 # (i8042) e con SELinux Enforcing, ma con due diversi "chassis" dichiarati dal firmware (tabella SMBIOS
 # tipo 3, passata con "-smbios file=": QEMU non ha un'opzione per il tipo di chassis):
 #   - tablet (chassis_type 30): la tastiera i8042 non deve esserci, la tastiera a schermo deve comparire
 #     quando un campo di testo prende il fuoco, e show_ime_with_hard_keyboard deve essere 1;
-#   - portatile (chassis_type 10): la tastiera i8042 c'e' e conta come fisica (Android vede "keyboard=2"),
-#     la tastiera a schermo non compare, show_ime_with_hard_keyboard resta com'era (0).
+#   - portatile (chassis_type 10) e convertibile (31, come gli Yoga: la tastiera interna e' la i8042): la
+#     tastiera i8042 c'e' e conta come fisica (Android vede "keyboard=2"), la tastiera a schermo non
+#     compare, show_ime_with_hard_keyboard resta com'era (0).
 # Il campo di testo e' dell'app ProvaTastiera (device/tastiera/prova), da compilare con "m ProvaTastiera"
 # (--apk FILE, oppure la si cerca sotto aosp/<OUT_DIR>/soong). Da lanciare sul server come utente nicfio;
 # si stacca in background. Usa la porta adb 5591 (--porta) e non tocca le VM sulle altre porte.
@@ -32,7 +33,7 @@ uso: prova-tastiera-schermo.sh <cartella dei prodotti> [--porta P] [--apk FILE] 
      prova-tastiera-schermo.sh --stato
      prova-tastiera-schermo.sh --help
 
-Su <cartella dei prodotti> (<uscita>/target/product/<nome>) avvia due volte l'immagine in QEMU
+Su <cartella dei prodotti> (<uscita>/target/product/<nome>) avvia tre volte l'immagine in QEMU
 (avvio-qemu.sh, porta adb <porta>, predefinita 5591; SELinux Enforcing, tastiera PS/2 di QEMU sempre
 presente) cambiando solo il tipo di chassis nella tabella SMBIOS (-smbios file=, tipo 3):
 
@@ -53,6 +54,7 @@ presente) cambiando solo il tipo di chassis nella tabella SMBIOS (-smbios file=,
     3. "AT Translated Set 2 keyboard" c'e'
     4. show_ime_with_hard_keyboard non e' 1
     5. ProvaTastiera: keyboard=2 (tastiera fisica) e la tastiera a schermo NON e' mostrata
+  chassis 31 (convertibile): gli stessi controlli del chassis 10 (la tastiera i8042 resta e conta come fisica)
 Prima di ogni avvio si spegne eventuale QEMU rimasto sulla stessa porta (solo quella).
 
   --porta P    porta adb locale della VM (predefinita QEMU_PORTA_ADB oppure 5591)
@@ -264,6 +266,7 @@ echo "=== prova-tastiera-schermo.sh: prodotti $PRODOTTI, porta $PORTA, inizio $(
 echo "Tracce in $D"
 caso tablet 30 1
 caso portatile 10 0
+caso convertibile 31 0
 
 echo "FINITO OK" >"$STATO"
 if [ "${#PROBLEMI[@]}" -eq 0 ]; then
