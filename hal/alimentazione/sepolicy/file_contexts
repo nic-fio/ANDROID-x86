@@ -1,0 +1,10 @@
+# Batteria e alimentatori (HAL di salute, passo 3.5). AOSP chiede ai vendor di etichettare sysfs_batteryinfo
+# "tutti i file letti dall'HAL di salute" (private/hal_health.te); le regole di accesso per l'HAL e per
+# system_server ci sono gia'. I file veri stanno sotto il dispositivo che li crea, a percorsi che cambiano da
+# macchina a macchina (ACPI: /sys/devices/LNXSYSTM:00/.../PNP0C0A:00/power_supply/BAT0, USB-C: USBC000:00,
+# fuel gauge su I2C, test_power in QEMU: /sys/devices/platform/test_power/power_supply/...): un'espressione
+# regolare sul nome della cartella "power_supply" li prende tutti. ueventd applica restorecon ricorsivo su
+# /sys durante il coldboot e poi al sorgere di ogni dispositivo (system/core/init/devices.cpp).
+# Senza questa etichetta l'HAL non poteva leggere nemmeno "type" (sysfs generico): healthd scriveva
+# "No battery devices found" con SELinux in enforcing (visto sul Chuwi, quinta sessione, e in QEMU).
+/sys/devices/.*/power_supply(/.*)?    u:object_r:sysfs_batteryinfo:s0
