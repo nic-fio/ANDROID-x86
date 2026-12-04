@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# Prova della tastiera a schermo sui tablet (binario T, device/tastiera). Su una cartella di prodotti
-# avvia QUATTRO volte la nostra immagine nel banco QEMU (avvio-qemu.sh), sempre con la tastiera PS/2 di QEMU
-# (i8042) e con SELinux Enforcing, ma con due diversi "chassis" dichiarati dal firmware (tabella SMBIOS
-# tipo 3, passata con "-smbios file=": QEMU non ha un'opzione per il tipo di chassis):
-#   - tablet (chassis_type 30): la tastiera i8042 non deve esserci, la tastiera a schermo deve comparire
-#     quando un campo di testo prende il fuoco, e show_ime_with_hard_keyboard NON deve essere 1;
+# Prova della tastiera a schermo sui tablet e dei tasti del volume (binari T e V, device/tastiera). Su una
+# cartella di prodotti avvia QUATTRO volte la nostra immagine nel banco QEMU (avvio-qemu.sh), sempre con la
+# tastiera PS/2 di QEMU (i8042) e con SELinux Enforcing, ma con due diversi "chassis" dichiarati dal firmware
+# (tabella SMBIOS tipo 3, passata con "-smbios file=": QEMU non ha un'opzione per il tipo di chassis):
+#   - tablet (chassis_type 30): la tastiera i8042 c'e' ma e' "ridotta" ai soli tasti di sistema (nel suo
+#     bitmap dei tasti ci sono i tasti del volume e non le lettere), la tastiera a schermo deve comparire
+#     quando un campo di testo prende il fuoco, show_ime_with_hard_keyboard NON deve essere 1, e un tasto
+#     volume inviato a QEMU sulla tastiera PS/2 (monitor: sendkey volumeup/volumedown) cambia davvero il
+#     volume in Android (stream di dumpsys audio);
 #   - tablet (chassis_type 30) con in piu' una tastiera USB di QEMU (qemu-xhci + usb-kbd): Android la conta
-#     come fisica e la tastiera a schermo NON deve comparire (richiesta dell'utente del 2026-12-04);
+#     come fisica e la tastiera a schermo NON deve comparire (richiesta dell'utente del 2026-12-04); anche qui
+#     il tasto volume della PS/2 deve funzionare;
 #   - portatile (chassis_type 10) e convertibile (31, come gli Yoga: la tastiera interna e' la i8042): la
-#     tastiera i8042 c'e' e conta come fisica (Android vede "keyboard=2"), la tastiera a schermo non
-#     compare, show_ime_with_hard_keyboard non e' 1.
+#     tastiera i8042 e' completa (nel bitmap c'e' il Q) e conta come fisica (Android vede "keyboard=2"), la
+#     tastiera a schermo non compare, show_ime_with_hard_keyboard non e' 1.
 # Il campo di testo e' dell'app ProvaTastiera (device/tastiera/prova), da compilare con "m ProvaTastiera"
 # (--apk FILE, oppure la si cerca sotto aosp/<OUT_DIR>/soong). Da lanciare sul server come utente nicfio;
 # si stacca in background. Usa la porta adb 5591 (--porta) e non tocca le VM sulle altre porte.
@@ -41,22 +45,25 @@ presente) cambiando solo il tipo di chassis nella tabella SMBIOS (-smbios file=,
 
   chassis 30 (tablet)
     1. /sys/class/dmi/id/chassis_type vale 30 (la VM dichiara davvero un tablet)
-    2. vendor.chuwi.tastiera.tablet=1 e vendor.chuwi.tastiera.staccate>=1
-    3. fra i dispositivi di ingresso (/proc/bus/input/devices) non c'e' "AT Translated Set 2 keyboard"
+    2. vendor.chuwi.tastiera.tablet=1 e vendor.chuwi.tastiera.ridotte>=1
+    3. "AT Translated Set 2 keyboard" c'e' (la porta resta collegata) ma il suo bitmap dei tasti ha i tasti
+       del volume e NON le lettere (Q, A, Z), i numeri, Invio, spazio
     4. Settings.Secure show_ime_with_hard_keyboard non e' 1 (nessun servizio lo accende)
     5. l'app ProvaTastiera (un campo di testo col fuoco, tastiera richiesta) in primo piano:
-       Android vede keyboard=1 (nessuna tastiera fisica) e la tastiera a schermo e' mostrata
+       Android vede keyboard=1 (nessuna tastiera fisica alfabetica) e la tastiera a schermo e' mostrata
        (dumpsys input_method, stato di LatinIME: mIsInputViewShown=true; mInputShown di
        InputMethodManagerService non serve: e' vero anche con la tastiera fisica, perche' l'app
        chiede esplicitamente la tastiera)
-    6. nessun rifiuto SELinux (avc: denied) che nomini chuwi_tastiera_scelta o la sua proprieta'
+    6. tasto volume: dal monitor di QEMU "sendkey volumedown" e "sendkey volumeup" sulla tastiera PS/2;
+       almeno uno cambia il volume di uno stream (dumpsys audio, prima e dopo)
+    7. nessun rifiuto SELinux (avc: denied) che nomini chuwi_tastiera_scelta o la sua proprieta'
   chassis 30 (tablet) con una tastiera USB (-device qemu-xhci -device usb-kbd)
-    gli stessi controlli 1-4 e 6 del tablet senza tastiera USB; al 5: Android vede keyboard=2 e la
+    gli stessi controlli 1-4, 6 e 7 del tablet senza tastiera USB; al 5: Android vede keyboard=2 e la
     tastiera a schermo NON e' mostrata (mIsInputViewShown=false)
   chassis 10 (portatile)
     1. chassis_type vale 10
-    2. vendor.chuwi.tastiera.tablet=0 e staccate=0
-    3. "AT Translated Set 2 keyboard" c'e'
+    2. vendor.chuwi.tastiera.tablet=0 e ridotte=0
+    3. "AT Translated Set 2 keyboard" c'e' e ha le lettere (bitmap completo)
     4. show_ime_with_hard_keyboard non e' 1
     5. ProvaTastiera: keyboard=2 (tastiera fisica) e la tastiera a schermo NON e' mostrata
   chassis 31 (convertibile): gli stessi controlli del chassis 10 (la tastiera i8042 resta e conta come fisica)
@@ -155,6 +162,66 @@ crea_smbios() { # <tipo di chassis, decimale> <file>
 
 in_primo_piano() { sh "dumpsys activity activities" | sed -n 's/.*topResumedActivity=ActivityRecord{[^ ]* [^ ]* \([^ ]*\) .*/\1/p' | head -n 1; }
 
+# Dal blocco "AT Translated Set 2 keyboard" di /proc/bus/input/devices legge il bitmap dei tasti (B: KEY=,
+# parole esadecimali a 64 bit, la piu' significativa per prima) e stampa "vol=<0|1> lettere=<0|1>": vol=1 se
+# ci sono KEY_VOLUMEDOWN (114) e KEY_VOLUMEUP (115); lettere=1 se c'e' almeno uno fra ESC, 1, Q, A, Z, Invio,
+# spazio (1, 2, 16, 30, 44, 28, 57).
+bitmap_tastiera() { # <file input-devices>
+    python3 -I - "$1" <<'PY'
+import sys
+blocchi = open(sys.argv[1], errors="replace").read().split("\n\n")
+for b in blocchi:
+    if "AT Translated Set 2 keyboard" not in b:
+        continue
+    parole = []
+    for r in b.splitlines():
+        if r.startswith("B: KEY="):
+            parole = r[len("B: KEY="):].split()
+    p = [int(x, 16) for x in reversed(parole)]
+    def t(n):
+        return n // 64 < len(p) and (p[n // 64] >> (n % 64)) & 1
+    vol = int(t(114) and t(115))
+    lettere = int(any(t(n) for n in (1, 2, 16, 30, 44, 28, 57)))
+    print("vol=%d lettere=%d" % (vol, lettere))
+    break
+else:
+    print("vol=? lettere=?")
+PY
+}
+
+# Dialoga col monitor di QEMU di questa prova (socket creato da avvio-qemu.sh): monitor_qemu "<comando HMP>"
+monitor_qemu() {
+    local sock=$LOG/avvio-qemu-$PORTA.run/monitor.sock
+    [ -S "$sock" ] || return 1
+    timeout 20 python3 -I -c '
+import socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(3)
+s.connect(sys.argv[1])
+def leggi():
+    out = b""
+    try:
+        while True:
+            d = s.recv(65536)
+            if not d:
+                break
+            out += d
+            if b"(qemu)" in out[-32:]:
+                break
+    except socket.timeout:
+        pass
+    return out
+leggi()
+s.sendall(sys.argv[2].encode() + b"\n")
+sys.stdout.write(leggi().decode("utf-8", "replace"))
+' "$sock" "$1" | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | tr -d '\r'
+}
+
+# Indici di volume di ogni stream da "dumpsys audio": una riga "STREAM_X=N" per stream.
+volumi() {
+    sh "dumpsys audio" | awk '/^- STREAM_[A-Z_]+:/ { st = $2; sub(":", "", st) } /streamVolume:/ { sub(/.*streamVolume:/, ""); print st "=" $1 }'
+}
+
 # caso <nome> <chassis> <1 = tablet, 0 = portatile> [usb = aggiunge una tastiera USB di QEMU]
 caso() {
     local nome=$1 chassis=$2 tablet=$3 usb=${4:-} extra d p smbios riga v t s mostrata kb
@@ -191,25 +258,37 @@ caso() {
 
     echo "-- 2. proprieta' del servizio"
     t=$(sh "getprop vendor.chuwi.tastiera.tablet")
-    s=$(sh "getprop vendor.chuwi.tastiera.staccate")
-    echo "vendor.chuwi.tastiera.tablet=$t staccate=$s"
+    s=$(sh "getprop vendor.chuwi.tastiera.ridotte")
+    echo "vendor.chuwi.tastiera.tablet=$t ridotte=$s"
     sh "logcat -d -s chuwi-tastiera:I" >"$d/servizio.txt" 2>&1 || true
     cat "$d/servizio.txt"
     if [ "$tablet" = 1 ]; then
         [ "$t" = 1 ] || problema "$nome: vendor.chuwi.tastiera.tablet e' '$t', atteso 1"
-        { [[ "$s" =~ ^[0-9]+$ ]] && [ "$s" -ge 1 ]; } || problema "$nome: vendor.chuwi.tastiera.staccate e' '$s', atteso almeno 1"
+        { [[ "$s" =~ ^[0-9]+$ ]] && [ "$s" -ge 1 ]; } || problema "$nome: vendor.chuwi.tastiera.ridotte e' '$s', atteso almeno 1"
     else
         [ "$t" = 0 ] || problema "$nome: vendor.chuwi.tastiera.tablet e' '$t', atteso 0"
-        [ "$s" = 0 ] || problema "$nome: vendor.chuwi.tastiera.staccate e' '$s', atteso 0"
+        [ "$s" = 0 ] || problema "$nome: vendor.chuwi.tastiera.ridotte e' '$s', atteso 0"
     fi
 
     echo "-- 3. dispositivi di ingresso"
     sh "cat /proc/bus/input/devices" >"$d/input-devices.txt" 2>&1 || true
     grep '^N: ' "$d/input-devices.txt" || true
-    if grep -q 'AT Translated Set 2 keyboard' "$d/input-devices.txt"; then
-        [ "$tablet" = 0 ] || problema "$nome: la tastiera i8042 e' ancora fra i dispositivi di ingresso"
+    if ! grep -q 'AT Translated Set 2 keyboard' "$d/input-devices.txt"; then
+        problema "$nome: la tastiera i8042 non c'e' (la porta deve restare collegata, anche sui tablet)"
     else
-        [ "$tablet" = 1 ] || problema "$nome: la tastiera i8042 non c'e' (su un portatile deve esserci)"
+        v=$(bitmap_tastiera "$d/input-devices.txt")
+        echo "bitmap tasti della i8042: $v"
+        if [ "$tablet" = 1 ]; then
+            case "$v" in
+                *vol=1*lettere=0*) ;;
+                *) problema "$nome: la tastiera i8042 non e' ridotta ai tasti di sistema ($v; atteso vol=1 lettere=0)" ;;
+            esac
+        else
+            case "$v" in
+                *lettere=1*) ;;
+                *) problema "$nome: la tastiera i8042 non e' completa ($v; atteso lettere=1)" ;;
+            esac
+        fi
     fi
 
     echo "-- 4. show_ime_with_hard_keyboard"
@@ -253,7 +332,44 @@ caso() {
         A uninstall $PACCHETTO >/dev/null 2>&1 || true
     fi
 
-    echo "-- 6. rifiuti SELinux"
+    echo "-- 6. tasto volume dalla tastiera PS/2"
+    if [ "$tablet" = 1 ]; then
+        # eventi grezzi dal dispositivo i8042 (solo diagnostica, non decide l'esito)
+        local ev
+        ev=$(sed -n '/AT Translated Set 2 keyboard/,/^$/p' "$d/input-devices.txt" | sed -n 's/.*Handlers=.*\(event[0-9]*\).*/\1/p' | head -n 1)
+        if [ -n "$ev" ]; then
+            ( timeout 25 "$ADB" -s "$SERIALE" shell "getevent -l /dev/input/$ev" >"$d/getevent-i8042.txt" 2>&1 & ) || true
+            sleep 2
+        fi
+        sh "input keyevent KEYCODE_WAKEUP" >/dev/null || true
+        volumi >"$d/volumi-0.txt"
+        monitor_qemu "sendkey volumedown" >/dev/null 2>&1 || problema "$nome: monitor di QEMU non raggiungibile (sendkey volumedown)"
+        sleep 3
+        volumi >"$d/volumi-1.txt"
+        monitor_qemu "sendkey volumeup" >/dev/null 2>&1 || true
+        sleep 3
+        volumi >"$d/volumi-2.txt"
+        monitor_qemu "sendkey volumeup" >/dev/null 2>&1 || true
+        sleep 3
+        volumi >"$d/volumi-3.txt"
+        sleep 1
+        echo "volumi prima:    $(tr '\n' ' ' <"$d/volumi-0.txt")"
+        echo "dopo volumedown: $(tr '\n' ' ' <"$d/volumi-1.txt")"
+        echo "dopo volumeup:   $(tr '\n' ' ' <"$d/volumi-2.txt")"
+        echo "dopo volumeup:   $(tr '\n' ' ' <"$d/volumi-3.txt")"
+        grep -E 'KEY_VOLUME|MSC_SCAN' "$d/getevent-i8042.txt" 2>/dev/null | head -n 8 || true
+        if [ ! -s "$d/volumi-0.txt" ]; then
+            problema "$nome: dumpsys audio non da gli indici di volume"
+        elif cmp -s "$d/volumi-0.txt" "$d/volumi-1.txt" && cmp -s "$d/volumi-1.txt" "$d/volumi-2.txt" && cmp -s "$d/volumi-2.txt" "$d/volumi-3.txt"; then
+            problema "$nome: i tasti volume della tastiera PS/2 non hanno cambiato il volume in Android"
+        else
+            echo "il volume e' cambiato: i tasti volume della i8042 arrivano ad Android"
+        fi
+    else
+        echo "(non previsto in questo caso)"
+    fi
+
+    echo "-- 7. rifiuti SELinux"
     sh "dmesg" >"$d/dmesg.txt" 2>&1 || true
     sh "logcat -d" >"$d/logcat.txt" 2>&1 || true
     if grep -hE 'avc: +denied.*chuwi_tastiera' "$d/dmesg.txt" "$d/logcat.txt" >"$d/avc.txt" 2>&1 && [ -s "$d/avc.txt" ]; then
