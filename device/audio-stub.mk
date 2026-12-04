@@ -3,8 +3,9 @@
 # contiene anche l'HAL Bluetooth audio) con modulo "primary" (altoparlante + microfono incorporato,
 # senza indirizzo di scheda) più r_submix e bluetooth. Serve perché audioserver trovi un HAL
 # (android.hardware.audio.core.IModule/default) e una configurazione.
-# La policy è audio_policy_configuration.xml (nostra); il modulo primary e i file di volumi sono
-# quelli di cuttlefish/AOSP (stessi file, copiati dalle loro cartelle).
+# La policy è audio_policy_configuration.xml (nostra); il modulo primary (primary_audio_policy_configuration.xml)
+# è la copia di quello di cuttlefish con gli ingressi solo stereo (vedi il suo commento); gli altri file
+# (volumi, r_submix, Bluetooth) sono quelli di AOSP, copiati dalle loro cartelle.
 # Prova 1.1: il modulo "stub" di AOSP (audio_policy_configuration_stub.xml) NON va bene: si
 # registra come IModule/stub e audioserver resta ad aspettare IModule/default.
 #
@@ -21,7 +22,7 @@ $(call inherit-product, hardware/interfaces/audio/aidl/default/audio_effects.mk)
 CHUWI_AUDIO_AOSP := frameworks/av/services/audiopolicy/config
 PRODUCT_COPY_FILES += \
     $(CHUWI_DEVICE_DIR)/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
-    device/google/cuttlefish/shared/config/audio/policy/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
+    $(CHUWI_DEVICE_DIR)/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
     $(CHUWI_AUDIO_AOSP)/r_submix_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/r_submix_audio_policy_configuration.xml \
     $(CHUWI_AUDIO_AOSP)/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
     $(CHUWI_AUDIO_AOSP)/bluetooth_with_le_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_with_le_audio_policy_configuration_7_0.xml \
