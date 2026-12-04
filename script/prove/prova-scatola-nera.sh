@@ -92,7 +92,7 @@ PROBLEMI=()
 problema() { PROBLEMI+=("$1"); echo "PROBLEMA: $1"; }
 chiudi_parte() { # $1 = nome della parte
     if [ ${#PROBLEMI[@]} -gt 0 ]; then
-        fine NO "$1: $(IFS='; '; echo "${PROBLEMI[*]}")"
+        fine NO "$(IFS='; '; echo "${PROBLEMI[*]}")"
     fi
     echo "$1: ok"
 }
@@ -266,7 +266,8 @@ if [ -z "$SOLO" ] || [ "$SOLO" = B ]; then
     esac
     proc=$(sh 'ps -A -o ARGS | grep -c "[c]huwi-scatola-nera"')
     [ "${proc:-0}" = 0 ] || problema "B: il servizio della scatola nera e' attivo ($proc processi)"
-    grep -q 'chuwi.scatola_nera=0' "$CART/dmesg-finale.txt" 2>/dev/null || sh dmesg | grep -q 'chuwi-nera: spenta' || problema "B: nessuna riga 'spenta da riga di comando' nel kernel"
+    # il servizio parte (init) ed esce subito con codice 0: lo dice il logcat di init
+    sh "logcat -d -b all" | grep -q "Service 'chuwi_nera' (pid [0-9]*) exited with status 0" || problema "B: init non dice che il servizio chuwi_nera e' uscito subito con codice 0"
     raccogli_avc B
     cp "$CART/avc-B.txt" "$D/avc-B.txt"
     sh "ps -A" >"$CART/ps.txt"
