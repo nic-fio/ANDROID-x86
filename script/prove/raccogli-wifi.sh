@@ -237,6 +237,8 @@ annota_interruzione() { echo "$(ora) fase=$FASE_ATTUALE $*" >>"$CART/interruzion
 # --- scansione e riconoscimento del tablet ---
 sottorete_server() { # stampa "<interfaccia> <indirizzo/prefisso>" della rotta predefinita
     local dev cidr
+    # solo per le prove: RACCOGLI_SOTTORETE="lo 127.0.0.1/24" scansiona un'altra rete (es. il loopback)
+    if [ -n "${RACCOGLI_SOTTORETE:-}" ]; then echo "$RACCOGLI_SOTTORETE"; return 0; fi
     dev=$(ip -4 route show default 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i + 1); exit}}')
     [ -n "$dev" ] || return 1
     cidr=$(ip -4 -o addr show dev "$dev" scope global 2>/dev/null | awk '{print $4; exit}')
