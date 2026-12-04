@@ -74,7 +74,7 @@ risponde, in `/media/CHUWI-ANDROID/log/scatola-nera-<data>/`, smonta e stampa un
 `kmsg-datato.log` (righe del kernel con data e ora). Ultima riga `SCATOLA NERA: SI/NO`.
 
 ## Prova
-`script/prove/prova-scatola-nera.sh` (server, in background): QEMU con la chiavetta virtuale e il tono iniettato; vedi l'intestazione.
+`script/prove/prova-scatola-nera.sh` (server, in background, circa 10 minuti, ultima riga `PROVA SCATOLA NERA: SI/NO`): QEMU con la chiavetta virtuale e il tono iniettato; A = accesa (fotografie, riquadro, due WAV con il tono, potatura, nessun nuovo rifiuto SELinux rispetto a B), B = spenta da riga di comando. Il riquadro si tocca con `input tap` a pannello aperto: `cmd statusbar click-tile` non arriva al servizio (SystemUI scarta i tocchi senza gesto). In QEMU `tinycap` registra piu' di 10 s di audio perche' l'ingresso virtuale scorre piu' in fretta del tempo reale: sul tablet sono 10 s.
 
 ## Limiti
 - Solo build di sviluppo (dominio `su`).
