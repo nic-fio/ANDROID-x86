@@ -49,9 +49,10 @@ file con il selettore di file di sistema. Le altre app non vedono `/storage/<uui
 
 - NTFS non e' offerto da vold (nessun supporto in AOSP): una chiavetta NTFS compare ma "non montabile" (si puo' solo
   formattare). Ext4/F2FS esterni idem.
-- Il disco da cui la live e' avviata (chiavetta USB) compare anch'esso come disco in `sm list-disks`: le sue partizioni
-  non sono "Basic Data" (ESP e Linux), quindi vold non ne monta nessuna come pubblica; da controllare sul tablet che nel
-  file manager non compaia nulla di strano e che non si possa "espellere" la chiavetta di sistema.
+- Il disco da cui la live e' avviata (chiavetta USB) compare anch'esso come disco in `sm list-disks`: provato in QEMU
+  avviando `live-seriale.img` da `usb-storage` (`avvio-qemu.sh --disco ... --uefi`, `QEMU_DISCO_TIPO=usb`): `sm list-disks`
+  mostra `disk:8,0`, nessun volume pubblico, nessun montaggio in `/mnt/media_rw` (le sue partizioni non sono "Basic Data":
+  ESP e Linux). Da controllare sul tablet che in Impostazioni/file manager non compaia nulla di strano.
 - Lettore microSD interno e slot SD (bus MMC) non coperti: nel Chuwi l'eMMC di sistema sta sullo stesso bus e una voce
   generica `mmc*` lo catturerebbe. Se serve, va fatta con una regola per dispositivo rimovibile (attributo `removable`).
 - Alimentazione di hub e dischi: il touchscreen del Chuwi si scollega con l'hub collegato (nota del 2026-12-03), non
