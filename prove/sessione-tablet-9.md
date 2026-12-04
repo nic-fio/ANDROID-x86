@@ -11,7 +11,7 @@ Durante la prova il tablet gira da chiavetta: la sessione di Claude è ferma. Qu
 
 ## A. Prima di spegnere Debian (con la sessione ancora aperta, insieme)
 1. Annota la **percentuale della batteria** che mostra Debian: ___ %.
-2. Si riscrive la chiavetta: `script/scrivi-chiavetta.sh --elenca` (deve comparire **solo** la chiavetta di avvio), poi `script/scrivi-chiavetta.sh --dal-server /media/CHUWI-ANDROID/lavoro/tablet-12/live.img sdX`. Ultima riga attesa: `CHIAVETTA: SI`. Impronta: *(la scrive la sessione quando la chiavetta è pronta)*.
+2. Si riscrive la chiavetta: `script/scrivi-chiavetta.sh --elenca` (deve comparire **solo** la chiavetta di avvio), poi `script/scrivi-chiavetta.sh --dal-server /media/CHUWI-ANDROID/lavoro/tablet-12/live.img sdX`. Ultima riga attesa: `CHIAVETTA: SI`. Impronta (sha256): `1ef8206082567c3ec090d1d69d6267677a1403f498c62468defee652aa7e6a09`.
 3. La sessione avvia sul server la misura del Wi-Fi (`raccogli-wifi.sh --fase-a 60m --fase-b 0 --fase-c 0`: una sola fase di un'ora con il sistema com'è, così Bluetooth e risparmio energetico non vengono toccati durante le prove; più i dati di sensori, batteria e tastiere): parte da sola appena Android è in rete.
 
 ## B. Avvio
