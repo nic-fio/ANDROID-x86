@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.hardware.input.KeyboardLayout;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.Log;
@@ -75,6 +76,14 @@ public class PrimoAvvioActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Se il dispositivo risulta gia' configurato la maschera non si mostra: lo stato del pacchetto
+        // (attivita' disattivata) viene scritto su disco con qualche secondo di ritardo e un riavvio
+        // subito dopo la conferma lo perderebbe, mentre le impostazioni sono scritte quasi subito.
+        if (isConfigured()) {
+            Log.i(TAG, "Dispositivo gia' configurato: la maschera non si mostra");
+            disableSelfAndFinish();
+            return;
+        }
         setContentView(R.layout.activity_primo_avvio);
 
         mForm = findViewById(R.id.form);
@@ -139,6 +148,13 @@ public class PrimoAvvioActivity extends Activity {
         // Il pulsante di conferma ha il focus all'inizio: con la tastiera, Invio accetta subito;
         // Tab e frecce portano alle tre scelte (Invio su una scelta ne apre l'elenco).
         mButtonConfirm.requestFocus();
+    }
+
+    /** Vero se DEVICE_PROVISIONED e USER_SETUP_COMPLETE valgono entrambi 1. */
+    private boolean isConfigured() {
+        return Settings.Global.getInt(getContentResolver(), Settings.Global.DEVICE_PROVISIONED, 0) == 1
+                && Settings.Secure.getInt(getContentResolver(), Settings.Secure.USER_SETUP_COMPLETE, 0)
+                == 1;
     }
 
     /** Gestisce Ctrl+Invio come conferma da qualunque punto (Invio semplice apre le liste). */
@@ -228,6 +244,9 @@ public class PrimoAvvioActivity extends Activity {
 
     /** Limita la larghezza della scheda: tutta la larghezza sugli schermi piccoli. */
     private void applyFormWidth() {
+        if (mForm == null) {
+            return; // attivita' chiusa subito in onCreate (dispositivo gia' configurato)
+        }
         DisplayMetrics dm = getResources().getDisplayMetrics();
         int gutter = getResources().getDimensionPixelSize(R.dimen.screen_padding);
         int max = getResources().getDimensionPixelSize(R.dimen.form_max_width);
@@ -240,7 +259,7 @@ public class PrimoAvvioActivity extends Activity {
     // ---- Azioni ----
 
     private void confirm() {
-        if (mApplying) {
+        if (mApplying || mForm == null) {
             return;
         }
         final Locale locale = mLocale;
