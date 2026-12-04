@@ -211,11 +211,14 @@ sh "logcat -b all -c" >/dev/null 2>&1 || true
 sh "am start -W -a android.intent.action.VIEW -d '$URL' -p $PKG_BROWSER" >"$D/am-start.txt" 2>&1 || true
 head -n 8 "$D/am-start.txt" | sed 's/^/   | /'
 sleep 8
-# finestre del primo avvio di Chromium: permesso "dispositivi vicini" (si nega) e avviso sulle notifiche
-for _ in 1 2 3 4; do
-    tocca_testo "Don.t allow" || tocca_testo "No thanks" || break
+# finestre del primo avvio di Chromium: avviso sulle notifiche (si rifiuta) e permesso "dispositivi vicini"
+# (rete locale, ACCESS_LOCAL_NETWORK di Android 17: serve per aprire 10.0.2.2, che e' un indirizzo privato; si concede)
+for _ in 1 2 3 4 5; do
+    tocca_testo "No thanks" || tocca_testo "Allow" || tocca_testo "Continue" || break
     sleep 3
 done
+# con il permesso concesso si riapre la pagina (la prima richiesta e' fallita con ERR_LOCAL_NETWORK_PERMISSION_MISSING)
+sh "am start -a android.intent.action.VIEW -d '$URL' -p $PKG_BROWSER" >/dev/null 2>&1 || true
 sleep 10
 IN_PRIMO=$(in_primo_piano)
 echo "in primo piano: ${IN_PRIMO:-?}"
