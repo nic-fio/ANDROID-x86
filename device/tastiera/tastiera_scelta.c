@@ -1,45 +1,53 @@
 /*
- * chuwi-tastiera-scelta: su una macchina che il firmware dichiara tablet o staccabile,
- * la tastiera i8042 non si conta come tastiera fisica (binario T). Vedi device/tastiera/LEGGIMI.md.
+ * chuwi-tastiera-scelta: su una macchina che il firmware dichiara tablet o staccabile, la tastiera i8042
+ * non si conta come tastiera fisica alfabetica (binario T, rivisto nel binario V). Vedi
+ * device/tastiera/LEGGIMI.md.
  *
  * Il problema: il kernel crea sempre la porta i8042 della tastiera (serio0, "AT Translated Set 2
  * keyboard") anche quando al tablet non e' attaccata nessuna tastiera. Android la conta come tastiera
- * fisica alfabetica (la classe "ALPHAKEY" di EventHub dipende dal tasto Q del layout) e nasconde la
- * tastiera a schermo (LatinIME: onEvaluateInputViewShown e' falso con una tastiera fisica). Un file
- * IDC non basta: non c'e' un'impostazione che tolga a una tastiera la qualita' di "alfabetica" senza
- * toglierle anche i caratteri.
+ * fisica alfabetica (la classe "ALPHAKEY" di EventHub dipende dal tasto Q: la tastiera interna e'
+ * alfabetica se nel suo bitmap dei tasti c'e' lo scancode del Q) e nasconde la tastiera a schermo
+ * (LatinIME: onEvaluateInputViewShown e' falso con una tastiera fisica). Un file IDC non basta: non c'e'
+ * un'impostazione che tolga a una tastiera la qualita' di "alfabetica" senza toglierle i caratteri.
+ * Scollegare la porta (versione precedente) toglieva pero' anche i tasti del volume, che sul Chuwi
+ * arrivano proprio dalla i8042 (scancode ae/b0 = KEY_VOLUMEDOWN/KEY_VOLUMEUP).
  *
  * La scelta: all'avvio si legge DMI chassis_type (/sys/class/dmi/id/chassis_type: 30 tablet, 32
  * staccabile; tutti gli altri valori, compreso 31 convertibile, o l'assenza di DMI, sono
  * "portatile/desktop": su un convertibile tipo Yoga la tastiera interna e' proprio la i8042) e:
- *  - si imposta vendor.chuwi.tastiera.tablet a 1 o 0 (la legge init: chuwi-tastiera-scelta.rc accende
- *    "mostra la tastiera a schermo anche con quella fisica" dopo l'avvio);
- *  - se e' 1, la porta "i8042 KBD port" di /sys/bus/serio/devices si mette in bind manuale
- *    (bind_mode=manual, che impedisce al kernel di riagganciare atkbd dopo una sospensione o un
- *    "reconnect") e si stacca dal suo driver (drvctl=none): il dispositivo di ingresso sparisce e
- *    Android non vede piu' nessuna tastiera. E' lo stesso effetto del parametro del kernel i8042.nokbd,
- *    deciso pero' all'avvio dal firmware invece che fissato nella riga di comando. Le tastiere
- *    Bluetooth e USB non sono toccate (restano "fisiche" e, con l'impostazione accesa, convivono con
- *    la tastiera a schermo).
+ *  - si imposta vendor.chuwi.tastiera.tablet a 1 o 0;
+ *  - se e' 1, la tastiera i8042 (il dispositivo di ingresso sotto la porta serio "i8042 KBD port") si
+ *    "riduce": con EVIOCGKEYCODE_V2/EVIOCSKEYCODE_V2 (tabella per indice) ogni scancode il cui keycode non
+ *    e' un tasto di sistema (volume, muto, accensione, luminosita', multimediali, ...) si rimappa a
+ *    KEY_RESERVED. Il kernel (input_default_setkeycode) toglie da solo dal bitmap dei tasti il vecchio
+ *    keycode se nessun altro scancode lo usa: Android, aprendo il dispositivo, vede una tastiera senza
+ *    lettere (non alfabetica) e i tasti di sistema continuano a funzionare. La porta resta collegata, nessun
+ *    bind_mode toccato. Le tastiere Bluetooth e USB non sono toccate (restano "fisiche" e, finche' ce n'e'
+ *    una, la tastiera a schermo sparisce).
  * Sui portatili (chassis 9, 10, ...) il servizio imposta solo la proprieta' a 0 ed esce: nulla cambia.
+ *
+ * Ordine: il servizio parte da init (on init) e cerca la tastiera per al piu' 10 s; Android apre i
+ * dispositivi di ingresso (system_server, EventHub) diversi secondi dopo, quando il dispositivo e' gia'
+ * modificato.
  *
  * Ripiego manuale: riga di comando del kernel androidboot.chuwi.tastiera=fisica (si comporta da
  * portatile, per un tablet/staccabile con tastiera vera sulla porta PS/2) oppure =schermo (da tablet,
  * per esempio un convertibile senza tastiera vera), che ha la precedenza sul firmware (init la esporta
  * come ro.boot.chuwi.tastiera).
  *
- * La porta i8042 puo' comparire un poco dopo l'avvio di init: sulle macchine "tablet" la si cerca per
- * al piu' 5 s (se la macchina non ha i8042 il servizio finisce da solo; init non lo aspetta).
- * Esito nelle proprieta' vendor.chuwi.tastiera.tablet (0/1) e vendor.chuwi.tastiera.staccate (numero
- * di porte staccate).
+ * Esito nelle proprieta' vendor.chuwi.tastiera.tablet (0/1) e vendor.chuwi.tastiera.ridotte (numero di
+ * tastiere ridotte), registro "chuwi-tastiera".
  */
 #include <android/log.h>
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <linux/input.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/system_properties.h>
 #include <time.h>
 #include <unistd.h>
@@ -48,7 +56,8 @@
 #define PERCORSO_CHASSIS "/sys/class/dmi/id/chassis_type"
 #define CARTELLA_SERIO "/sys/bus/serio/devices"
 #define NOME_PORTA_TASTIERA "i8042 KBD port"
-#define ATTESA_PORTA_MS 5000
+#define ATTESA_PORTA_MS 10000
+#define MAX_INDICI 4096
 #define PASSO_MS 100
 
 static void registro(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -84,17 +93,6 @@ static int leggi(const char *percorso, char *buf, size_t n)
     return 0;
 }
 
-static int scrivi(const char *percorso, const char *testo)
-{
-    int fd = open(percorso, O_WRONLY | O_CLOEXEC);
-    if (fd < 0)
-        return -1;
-    ssize_t n = (ssize_t)strlen(testo);
-    ssize_t r = write(fd, testo, (size_t)n);
-    close(fd);
-    return r == n ? 0 : -1;
-}
-
 /* Tipo di chassis dichiarato dal firmware (SMBIOS tipo 3, bit di blocco escluso dal kernel); -1 se manca. */
 static int tipo_chassis(void)
 {
@@ -111,13 +109,101 @@ static int chassis_da_tablet(int tipo)
     return tipo == 30 || tipo == 32;
 }
 
-/* Stacca dal driver ogni porta "i8042 KBD port"; restituisce quante ne ha staccate, o -1 se nessuna. */
-static int stacca_porte_tastiera(void)
+/* Tasti di sistema: gli unici che una tastiera i8042 di tablet deve continuare a dare (volume, muto,
+ * accensione, sospensione, luminosita', multimediali, rotazione/blocco dello schermo, radio). Lista generica,
+ * non legata a un modello. */
+static int tasto_di_sistema(unsigned keycode)
+{
+    switch (keycode) {
+    case KEY_POWER:
+    case KEY_SLEEP:
+    case KEY_WAKEUP:
+    case KEY_SUSPEND:
+    case KEY_MUTE:
+    case KEY_VOLUMEDOWN:
+    case KEY_VOLUMEUP:
+    case KEY_MICMUTE:
+    case KEY_BRIGHTNESSDOWN:
+    case KEY_BRIGHTNESSUP:
+    case KEY_BRIGHTNESS_CYCLE:
+    case KEY_BRIGHTNESS_AUTO:
+    case KEY_DISPLAY_OFF:
+    case KEY_SWITCHVIDEOMODE:
+    case KEY_KBDILLUMTOGGLE:
+    case KEY_KBDILLUMDOWN:
+    case KEY_KBDILLUMUP:
+    case KEY_PLAYPAUSE:
+    case KEY_PLAY:
+    case KEY_PAUSECD:
+    case KEY_PLAYCD:
+    case KEY_STOPCD:
+    case KEY_NEXTSONG:
+    case KEY_PREVIOUSSONG:
+    case KEY_FASTFORWARD:
+    case KEY_REWIND:
+    case KEY_ROTATE_DISPLAY:
+    case KEY_ROTATE_LOCK_TOGGLE:
+    case KEY_SCREENLOCK:
+    case KEY_HOMEPAGE:
+    case KEY_BACK:
+    case KEY_RFKILL:
+    case KEY_WLAN:
+    case KEY_BLUETOOTH:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* Riduce una tastiera evdev ai soli tasti di sistema: rimappa a KEY_RESERVED ogni scancode (per indice) il
+ * cui keycode non e' di sistema. Restituisce il numero di scancode rimappati, o -1 se la tabella non si
+ * legge/scrive (permessi, dispositivo non pronto). *tenuti = scancode con un tasto di sistema. */
+static int riduci_tastiera(const char *evdev, int *tenuti)
+{
+    int fd = open(evdev, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    int rimappati = 0;
+    *tenuti = 0;
+    for (unsigned i = 0; i < MAX_INDICI; i++) {
+        struct input_keymap_entry ke;
+        memset(&ke, 0, sizeof ke);
+        ke.flags = INPUT_KEYMAP_BY_INDEX;
+        ke.index = (__u16)i;
+        if (ioctl(fd, EVIOCGKEYCODE_V2, &ke) < 0) {
+            if (i == 0) {
+                registro("%s: EVIOCGKEYCODE_V2: %s", evdev, strerror(errno));
+                close(fd);
+                return -1;
+            }
+            break; /* fine della tabella (EINVAL oltre keycodemax) */
+        }
+        if (ke.keycode == KEY_RESERVED)
+            continue;
+        if (tasto_di_sistema(ke.keycode)) {
+            (*tenuti)++;
+            continue;
+        }
+        ke.keycode = KEY_RESERVED;
+        if (ioctl(fd, EVIOCSKEYCODE_V2, &ke) < 0) {
+            registro("%s: EVIOCSKEYCODE_V2 indice %u: %s", evdev, i, strerror(errno));
+            close(fd);
+            return -1;
+        }
+        rimappati++;
+    }
+    close(fd);
+    return rimappati;
+}
+
+/* Riduce ogni tastiera sotto una porta serio "i8042 KBD port": serioN/input/inputM/eventK ->
+ * /dev/input/eventK. Restituisce quante tastiere ha ridotto, o -1 se non ne ha trovata nessuna. */
+static int riduci_tastiere_i8042(void)
 {
     DIR *d = opendir(CARTELLA_SERIO);
     if (!d)
         return -1;
-    int staccate = 0;
+    int ridotte = 0;
     struct dirent *e;
     while ((e = readdir(d)) != NULL) {
         if (strncmp(e->d_name, "serio", 5) != 0)
@@ -126,19 +212,39 @@ static int stacca_porte_tastiera(void)
         snprintf(perc, sizeof perc, CARTELLA_SERIO "/%s/description", e->d_name);
         if (leggi(perc, desc, sizeof desc) != 0 || strcmp(desc, NOME_PORTA_TASTIERA) != 0)
             continue;
-        snprintf(perc, sizeof perc, CARTELLA_SERIO "/%s/bind_mode", e->d_name);
-        if (scrivi(perc, "manual") != 0)
-            registro("%s: bind_mode=manual non riuscito", e->d_name);
-        snprintf(perc, sizeof perc, CARTELLA_SERIO "/%s/drvctl", e->d_name);
-        if (scrivi(perc, "none") != 0) {
-            registro("%s: drvctl=none non riuscito", e->d_name);
-            continue;
+        snprintf(perc, sizeof perc, CARTELLA_SERIO "/%s/input", e->d_name);
+        DIR *di = opendir(perc);
+        if (!di)
+            continue; /* atkbd non ancora agganciata alla porta */
+        struct dirent *ei;
+        while ((ei = readdir(di)) != NULL) {
+            if (strncmp(ei->d_name, "input", 5) != 0)
+                continue;
+            char cart[512];
+            snprintf(cart, sizeof cart, CARTELLA_SERIO "/%s/input/%s", e->d_name, ei->d_name);
+            DIR *dd = opendir(cart);
+            if (!dd)
+                continue;
+            struct dirent *ev;
+            while ((ev = readdir(dd)) != NULL) {
+                if (strncmp(ev->d_name, "event", 5) != 0)
+                    continue;
+                char dev[64];
+                snprintf(dev, sizeof dev, "/dev/input/%s", ev->d_name);
+                int tenuti = 0;
+                int r = riduci_tastiera(dev, &tenuti);
+                if (r < 0)
+                    continue; /* nodo non ancora creato da ueventd o errore: si riprova */
+                registro("%s (%s): ridotta, %d scancode rimappati a KEY_RESERVED, %d tasti di sistema tenuti", dev,
+                         e->d_name, r, tenuti);
+                ridotte++;
+            }
+            closedir(dd);
         }
-        registro("%s: tastiera i8042 staccata", e->d_name);
-        staccate++;
+        closedir(di);
     }
     closedir(d);
-    return staccate > 0 ? staccate : -1;
+    return ridotte > 0 ? ridotte : -1;
 }
 
 int main(void)
@@ -152,28 +258,28 @@ int main(void)
     else if (!strcmp(scelta, "schermo"))
         tablet = 1;
     registro("chassis_type=%d, riga di comando=\"%s\": %s", tipo, scelta,
-             tablet ? "tablet (tastiera i8042 non fisica)" : "portatile/desktop (nulla cambia)");
+             tablet ? "tablet (tastiera i8042 ridotta ai tasti di sistema)" : "portatile/desktop (nulla cambia)");
 
-    imposta("vendor.chuwi.tastiera.staccate", "0");
+    imposta("vendor.chuwi.tastiera.ridotte", "0");
     imposta("vendor.chuwi.tastiera.tablet", tablet ? "1" : "0");
     if (!tablet)
         return 0;
 
     int tentativi = ATTESA_PORTA_MS / PASSO_MS;
-    int staccate = -1;
+    int ridotte = -1;
     for (int i = 0; i < tentativi; i++) {
-        staccate = stacca_porte_tastiera();
-        if (staccate > 0)
+        ridotte = riduci_tastiere_i8042();
+        if (ridotte > 0)
             break;
         struct timespec ts = {0, PASSO_MS * 1000000L};
         nanosleep(&ts, NULL);
     }
-    if (staccate > 0) {
+    if (ridotte > 0) {
         char v[16];
-        snprintf(v, sizeof v, "%d", staccate);
-        imposta("vendor.chuwi.tastiera.staccate", v);
+        snprintf(v, sizeof v, "%d", ridotte);
+        imposta("vendor.chuwi.tastiera.ridotte", v);
     } else {
-        registro("nessuna porta i8042 della tastiera trovata: niente da staccare");
+        registro("nessuna tastiera i8042 trovata: niente da ridurre");
     }
     return 0;
 }

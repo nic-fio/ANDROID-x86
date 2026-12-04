@@ -1,10 +1,12 @@
 # Tastiera a schermo sui tablet (binario T). Vedi device/tastiera/LEGGIMI.md e tastiera_scelta.c.
 #
-# Il servizio legge DMI chassis_type; su tablet/staccabile (30, 32; non il 31 convertibile, la cui tastiera interna e' la i8042) stacca la tastiera
-# i8042 (che il kernel crea sempre, anche senza tastiera attaccata) cosi' Android non la conta come
-# tastiera fisica e mostra LatinIME; imposta vendor.chuwi.tastiera.tablet a 1 o 0. Non e' atteso da
-# init: la porta i8042 puo' comparire un poco dopo e Android gestisce da se' la scomparsa del
-# dispositivo di ingresso.
+# Il servizio legge DMI chassis_type; su tablet/staccabile (30, 32; non il 31 convertibile, la cui tastiera
+# interna e' la i8042) riduce la tastiera i8042 (che il kernel crea sempre, anche senza tastiera attaccata)
+# ai soli tasti di sistema (volume, accensione, ...) cambiandone la tabella dei tasti: Android non la conta
+# piu' come tastiera alfabetica e mostra LatinIME, mentre i tasti del volume (che sul Chuwi arrivano dalla
+# i8042) continuano a funzionare. Imposta vendor.chuwi.tastiera.tablet (1 o 0) e .ridotte (numero di
+# tastiere ridotte). Parte presto (on init) e non e' atteso da init: Android apre i dispositivi di ingresso
+# diversi secondi dopo, quando la tabella e' gia' cambiata.
 service chuwi_tastiera_scelta /vendor/bin/chuwi-tastiera-scelta
     user root
     group root

@@ -25,9 +25,9 @@ prebuilt_usr_keychars {
     vendor: true,
 }
 
-// Tastiera a schermo sui tablet (binario T, vedi tastiera_scelta.c e LEGGIMI.md): servizio che all'avvio
-// legge DMI chassis_type e, su tablet/staccabile (chassis 30, 32), toglie la tastiera i8042 dal conto delle
-// tastiere fisiche; la regola rc accende anche "mostra tastiera virtuale con quella fisica".
+// Tastiera a schermo sui tablet (binari T e V, vedi tastiera_scelta.c e LEGGIMI.md): servizio che all'avvio
+// legge DMI chassis_type e, su tablet/staccabile (chassis 30, 32), riduce la tastiera i8042 ai soli tasti di
+// sistema (volume, accensione, ...): Android non la conta piu' come tastiera fisica alfabetica.
 cc_binary {
     name: "chuwi-tastiera-scelta",
     vendor: true,
