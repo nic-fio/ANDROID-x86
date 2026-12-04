@@ -7,7 +7,7 @@ build `user` non entra nulla. Deciso dall'utente il 2026-12-04.
 
 | Cosa | Dove finisce nell'immagine | Origine | Licenza |
 |---|---|---|---|
-| VLC per Android 3.7.1 (`org.videolan.vlc`), APK ufficiale x86_64, già firmato da VideoLAN | `/product/app/VLC/VLC.apk` | https://get.videolan.org/vlc-android/3.7.1/VLC-Android-3.7.1-x86_64.apk | GPL-2.0-or-later (libvlc e parti LGPL-2.1-or-later); sorgenti: https://code.videolan.org/videolan/vlc-android |
+| VLC per Android 3.7.1 (`org.videolan.vlc`), APK ufficiale x86_64 (nell'immagine firmato di nuovo con la chiave di sviluppo della build: le librerie JNI di VideoLAN sono compresse e `presigned` non è ammesso) | `/product/app/VLC/VLC.apk` | https://get.videolan.org/vlc-android/3.7.1/VLC-Android-3.7.1-x86_64.apk | GPL-2.0-or-later (libvlc e parti LGPL-2.1-or-later); sorgenti: https://code.videolan.org/videolan/vlc-android |
 | Spezzone di Big Buck Bunny, 45 s, H.264 1080p 30 fps + AAC stereo 128 kb/s, 14 MB | `/product/media/prova/Big_Buck_Bunny_prova_1080p.mp4`, copiato all'avvio in `/sdcard/Movies/` | https://download.blender.org/demo/movies/BBB/bbb_sunflower_1080p_30fps_normal.mp4.zip | CC BY 3.0 |
 
 Nessun servizio Google: l'APK di VideoLAN non li usa.
@@ -39,7 +39,7 @@ Il file di prova è un ritaglio del film intero (`ffmpeg` 7.1, serve solo la pri
 ## Come entra nella build
 
 - `frammento-prodotto.mk`: se la variante non è `user` e `prebuilt/` esiste, aggiunge a
-  `PRODUCT_PACKAGES_DEBUG` i moduli `VLC` (`android_app_import`, `presigned` e `preprocessed`, in `/product`, senza
+  `PRODUCT_PACKAGES_DEBUG` i moduli `VLC` (`android_app_import`, firmato di nuovo dalla build con la chiave di sviluppo (`default_dev_cert`), in `/product`, senza
   precompilazione dex) e `chuwi-prova-video.rc`, e copia lo spezzone in `/product/media/prova/`.
 - `chuwi-prova-video.rc`: con `ro.debuggable=1`, a `sys.boot_completed=1`, un servizio `oneshot` nel
   dominio `shell` (come `chuwi_mostra_tocchi`; nessuna regola SELinux nuova, niente permissive) copia lo

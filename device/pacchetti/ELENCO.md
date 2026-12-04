@@ -104,7 +104,7 @@ Il controllo segnala quattro cose: componenti **Google**, **proprietari**, **sen
 | Componente | Perché lo segnala | Perché lo si ammette |
 |---|---|---|
 | `webview` | binario precompilato (Chromium 145 compilato da Google) | scelta già presa: WebView di AOSP per ora; sarà sostituito dal nostro Chromium |
-| `VLC` | APK ufficiale di VideoLAN, precompilato e già firmato (`android_app_import`, `presigned`) | solo build di sviluppo, GPL e senza servizi Google; sha256 fissato in `app/vlc/scarica-vlc.sh` e uguale a quello pubblicato da VideoLAN (decisione dell'utente del 2026-12-04) |
+| `VLC` | APK ufficiale di VideoLAN, precompilato (`android_app_import`, firmato di nuovo con la chiave di sviluppo della build) | solo build di sviluppo, GPL e senza servizi Google; sha256 fissato in `app/vlc/scarica-vlc.sh` e uguale a quello pubblicato da VideoLAN (decisione dell'utente del 2026-12-04) |
 | `Chromium` (futuro) | sarà importato come precompilato | lo compiliamo noi dai sorgenti ufficiali |
 | `apex:com.android.apex.cts.shim` | precompilato di AOSP in `system/apex/shim/prebuilts` | APEX di prova vuoto che AOSP richiede |
 | firmware (`firmware:*`, `modulo:linux_firmware_*`) | blob senza sorgente, licenze dei produttori | pacchetto completo dei firmware Linux: scelta già presa (capitolo 1.3); nell'immagine di riferimento non ce ne sono |

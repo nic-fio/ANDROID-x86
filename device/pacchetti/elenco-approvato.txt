@@ -154,7 +154,7 @@ hal:android.hardware.graphics.allocator-service.minigbm        @opz   # transito
 
 # ---------------------------------------------------------------- eccezioni (componenti segnalati dal controllo ma voluti)
 eccezione SENZA-SORGENTE apk:webview            # WebView precompilato di AOSP (Chromium 145 di Google): provvisorio, sostituito dal nostro
-eccezione SENZA-SORGENTE apk:VLC                # APK ufficiale di VideoLAN (GPL, nessun servizio Google), precompilato e presigned, solo build di sviluppo (app/vlc/)
+eccezione SENZA-SORGENTE apk:VLC                # APK ufficiale di VideoLAN (GPL, nessun servizio Google), precompilato, solo build di sviluppo (app/vlc/)
 eccezione SENZA-SORGENTE apk:Chromium           # compilato da noi dai sorgenti ufficiali di Chromium (app/browser/) e importato come precompilato
 eccezione SENZA-SORGENTE apex:com.android.apex.cts.shim   # APEX di prova di AOSP (system/apex/shim/prebuilts), richiesto dal sistema
 eccezione FIRMWARE firmware:*                   # pacchetto completo dei firmware Linux, deciso (FATTIBILITA.md, scelte già prese, capitolo 1.3)

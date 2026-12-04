@@ -126,9 +126,10 @@ cat >"$DEST/Android.bp" <<EOT
 android_app_import {
     name: "VLC",
     apk: "VLC.apk",
-    presigned: true,
-    // targetSdk 36: firma v2, la build non deve toccare l'APK (JNI e dex restano come sono).
-    preprocessed: true,
+    // Firmato di nuovo con la chiave di sviluppo della build (non quella di piattaforma): "presigned" non e'
+    // possibile, perche' con targetSdk >= 30 vuole "preprocessed" e questo richiede librerie JNI non compresse,
+    // che l'APK di VideoLAN non ha. La firma di VideoLAN non serve: niente aggiornamenti dal suo sito.
+    default_dev_cert: true,
     product_specific: true,
     privileged: false,
     // Circa 40 MB di dex: la precompilazione AOT non serve e rallenta la build.
