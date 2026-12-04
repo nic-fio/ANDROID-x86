@@ -20,3 +20,15 @@ PRODUCT_COPY_FILES += \
 # HAL: la nostra versione (hal/), che prende il posto di android.hardware.bluetooth-service.default
 # di device/hal.mk (overrides in Android.bp) con lo stesso file installato.
 PRODUCT_PACKAGES += android.hardware.bluetooth-service.chuwi
+
+# Profili Bluetooth: senza queste proprieta' (BluetoothProperties.sysprop) il servizio le legge come
+# false e spegne tutto tranne GATT e audio per apparecchi acustici; un mouse si abbina ma non
+# funziona. HID host = mouse e tastiere (anche LE/HOGP), A2DP source e AVRCP target = cuffie,
+# BAS client = batteria dei dispositivi. HFP AG resta spento: HeadsetPhoneState richiede
+# TelephonyManager, che qui non c'e'.
+PRODUCT_VENDOR_PROPERTIES += \
+    bluetooth.profile.hid.host.enabled=true \
+    bluetooth.profile.a2dp.source.enabled=true \
+    bluetooth.profile.avrcp.target.enabled=true \
+    bluetooth.profile.bas.client.enabled=true \
+    bluetooth.profile.gatt.enabled=true
