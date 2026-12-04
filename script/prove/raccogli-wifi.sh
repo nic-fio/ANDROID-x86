@@ -947,8 +947,7 @@ case "${1:-}" in
     --interno) # uso riservato: lo lancia lo script stesso, in background
         shift
         leggi_opzioni "$@"
-        lavoratore
-        exit 0 ;;
+        lavoratore ;; # non ritorna: finisce sempre con exit
 esac
 
 leggi_opzioni "$@"
