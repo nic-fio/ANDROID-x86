@@ -523,6 +523,34 @@ Richiesta dell'utente: restano tre punti, tastiera a schermo assente, microfono 
 
 **Completamento**: gate T e M eseguiti sul tablet con `tablet-12` e registrati.
 
+### Dopo la decima sessione (2026-12-04, notte): tasti del volume, microfono, Wi-Fi — approvato (notte del 2026-12-04, lavoro in autonomia)
+
+Esito riferito dall'utente con `tablet-14`: tastiera a schermo a posto; **tasti del volume non funzionano più**; **microfono** ancora crepitii, rumore di fondo, voce incomprensibile; **Wi-Fi** di nuovo instabile.
+
+**V — Tasti del volume** (regressione del binario T)
+- *Causa misurata* (Debian sul tablet, `evtest`, 2026-12-04): i tasti del volume del Chuwi arrivano dalla tastiera i8042 (`AT Translated Set 2 keyboard`, scancode `ae`/`b0` → `KEY_VOLUMEDOWN`/`KEY_VOLUMEUP`): il firmware li fa passare da lì. Il binario T scollega quella porta sui tablet, e con lei i tasti.
+- *Correzione generica*: sui tablet la porta i8042 resta collegata; il servizio `chuwi-tastiera-scelta` (che già decide "tablet sì/no" all'avvio, prima di Android) toglie alla tastiera i8042 tutti i tasti da scrittura (lettere, numeri, ecc.) e lascia solo i tasti di sistema (volume, muto, accensione, luminosità…), con l'interfaccia standard del kernel per cambiare la tabella dei tasti (`EVIOCSKEYCODE`). Android la vede come "tastiera non alfabetica", quindi la tastiera a schermo resta e i tasti del volume funzionano. Nessun codice legato al modello; ripieghi da riga di comando invariati.
+- *Prova in QEMU* (`prova-tastiera-schermo.sh`, ampliata): chassis 30 → tastiera a schermo compare e un tasto volume inviato da QEMU cambia il volume; chassis 30 + tastiera USB → tastiera a schermo nascosta; chassis 10/31 → tastiera i8042 completa come prima.
+
+**M2 — Microfono: diagnosi su Android vero**
+- *Dato misurato*: su Debian, stesso tablet, stessi livelli di Android (Capture 47/63, Boost 0), registrazione diretta dal dispositivo `hw:0,0` a 48 kHz stereo: pulita (voce fino a -5 dB, fondo -55 dB, nessuna saturazione, canali identici). Hardware e livelli sono quindi giusti: il guasto è nel percorso di Android (livelli che non arrivano davvero, formato o frequenza aperti dall'HAL, interruzioni del flusso che danno crepitii).
+- *Passi*: nella prossima sessione, con Android acceso e adb via Wi-Fi dal server (come `raccogli-wifi.sh`), la sessione principale legge lo stato del mixer da Android, registra direttamente dal dispositivo (`tinycap`, salta l'HAL) e poi dall'HAL, e prende i registri dell'audio; confronta le tre cose. Poi correzione, prova in QEMU, chiavetta.
+
+**S — Scatola nera** (proposta dall'utente, approvata): registrazione continua di cosa succede quando Android gira, nelle sole chiavette di sviluppo.
+- *Cosa*: kernel e logcat di continuo; ogni 60 s una fotografia di Wi-Fi (collegamento, segnale, scansioni), audio (mixer, flussi, interruzioni), ingressi, batteria e temperatura; tutto con data e ora, sulla partizione `chuwi-log` della chiavetta (mai sul disco del tablet), con un tetto di spazio e cancellazione dei dati più vecchi.
+- *Segnalibro*: un riquadro nelle impostazioni rapide. Al tocco segna il momento, fa una fotografia completa, registra 10 s di microfono passando dall'HAL di Android e poi 10 s direttamente dal dispositivo (`tinycap`), con avvisi "parla ora".
+- *Lettura*: dopo la sessione, da Debian sul tablet, uno script copia la partizione nel progetto e sul server.
+- *Accesa* per predefinito nelle chiavette di sviluppo (variabile di prodotto), spenta nelle immagini definitive; nasce dal canale di diagnosi esistente (2-C), che resta com'è.
+- *Prova in QEMU*: avvio della live con la partizione, uso, segnalibro da comando, spegnimento; sulla partizione ci sono kernel, logcat, fotografie periodiche, segnalibro con due registrazioni non mute (ingresso audio iniettato come in `prova-microfono.sh`), SELinux enforcing senza nuovi rifiuti.
+
+**W — Wi-Fi**: nella stessa sessione `raccogli-wifi.sh` (fase A, com'è), per vedere cosa è cambiato rispetto alla nona sessione (scansioni, cadute).
+
+**Ordine**: V e S in parallelo (due `programmatore`), prove in QEMU, build unica, chiavetta `tablet-15` scritta nella notte; poi sessione sul tablet: uso normale, voce registrata, segnalibro quando Wi-Fi o microfono fanno i capricci; poi lettura della scatola nera e correzioni di M2 e W.
+
+**Rischi**: alcuni tablet potrebbero mandare tasti utili diversi dal volume sulla i8042 (si tengono tutti quelli "di sistema", non solo il volume); se Android contasse ancora la i8042 come tastiera fisica, ripiego: un file di disposizione dei tasti caricato solo sui tablet.
+
+**Completamento**: tasti del volume e tastiera a schermo funzionanti insieme sul tablet; dati del microfono e del Wi-Fi raccolti e letti.
+
 ### 2.1 Immagine live
 
 - **Cosa si fa**: l'immagine del capitolo 1 diventa avviabile da chiavetta: il sistema viene caricato in RAM se la memoria basta, altrimenti letto dalla chiavetta; i dati dell'utente stanno in RAM; un menu di avvio precede la partenza (senza scelta di modalità: vedi fase 4.5). I dischi interni non vengono montati.
