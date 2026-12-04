@@ -13,18 +13,3 @@ service chuwi_tastiera_scelta /vendor/bin/chuwi-tastiera-scelta
 
 on init
     start chuwi_tastiera_scelta
-
-# Sulle stesse macchine la tastiera a schermo resta disponibile anche con una tastiera fisica collegata
-# (Bluetooth, USB): "mostra tastiera virtuale" (Settings.Secure show_ime_with_hard_keyboard) acceso. Si
-# imposta una volta sola per ogni archivio dei dati (segnaposto chuwi_tastiera_ime_fisica nelle
-# impostazioni sicure): se l'utente la spegne dopo, non la si riaccende. Dopo boot_completed il
-# servizio "settings" risponde (stessa tecnica di chuwi_mostra_tocchi).
-service chuwi_tastiera_ime_fisica /system/bin/sh -c "settings get secure chuwi_tastiera_ime_fisica | grep -qx 1 || { settings put secure show_ime_with_hard_keyboard 1 && settings put secure chuwi_tastiera_ime_fisica 1; }"
-    user shell
-    group shell
-    seclabel u:r:shell:s0
-    oneshot
-    disabled
-
-on property:sys.boot_completed=1 && property:vendor.chuwi.tastiera.tablet=1
-    start chuwi_tastiera_ime_fisica

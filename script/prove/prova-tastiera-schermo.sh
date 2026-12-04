@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Prova della tastiera a schermo sui tablet (binario T, device/tastiera). Su una cartella di prodotti
-# avvia TRE volte la nostra immagine nel banco QEMU (avvio-qemu.sh), sempre con la tastiera PS/2 di QEMU
+# avvia QUATTRO volte la nostra immagine nel banco QEMU (avvio-qemu.sh), sempre con la tastiera PS/2 di QEMU
 # (i8042) e con SELinux Enforcing, ma con due diversi "chassis" dichiarati dal firmware (tabella SMBIOS
 # tipo 3, passata con "-smbios file=": QEMU non ha un'opzione per il tipo di chassis):
 #   - tablet (chassis_type 30): la tastiera i8042 non deve esserci, la tastiera a schermo deve comparire
-#     quando un campo di testo prende il fuoco, e show_ime_with_hard_keyboard deve essere 1;
+#     quando un campo di testo prende il fuoco, e show_ime_with_hard_keyboard NON deve essere 1;
+#   - tablet (chassis_type 30) con in piu' una tastiera USB di QEMU (qemu-xhci + usb-kbd): Android la conta
+#     come fisica e la tastiera a schermo NON deve comparire (richiesta dell'utente del 2026-12-04);
 #   - portatile (chassis_type 10) e convertibile (31, come gli Yoga: la tastiera interna e' la i8042): la
 #     tastiera i8042 c'e' e conta come fisica (Android vede "keyboard=2"), la tastiera a schermo non
-#     compare, show_ime_with_hard_keyboard resta com'era (0).
+#     compare, show_ime_with_hard_keyboard non e' 1.
 # Il campo di testo e' dell'app ProvaTastiera (device/tastiera/prova), da compilare con "m ProvaTastiera"
 # (--apk FILE, oppure la si cerca sotto aosp/<OUT_DIR>/soong). Da lanciare sul server come utente nicfio;
 # si stacca in background. Usa la porta adb 5591 (--porta) e non tocca le VM sulle altre porte.
@@ -33,7 +35,7 @@ uso: prova-tastiera-schermo.sh <cartella dei prodotti> [--porta P] [--apk FILE] 
      prova-tastiera-schermo.sh --stato
      prova-tastiera-schermo.sh --help
 
-Su <cartella dei prodotti> (<uscita>/target/product/<nome>) avvia tre volte l'immagine in QEMU
+Su <cartella dei prodotti> (<uscita>/target/product/<nome>) avvia quattro volte l'immagine in QEMU
 (avvio-qemu.sh, porta adb <porta>, predefinita 5591; SELinux Enforcing, tastiera PS/2 di QEMU sempre
 presente) cambiando solo il tipo di chassis nella tabella SMBIOS (-smbios file=, tipo 3):
 
@@ -41,13 +43,16 @@ presente) cambiando solo il tipo di chassis nella tabella SMBIOS (-smbios file=,
     1. /sys/class/dmi/id/chassis_type vale 30 (la VM dichiara davvero un tablet)
     2. vendor.chuwi.tastiera.tablet=1 e vendor.chuwi.tastiera.staccate>=1
     3. fra i dispositivi di ingresso (/proc/bus/input/devices) non c'e' "AT Translated Set 2 keyboard"
-    4. Settings.Secure show_ime_with_hard_keyboard = 1 (acceso dal servizio dopo boot_completed)
+    4. Settings.Secure show_ime_with_hard_keyboard non e' 1 (nessun servizio lo accende)
     5. l'app ProvaTastiera (un campo di testo col fuoco, tastiera richiesta) in primo piano:
        Android vede keyboard=1 (nessuna tastiera fisica) e la tastiera a schermo e' mostrata
        (dumpsys input_method, stato di LatinIME: mIsInputViewShown=true; mInputShown di
        InputMethodManagerService non serve: e' vero anche con la tastiera fisica, perche' l'app
        chiede esplicitamente la tastiera)
     6. nessun rifiuto SELinux (avc: denied) che nomini chuwi_tastiera_scelta o la sua proprieta'
+  chassis 30 (tablet) con una tastiera USB (-device qemu-xhci -device usb-kbd)
+    gli stessi controlli 1-4 e 6 del tablet senza tastiera USB; al 5: Android vede keyboard=2 e la
+    tastiera a schermo NON e' mostrata (mIsInputViewShown=false)
   chassis 10 (portatile)
     1. chassis_type vale 10
     2. vendor.chuwi.tastiera.tablet=0 e staccate=0
@@ -150,9 +155,9 @@ crea_smbios() { # <tipo di chassis, decimale> <file>
 
 in_primo_piano() { sh "dumpsys activity activities" | sed -n 's/.*topResumedActivity=ActivityRecord{[^ ]* [^ ]* \([^ ]*\) .*/\1/p' | head -n 1; }
 
-# caso <nome> <chassis> <1 = tablet, 0 = portatile>
+# caso <nome> <chassis> <1 = tablet, 0 = portatile> [usb = aggiunge una tastiera USB di QEMU]
 caso() {
-    local nome=$1 chassis=$2 tablet=$3 d p smbios riga v t s mostrata kb
+    local nome=$1 chassis=$2 tablet=$3 usb=${4:-} extra d p smbios riga v t s mostrata kb
     d=$D/$nome
     mkdir -p "$d"
     smbios=$d/chassis-$chassis.bin
@@ -160,7 +165,9 @@ caso() {
     echo
     echo "=================== caso $nome (chassis $chassis) ($(date +%T)) ==================="
     ferma
-    QEMU_EXTRA="-smbios file=$smbios" timeout $((ATTESA + 120)) "$BANCO" "$PRODOTTI" "$ATTESA" >"$d/avvio.log" 2>&1
+    extra="-smbios file=$smbios"
+    [ "$usb" != usb ] || extra="$extra -device qemu-xhci,id=xhcik -device usb-kbd,bus=xhcik.0"
+    QEMU_EXTRA="$extra" timeout $((ATTESA + 120)) "$BANCO" "$PRODOTTI" "$ATTESA" >"$d/avvio.log" 2>&1
     riga=$(grep -v '^[[:space:]]*$' "$d/avvio.log" | tail -n 1)
     echo "avvio: $riga"
     if [ "$riga" != "AVVIO: SI" ]; then
@@ -206,18 +213,11 @@ caso() {
     fi
 
     echo "-- 4. show_ime_with_hard_keyboard"
-    # il servizio parte dopo boot_completed: qualche secondo di tolleranza (solo sul tablet)
-    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-        v=$(sh "settings get secure show_ime_with_hard_keyboard")
-        if [ "$tablet" = 0 ] || [ "$v" = 1 ]; then break; fi
-        sleep 3
-    done
+    # il servizio che lo accendeva non c'e' piu': deve restare al predefinito (non 1)
+    sleep 5
+    v=$(sh "settings get secure show_ime_with_hard_keyboard")
     echo "show_ime_with_hard_keyboard=$v"
-    if [ "$tablet" = 1 ]; then
-        [ "$v" = 1 ] || problema "$nome: show_ime_with_hard_keyboard e' '$v', atteso 1"
-    else
-        [ "$v" != 1 ] || problema "$nome: show_ime_with_hard_keyboard e' acceso su un portatile"
-    fi
+    [ "$v" != 1 ] || problema "$nome: show_ime_with_hard_keyboard e' acceso (1), non deve esserlo"
 
     echo "-- 5. tastiera a schermo con un campo di testo"
     if [ -z "$APK" ] || [ ! -f "$APK" ]; then
@@ -240,7 +240,10 @@ caso() {
         mostrata=$(sed -n 's/.*mIsInputViewShown=\(true\|false\).*/\1/p' "$d/dumpsys-input_method.txt" | head -n 1)
         kb=$(sed -n 's/.*FUOCO keyboard=\([0-9]*\).*/\1/p' "$d/app.txt" | head -n 1)
         echo "keyboard (Android) = ${kb:-?}; mIsInputViewShown = ${mostrata:-?}"
-        if [ "$tablet" = 1 ]; then
+        if [ "$tablet" = 1 ] && [ "$usb" = usb ]; then
+            [ "$kb" = 2 ] || problema "$nome: la tastiera USB non conta come fisica (keyboard=${kb:-?}, atteso 2)"
+            [ "$mostrata" = false ] || problema "$nome: la tastiera a schermo e' mostrata con una tastiera USB (mIsInputViewShown=${mostrata:-?})"
+        elif [ "$tablet" = 1 ]; then
             [ "$kb" = 1 ] || problema "$nome: Android vede ancora una tastiera fisica (keyboard=${kb:-?}, atteso 1)"
             [ "$mostrata" = true ] || problema "$nome: la tastiera a schermo non e' mostrata (mIsInputViewShown=${mostrata:-?})"
         else
@@ -265,6 +268,7 @@ caso() {
 echo "=== prova-tastiera-schermo.sh: prodotti $PRODOTTI, porta $PORTA, inizio $(date '+%F %T') ==="
 echo "Tracce in $D"
 caso tablet 30 1
+caso tablet-usb 30 1 usb
 caso portatile 10 0
 caso convertibile 31 0
 
