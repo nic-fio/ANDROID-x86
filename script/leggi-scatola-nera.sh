@@ -8,7 +8,8 @@
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin
 
-RADICE=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)
+QUI=$(dirname "$(readlink -f "$0")")
+RADICE=$(git -C "$QUI" rev-parse --show-toplevel 2>/dev/null || (cd "$QUI/.." && pwd))
 SERVER=${CHUWI_SERVER:-nicfio@192.168.0.2}
 SERVER_LOG=/media/CHUWI-ANDROID/log
 SUDO_PASS=${CHUWI_SUDO_PASS:-}
@@ -148,21 +149,23 @@ AVVII=("$DEST"/avvio-*/)
 # --- 4. kmsg con la data -------------------------------------------------------------------------------------
 datazione() { # $1 = cartella di un avvio: scrive kmsg-datato.log
     python3 -I - "$1" <<'PYEOF' || true
-import glob, re, sys, time
+import calendar, glob, re, sys, time
 cart = sys.argv[1]
 righe = []
 for f in sorted(glob.glob(cart + "/kmsg-*.log")):
     with open(f, "r", errors="replace") as fh:
         righe.extend(fh.read().split("\n"))
 rec = re.compile(r"^(\d+),(\d+),(\d+),[^;]*;(.*)$")
-ori = re.compile(r"chuwi-nera: ORA (\S+ \S+ \S+) epoch=(\d+)")
+ori = re.compile(r"chuwi-nera: ORA (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) (\S+) epoch=(\d+)")
 marc = []
 for r in righe:
     m = rec.match(r)
     if m:
         o = ori.search(m.group(4))
         if o:
-            marc.append((int(m.group(3)) / 1e6, int(o.group(2))))
+            # ora "a muro" di Android (nel suo fuso) come numero di secondi, per sommare la differenza di tempo kernel
+            muro = calendar.timegm(time.strptime(o.group(1), "%Y-%m-%d %H:%M:%S"))
+            marc.append((int(m.group(3)) / 1e6, muro, o.group(2)))
 if not marc:
     sys.exit(0)
 marc.sort()
@@ -172,13 +175,13 @@ for r in righe:
     m = rec.match(r)
     if not m:
         if r.strip():
-            out.write("                          " + r.strip() + "\n")
+            out.write("                              " + r.strip() + "\n")
         continue
     t = int(m.group(3)) / 1e6
     while j + 1 < len(marc) and marc[j + 1][0] <= t:
         j += 1
     ep = marc[j][1] + (t - marc[j][0])
-    out.write("%s.%03d [%10.3f] %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(int(ep))), int((ep - int(ep)) * 1000), t, m.group(4)))
+    out.write("%s.%03d %s [%10.3f] %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(int(ep))), int((ep - int(ep)) * 1000), marc[j][2], t, m.group(4)))
 out.close()
 PYEOF
 }
@@ -201,16 +204,16 @@ fi
 echo
 echo "== Sommario: $DEST"
 estremi() { # $1 = cartella avvio: stampa "prima ultima durata_s" dalle intestazioni delle fotografie
-    cat "$1"/foto-*.txt 2>/dev/null | sed -n 's/^=== FOTOGRAFIA ([a-z]*) \(.*\) epoch=\([0-9]*\) uptime=.*/\2 \1/p' | sed -n '1p;$p' | awk 'NR == 1 { a = $1; da = $0 } { b = $1; db = $0 } END { if (a != "") printf "%s|%s|%d\n", da, db, b - a }'
+    cat /dev/null "$1"/foto-*.txt 2>/dev/null | sed -n 's/^=== FOTOGRAFIA ([a-z]*) \(.*\) epoch=\([0-9]*\) uptime=.*/\2 \1/p' | sed -n '1p;$p' | awk 'NR == 1 { a = $1; da = $0 } { b = $1; db = $0 } END { if (a != "") printf "%s|%s|%d\n", da, db, b - a }'
 }
 TOT_SEG=0
 for a in "${AVVII[@]}"; do
     a=${a%/}
     nome=${a##*/}
-    nfoto=$(cat "$a"/foto-*.txt 2>/dev/null | grep -c '^=== FOTOGRAFIA' || true)
+    nfoto=$(cat /dev/null "$a"/foto-*.txt 2>/dev/null | grep -c '^=== FOTOGRAFIA' || true)
     nseg=$(find "$a" -maxdepth 1 -type d -name 'segnalibro-*' | wc -l)
     TOT_SEG=$((TOT_SEG + nseg))
-    salti=$(cat "$a"/foto-*.txt 2>/dev/null | grep -c '^ATTENZIONE' || true)
+    salti=$(cat /dev/null "$a"/foto-*.txt 2>/dev/null | grep -c '^ATTENZIONE' || true)
     dim=$(du -sh "$a" | cut -f1)
     e=$(estremi "$a" || true)
     if [ -n "$e" ]; then
