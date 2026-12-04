@@ -66,7 +66,7 @@ passo="aapt2 non trovato ($AAPT2)"
 
 # campo <apk> <chiave>: valore di package: name=/versionCode=/versionName= di "aapt2 dump badging"
 campo() {
-    "$AAPT2" dump badging "$1" 2>/dev/null | sed -n "s/^package: .*$2='\([^']*\)'.*/\1/p" | head -n 1
+    "$AAPT2" dump badging "$1" 2>/dev/null | sed -n "s/^package: .* $2='\([^']*\)'.*/\1/p" | head -n 1
 }
 
 passo="nomi di pacchetto e versioni"
