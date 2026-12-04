@@ -200,6 +200,14 @@ for m, ts in pre.items():
 for drv in ("iwlwifi", "brcmfmac", "mac80211"):
     if drv in presenti:
         assert any(r.split(" ")[1] == drv and ("post:" in r or "pre:" in r) for r in righe), "manca la riga softdep di " + drv
+# audio HDA: il controller deve portare con se' tutti i driver dei codec (e almeno il Realtek e il generico)
+codec_hda = {m for m in presenti if m.startswith("snd_hda_codec_")}
+for drv in ("snd_hda_intel", "snd_soc_hdac_hda"):
+    if drv in presenti and codec_hda:
+        pre_drv = {x for r in righe if r.split(" ")[1] == drv for x in r.split(" ")[2:] if x not in ("pre:", "post:")}
+        assert codec_hda <= pre_drv, "softdep di %s: mancano i codec %s" % (drv, sorted(codec_hda - pre_drv))
+if "snd_hda_intel" in presenti:
+    assert {"snd_hda_codec_generic", "snd_hda_codec_alc269"} <= codec_hda, "mancano i driver HDA generico/ALC269 nei moduli"
 print("modules.softdep: %d righe, tutte leggibili da libmodprobe, nessun ciclo" % len(righe))
 PYEOF3
     rm -rf "$staging"
@@ -239,6 +247,15 @@ dir_, candidati = sys.argv[1:3]
 #    il firmware si sta ancora leggendo (brcmf_attach gira alla fine, in modo asincrono).
 #  - mac80211: alloca ccm(aes) per ogni chiave CCMP (WPA2) con l'API crypto, che chiede il modulo
 #    "ccm" a request_module: "pre:" (ccm non dipende da mac80211). Lo carica oggi anche chuwi-wifi.rc.
+#  - snd_hda_intel (e snd_soc_hdac_hda, la stessa cosa per i driver ASoC: SOF, AVS): il controller HDA
+#    trova i codec nel probe e per ognuno cerca il driver (snd_hda_codec_bind_module: request_module
+#    "snd-hda-codec-id:<vendor>", poi il generico). Ueventd carica il controller durante il coldboot e il
+#    probe gira subito dopo: i driver dei codec (tutti moduli, anche il generico) devono essere gia'
+#    registrati, altrimenti "snd_hda_intel: Cannot probe codecs, giving up" e la scheda non nasce
+#    (tablet Chuwi, quinta sessione: il modulo dell'ALC269 arrivava 12 s dopo). "pre:" con TUTTI i
+#    moduli snd_hda_codec_* (Realtek, Conexant, IDT, Cirrus, VIA, HDMI, generico, ...: nessun elenco di
+#    modelli; se una macchina ha un codec solo, gli altri restano in memoria inutilizzati, pochi KB
+#    l'uno). Nessun ciclo: i driver dei codec dipendono da snd_hda_codec, non dai controller.
 SOFTDEP = [
     ("iwlwifi", "post", ["iwlmvm", "iwldvm", "iwlmld"]),
     ("brcmfmac", "post", ["brcmfmac_wcc", "brcmfmac_cyw", "brcmfmac_bca"]),
@@ -247,6 +264,11 @@ SOFTDEP = [
 
 def nome(f):
     return os.path.basename(f)[:-3].replace("-", "_")
+
+# Driver dei codec HDA: ricavati dai moduli presenti (stesso prefisso del nome), non da un elenco fisso.
+_CODEC_HDA = sorted(nome(f) for f in os.listdir(dir_) if f.endswith(".ko") and nome(f).startswith("snd_hda_codec_"))
+for _controller in ("snd_hda_intel", "snd_soc_hdac_hda"):
+    SOFTDEP.append((_controller, "pre", _CODEC_HDA))
 
 def leggi_modinfo(ko):
     with tempfile.TemporaryDirectory() as t:

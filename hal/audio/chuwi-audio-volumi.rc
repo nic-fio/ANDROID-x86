@@ -1,0 +1,11 @@
+# Volumi del mixer all'avvio (binario 3-C, passo 3.3-a). Vedi hal/audio/LEGGIMI.md.
+#
+# Le schede HDA (e altre) partono con le uscite mute o a volume zero: il servizio accende e porta a
+# un livello sensato i comandi di riproduzione standard (Master, Speaker, Headphone, PCM, ...) di ogni
+# scheda presente e di quelle che compaiono dopo (il probe del controller HDA e' differito, le schede
+# USB si collegano a caldo). Resta in attesa su /dev/snd (inotify): nessun costo a riposo.
+# Classe hal: parte con gli altri HAL, prima di audioserver (classe main).
+service chuwi_audio_volumi /vendor/bin/chuwi-audio-volumi
+    class hal
+    user system
+    group system audio

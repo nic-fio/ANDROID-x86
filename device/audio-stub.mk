@@ -8,10 +8,10 @@
 # Prova 1.1: il modulo "stub" di AOSP (audio_policy_configuration_stub.xml) NON va bene: si
 # registra come IModule/stub e audioserver resta ad aspettare IModule/default.
 #
-# Questo file entra solo se NON esiste il componente audio (frammento-prodotto.mk in
-# vendor/chuwiandroid/audio o device/.../audio; binario 3-C: scheda e dispositivo letti da
-# proprietà): è lui a definire HAL e policy; i file di policy hanno lo stesso percorso di
-# destinazione e non possono essere copiati due volte.
+# Questo file entra dal prodotto principale solo se NON esiste il componente audio
+# (frammento-prodotto.mk in vendor/chuwiandroid/audio o device/.../audio). Col componente (hal/audio,
+# binario 3-C) è il suo frammento a ereditarlo: HAL e policy restano definiti qui, in un solo posto
+# (i file di policy hanno lo stesso percorso di destinazione e non possono essere copiati due volte).
 #
 
 PRODUCT_PACKAGES += com.android.hardware.audio

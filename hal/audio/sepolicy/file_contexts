@@ -1,0 +1,2 @@
+# Servizio dei volumi del mixer
+/vendor/bin/chuwi-audio-volumi                                              u:object_r:chuwi_audio_volumi_exec:s0

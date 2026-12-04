@@ -1,0 +1,13 @@
+# Servizio dei volumi del mixer (chuwi-audio-volumi): apre i nodi di controllo ALSA (/dev/snd/controlC*) e
+# scrive i comandi di riproduzione. Nessun accesso ai nodi dei flussi (pcm*), ne' alla rete, ne' ai file.
+type chuwi_audio_volumi, domain;
+type chuwi_audio_volumi_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(chuwi_audio_volumi)
+
+# /dev/snd/* ha l'etichetta audio_device (system/sepolicy): ioctl SNDRV_CTL_IOCTL_ELEM_* sul nodo di controllo
+allow chuwi_audio_volumi audio_device:dir { r_dir_perms watch };
+allow chuwi_audio_volumi audio_device:chr_file rw_file_perms;
+
+# Se all'avvio /dev/snd non esiste ancora (nessuna scheda comparsa), il servizio aspetta la sua creazione
+# con un controllo inotify su /dev (solo creazione di nuove voci).
+allow chuwi_audio_volumi device:dir { r_dir_perms watch };
