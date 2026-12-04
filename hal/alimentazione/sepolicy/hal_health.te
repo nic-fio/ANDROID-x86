@@ -1,0 +1,10 @@
+# HAL di salute (batteria e alimentatore): su Android 17 AOSP chiede ai vendor di etichettare
+# sysfs_batteryinfo "tutti i file letti dal servizio" (private/hal_health.te). I file veri stanno sotto
+# il dispositivo che li crea, a percorsi che cambiano da macchina a macchina (ACPI: LNXSYSTM:00/.../
+# PNP0C0A:00/power_supply/BAT0, USB-C: USBC000:00, fuel gauge su I2C, test_power in QEMU...), e nel
+# kernel sono "sysfs" generico: un genfscon per percorso fisso non copre le altre macchine.
+# Senza questa regola l'HAL non puo' leggere nemmeno "type" (visto sul Chuwi, quinta sessione, e in QEMU con
+# test_power): healthd scrive "No battery devices found" e non c'e' ne' percentuale ne' stato di carica con
+# SELinux in enforcing. L'HAL di salute e' un dominio del vendor (non un coredomain: i neverallow di sysfs
+# per la piattaforma non lo riguardano) e legge solo i file di /sys/class/power_supply.
+allow hal_health_default sysfs:file r_file_perms;
