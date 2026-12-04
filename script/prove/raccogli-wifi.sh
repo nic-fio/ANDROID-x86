@@ -11,15 +11,30 @@
 #     (ro.product.device o ro.product.name con "chuwiandroid"); gli altri vengono lasciati stare
 #     (adb disconnect). Con --indirizzo IP:PORTA la scansione si salta.
 #  2. "adb root" (userdebug), dati statici una volta sola (dumpsys wifi, getprop, iw phy, moduli iwlwifi, ...).
-#  3. Fase A (paese lasciato com'e'): ogni ~5 s un'istantanea (stato Wi-Fi, collegamento, stazione, paese,
-#     connettivita' ridotta con validazione e "a consumo", indirizzi, rotte, ping a router e a 1.1.1.1,
-#     Bluetooth, orologio), in parallelo logcat filtrato e dmesg -w; una misura di velocita' all'inizio e una
+#  3. Tre fasi in sequenza (predefinito 15 minuti ciascuna, 0 = salta), sullo stesso collegamento:
+#       A = com'e' (stato iniziale del Bluetooth e del power save);
+#       B = Bluetooth spento ("cmd bluetooth_manager disable", poi si verifica "settings get global bluetooth_on");
+#       C = Bluetooth di nuovo come all'inizio e power save della scheda spento
+#           ("iw dev <if> set power_save off", poi si verifica con "get power_save").
+#     In ogni fase ogni ~5 s un'istantanea (stato Wi-Fi, collegamento, stazione, paese, connettivita' ridotta con
+#     validazione e "a consumo", indirizzi, rotte, ping a router e a 1.1.1.1, Bluetooth, power save, attivita' in
+#     primo piano, orologio), in parallelo logcat filtrato e dmesg -w; una misura di velocita' all'inizio e una
 #     alla fine, scaricando un file da un piccolo server HTTP python del server stesso e, se possibile, da internet.
-#  4. Fase B: "cmd wifi force-country-code enabled <paese>", verifica, poi le stesse raccolte.
-#     Alla fine si toglie la forzatura (disabled): nessuna modifica resta (la live riparte comunque da capo).
-#  5. Se il collegamento adb cade lo script riprova a ricollegarsi (e, se l'indirizzo cambia, a cercare il
+#     La misura gira sul tablet in background e scrive il risultato in un file: lo script lo va a leggere, cosi' una
+#     caduta del Wi-Fi (che porta via anche adb) non la fa perdere (prima l'output passava dalla sessione adb
+#     stessa e con la caduta spariva: "nessuna risposta dal tablet").
+#     La forzatura del paese (cmd wifi force-country-code) e' solo un'opzione (--paese XX, tutte le fasi): senza,
+#     nessuna forzatura.
+#     Alla fine (anche con --ferma, segnali, errori, perdita del tablet) si ripristinano Bluetooth, power save e
+#     forzatura del paese allo stato iniziale; se il tablet non c'e' piu' lo si annota nel riepilogo.
+#  4. Se il collegamento adb cade lo script riprova a ricollegarsi (e, se l'indirizzo cambia, a cercare il
 #     tablet) e annota le interruzioni con l'ora in interruzioni.txt: possono coincidere con le cadute del Wi-Fi.
-#  6. RIEPILOGO.txt in testa alla cartella dei dati.
+#     L'attesa del ritorno non allunga la fase: il riepilogo dice quanto tempo utile (con dati) ha avuto ognuna.
+#  5. RIEPILOGO.txt in testa alla cartella dei dati: per ogni fase scansioni (richieste/riuscite/fallite),
+#     raffiche di "missed beacons" del dmesg, cadute con durata del buco, ping, velocita', minuti con le
+#     Impostazioni in primo piano; in fondo una tabella di confronto A/B/C. I tempi di dmesg (secondi dall'avvio),
+#     logcat (ora locale del tablet) e istantanee (epoch del server) si convertono con i riferimenti presi dal
+#     tablet all'inizio di ogni fase (analizza-fase.py, scritto nella cartella dei dati).
 # Strumenti sul tablet (verificati in QEMU con la nostra immagine): iw, ping, nc, timeout, awk, cmd, dumpsys.
 # Non ci sono ne' curl ne' wget: la velocita' si misura con una richiesta HTTP/1.0 scritta a mano e inviata con
 # "nc" (toybox), contando i byte con "wc -c" e il tempo con "date +%s%N". Solo http (niente https).
@@ -38,11 +53,12 @@ SELF=$(readlink -f "$0")
 
 # Valori predefiniti (secondi); durate in ingresso: 20 = minuti, 90s, 20m, 1h
 ATTESA=3600
-FASE_A=1200
-FASE_B=1200
+FASE_A=900
+FASE_B=900
+FASE_C=900
 PERDITA_MAX=600
 INTERVALLO=5
-PAESE=IT
+PAESE=""   # vuoto = nessuna forzatura del paese (--paese XX la applica a tutte le fasi)
 INDIRIZZO=""
 IP_SERVER=""
 PORTA_TABLET=5555
@@ -69,13 +85,22 @@ uso: raccogli-wifi.sh [opzioni]
 
 Da lanciare sul server (utente nicfio, niente sudo) PRIMA di avviare Android sul tablet. Si stacca in background
 e ritorna subito; aspetta il tablet (immagine nostra con adbd in rete, porta 5555), poi raccoglie dati sul Wi-Fi
-per la fase A (paese lasciato com'e'), poi per la fase B (paese forzato), e scrive RIEPILOGO.txt.
+in tre fasi in sequenza e scrive RIEPILOGO.txt (con la tabella di confronto A/B/C):
+  A  com'e' (Bluetooth e power save della scheda come all'inizio)
+  B  Bluetooth spento (cmd bluetooth_manager disable; stato verificato con settings get global bluetooth_on)
+  C  Bluetooth di nuovo come all'inizio + power save della scheda spento (iw dev <if> set power_save off,
+     verificato con get power_save)
+Alla fine (anche con --ferma, segnali o perdita del tablet) Bluetooth, power save e l'eventuale forzatura del
+paese tornano allo stato iniziale; se non ci riesce lo scrive nel riepilogo. Se in QEMU mancano Bluetooth o iw
+(nessuna scheda Wi-Fi) la raccolta lo annota e prosegue.
 
 Opzioni (durate: 20 = minuti, oppure 90s, 20m, 1h):
   --attesa DURATA     quanto aspettare il tablet (predefinito 60m)
-  --fase-a DURATA     durata della fase A (predefinito 20m; 0 = salta)
-  --fase-b DURATA     durata della fase B (predefinito 20m; 0 = salta)
-  --paese XX          paese forzato nella fase B (predefinito IT)
+  --fase-a DURATA     durata della fase A (predefinito 15m; 0 = salta)
+  --fase-b DURATA     durata della fase B (predefinito 15m; 0 = salta)
+  --fase-c DURATA     durata della fase C (predefinito 15m; 0 = salta)
+  --paese XX          forza il paese (cmd wifi force-country-code enabled XX) in tutte le fasi; senza questa
+                      opzione nessuna forzatura (il paese del tablet e' gia' a posto)
   --intervallo SEC    secondi fra due istantanee (predefinito 5)
   --perdita-max DUR   dopo quanto tempo senza collegamento adb si rinuncia (predefinito 10m)
   --indirizzo IP:PORTA  indirizzo adb del tablet: salta la scansione (serve per la prova in QEMU:
@@ -87,13 +112,14 @@ Opzioni (durate: 20 = minuti, oppure 90s, 20m, 1h):
   --url-internet URL  file http (non https) per la misura da internet (predefinito
                       http://cachefly.cachefly.net/10mb.test; "nessuno" = salta)
   --stato             mostra lo stato dell'ultima raccolta
-  --ferma             ferma la raccolta in corso (toglie la forzatura del paese e scrive il riepilogo)
+  --ferma             ferma la raccolta in corso (ripristina Bluetooth, power save e paese, scrive il riepilogo)
 Variabili: ADB (binario adb), RACCOGLI_MB (dimensione del file di prova del server, predefinito 20 MB),
 RACCOGLI_URL_INTERNET.
 
 Cartella dei dati: /media/CHUWI-ANDROID/log/wifi-tablet-<AAAA-MM-GG-HHMMSS>/
-  RIEPILOGO.txt  istantanee-A/B, serie.csv, velocita.csv, interruzioni.txt, statico/, fase-A/ e fase-B/
-  (istantanee.txt, logcat.txt, dmesg.txt), dispositivo/ (gli script mandati al tablet)
+  RIEPILOGO.txt  serie.csv, velocita.csv, interruzioni.txt, statico/, fase-A/ fase-B/ fase-C/
+  (istantanee.txt, logcat.txt, dmesg.txt, meta.txt), dispositivo/ (gli script mandati al tablet),
+  analizza-fase.py (l'analisi usata per il riepilogo; rilanciabile a mano: python3 -I analizza-fase.py fase <cartella> A)
 Registro principale: /media/CHUWI-ANDROID/log/raccogli-wifi-<stessa data>.log
 Stato (una riga): /media/CHUWI-ANDROID/log/raccogli-wifi.stato  IN CORSO | FINITO OK | FALLITO: <motivo>
 Ultima riga del registro: "RACCOLTA WIFI: SI" oppure "RACCOLTA WIFI: NO (<motivo>)".
@@ -129,7 +155,7 @@ durata_s() { # $1 = 20 | 90s | 20m | 1h -> secondi (minuti se senza suffisso)
 leggi_opzioni() {
     while [ $# -gt 0 ]; do
         case $1 in
-            --attesa | --fase-a | --fase-b | --perdita-max)
+            --attesa | --fase-a | --fase-b | --fase-c | --perdita-max)
                 [ $# -ge 2 ] || errore_uso "manca il valore di $1"
                 local s
                 s=$(durata_s "$2") || errore_uso "durata non valida per $1: $2 (esempi: 20, 90s, 20m, 1h)"
@@ -137,6 +163,7 @@ leggi_opzioni() {
                     --attesa) ATTESA=$s ;;
                     --fase-a) FASE_A=$s ;;
                     --fase-b) FASE_B=$s ;;
+                    --fase-c) FASE_C=$s ;;
                     --perdita-max) PERDITA_MAX=$s ;;
                 esac
                 shift 2 ;;
@@ -194,13 +221,13 @@ ferma() {
     pid=$(cat "$PIDFILE" 2>/dev/null || true)
     if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then fallisci "raccolta in corso ma pid non trovato ($PIDFILE)"; fi
     kill -TERM "$pid"
-    echo "Fermata richiesta (pid $pid): attendo la fine (toglie la forzatura del paese e scrive il riepilogo)..."
+    echo "Fermata richiesta (pid $pid): attendo la fine (ripristina Bluetooth, power save e paese, scrive il riepilogo)..."
     local i
-    for i in $(seq 1 90); do
+    for i in $(seq 1 240); do
         in_corso "$LUCCHETTO" || { echo "Raccolta fermata."; exit 0; }
         sleep 1
     done
-    fallisci "la raccolta non si e' fermata entro 90 s (pid $pid)"
+    fallisci "la raccolta non si e' fermata entro 240 s (pid $pid)"
 }
 
 # ---------------------------------------------------------------------------------------------------------
@@ -216,6 +243,13 @@ PID_COLLETTORI=()
 PID_HTTP=""
 FORZATO=0
 PERSO_DAL=""
+IF_WIFI=wlan0     # interfaccia Wi-Fi del tablet (da statico/interfaccia.txt)
+BT_INIZIALE=""    # on | off | nd: stato del Bluetooth prima di toccare qualsiasi cosa ("" = non ancora letto)
+PS_INIZIALE=""    # on | off | nd: power save della scheda all'inizio
+STATO_RIPRISTINATO=0
+FASE_IN_CORSO=""  # fase di cui si stanno raccogliendo i dati (per scrivere meta.txt anche se si interrompe)
+F_INIZIO=0 F_FINE=0 F_PREVISTA=0 F_PERSO=0 # tempi della fase in corso (F_PERSO = secondi passati in ricollega)
+REF_EPOCH="" REF_UPTIME="" REF_TZ="" REF_ANNO="" REF_SCARTO=""
 NOTE=()
 motivo="errore imprevisto"
 finale=0
@@ -224,6 +258,7 @@ FASE_ATTUALE="-"
 
 say() { echo "[$(date +%T)] $*"; }
 nota() { NOTE+=("$*"); say "NOTA: $*"; }
+nota_una() { local n; for n in "${NOTE[@]:-}"; do [ "$n" = "$*" ] && return 0; done; nota "$*"; }
 dormi() { sleep "$1" & wait $!; } # interrompibile dal segnale di arresto
 ora() { date '+%F %T'; }
 fmt_d() { if [ "$1" -ge 60 ] && [ $(($1 % 60)) -eq 0 ]; then echo "$(($1 / 60)) min"; else echo "$1 s"; fi; }
@@ -371,6 +406,7 @@ ricollega() { # perso il collegamento: riprova; 0 = tornato, 1 = rinuncia
         if vivo; then
             t1=$(date +%s)
             annota_interruzione "RIPRESO il collegamento adb con $SERIALE dopo $((t1 - PERSO_DAL)) s"
+            F_PERSO=$((F_PERSO + t1 - PERSO_DAL))
             PERSO_DAL=""
             assicura_root || nota "dopo la ripresa adbd non e' root: dmesg e altre letture possono mancare"
             invia_script || nota "dopo la ripresa gli script non sono stati rimandati al tablet"
@@ -423,41 +459,77 @@ avvia_http() {
 }
 
 # --- misura di velocita' dal tablet ---
+# La misura parte sul tablet in background (setsid nohup) e scrive il risultato in un file; qui si legge il file a
+# intervalli. Se adb cade (il Wi-Fi che porta adb cade anche lui) si aspetta il ritorno con ricollega(), senza
+# consumare il tempo massimo della misura, e poi si rilegge il file. 0 = fatta (anche senza risultato),
+# 1 = collegamento perso per sempre.
 misura() { # $1 fase, $2 momento (inizio|fine), $3 sorgente (server|internet), $4 host, $5 porta, $6 percorso
-    local fase=$1 momento=$2 sorgente=$3 host=$4 porta=$5 perc=$6 out byte s e
+    local fase=$1 momento=$2 sorgente=$3 host=$4 porta=$5 perc=$6 out letto res byte s e nt="" ta tb limite
+    local rem=/data/local/tmp/raccogli-wifi-vel-$1-$2-$3.txt persa=0 avviata=0 tentativi=0
     say "Misura di velocita' ($sorgente, fase $fase, $momento): http://$host:$porta$perc"
-    out=$(adb_t 100 shell sh /data/local/tmp/raccogli-wifi-velocita.sh "$host" "$porta" "$perc" 60 2>&1 </dev/null | tr -d '\r' | grep '^MISURA' || true)
-    if [ -z "$out" ]; then
-        echo "$fase,$momento,$sorgente,0,0,0,nessuna risposta dal tablet" >>"$CART/velocita.csv"
+    while [ "$avviata" -eq 0 ]; do
+        if disp "rm -f $rem; setsid nohup sh /data/local/tmp/raccogli-wifi-velocita.sh $host $porta $perc 60 $rem </dev/null >/dev/null 2>&1 &" >/dev/null 2>&1; then
+            avviata=1
+        else
+            tentativi=$((tentativi + 1)); persa=1
+            [ "$tentativi" -le 3 ] || break
+            vivo || ricollega || return 1
+        fi
+    done
+    res=""
+    if [ "$avviata" -eq 1 ]; then
+        limite=$(($(date +%s) + 60 + 30))
+        while [ "$(date +%s)" -lt "$limite" ]; do
+            dormi 3
+            letto=$(adb_t 15 shell "cat $rem 2>/dev/null; echo FINE-LETTURA" </dev/null 2>/dev/null | tr -d '\r' || true)
+            if grep -q '^FINE-LETTURA' <<<"$letto"; then
+                res=$(grep '^MISURA' <<<"$letto" || true)
+                [ -z "$res" ] || break
+            else
+                # adb non risponde: si aspetta il ritorno senza consumare il tempo della misura
+                persa=1
+                ta=$(date +%s)
+                vivo || ricollega || return 1
+                tb=$(date +%s)
+                limite=$((limite + tb - ta))
+            fi
+        done
+        disp "rm -f $rem $rem.tmp" >/dev/null 2>&1 || true
+    fi
+    if [ -z "$res" ]; then
+        echo "$fase,$momento,$sorgente,0,0,0,nessuna risposta dal tablet$([ "$persa" -eq 1 ] && echo " (adb perso durante la misura)")" >>"$CART/velocita.csv"
         nota "misura $sorgente (fase $fase, $momento) senza risultato"
         return 0
     fi
-    byte=$(sed -n 's/.*byte=\([0-9]*\).*/\1/p' <<<"$out")
-    s=$(sed -n 's/.*inizio_ns=\([0-9]*\).*/\1/p' <<<"$out")
-    e=$(sed -n 's/.*fine_ns=\([0-9]*\).*/\1/p' <<<"$out")
-    awk -v f="$fase" -v m="$momento" -v so="$sorgente" -v b="${byte:-0}" -v s="${s:-0}" -v e="${e:-0}" -v att="$((MB * 1048576))" '
+    byte=$(sed -n 's/.*byte=\([0-9]*\).*/\1/p' <<<"$res")
+    s=$(sed -n 's/.*inizio_ns=\([0-9]*\).*/\1/p' <<<"$res")
+    e=$(sed -n 's/.*fine_ns=\([0-9]*\).*/\1/p' <<<"$res")
+    [ "$persa" -eq 0 ] || nt="adb perso durante la misura"
+    awk -v f="$fase" -v m="$momento" -v so="$sorgente" -v b="${byte:-0}" -v s="${s:-0}" -v e="${e:-0}" -v att="$((MB * 1048576))" -v nt0="$nt" '
         BEGIN {
             t = (e - s) / 1e9
             mb = (t > 0) ? b * 8 / t / 1e6 : 0
             nt = ""
             if (b < 1024) nt = "download fallito"
             else if (so == "server" && b < att * 0.9) nt = "incompleto"
+            if (nt0 != "") nt = (nt == "" ? nt0 : nt "; " nt0)
             printf "%s,%s,%s,%d,%.2f,%.2f,%s\n", f, m, so, b, t, mb, nt
         }' >>"$CART/velocita.csv"
     say "  -> $(tail -n 1 "$CART/velocita.csv")"
 }
 
-misura_fase() { # $1 fase, $2 momento
+misura_fase() { # $1 fase, $2 momento; 1 = collegamento perso per sempre
     if [ "${HTTP_OK:-0}" -eq 1 ]; then
-        misura "$1" "$2" server "$IP_SERVER" "$PORTA_HTTP" /prova.bin
+        misura "$1" "$2" server "$IP_SERVER" "$PORTA_HTTP" /prova.bin || return 1
     fi
     if [ "$URL_INTERNET" != nessuno ]; then
         if [[ $URL_INTERNET =~ ^http://([^/:]+)(:([0-9]+))?(/.*)?$ ]]; then
-            misura "$1" "$2" internet "${BASH_REMATCH[1]}" "${BASH_REMATCH[3]:-80}" "${BASH_REMATCH[4]:-/}"
+            misura "$1" "$2" internet "${BASH_REMATCH[1]}" "${BASH_REMATCH[3]:-80}" "${BASH_REMATCH[4]:-/}" || return 1
         elif [ "$2" = inizio ] && [ "$1" = A ]; then
             nota "URL internet non utilizzabile (solo http://...): misura da internet saltata"
         fi
     fi
+    return 0
 }
 
 # --- raccolte ---
@@ -502,6 +574,8 @@ analizza_blocco() { # $1 = file del blocco, $2 = fase, $3 = ora del server; stam
         sez == "bluetooth" && /^bluetooth_on=/ { bt = substr($0, 14) }
         sez == "bluetooth" && /ConnectionState:/ && btc == "" { btc = $2 }
         sez == "orologio" && /systemClockConfidence\(\)=/ { split($0, c, "="); clk = c[2] }
+        sez == "power-save" && /Power save:/ { ps = $3 }
+        sez == "primo-piano" && att == "" && /Resumed/ && match($0, /[A-Za-z0-9_.]+\/[A-Za-z0-9_.$]+/) { att = substr($0, RSTART, RLENGTH) }
         function v(x) { return (x == "" ? "-" : x) }
         END {
             pick = ""
@@ -512,8 +586,9 @@ analizza_blocco() { # $1 = file del blocco, $2 = fase, $3 = ora del server; stam
                 val = (pick ~ /IS_VALIDATED/ || pick ~ /[ &:\[]VALIDATED/) ? 1 : 0
                 nm = (pick ~ /IS_UNMETERED/ || pick ~ /NOT_METERED/) ? 1 : 0
             }
-            printf "%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n", ora, fase, v(col), v(fr), v(sg), v(tx), v(rx), \
-                v(pc), v(pr), rete, val, nm, v(ptx["g"]), v(prx["g"]), v(pms["g"]), v(ptx["i"]), v(prx["i"]), v(pms["i"]), v(bt), v(btc), v(clk)
+            printf "%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n", ora, fase, v(col), v(fr), v(sg), v(tx), v(rx), \
+                v(pc), v(pr), rete, val, nm, v(ptx["g"]), v(prx["g"]), v(pms["g"]), v(ptx["i"]), v(prx["i"]), v(pms["i"]), v(bt), v(btc), v(clk), \
+                v(ps), v(att)
         }' "$1"
 }
 
@@ -612,33 +687,214 @@ ferma_collettori() {
     PID_COLLETTORI=()
 }
 
-applica_paese() { # fase B: forza il paese e verifica
-    local prima dopo
+applica_paese() { # $1 = fase; forza il paese ($PAESE, solo con --paese) e verifica
+    local fase=$1 prima dopo d=$CART/fase-$1
     prima=$(disp 'cmd wifi get-country-code' 2>&1 | tr -d '\r' | tail -n 1 || true)
-    disp "cmd wifi force-country-code enabled $PAESE" >"$CART/fase-B/paese-forzato.txt" 2>&1 || true
+    disp "cmd wifi force-country-code enabled $PAESE" >>"$d/paese-forzato.txt" 2>&1 || true
     FORZATO=1
     dormi 3
     dopo=$(disp 'cmd wifi get-country-code' 2>&1 | tr -d '\r' | tail -n 1 || true)
-    { echo "prima: $prima"; echo "dopo force-country-code enabled $PAESE: $dopo"; } >>"$CART/fase-B/paese-forzato.txt"
-    say "Paese forzato: prima \"$prima\", dopo \"$dopo\""
+    { echo "prima: $prima"; echo "dopo force-country-code enabled $PAESE: $dopo"; } >>"$d/paese-forzato.txt"
+    say "Paese forzato (fase $fase): prima \"$prima\", dopo \"$dopo\""
     case $dopo in
-        *"= $PAESE"*) echo "ok" >"$CART/fase-B/paese-verifica.txt" ;;
-        *) echo "NO" >"$CART/fase-B/paese-verifica.txt"; nota "paese $PAESE forzato ma la verifica dice: $dopo" ;;
+        *"= $PAESE"*) echo "ok" >"$d/paese-verifica.txt" ;;
+        *) echo "NO" >"$d/paese-verifica.txt"; nota "paese $PAESE forzato (fase $fase) ma la verifica dice: $dopo" ;;
     esac
     # se il Wi-Fi si e' scollegato per questo, e' un dato: l'istantanea seguente lo mostra
 }
 
-fase() { # $1 = A|B, $2 = durata in secondi
-    local nome=$1 durata=$2 f fine t0 resto
+# --- Bluetooth e power save: lettura, impostazione verificata, ripristino ---
+leggi_bt() { # stampa on | off | nd (settings get global bluetooth_on)
+    local v
+    v=$(disp 'settings get global bluetooth_on' 2>/dev/null | tr -d '\r' | tail -n 1 || true)
+    case $v in 1) echo on ;; 0) echo off ;; *) echo nd ;; esac
+}
+
+dettaglio_bt() { # stato dell'adattatore secondo dumpsys (solo per i messaggi)
+    disp "dumpsys bluetooth_manager 2>&1 | grep -m1 -E '^ *State:'" 2>/dev/null | tr -d '\r' | sed 's/^ *//' | head -n 1 || true
+}
+
+imposta_bt() { # $1 = on | off; 0 = fatto e verificato (o niente da fare), 1 = non riuscito
+    local voluto=$1 att i cmd
+    case $voluto in on | off) ;; *) return 0 ;; esac
+    att=$(leggi_bt)
+    [ "$att" != "$voluto" ] || return 0
+    if [ "$att" = nd ]; then
+        nota_una "Bluetooth: stato non leggibile (settings get global bluetooth_on): non lo tocco"
+        return 1
+    fi
+    [ "$voluto" = on ] && cmd=enable || cmd=disable
+    disp "cmd bluetooth_manager $cmd 2>&1" >>"$CART/bluetooth-comandi.txt" 2>&1 || true
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        dormi 2
+        att=$(leggi_bt)
+        [ "$att" != "$voluto" ] || break
+    done
+    if [ "$att" = "$voluto" ]; then
+        say "Bluetooth: $cmd eseguito, ora $att ($(dettaglio_bt))"
+        return 0
+    fi
+    nota "Bluetooth: \"cmd bluetooth_manager $cmd\" non ha prodotto lo stato $voluto (bluetooth_on=$att; adattatore: $(dettaglio_bt))"
+    return 1
+}
+
+leggi_ps() { # stampa on | off | nd (iw dev <if> get power_save)
+    local v
+    v=$(disp "iw dev $IF_WIFI get power_save 2>&1" 2>/dev/null | tr -d '\r' || true)
+    case $v in
+        *"Power save: on"*) echo on ;;
+        *"Power save: off"*) echo off ;;
+        *) echo nd ;;
+    esac
+}
+
+imposta_ps() { # $1 = on | off; 0 = fatto e verificato (o niente da fare), 1 = non riuscito
+    local voluto=$1 att i
+    case $voluto in on | off) ;; *) return 0 ;; esac
+    att=$(leggi_ps)
+    [ "$att" != "$voluto" ] || return 0
+    if [ "$att" = nd ]; then
+        nota_una "power save: \"iw dev $IF_WIFI get power_save\" non risponde (nessuna scheda Wi-Fi o iw assente): non lo tocco"
+        return 1
+    fi
+    disp "iw dev $IF_WIFI set power_save $voluto 2>&1" >>"$CART/power-save-comandi.txt" 2>&1 || true
+    for i in 1 2 3; do
+        dormi 1
+        att=$(leggi_ps)
+        [ "$att" != "$voluto" ] || break
+    done
+    if [ "$att" = "$voluto" ]; then
+        say "Power save della scheda: ora $att"
+        return 0
+    fi
+    nota "power save: \"iw dev $IF_WIFI set power_save $voluto\" non ha prodotto lo stato voluto (letto: $att)"
+    return 1
+}
+
+leggi_stato_iniziale() { # dopo la raccolta statica: Bluetooth e power save come sono prima di toccare qualcosa
+    IF_WIFI=$(head -n 1 "$CART/statico/interfaccia.txt" 2>/dev/null | tr -d '[:space:]' || true)
+    [ -n "$IF_WIFI" ] || IF_WIFI=wlan0
+    BT_INIZIALE=$(leggi_bt)
+    PS_INIZIALE=$(leggi_ps)
+    { echo "bluetooth=$BT_INIZIALE"; echo "power_save=$PS_INIZIALE"; echo "interfaccia=$IF_WIFI"; } >"$CART/stato-iniziale.txt"
+    say "Stato iniziale: Bluetooth $BT_INIZIALE, power save ($IF_WIFI) $PS_INIZIALE"
+    [ "$BT_INIZIALE" != nd ] || nota "Bluetooth: stato iniziale non leggibile: le fasi B e C non possono tornare allo stato di partenza"
+    [ "$PS_INIZIALE" != nd ] || nota_una "power save: \"iw dev $IF_WIFI get power_save\" non risponde (nessuna scheda Wi-Fi o iw assente): non lo tocco"
+}
+
+prepara_stato_fase() { # $1 = A|B|C: porta Bluetooth e power save allo stato della fase (verificato)
+    local fase=$1 bt ps esito_bt=0 esito_ps=0
+    case $fase in
+        A) bt=$BT_INIZIALE; ps=$PS_INIZIALE ;;
+        B) bt=off;          ps=$PS_INIZIALE ;;
+        C) bt=$BT_INIZIALE; ps=off ;;
+    esac
+    imposta_bt "$bt" || esito_bt=1
+    imposta_ps "$ps" || esito_ps=1
+    {
+        echo "bluetooth_voluto=$bt bluetooth_effettivo=$(leggi_bt) ($(dettaglio_bt)) esito=$([ $esito_bt -eq 0 ] && echo ok || echo NO)"
+        echo "power_save_voluto=$ps power_save_effettivo=$(leggi_ps) esito=$([ $esito_ps -eq 0 ] && echo ok || echo NO)"
+    } >"$CART/fase-$fase/stato-applicato.txt"
+    dormi 5 # l'assestamento: la scheda e il Bluetooth hanno bisogno di qualche secondo
+}
+
+ripristina_stato() { # riporta Bluetooth, power save e paese allo stato iniziale; se il tablet non c'e' lo annota
+    local t ok=0 bt ps
+    [ -n "$SERIALE" ] || return 0
+    if [ -z "$BT_INIZIALE$PS_INIZIALE" ] && [ "$FORZATO" -eq 0 ]; then return 0; fi # non si e' toccato nulla
+    for t in 1 2 3; do
+        if ! vivo; then
+            adb 10 disconnect "$SERIALE" >/dev/null 2>&1 || true
+            adb 15 connect "$SERIALE" >/dev/null 2>&1 || true
+            vivo || { dormi 3; continue; }
+        fi
+        assicura_root || true
+        ok=1
+        break
+    done
+    if [ "$ok" -eq 0 ]; then
+        nota "tablet NON raggiungibile alla fine: stato iniziale NON ripristinato (Bluetooth iniziale $BT_INIZIALE, power save iniziale $PS_INIZIALE$([ "$FORZATO" -eq 1 ] && echo "; forzatura del paese forse ancora attiva")); un riavvio della live riporta tutto com'era"
+        return 0
+    fi
+    if [ "$FORZATO" -eq 1 ]; then
+        if disp 'cmd wifi force-country-code disabled' >/dev/null 2>&1; then
+            FORZATO=0
+            say "Forzatura del paese tolta (force-country-code disabled)"
+        else
+            nota "NON sono riuscito a togliere la forzatura del paese (la live riparte comunque da capo)"
+        fi
+    fi
+    if [ -n "$BT_INIZIALE" ] && [ "$BT_INIZIALE" != nd ]; then
+        imposta_bt "$BT_INIZIALE" || nota "Bluetooth NON ripristinato allo stato iniziale ($BT_INIZIALE)"
+    fi
+    if [ -n "$PS_INIZIALE" ] && [ "$PS_INIZIALE" != nd ]; then
+        imposta_ps "$PS_INIZIALE" || nota "power save NON ripristinato allo stato iniziale ($PS_INIZIALE)"
+    fi
+    bt=$(leggi_bt); ps=$(leggi_ps)
+    echo "bluetooth=$bt" >"$CART/stato-finale.txt"
+    echo "power_save=$ps" >>"$CART/stato-finale.txt"
+    STATO_RIPRISTINATO=1
+    say "Stato alla fine: Bluetooth $bt (iniziale $BT_INIZIALE), power save $ps (iniziale $PS_INIZIALE)"
+}
+
+# --- riferimenti di tempo e meta della fase (servono al riepilogo per convertire gli orari) ---
+riferimento_tempo() { # legge dal tablet epoch, uptime, fuso, anno e calcola lo scarto fra l'orologio del tablet e quello del server
+    local t0 t1 r e u z y sg hh mm
+    REF_EPOCH=""; REF_UPTIME=""; REF_TZ=""; REF_ANNO=""; REF_SCARTO=""
+    t0=$(date +%s)
+    r=$(disp 'echo $(date +%s) $(cut -d" " -f1 /proc/uptime) $(date +%z) $(date +%Y)' 2>/dev/null | tr -d '\r' | tail -n 1 || true)
+    t1=$(date +%s)
+    read -r e u z y <<<"$r" || true
+    if [[ ${e:-} =~ ^[0-9]+$ && ${u:-} =~ ^[0-9]+(\.[0-9]+)?$ && ${z:-} =~ ^[+-][0-9]{4}$ && ${y:-} =~ ^[0-9]{4}$ ]]; then
+        sg=1; [ "${z:0:1}" = "-" ] && sg=-1
+        hh=$((10#${z:1:2})); mm=$((10#${z:3:2}))
+        REF_EPOCH=$e; REF_UPTIME=${u%.*}; REF_TZ=$((sg * (hh * 3600 + mm * 60))); REF_ANNO=$y
+        REF_SCARTO=$((e - (t0 + t1) / 2))
+    else
+        nota "fase $FASE_IN_CORSO: riferimenti di tempo del tablet non letti (\"$r\"): gli orari di dmesg e logcat non saranno convertiti"
+    fi
+}
+
+scrivi_meta() { # meta.txt della fase in corso (riscritto all'inizio, alla fine e dalla chiusura)
+    [ -n "$FASE_IN_CORSO" ] || return 0
+    local perso=$F_PERSO fine=$F_FINE
+    [ -z "$PERSO_DAL" ] || perso=$((perso + $(date +%s) - PERSO_DAL))
+    [ "$fine" -gt 0 ] || fine=$(date +%s)
+    {
+        echo "fase=$FASE_IN_CORSO"
+        echo "prevista=$F_PREVISTA"
+        echo "inizio=$F_INIZIO"
+        echo "fine=$fine"
+        echo "perso=$perso"
+        echo "intervallo=$INTERVALLO"
+        echo "ref_epoch=$REF_EPOCH"
+        echo "ref_uptime=$REF_UPTIME"
+        echo "tz=$REF_TZ"
+        echo "anno=$REF_ANNO"
+        echo "scarto=$REF_SCARTO"
+        echo "paese_forzato=${PAESE:-no}"
+    } >"$CART/fase-$FASE_IN_CORSO/meta.txt"
+}
+
+fase() { # $1 = A|B|C, $2 = durata in secondi
+    local nome=$1 durata=$2 f fine t0 resto perso
     [ "$durata" -gt 0 ] || { say "Fase $nome saltata (durata 0)"; return 0; }
     FASE_ATTUALE=$nome
+    FASE_IN_CORSO=$nome
+    F_INIZIO=$(date +%s); F_FINE=0; F_PREVISTA=$durata; F_PERSO=0
     f=$CART/fase-$nome
     mkdir -p "$f"
     say "=== Fase $nome: $(fmt_d "$durata") ==="
     avvia_collettori "$f"
-    [ "$nome" = B ] && applica_paese
-    misura_fase "$nome" inizio
-    fine=$(($(date +%s) + durata))
+    riferimento_tempo
+    scrivi_meta
+    prepara_stato_fase "$nome"
+    [ -z "$PAESE" ] || applica_paese "$nome"
+    misura_fase "$nome" inizio || { ferma_collettori; return 1; }
+    F_INIZIO=$(date +%s)
+    F_PERSO=0 # l'adb perso durante la misura iniziale non consuma la fase (la fase parte dopo la misura)
+    scrivi_meta
+    fine=$((F_INIZIO + durata))
     while [ "$(date +%s)" -lt "$fine" ]; do
         t0=$(date +%s)
         istantanea "$f" || { ferma_collettori; return 1; }
@@ -647,17 +903,30 @@ fase() { # $1 = A|B, $2 = durata in secondi
         if [ "$(($(date +%s) + resto))" -lt "$fine" ]; then dormi "$resto"; else break; fi
     done
     istantanea "$f" || { ferma_collettori; return 1; }
-    misura_fase "$nome" fine
+    F_FINE=$(date +%s)
+    scrivi_meta
+    perso=$F_PERSO
+    FASE_IN_CORSO="" # meta.txt e' completo: la misura finale non fa parte della fase
+    misura_fase "$nome" fine || { ferma_collettori; return 1; }
     ferma_collettori
     rm -f "$f/.blocco" "$f/.blocco.grezzo"
-    say "=== Fase $nome finita ($(wc -l <"$f/istantanee.txt") righe di istantanee, $(wc -l <"$f/logcat.txt") di logcat) ==="
+    say "=== Fase $nome finita ($(wc -l <"$f/istantanee.txt") righe di istantanee, $(wc -l <"$f/logcat.txt") di logcat; adb perso per $perso s) ==="
+    if [ "$perso" -gt $((durata / 5)) ]; then
+        nota "fase $nome: adb perso per $perso s su $(fmt_d "$durata") previsti: dati incompleti (vedere il tempo utile nel riepilogo)"
+    fi
 }
 
 # --- riepilogo ---
-riepilogo_fase() { # $1 = A|B
-    local fase=$1 f=$CART/fase-$1 nd nv dis
-    [ -d "$f" ] || { echo "Fase $fase: non eseguita"; echo; return 0; }
-    echo "FASE $fase$([ "$fase" = B ] && echo " (paese forzato: $PAESE)")"
+riepilogo_fase() { # $1 = A|B|C
+    local fase=$1 f=$CART/fase-$1 nd nv dis desc
+    [ -d "$f" ] || { echo "FASE $fase: non eseguita"; echo; return 0; }
+    case $fase in
+        A) desc="com'e' (Bluetooth e power save come all'inizio)" ;;
+        B) desc="Bluetooth spento" ;;
+        C) desc="Bluetooth come all'inizio, power save della scheda spento" ;;
+    esac
+    echo "FASE $fase: $desc$([ -z "$PAESE" ] || echo "; paese forzato $PAESE")"
+    python3 -I "$CART/analizza-fase.py" fase "$CART" "$fase" || echo "  (analisi dettagliata non riuscita: vedere $CART/analizza-fase.py)"
     awk -F, -v f="$fase" '
         function st(x, k) { if (x == "-" || x == "") return; n[k]++; s[k] += x; if (!(k in mn) || x + 0 < mn[k]) mn[k] = x + 0; if (!(k in mx) || x + 0 > mx[k]) mx[k] = x + 0 }
         function canale(fr) {
@@ -746,9 +1015,13 @@ genera_riepilogo() {
         echo "  adbd root: $([ "${ROOT:-0}" -eq 1 ] && echo si || echo no)"
         echo "  interfaccia Wi-Fi: $(head -n 1 "$s/interfaccia.txt" 2>/dev/null || echo non rilevata)"
         echo
-        echo "POWER SAVE DELLA SCHEDA (iw dev <if> get power_save)"
-        echo "  $(head -n 1 "$s/power-save.txt" 2>/dev/null || true)"
-        echo "  alla fine: $(head -n 1 "$CART/power-save-fine.txt" 2>/dev/null || echo non letto)"
+        echo "STATO INIZIALE E RIPRISTINO (Bluetooth, power save della scheda: iw dev <if> get power_save)"
+        echo "  all'inizio: Bluetooth ${BT_INIZIALE:-non letto}, power save ${PS_INIZIALE:-non letto} ($(head -n 1 "$s/power-save.txt" 2>/dev/null || true))"
+        if [ -s "$CART/stato-finale.txt" ]; then
+            echo "  alla fine: $(tr '\n' ' ' <"$CART/stato-finale.txt") -> $([ "$STATO_RIPRISTINATO" -eq 1 ] && echo "ripristinato come all'inizio (verificare le NOTE in fondo se qualcosa non e' tornato)" || echo "NON ripristinato")"
+        else
+            echo "  alla fine: stato non letto (tablet non raggiunto o raccolta fermata prima delle fasi); vedere le NOTE"
+        fi
         echo "PARAMETRI DEI MODULI (power/coex/uapsd/swcrypto/disable)"
         grep -iE 'power|coex|uapsd|swcrypto|disable' "$s/moduli.txt" 2>/dev/null | sed 's/^/  /' || echo "  non disponibili"
         echo "RETI SALVATE (a consumo)"
@@ -757,12 +1030,21 @@ genera_riepilogo() {
         echo
         riepilogo_fase A
         riepilogo_fase B
-        if [ -f "$CART/fase-B/paese-forzato.txt" ]; then
-            echo "FORZATURA DEL PAESE (fase B)"
-            sed 's/^/  /' "$CART/fase-B/paese-forzato.txt"
-            echo "  verifica: $(cat "$CART/fase-B/paese-verifica.txt" 2>/dev/null || echo non fatta); forzatura tolta alla fine: $([ "$FORZATO" -eq 0 ] && echo si || echo NO)"
+        riepilogo_fase C
+        if [ -n "$PAESE" ]; then
+            echo "FORZATURA DEL PAESE ($PAESE, opzione --paese)"
+            for n in A B C; do
+                [ -f "$CART/fase-$n/paese-forzato.txt" ] || continue
+                echo "  fase $n:"
+                sed 's/^/    /' "$CART/fase-$n/paese-forzato.txt"
+                echo "    verifica: $(cat "$CART/fase-$n/paese-verifica.txt" 2>/dev/null || echo non fatta)"
+            done
+            echo "  forzatura tolta alla fine: $([ "$FORZATO" -eq 0 ] && echo si || echo NO)"
             echo
         fi
+        echo "CONFRONTO FRA LE FASI"
+        python3 -I "$CART/analizza-fase.py" tabella "$CART" A B C || echo "  (tabella non riuscita)"
+        echo
         echo "INTERRUZIONI DEL COLLEGAMENTO ADB (possono coincidere con le cadute del Wi-Fi)"
         if [ -s "$CART/interruzioni.txt" ]; then sed 's/^/  /' "$CART/interruzioni.txt"; else echo "  nessuna"; fi
         echo
@@ -777,7 +1059,7 @@ genera_riepilogo() {
 
 # --- chiusura (sempre eseguita, anche per --ferma / errore) ---
 chiusura() {
-    local rc=$1 esito ifn
+    local rc=$1 esito
     trap - EXIT
     # Il segnale di arresto puo' arrivare mentre un comando ha stdout rediretto (es. istantanea): bash esegue il
     # trap con quella redirezione ancora attiva e le righe finali finirebbero nel file sbagliato. Si riapre il registro.
@@ -785,17 +1067,10 @@ chiusura() {
     if [ "$fermato" -eq 1 ] && [ "$finale" -eq 0 ]; then motivo="fermata con --ferma o segnale di arresto"; fi
     ferma_collettori
     [ -z "$PID_HTTP" ] || kill "$PID_HTTP" 2>/dev/null || true
-    if [ "$FORZATO" -eq 1 ] && [ -n "$SERIALE" ]; then
-        if disp 'cmd wifi force-country-code disabled' >/dev/null 2>&1; then
-            FORZATO=0
-            say "Forzatura del paese tolta (force-country-code disabled)"
-        else
-            nota "NON sono riuscito a togliere la forzatura del paese (la live riparte comunque da capo)"
-        fi
-    fi
+    scrivi_meta || true # fase interrotta: meta.txt con la fine di adesso
+    ripristina_stato || true
     if [ -n "$SERIALE" ]; then
-        ifn=$(head -n 1 "$CART/statico/interfaccia.txt" 2>/dev/null || true)
-        disp "iw dev ${ifn:-wlan0} get power_save 2>&1; rm -f /data/local/tmp/raccogli-wifi-*.sh" \
+        disp "iw dev $IF_WIFI get power_save 2>&1; rm -f /data/local/tmp/raccogli-wifi-*.sh /data/local/tmp/raccogli-wifi-vel-*" \
             >"$CART/power-save-fine.txt" 2>/dev/null || true
         [ "$GIA_COLLEGATO" -eq 1 ] || adb 10 disconnect "$SERIALE" >/dev/null 2>&1 || true
     fi
@@ -849,6 +1124,8 @@ rm -f "$P.r" "$P.i"
 echo "@@bluetooth"
 echo "bluetooth_on=$(settings get global bluetooth_on 2>&1)"
 timeout 8 dumpsys bluetooth_manager 2>&1 | grep -iE 'State:|ConnectionState|Discovering|Bonded|connected' | head -n 20
+echo "@@power-save"; timeout 5 iw dev "$IF" get power_save 2>&1
+echo "@@primo-piano"; timeout 10 dumpsys activity activities 2>&1 | grep -E 'topResumedActivity|ResumedActivity' | head -n 2
 echo "@@orologio"
 echo "auto_time=$(settings get global auto_time 2>&1)"
 echo "timezone=$(getprop persist.sys.timezone)"
@@ -891,22 +1168,400 @@ echo "@@fine"
 exit 0
 EOF
     cat >"$d/raccogli-wifi-velocita.sh" <<'EOF'
-# raccogli-wifi: misura di velocita' con nc (non ci sono curl ne' wget). uso: raccogli-wifi-velocita.sh HOST PORTA PERCORSO SECONDI
+# raccogli-wifi: misura di velocita' con nc (non ci sono curl ne' wget).
+# uso: raccogli-wifi-velocita.sh HOST PORTA PERCORSO SECONDI FILE-RISULTATO
+# Parte in background sul tablet (lo lancia raccogli-wifi.sh con setsid nohup) e scrive la riga "MISURA ..." in
+# FILE-RISULTATO (prima in .tmp, poi mv: chi legge non vede mai un file a meta'), cosi' il risultato non dipende
+# dalla sessione adb (che cade con il Wi-Fi). Se la connessione si interrompe nc finisce e i byte arrivati
+# fino a li' sono comunque contati.
 # La richiesta HTTP/1.0 e' scritta a mano. Lo standard input di nc resta aperto (sleep) finche' la risposta non e'
 # arrivata: con la chiusura immediata della scrittura alcuni server (CDN) rispondono 400 o niente. Il tempo si
 # prende appena nc ha finito (il sleep viene poi fermato).
-H=$1; P=$2; U=$3; T=$4
+H=$1; P=$2; U=$3; T=$4; OUT=$5
 R=/data/local/tmp/raccogli-wifi-vel.$$
 s=$(date +%s%N)
 ( printf 'GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: raccogli-wifi\r\nConnection: close\r\n\r\n' "$U" "$H"; sleep "$T" & echo $! > "$R.pid"; wait ) | {
     n=$(timeout "$T" nc "$H" "$P" 2>/dev/null | wc -c)
     e=$(date +%s%N)
-    echo "MISURA byte=$(echo $n) inizio_ns=$s fine_ns=$e"
+    echo "MISURA byte=$(echo $n) inizio_ns=$s fine_ns=$e" > "$OUT.tmp"
+    mv "$OUT.tmp" "$OUT"
     kill $(cat "$R.pid" 2>/dev/null) 2>/dev/null
 }
 rm -f "$R.pid"
 exit 0
 EOF
+}
+
+scrivi_analisi() { # l'analisi delle fasi per il riepilogo (python3, sul server): analizza-fase.py nella cartella dei dati
+    cat >"$CART/analizza-fase.py" <<'PYEOF'
+# raccogli-wifi: analisi di una fase (scritta da raccogli-wifi.sh nella cartella dei dati).
+# uso: python3 -I analizza-fase.py fase <cartella dei dati> <A|B|C>     -> righe di dettaglio per il riepilogo
+#      python3 -I analizza-fase.py tabella <cartella dei dati> A B C    -> tabella di confronto, una riga per fase
+# Orari: il dmesg ha secondi dall'avvio del tablet, il logcat l'ora locale del tablet (senza anno), le istantanee
+# l'epoch del server. Tutto si porta sull'orologio del server con i riferimenti di meta.txt, presi dal tablet
+# all'inizio della fase: epoch e uptime del tablet nello stesso istante, fuso e anno del tablet, scarto fra
+# l'orologio del tablet e quello del server. dmesg: epoch = secondi + (ref_epoch - ref_uptime) - scarto;
+# logcat: epoch = ora locale - fuso - scarto. (Il dmesg non conta il tempo passato in sospensione: se il tablet
+# dorme durante la fase gli orari del dmesg possono essere in ritardo.)
+import calendar
+import collections
+import csv
+import os
+import re
+import sys
+import time
+
+RAFFICA_S = 5      # righe di "missed beacons" a meno di 5 s l'una dall'altra = una raffica
+PRECEDE_S = 15     # una raffica "precede" una caduta se finisce fino a 15 s prima
+
+
+def leggi_meta(d):
+    m = {}
+    try:
+        with open(os.path.join(d, "meta.txt")) as f:
+            for r in f:
+                if "=" in r:
+                    k, v = r.rstrip("\n").split("=", 1)
+                    m[k] = v
+    except OSError:
+        pass
+    return m
+
+
+def num(m, k, default=None):
+    try:
+        return int(m.get(k, ""))
+    except ValueError:
+        return default
+
+
+def hms(e):
+    return time.strftime("%H:%M:%S", time.localtime(e))
+
+
+def dur(s):
+    s = int(round(s))
+    if s >= 60:
+        return "%d min %02d s" % (s // 60, s % 60)
+    return "%d s" % s
+
+
+def leggi_righe(path):
+    try:
+        with open(path, errors="replace") as f:
+            return f.read().splitlines()
+    except OSError:
+        return []
+
+
+def serie_fase(cart, f):
+    righe = []
+    try:
+        with open(os.path.join(cart, "serie.csv"), newline="") as fh:
+            for r in csv.DictReader(fh):
+                if r.get("fase") == f:
+                    righe.append(r)
+    except OSError:
+        pass
+    return righe
+
+
+def velocita_fase(cart, f):
+    out = []
+    try:
+        with open(os.path.join(cart, "velocita.csv"), newline="") as fh:
+            for r in csv.DictReader(fh):
+                if r.get("fase") == f:
+                    out.append(r)
+    except OSError:
+        pass
+    return out
+
+
+def analizza(cart, f):
+    d = os.path.join(cart, "fase-" + f)
+    if not os.path.isdir(d):
+        return None
+    meta = leggi_meta(d)
+    r = {"f": f, "meta": meta}
+    intervallo = num(meta, "intervallo", 5)
+    soglia = max(30, 3 * intervallo + 30)
+    r["prevista"] = num(meta, "prevista", 0)
+    r["inizio"] = num(meta, "inizio")
+    r["fine"] = num(meta, "fine")
+    r["perso"] = num(meta, "perso", 0)
+
+    # --- istantanee: tempo utile, power save, attivita' in primo piano ---
+    righe = serie_fase(cart, f)
+    ore = []
+    for x in righe:
+        try:
+            ore.append(int(x["ora"]))
+        except (ValueError, KeyError):
+            ore.append(None)
+    r["n_ist"] = len(righe)
+    coperto = 0
+    buchi = []
+    fg_wifi = fg_imp = 0
+    attivita = collections.Counter()
+    ps = collections.Counter()
+    bt = collections.Counter()
+    for i, x in enumerate(righe):
+        if ore[i] is None:
+            continue
+        gap = intervallo
+        if i + 1 < len(righe) and ore[i + 1] is not None:
+            gap = ore[i + 1] - ore[i]
+        if gap <= soglia:
+            coperto += gap
+        else:
+            buchi.append(gap)
+            gap = intervallo
+        att = x.get("attivita", "-") or "-"
+        attivita[att] += 1
+        ps[x.get("power_save", "-") or "-"] += 1
+        bt[x.get("bt_on", "-") or "-"] += 1
+        if att.startswith("com.android.settings/"):
+            fg_imp += gap
+            if re.search(r"wifi", att.split("/", 1)[1], re.I):
+                fg_wifi += gap
+    r.update(coperto=coperto, buchi=buchi, fg_wifi=fg_wifi, fg_imp=fg_imp, attivita=attivita, ps=ps, bt=bt)
+
+    # --- ping e velocita' ---
+    def ping(txk, rxk, msk):
+        tx = rx = 0
+        ms = []
+        for x in righe:
+            try:
+                t = int(x[txk]); q = int(x[rxk])
+            except (ValueError, KeyError):
+                continue
+            tx += t; rx += q
+            try:
+                ms.append(float(x[msk]))
+            except (ValueError, KeyError):
+                pass
+        return (tx, rx, (sum(ms) / len(ms)) if ms else None)
+    r["ping_router"] = ping("router_tx", "router_rx", "router_ms")
+    r["ping_inet"] = ping("inet_tx", "inet_rx", "inet_ms")
+    vel = velocita_fase(cart, f)
+    r["vel"] = vel
+    for so in ("server", "internet"):
+        v = []
+        for x in vel:
+            try:
+                if x["sorgente"] == so and not x.get("nota") and float(x["mbit_s"]) > 0:
+                    v.append(float(x["mbit_s"]))
+            except (ValueError, KeyError):
+                pass
+        r["vel_" + so] = (sum(v) / len(v)) if v else None
+
+    # --- logcat: scansioni, cadute ---
+    anno = num(meta, "anno")
+    tz = num(meta, "tz")
+    scarto = num(meta, "scarto")
+    conv_ok = anno is not None and tz is not None and scarto is not None
+    r["conv_ok"] = conv_ok
+    scan_req = scan_ok = scan_ko = picker = 0
+    errori = collections.Counter()
+    cadute = []
+    connesso = True
+    ultimo_t = None
+    n_disc = n_lost = 0
+    for riga in leggi_righe(os.path.join(d, "logcat.txt")):
+        m = re.match(r"^(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)\.(\d+)", riga)
+        if not m:
+            continue
+        t = None
+        if conv_ok:
+            mo, g, h, mi, s, ms = (int(m.group(i)) for i in range(1, 7))
+            t = calendar.timegm((anno, mo, g, h, mi, s)) + ms / 1000.0 - tz - scarto
+        else:
+            # senza riferimenti si ordina comunque: secondi dall'inizio del giorno (solo per le durate)
+            t = int(m.group(3)) * 3600 + int(m.group(4)) * 60 + int(m.group(5)) + int(m.group(6)) / 1000.0
+        ultimo_t = t
+        if "nl80211: scan request" in riga:
+            scan_req += 1
+        if "Scan requested (ret=0)" in riga:
+            scan_ok += 1
+        if "Scan trigger failed" in riga:
+            scan_ko += 1
+            mm = re.search(r"ret=(-?\d+)", riga)
+            errori[mm.group(1) if mm else "?"] += 1
+        if "WifiPickerTracker" in riga and "Issuing scan request" in riga:
+            picker += 1
+        e_disc = "CTRL-EVENT-DISCONNECTED" in riga
+        e_lost = re.search(r"Connection to AP\b.*\blost", riga) is not None
+        n_disc += e_disc
+        n_lost += e_lost
+        if (e_disc or e_lost) and connesso:
+            mm = re.search(r"reason=(\d+)( locally_generated=(\d))?", riga)
+            cadute.append({"t": t, "reason": mm.group(1) if mm else "?", "loc": mm.group(3) if mm and mm.group(3) else "?", "fine": None})
+            connesso = False
+        elif (e_disc or e_lost) and cadute and cadute[-1]["fine"] is None and not cadute[-1].get("reason_ok") and e_disc:
+            mm = re.search(r"reason=(\d+)( locally_generated=(\d))?", riga)
+            if mm and cadute[-1]["reason"] == "?":
+                cadute[-1]["reason"] = mm.group(1)
+                cadute[-1]["loc"] = mm.group(3) or "?"
+        if "CTRL-EVENT-CONNECTED" in riga and not connesso:
+            connesso = True
+            if cadute and cadute[-1]["fine"] is None:
+                cadute[-1]["fine"] = t
+    r.update(scan_req=scan_req, scan_ok=scan_ok, scan_ko=scan_ko, scan_err=errori, picker=picker,
+             cadute=cadute, n_disc=n_disc, n_lost=n_lost, ultimo_t=ultimo_t)
+
+    # --- dmesg: raffiche di missed beacons ---
+    ref_e = num(meta, "ref_epoch")
+    ref_u = num(meta, "ref_uptime")
+    dm_ok = ref_e is not None and ref_u is not None and scarto is not None
+    r["dm_ok"] = dm_ok
+    tempi = []
+    for riga in leggi_righe(os.path.join(d, "dmesg.txt")):
+        m = re.match(r"^\[ *(\d+\.\d+)\]", riga)
+        if not m or not re.search(r"missed[ _]beacons", riga, re.I):
+            continue
+        x = float(m.group(1))
+        tempi.append(x + (ref_e - ref_u) - scarto if dm_ok else x)
+    raffiche = []
+    for t in sorted(tempi):
+        if raffiche and t - raffiche[-1]["fine"] <= RAFFICA_S:
+            raffiche[-1]["fine"] = t
+            raffiche[-1]["righe"] += 1
+        else:
+            raffiche.append({"inizio": t, "fine": t, "righe": 1})
+    r["raffiche"] = raffiche
+    r["righe_beacon"] = len(tempi)
+    for c in cadute:
+        c["prima"] = None
+        if conv_ok and dm_ok:
+            for b in raffiche:
+                if b["inizio"] <= c["t"] and 0 <= c["t"] - b["fine"] <= PRECEDE_S:
+                    c["prima"] = c["t"] - b["fine"]
+    return r
+
+
+def perc(a, b):
+    return "%.1f%%" % (a * 100.0 / b) if b else "-"
+
+
+def sezione(r):
+    f = r["f"]
+    o = []
+    p = o.append
+    inizio, fine = r["inizio"], r["fine"]
+    eff = (fine - inizio) if inizio and fine else 0
+    utile = min(r["coperto"], eff) if eff else r["coperto"]
+    p("  tempo: previsti %s; effettivi %s (dalle %s alle %s); tempo UTILE con dati %s%s" % (
+        dur(r["prevista"]), dur(eff), hms(inizio) if inizio else "?", hms(fine) if fine else "?", dur(utile),
+        (" = %s dei previsti" % perc(utile, r["prevista"])) if r["prevista"] else ""))
+    p("    istantanee riuscite: %d; buchi di raccolta (oltre la soglia): %d%s; adb perso (attesa del ritorno): %s" % (
+        r["n_ist"], len(r["buchi"]), (" (totale %s)" % dur(sum(r["buchi"]))) if r["buchi"] else "", dur(r["perso"])))
+    if r["prevista"] and utile < 0.8 * r["prevista"]:
+        p("    ATTENZIONE: tempo utile sotto l'80%% dei previsti: i numeri di questa fase valgono per %s, non per %s" % (dur(utile), dur(r["prevista"])))
+    ps = ", ".join("%s x%d" % (k, v) for k, v in r["ps"].most_common())
+    bt = ", ".join("%s x%d" % ({"1": "acceso", "0": "spento"}.get(k, k), v) for k, v in r["bt"].most_common())
+    p("  nelle istantanee: power save della scheda: %s; Bluetooth: %s" % (ps or "-", bt or "-"))
+    sa = leggi_righe(os.path.join(cart_g, "fase-" + f, "stato-applicato.txt"))
+    for riga in sa:
+        p("    applicato all'inizio della fase: " + riga)
+    p("  scansioni (wpa_supplicant): richieste %d, riuscite %d (Scan requested ret=0), fallite %d (Scan trigger failed%s)" % (
+        r["scan_req"], r["scan_ok"], r["scan_ko"],
+        (": ret=" + ", ".join("%s x%d" % kv for kv in r["scan_err"].most_common())) if r["scan_err"] else ""))
+    mins = max(eff, 1) / 60.0
+    p("    scansioni richieste al minuto: %.1f; scansioni delle Impostazioni (WifiPickerTracker \"Issuing scan request\"): %d" % (r["scan_req"] / mins, r["picker"]))
+    if r["dm_ok"] or not r["raffiche"]:
+        p("  missed beacons (dmesg): %d raffiche (%d righe)%s" % (len(r["raffiche"]), r["righe_beacon"],
+          "" if r["dm_ok"] else "; orari non convertiti (riferimenti mancanti)"))
+    else:
+        p("  missed beacons (dmesg): %d raffiche (%d righe); orari NON convertiti (riferimenti mancanti)" % (len(r["raffiche"]), r["righe_beacon"]))
+    for b in r["raffiche"][:12]:
+        if r["dm_ok"]:
+            p("    %s  %d righe in %.1f s" % (hms(b["inizio"]), b["righe"], b["fine"] - b["inizio"]))
+        else:
+            p("    dmesg +%.1f s  %d righe" % (b["inizio"], b["righe"]))
+    if len(r["raffiche"]) > 12:
+        p("    ... e altre %d raffiche" % (len(r["raffiche"]) - 12))
+    cad = r["cadute"]
+    p("  cadute del Wi-Fi (logcat: CTRL-EVENT-DISCONNECTED / Connection to AP lost; righe viste %d / %d): %d" % (r["n_disc"], r["n_lost"], len(cad)))
+    buchi = []
+    for c in cad:
+        if c["fine"] is not None:
+            b = c["fine"] - c["t"]
+            buchi.append(b)
+            txt = "buco %s fino alla riconnessione" % dur(b)
+        else:
+            txt = "NON tornato entro la fine dei dati della fase"
+        orario = hms(c["t"]) if r["conv_ok"] else "(orario non convertito)"
+        pre = (" dopo una raffica di missed beacons %.0f s prima" % c["prima"]) if c.get("prima") is not None else (" senza raffica di missed beacons nei %d s precedenti" % PRECEDE_S if r["dm_ok"] and r["conv_ok"] else "")
+        p("    %s reason=%s locally_generated=%s: %s;%s" % (orario, c["reason"], c["loc"], txt, pre))
+    r["buchi_caduta"] = buchi
+    if buchi:
+        p("    buchi: medio %s, massimo %s, totale %s" % (dur(sum(buchi) / len(buchi)), dur(max(buchi)), dur(sum(buchi))))
+    imp = r["fg_imp"] / 60.0
+    wf = r["fg_wifi"] / 60.0
+    top = ", ".join("%s x%d" % kv for kv in r["attivita"].most_common(4))
+    p("  Impostazioni in primo piano: %.1f min (di cui pagina Wi-Fi nel nome dell'attivita': %.1f min); attivita' viste: %s" % (imp, wf, top or "-"))
+    return "\n".join(o)
+
+
+def tabella(cart, fasi):
+    intest = ["fase", "BT/PS", "utile", "scan r/ok/ko", "raffiche", "cadute", "buco medio/max", "ping rtr persi/ms", "Mbit/s srv", "Mbit/s inet", "Impost. min"]
+    righe = [intest]
+    for f in fasi:
+        r = analizza(cart, f)
+        if r is None:
+            righe.append([f, "non eseguita"] + [""] * (len(intest) - 2))
+            continue
+        sezione(r)  # riempie buchi_caduta
+        def dom(c):
+            return c.most_common(1)[0][0] if c else "-"
+        bt = {"1": "BTon", "0": "BTspento"}.get(dom(r["bt"]), "BT?")
+        psv = dom(r["ps"])
+        bs = r["buchi_caduta"]
+        tx, rx, ms = r["ping_router"]
+        eff = r["prevista"]
+        righe.append([
+            f, "%s/PS%s" % (bt, psv),
+            "%s (%s)" % (dur(min(r["coperto"], eff) if eff else r["coperto"]), perc(min(r["coperto"], eff) if eff else r["coperto"], eff)),
+            "%d/%d/%d" % (r["scan_req"], r["scan_ok"], r["scan_ko"]),
+            "%d" % len(r["raffiche"]),
+            "%d" % len(r["cadute"]),
+            ("%s/%s" % (dur(sum(bs) / len(bs)), dur(max(bs)))) if bs else "-",
+            "%s/%s" % (perc(tx - rx, tx), ("%.0f" % ms) if ms is not None else "-"),
+            ("%.1f" % r["vel_server"]) if r["vel_server"] is not None else "-",
+            ("%.1f" % r["vel_internet"]) if r["vel_internet"] is not None else "-",
+            "%.1f" % (r["fg_imp"] / 60.0),
+        ])
+    larg = [max(len(x[i]) for x in righe) for i in range(len(intest))]
+    for x in righe:
+        print("  " + "  ".join(c.ljust(larg[i]) for i, c in enumerate(x)).rstrip())
+    print("  (utile = tempo con dati su quello previsto; scan = richieste/riuscite/fallite; BT/PS = valore piu' frequente nelle istantanee)")
+
+
+cart_g = ""
+
+
+def main():
+    global cart_g
+    if len(sys.argv) < 4:
+        print("uso: analizza-fase.py fase <cartella> <A|B|C> | tabella <cartella> A B C", file=sys.stderr)
+        return 2
+    modo, cart_g = sys.argv[1], sys.argv[2]
+    if modo == "fase":
+        r = analizza(cart_g, sys.argv[3])
+        if r is None:
+            print("  nessun dato")
+            return 0
+        print(sezione(r))
+        return 0
+    if modo == "tabella":
+        tabella(cart_g, sys.argv[3:])
+        return 0
+    return 2
+
+
+sys.exit(main())
+PYEOF
 }
 
 lavoratore() {
@@ -919,15 +1574,16 @@ lavoratore() {
     echo "IN CORSO" >"$STATO"
     mkdir -p "$CART"
     : >"$CART/interruzioni.txt"
-    echo "ora,fase,collegato,freq,segnale,tx,rx,paese_cmd,paese_reg,rete,validata,nonmetered,router_tx,router_rx,router_ms,inet_tx,inet_rx,inet_ms,bt_on,bt_conn,orologio_conf" >"$CART/serie.csv"
+    echo "ora,fase,collegato,freq,segnale,tx,rx,paese_cmd,paese_reg,rete,validata,nonmetered,router_tx,router_rx,router_ms,inet_tx,inet_rx,inet_ms,bt_on,bt_conn,orologio_conf,power_save,attivita" >"$CART/serie.csv"
     echo "fase,momento,sorgente,byte,secondi,mbit_s,nota" >"$CART/velocita.csv"
     say "=== raccogli-wifi.sh: inizio $(ora); dati in $CART ==="
-    say "Opzioni: attesa $(fmt_d "$ATTESA"), fase A $(fmt_d "$FASE_A"), fase B $(fmt_d "$FASE_B"), paese $PAESE, intervallo $INTERVALLO s${INDIRIZZO:+, indirizzo $INDIRIZZO}"
+    say "Opzioni: attesa $(fmt_d "$ATTESA"), fase A $(fmt_d "$FASE_A"), fase B $(fmt_d "$FASE_B"), fase C $(fmt_d "$FASE_C"), paese ${PAESE:-non forzato}, intervallo $INTERVALLO s${INDIRIZZO:+, indirizzo $INDIRIZZO}"
     motivo="adb non trovato (ne' in AOSP ne' nel PATH; si puo' indicare con ADB=...)"
     [ -n "$ADB" ] && [ -x "$ADB" ] || exit 1
     motivo="manca python3 o curl sul server"
     command -v python3 >/dev/null && command -v curl >/dev/null || exit 1
     scrivi_script_dispositivo
+    scrivi_analisi
     motivo="server adb non partito"
     adb 20 start-server >/dev/null 2>&1 || exit 1
 
@@ -941,11 +1597,13 @@ lavoratore() {
     vivo || ricollega || exit 1
     invia_script || { motivo="impossibile mandare gli script al tablet (/data/local/tmp)"; exit 1; }
     raccogli_statico
+    leggi_stato_iniziale
     if ! grep -q . "$CART/statico/getprop.txt" 2>/dev/null; then nota "getprop vuoto: la raccolta statica non ha prodotto dati"; fi
     avvia_http
     motivo="collegamento perso e non tornato entro $(fmt_d "$PERDITA_MAX")"
     fase A "$FASE_A"
     fase B "$FASE_B"
+    fase C "$FASE_C"
     motivo="errore imprevisto"
     finale=1
     exit 0
