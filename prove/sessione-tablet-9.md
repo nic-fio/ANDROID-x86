@@ -26,11 +26,12 @@ Spegni Debian con **Spegni**, accendi e premi subito **F7** → chiavetta. Lasci
 **Cosa annotare**: compare sì/no; con la tastiera Bluetooth: scrive sì/no, quella a schermo disponibile sì/no.
 
 ## D. Microfono
-*(Strumento per registrare: lo indica la sessione quando il microfono è pronto.)*
+Per registrare si usa Chromium (nell'immagine non c'è un registratore): cerca **online voice recorder** e apri uno dei primi risultati; quando Chromium chiede il permesso del microfono, **Consenti**.
 1. Registra 10 secondi di voce col microfono del tablet e riascoltala.
-2. Se hai cuffie a filo con microfono: inseriscile, registra di nuovo parlando nel loro microfono, riascolta in cuffia. Toglile: il suono torna agli altoparlanti?
+2. Se hai cuffie a filo con microfono: inseriscile, registra di nuovo parlando nel loro microfono, riascolta in cuffia. Toglile: il suono torna agli altoparlanti? (Android continuerà a dire "microfono incorporato": il cambio lo fa il kernel da sé, è normale.)
+3. Se la voce registrata è troppo bassa o gracchiante, annotalo: i livelli si ritoccano.
 
-**Cosa annotare**: microfono del tablet sì/no; cuffie a filo: suono in cuffia sì/no, loro microfono sì/no, ritorno agli altoparlanti sì/no.
+**Cosa annotare**: microfono del tablet sì/no, volume giusto / basso / saturo; cuffie a filo: suono in cuffia sì/no, loro microfono sì/no, ritorno agli altoparlanti sì/no.
 
 ## E. Tocco e schermo
 1. Tocca i **quattro angoli** e il **centro** (per esempio le icone in alto e in basso, o una pagina di Chromium): il tocco cade dove tocchi?
