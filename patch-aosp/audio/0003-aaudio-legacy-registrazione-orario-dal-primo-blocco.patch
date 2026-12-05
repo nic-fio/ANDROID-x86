@@ -1,0 +1,51 @@
+Patch 0003 (audio) - frameworks/av, libaaudio (legacy): l'orario di cattura e' valido fin dal primo blocco di ogni registrazione
+=================================================================================================================================
+File toccato: frameworks/av/media/libaaudio/src/legacy/AudioStreamLegacy.cpp (AudioStreamLegacy::onMoreData, overload per
+AudioRecord). Indipendente dalle patch 0001 e 0002 (altri file, altro repository). Si applica con patch-aosp/applica-patch.sh
+(--componente audio); per toglierla: --componente audio --togli.
+
+Problema (binario M6/M7, tablet-18 e tablet-19, registrazioni da Chromium): all'apertura di ogni registrazione il logcat dice
+"Large audio delay, capture delay: 121862 ms; playout delay: 0 ms" (due righe, pari al tempo dall'accensione). I primi blocchi
+arrivano a Chromium con l'orario di cattura ZERO e la catena di elaborazione (WebRTC, MediaRecorder) li tratta come se fossero
+vecchi di minuti. Chromium (media/audio/android/aaudio_stream_wrapper.cc, GetCaptureTimestamp) ricava l'orario da
+AAudioStream_getTimestamp e, se fallisce, restituisce zero senza riprovare.
+
+Causa (verificata sui sorgenti): nella via AAudio "legacy" (un'app che chiede un flusso senza MMAP: da noi sempre) lo stato del
+flusso passa da STARTING a STARTED in AudioStreamRecord::processCommands(), che AudioStreamLegacy::onMoreData chiamava SOLO DOPO
+la callback dei dati; AudioStreamRecord::getTimestamp rifiuta ogni stato diverso da STARTED (AAUDIO_ERROR_INVALID_STATE).
+Quindi durante la callback del primo buffer (e di tutte le callback che il block adapter ne ricava: due blocchi da 480 frame)
+l'orario non c'e'. Da AudioRecord (framework) l'orario del server e dell'HAL e' invece valido (AudioRecord::getTimestamp, posizione
+"observable" dell'HAL, Threads.cpp RecordThread): non e' un difetto dell'HAL ne' di AudioFlinger.
+
+Punto scelto (il piu' basso in cui la causa e' visibile): la macchina a stati del flusso AAudio legacy, cioe' qui. Alternative scartate:
+ - AudioStreamRecord::getTimestamp che accetta anche STARTING: lascerebbe lo stato STARTING durante la callback e, dopo un
+   riavvio del flusso, non distinguerebbe un orario rimasto dalla sessione precedente (con lo stato aggiornato dopo l'arrivo
+   dei dati, STARTED vuol dire che almeno un blocco e' stato registrato);
+ - AudioFlinger (RecordThread, aggiornare il timestamp del track prima di consegnare i dati): tocca il nucleo di tutte le
+   registrazioni di sistema e cambia l'ordine di operazioni che riguardano la posizione dei frame; sproporzionato;
+ - Chromium: non e' nostro e non si ricompila.
+
+Soluzione: onMoreData (AudioRecord) chiama processCommands() PRIMA della callback dei dati, oltre che dopo. Il buffer ricevuto
+contiene gia' dati registrati: la posizione di AudioRecord e' positiva e lo stato diventa STARTED prima che l'app legga il
+primo blocco; da quel momento getTimestamp() chiede l'orario ad AudioRecord come per tutti i blocchi successivi. Nessun
+orario inventato: se AudioRecord non ha ancora pubblicato un orario, getTimestamp() continua a rispondere con l'errore di
+prima. La chiamata dopo la callback resta com'era e continua a gestire gli errori; chiamarla due volte e' innocuo
+(processCommands e' idempotente: guarda lo stato e la posizione). Solo la registrazione: la riproduzione (AudioTrack) non cambia.
+
+--- a/frameworks/av/media/libaaudio/src/legacy/AudioStreamLegacy.cpp
++++ b/frameworks/av/media/libaaudio/src/legacy/AudioStreamLegacy.cpp
+@@ -176,6 +176,14 @@ size_t AudioStreamLegacy::onMoreData(const android::AudioRecord::Buffer& buffer)
+             return written;
+         }
+ 
++        // Registrazione: lo stato si aggiorna PRIMA della callback dei dati, non solo dopo. Questo buffer
++        // contiene gia' dati registrati: un flusso in STARTING diventa STARTED qui. Prima il passaggio
++        // avveniva solo dopo il ritorno della prima callback: durante quella callback getTimestamp() dava
++        // AAUDIO_ERROR_INVALID_STATE e l'app non aveva l'orario di cattura dei primi blocchi di ogni
++        // registrazione (Chromium usa allora l'orario zero: "Large audio delay, capture delay: <tempo
++        // dall'accensione>"). Gli errori restano gestiti dalla chiamata a processCommands() dopo la callback.
++        (void) processCommands();
++
+         // If the caller specified an exact size then use a block size adapter.
+         if (mBlockAdapter != nullptr) {
+             int32_t byteCount = buffer.getFrameCount() * getBytesPerDeviceFrame();

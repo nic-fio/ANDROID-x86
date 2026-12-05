@@ -8,6 +8,8 @@
 # senza trattamento WebRTC, con ciascuno dei tre (eco, rumore, guadagno) da solo, con tutto acceso (audio:true, come
 # WhatsApp Web) e nella variante "ovr" (come Online Voice Recorder: MediaRecorder + campioni grezzi), e dice in quale
 # variante nascono cali e interruzioni (confronta.py --senza-originale).
+# Binario M7: varianti con un'uscita audio aperta durante la registrazione (-sil, -bas, -vis), come Online Voice Recorder; il registro
+# dice anche quante righe "Large audio delay" e quanti flussi AAudio d'uscita ci sono nel logcat.
 #
 # Metodo:
 #  1. Attesa del tablet: scansiona la sottorete del server (logica di raccogli-wifi.sh: porta adb 5555 aperta, "adb
@@ -90,7 +92,9 @@ Opzioni (durate: 20 = minuti, oppure 90s, 20m, 1h):
   --modo par|seq          seq = una variante dopo l'altra (predefinito: 6 varianti x (N+1) s di voce di fila);
                           par = tutte insieme: NON regge su un solo microfono (le varianti con trattamento diverso
                           nascono vuote, provato in QEMU); resta per varianti uguali (es. --varianti tutto,ovr)
-  --varianti LISTA        fra nulla, tutto, aec, ns, agc, ovr (predefinito: nulla,tutto,aec,ns,agc,ovr)
+  --varianti LISTA        fra nulla, tutto, aec, ns, agc, ovr (predefinito: nulla,tutto,aec,ns,agc,ovr); ognuna anche con
+                          un'uscita audio aperta durante la registrazione (come Online Voice Recorder), in silenzio (-sil)
+                          o con suono basso (-bas), o con il microfono dentro un AudioContext (-vis): tutto-sil, nulla-bas, ovr-vis, ...
   --browser PACCHETTO     pacchetto del browser (predefinito org.chromium.chrome.stable)
   --automatico            prova senza persona (QEMU): la pagina parte da sola e il permesso del microfono si concede da
                           solo (userdebug: chrome-command-line con --use-fake-ui-for-media-stream, tolto alla fine)
@@ -144,9 +148,10 @@ leggi_opzioni() {
         esac
     done
     case $MODO in par | seq) ;; *) errore_uso "--modo vuole par o seq" ;; esac
-    local v
+    local v b
     for v in ${VARIANTI//,/ }; do
-        case $v in nulla | tutto | aec | ns | agc | ovr) ;; *) errore_uso "variante sconosciuta: $v" ;; esac
+        b=${v%-sil}; b=${b%-bas}; b=${b%-vis}   # variante base, senza il suffisso dell'uscita audio aperta
+        case $b in nulla | tutto | aec | ns | agc | ovr) ;; *) errore_uso "variante sconosciuta: $v" ;; esac
     done
     [ -n "$VARIANTI" ] || errore_uso "--varianti vuota"
 }
@@ -373,7 +378,7 @@ file_mancanti() { # $1 = id
         for f in "$1-$pre$v.wav" "$1-$pre$v.json"; do
             [ "$(stat -c %s "$CART/$f" 2>/dev/null || echo 0)" -gt 100 ] || mancano+=("$f")
         done
-        if [ "$v" = ovr ]; then
+        if [ "${v%%-*}" = ovr ]; then
             compgen -G "$CART/$1-$pre$v-rec.*" >/dev/null || mancano+=("$1-$pre$v-rec.*")
         fi
     done
@@ -485,6 +490,11 @@ lavoratore() {
     disp "logcat -d -b all -t '$marca'" >"$CART/logcat.txt" 2>&1 || true
     [ -s "$CART/logcat.txt" ] || disp "logcat -d -b all" >"$CART/logcat.txt" 2>&1 || true
     adb_t 30 exec-out screencap -p </dev/null >"$CART/schermata.png" 2>/dev/null || true
+    # binario M7: avvisi del registro che dicono se l'orario di cattura e' valido e quante uscite audio ha aperto Chromium
+    say "logcat: 'Large audio delay' $(grep -c 'Large audio delay' "$CART/logcat.txt" 2>/dev/null || true) righe" \
+        "(oltre 10 s: $(grep 'Large audio delay' "$CART/logcat.txt" 2>/dev/null | sed -n 's/.*capture delay: \([0-9.]*\)ms.*/\1/p' | awk '$1 > 10000' | wc -l));" \
+        "flussi AAudio in uscita aperti: $(grep -c 'dir = OUTPUT' "$CART/logcat.txt" 2>/dev/null || true)"
+    grep 'Large audio delay' "$CART/logcat.txt" 2>/dev/null | head -n 5 | sed 's/^/   | /' || true
     sed 's/^/   | /' "$CART/pagina.log" 2>/dev/null | grep -E 'ERRORE|RIMANDO|impostazioni effettive|FINE ' | head -n 30 || true
     if [ "$finita" != 1 ]; then
         [ -z "$problema_pagina" ] || motivo="la pagina ha segnalato problemi e non e' riuscita a finire: $problema_pagina"

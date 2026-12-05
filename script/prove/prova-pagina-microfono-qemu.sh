@@ -20,21 +20,26 @@ FRASE=${FRASE_PROVA:-"Hello. This is a test of the tablet microphone. One, two, 
 
 usage() {
     cat <<'EOS'
-uso: prova-pagina-microfono-qemu.sh [--prodotti <cartella>] [--sec N] [--modo par|seq] [--varianti a,b,..]
+uso: prova-pagina-microfono-qemu.sh [--prodotti <cartella>] [--sec N] [--modo par|seq] [--varianti a,b,..] [--senza-ritardo-anomalo]
      prova-pagina-microfono-qemu.sh --stato | --help
 Avvia una VM (scheda HDA virtuale con voce dalla scheda ALSA Loopback) e lancia pagina-microfono-tablet.sh --primo-piano
 --automatico --seriale 127.0.0.1:5593. Cartella dei dati: log/pagina-microfono-tablet-<data>/.
+Varianti (--varianti): quelle di pagina-microfono-tablet.sh, anche con uscita audio aperta (tutto-sil, tutto-bas, nulla-sil, ...).
+--senza-ritardo-anomalo (binario M7): l'esito e' NO se il logcat della VM ha un "Large audio delay" con ritardo di cattura oltre
+10 s (orario di cattura zero del primo blocco); il numero di righe si legge comunque nell'uscita, riga "logcat:".
 EOS
 }
 stato() { printf '%s\n' "$1" >"$STATO"; }
 finale() { echo "PAGINA MICROFONO QEMU: $1"; case $1 in SI) stato "FINITO OK" ;; *) stato "FALLITO: ${1#NO }" ;; esac; }
 
 SEC=10
+SENZA_RITARDO=0
 EXTRA_PAGINA=()
 while [ $# -gt 0 ]; do
     case $1 in
         -h | --help) usage; exit 0 ;;
         --stato) cat "$STATO" 2>/dev/null || echo "mai eseguita"; exit 0 ;;
+        --senza-ritardo-anomalo) SENZA_RITARDO=1; shift ;;
         --prodotti | --sec | --modo | --varianti)
             [ $# -ge 2 ] || { echo "manca il valore di $1" >&2; exit 2; }
             case $1 in --prodotti) PRODOTTI=$2 ;; --sec) SEC=$2; EXTRA_PAGINA+=(--sec "$2") ;; *) EXTRA_PAGINA+=("$1" "$2") ;; esac
@@ -123,6 +128,10 @@ ultima=$(grep '^PAGINA MICROFONO TABLET:' "$D/pagina-microfono-tablet.out" | tai
 PRIMA_ACCESA=0
 kill "$FEEDER" 2>/dev/null || true; FEEDER=
 QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" --ferma >>"$D/spegnimento.txt" 2>&1 || true
+ritardo_anomalo=$(sed -n 's/.*(oltre 10 s: \([0-9][0-9]*\)).*/\1/p' "$D/pagina-microfono-tablet.out" | tail -n 1)
+if [ "$SENZA_RITARDO" = 1 ] && [ "${ritardo_anomalo:-0}" -gt 0 ]; then
+    finale "NO (${ritardo_anomalo} avvisi 'Large audio delay' con ritardo di cattura oltre 10 s)"; exit 1
+fi
 case $ultima in
     'PAGINA MICROFONO TABLET: SI') finale "SI" ;;
     *) finale "NO (${ultima:-nessun esito dallo script della pagina})"; exit 1 ;;

@@ -38,6 +38,12 @@
 #   registrato insieme la stessa voce: i file si allineano sull'inviluppo e per ogni variante si contano i "cali propri",
 #   cioe' buchi dove "nulla" ha voce (nascono nel trattamento). Righe "RIGA2|..." per file, poi "SINTESI: ..." (dove
 #   nascono i cali) e "VERDETTO: SI" (misura riuscita) oppure "VERDETTO: NO (motivo)".
+#   Binario M7: varianti con uscita audio aperta (<base>-sil, <base>-bas, <base>-vis, base = nulla, tutto, aec, ns, agc, ovr; la pagina
+#   apre una Web Audio verso l'altoparlante, in silenzio o con suono basso). Per ogni file anche: "voce a" = istante
+#   d'arrivo della prima voce dall'avvio della variante (ritardo del primo blocco + primo parlato), livello della voce
+#   per secondo (90-esimo percentile dell'inviluppo, dB) e due numeri sull'attenuazione nel tempo: "att.3s" = mediana del livello dei primi
+#   3 s meno la mediana del resto (negativo = l'inizio e' piu' basso) e "deriva" = mediana dell'ultimo terzo meno quella del
+#   primo (negativo = la voce cala nel tempo). La SINTESI confronta ogni variante con uscita con la sua base senza uscita.
 import array
 import math
 import os
@@ -310,7 +316,9 @@ def main():
 
 
 # ---------------------------------------------------------------- modo senza originale
-VARIANTI_SO = ["nulla", "tutto", "aec", "ns", "agc", "ovr", "ovr-rec"]
+BASI_SO = ["nulla", "tutto", "aec", "ns", "agc", "ovr"]
+VARIANTI_SO = ["nulla", "tutto", "aec", "ns", "agc", "ovr", "ovr-rec"] + [
+    b + u + s for u in ("-sil", "-bas", "-vis") for b in BASI_SO for s in (("", "-rec") if b == "ovr" else ("",))]
 
 
 def percentile(v, p):
@@ -377,6 +385,22 @@ def misura_so(c, freq, meta):
         "zeri_ms": sum(z[1] for z in zeri if not (z[0] < 1.0)),
     }
     m = meta or {}
+    # livello della voce per secondo (90-esimo percentile dell'inviluppo di ogni secondo, dB) e attenuazione nel tempo
+    sec = 1000 // FRAME_MS
+    livelli = [db(percentile(env[i:i + sec], 0.90)) for i in range(0, len(env) - sec + 1, sec)]
+    r["livelli"] = livelli
+    r["att3"] = r["deriva"] = None
+    if len(livelli) >= 8:
+        # l'ultimo secondo non conta: la registrazione finisce spesso con la voce che si ferma
+        # (mediane, non medie: una pausa di un secondo nel parlato non deve sembrare un'attenuazione)
+        liv = livelli[:-1]
+        mediana = lambda v: sorted(v)[len(v) // 2]
+        r["att3"] = mediana(liv[:3]) - mediana(liv[3:])
+        t = len(liv) // 3
+        r["deriva"] = mediana(liv[-t:]) - mediana(liv[:t])
+    r["arrivo_s"] = None
+    if r["primo_s"] is not None and m.get("primoBloccoMs") is not None:
+        r["arrivo_s"] = r["primo_s"] + m["primoBloccoMs"] / 1000.0
     r["rapporto"] = (len(c) / freq / m["muroSecondi"]) if m.get("muroSecondi") else None
     so = m.get("saltiOrario") or {}
     r["salti_n"], r["salti_ms"] = so.get("n"), so.get("ms")
@@ -429,10 +453,10 @@ def cali_propri(rif, r, lag):
 def carica_so(cartella, pre, variante):
     """(campioni, freq, meta) o None. Per ovr-rec decodifica il file del MediaRecorder con ffmpeg."""
     meta = None
-    if variante == "ovr-rec":
+    if variante.endswith("-rec"):
         import glob
         import tempfile
-        trovati = [f for f in glob.glob(os.path.join(cartella, pre + "-ovr-rec.*"))]
+        trovati = [f for f in glob.glob(os.path.join(cartella, pre + "-" + variante + ".*"))]
         if not trovati:
             return None
         tmp = os.path.join(tempfile.mkdtemp(prefix="confronta-"), "dec.wav")
@@ -469,28 +493,33 @@ def main_senza_originale(a):
         sys.exit("uso: confronta.py --senza-originale <cartella> <prefisso> [--modo par|seq]")
     cartella, pre = pos
     ris = {}
-    print("%-8s %6s %7s %6s %7s %6s %7s %7s %-9s %s" % ("via", "durata", "primo_s", "voce_s", "voce/fondo", "cali", "zeri", "salti", "aud/orol", "blocchi"))
+    print("%-12s %6s %7s %6s %7s %6s %7s %7s %-9s %s" % ("via", "durata", "primo_s", "voce_s", "voce/fondo", "cali", "zeri", "salti", "aud/orol", "blocchi"))
     for v in VARIANTI_SO:
         d = carica_so(cartella, pre, v)
         if d is None:
-            if v != "ovr-rec" and v != "ovr":
-                print("%-8s (manca il file %s-%s.wav)" % (v, pre, v))
+            if v in ("nulla", "tutto", "aec", "ns", "agc"):
+                print("%-12s (manca il file %s-%s.wav)" % (v, pre, v))
             continue
         r = misura_so(d[0], d[1], d[2])
         if r is None:
-            print("%-8s (audio troppo corto: %d campioni)" % (v, len(d[0])))
+            print("%-12s (audio troppo corto: %d campioni)" % (v, len(d[0])))
             continue
         ris[v] = r
         bl = r["blocchi"] or {}
         bl_txt = ",".join("%sx%s" % (k, n) for k, n in sorted(bl.items(), key=lambda kv: -kv[1])[:3]) or "-"
-        print("%-8s %6.1f %7s %6.1f %10.1f %6d %3d/%3.0fms %4s/%4sms %-9s %s" % (
+        print("%-12s %6.1f %7s %6.1f %10.1f %6d %3d/%3.0fms %4s/%4sms %-9s %s" % (
             v, r["secondi"], "-" if r["primo_s"] is None else "%.2f" % r["primo_s"], r["voce_s"], r["voce_db"] - r["fondo_db"], len(r["cali"]),
             r["zeri_n"], r["zeri_ms"], "-" if r["salti_n"] is None else r["salti_n"], "-" if r["salti_ms"] is None else r["salti_ms"],
             "-" if r["rapporto"] is None else "%.3f" % r["rapporto"], bl_txt))
-        print("RIGA2|%s|%.1f|%s|%.1f|%d|%d|%.0f|%s|%s|%s|%.1f" % (
+        print("RIGA2|%s|%.1f|%s|%.1f|%d|%d|%.0f|%s|%s|%s|%.1f|%s|%s|%s" % (
             v, r["secondi"], "-" if r["primo_s"] is None else "%.2f" % r["primo_s"], r["voce_s"], len(r["cali"]), r["zeri_n"], r["zeri_ms"],
             "-" if r["salti_n"] is None else r["salti_n"], "-" if r["salti_ms"] is None else r["salti_ms"],
-            "-" if r["primo_blocco_ms"] is None else r["primo_blocco_ms"], r["voce_db"] - r["fondo_db"]))
+            "-" if r["primo_blocco_ms"] is None else r["primo_blocco_ms"], r["voce_db"] - r["fondo_db"],
+            "-" if r["arrivo_s"] is None else "%.2f" % r["arrivo_s"], "-" if r["att3"] is None else "%.1f" % r["att3"],
+            "-" if r["deriva"] is None else "%.1f" % r["deriva"]))
+        print("         %s: voce a %s s dall'avvio; attenuazione primi 3 s %s dB, deriva %s dB; livello voce per secondo (dB): %s" % (
+            v, "-" if r["arrivo_s"] is None else "%.2f" % r["arrivo_s"], "-" if r["att3"] is None else "%+.1f" % r["att3"],
+            "-" if r["deriva"] is None else "%+.1f" % r["deriva"], " ".join("%.0f" % x for x in r["livelli"][:40])))
         if r["zero_iniziale_ms"] > 5:
             print("         %s: %.0f ms di zeri digitali all'inizio (silenzio inserito prima dei primi dati)" % (v, r["zero_iniziale_ms"]))
         if r["cali"]:
@@ -503,20 +532,21 @@ def main_senza_originale(a):
     propri = {}
     if modo == "par":
         for v, r in ris.items():
-            if v == "nulla" or v == "ovr-rec":
+            if v == "nulla" or v.endswith("-rec"):
                 continue
             lag, corr = allinea(rif["env"], r["env"])
             if corr < 0.5:
-                print("%-8s non si allinea a 'nulla' (correlazione %.2f): cali propri non valutabili" % (v, corr))
+                print("%-12s non si allinea a 'nulla' (correlazione %.2f): cali propri non valutabili" % (v, corr))
                 continue
             propri[v] = cali_propri(rif, r, -lag)  # r[i] corrisponde a nulla[i - lag]
-            print("%-8s allineata a 'nulla' (ritardo %+d ms, correlazione %.2f): %d cali di cui %d propri (dove 'nulla' ha voce)" % (
+            print("%-12s allineata a 'nulla' (ritardo %+d ms, correlazione %.2f): %d cali di cui %d propri (dove 'nulla' ha voce)" % (
                 v, lag * FRAME_MS, corr, len(r["cali"]), len(propri[v])))
-        if "ovr-rec" in ris and "ovr" in ris:
-            lag, corr = allinea(ris["ovr"]["env"], ris["ovr-rec"]["env"])
-            propri["ovr-rec"] = cali_propri(ris["ovr"], ris["ovr-rec"], -lag) if corr >= 0.5 else None
-            if propri["ovr-rec"] is not None:
-                print("ovr-rec  rispetto a 'ovr' (stessa traccia, prima della codifica): %d cali propri (ritardo %+d ms, corr %.2f)" % (len(propri["ovr-rec"]), lag * FRAME_MS, corr))
+        for v in list(ris):
+            if v.endswith("-rec") and v[:-4] in ris:
+                lag, corr = allinea(ris[v[:-4]]["env"], ris[v]["env"])
+                propri[v] = cali_propri(ris[v[:-4]], ris[v], -lag) if corr >= 0.5 else None
+                if propri[v] is not None:
+                    print("%-12s rispetto a '%s' (stessa traccia, prima della codifica): %d cali propri (ritardo %+d ms, corr %.2f)" % (v, v[:-4], len(propri[v]), lag * FRAME_MS, corr))
     # sintesi
     righe = []
     comuni = []
@@ -555,9 +585,31 @@ def main_senza_originale(a):
         righe.append("CALI IN PIU' RISPETTO A 'nulla' IN: " + ", ".join(nascono))
     elif len(ris) > 1:
         righe.append("nessuna variante con cali in piu' di 'nulla'" + (": se la voce si sente a pezzi, il difetto e' gia' in 'nulla' (HAL, AAudio o microfono)" if per10 >= 1 or comuni else ""))
-    if "ovr" in ris and "ovr-rec" in ris:
-        d = len(ris["ovr-rec"]["cali"]) - len(ris["ovr"]["cali"])
-        righe.append("MediaRecorder (webm/opus) contro i campioni grezzi della stessa traccia: %+d cali" % d)
+    for v in ris:
+        if v.endswith("-rec") and v[:-4] in ris:
+            d = len(ris[v]["cali"]) - len(ris[v[:-4]]["cali"])
+            righe.append("MediaRecorder (webm/opus) contro i campioni grezzi della stessa traccia (%s): %+d cali" % (v[:-4], d))
+    # binario M7: variante con uscita audio aperta contro la sua base senza uscita
+    for v, r in ris.items():
+        for suf in ("-sil", "-bas", "-vis"):
+            if not (v.endswith(suf) and v[:-4] in ris):
+                continue
+            b = ris[v[:-4]]
+            difetti = []
+            if len(r["cali"]) > len(b["cali"]) + 3:
+                difetti.append("cali in piu'")
+            if r["arrivo_s"] is not None and b["arrivo_s"] is not None and r["arrivo_s"] > b["arrivo_s"] + 1.0:
+                difetti.append("voce in ritardo di %.1f s" % (r["arrivo_s"] - b["arrivo_s"]))
+            if r["voce_db"] < b["voce_db"] - 6:
+                difetti.append("voce attenuata di %.1f dB" % (b["voce_db"] - r["voce_db"]))
+            if r["att3"] is not None and b["att3"] is not None and r["att3"] < b["att3"] - 6:
+                difetti.append("attenuazione iniziale")
+            f = lambda x, fmt: "-" if x is None else fmt % x
+            righe.append("USCITA APERTA (%s%s) contro %s: cali %d contro %d; voce a %s s contro %s s; livello voce %+.1f dB; attenuazione primi 3 s %s contro %s dB; deriva %s contro %s dB (%s)" % (
+                v[:-4], {"-sil": "", "-bas": " con suono basso", "-vis": " con visualizzatore"}[suf], v[:-4], len(r["cali"]), len(b["cali"]),
+                f(r["arrivo_s"], "%.2f"), f(b["arrivo_s"], "%.2f"), r["voce_db"] - b["voce_db"],
+                f(r["att3"], "%+.1f"), f(b["att3"], "%+.1f"), f(r["deriva"], "%+.1f"), f(b["deriva"], "%+.1f"),
+                "DIFETTO: " + ", ".join(difetti) if difetti else "nessun difetto evidente"))
     for rg in righe:
         print("SINTESI: " + rg)
     print("VERDETTO: SI")

@@ -30,6 +30,14 @@ Parametri nell'URL (tutti facoltativi):
   Variante ovr = come Online Voice Recorder: getUserMedia({audio:true}) + MediaRecorder (formato predefinito del browser,
                di solito webm/opus); si salva sia il file del MediaRecorder (<id>-ovr-rec.<estensione>) sia i campioni
                grezzi della stessa traccia (<id>-ovr.wav), cosi' si vede se il difetto nasce prima o dopo la codifica.
+  Varianti con uscita audio aperta (binario M7): <base>-sil, <base>-bas e <base>-vis, con <base> = tutto, nulla, aec, ns, agc, ovr
+               (es. tutto-sil, nulla-bas, ovr-vis). Come Online Voice Recorder, che durante la registrazione tiene aperta
+               una Web Audio verso l'altoparlante: dopo getUserMedia la pagina apre un AudioContext con un oscillatore a 440 Hz
+               verso l'uscita, -sil = ampiezza zero (silenzio), -bas = ampiezza 0,03 (suono basso, circa -30 dB); l'uscita resta
+               aperta per tutta la variante. -vis = come -sil (silenzio) ma in piu' il microfono entra nello stesso AudioContext
+               (createMediaStreamSource -> AnalyserNode non collegato all'uscita, letto 20 volte al secondo): il modo tipico
+               in cui un registratore online disegna l'onda sonora. Con <base> = ovr c'e' anche il MediaRecorder (file <id>-<variante>-rec.<estensione>).
+               Nel .json: meta.uscita (sil|bas) e meta.uscitaCtx (stato, frequenza, latenze, istante d'apertura).
   server=URL   dove rimandare i file (predefinito: la stessa origine della pagina)
 Il server (server.py) salva ogni file con POST /salva?nome=..., riceve il registro con POST /log e i
 metadati (impostazioni effettive della traccia) con POST /salva?nome=...json. Se il rimando fallisce (per
@@ -153,6 +161,39 @@ function creaWav(pezzi, freq) {
   return new Blob([buf], { type: "audio/wav" });
 }
 
+// uscita audio di prova (binario M7): AudioContext con un oscillatore a 440 Hz verso l'altoparlante. tipo "sil" = ampiezza
+// zero (silenzio, ma l'uscita e' aperta e in marcia), "bas" = ampiezza 0,03 (suono basso). Ritorna {info, chiudi}.
+async function apriUscita(tipo, flusso) {
+  const t = performance.now();
+  const c = new AudioContext();
+  await c.resume();
+  const osc = c.createOscillator();
+  osc.type = "sine";
+  osc.frequency.value = 440;
+  const g = c.createGain();
+  g.gain.value = tipo === "bas" ? 0.03 : 0;
+  osc.connect(g);
+  g.connect(c.destination);
+  osc.start();
+  // "vis": il microfono entra nello stesso contesto, come in un visualizzatore dell'onda (analizzatore non collegato all'uscita)
+  let sorg = null, an = null, timer = null;
+  if (tipo === "vis") {
+    sorg = c.createMediaStreamSource(flusso);
+    an = c.createAnalyser();
+    an.fftSize = 2048;
+    sorg.connect(an);
+    const dati = new Uint8Array(an.frequencyBinCount);
+    timer = setInterval(() => an.getByteTimeDomainData(dati), 50);
+  }
+  const info = { stato: c.state, freq: c.sampleRate, latenzaBase: c.baseLatency, latenzaUscita: c.outputLatency || null,
+                 ampiezza: g.gain.value, aperturaMs: Math.round(performance.now() - t) };
+  return { info, chiudi: () => {
+    if (timer) clearInterval(timer);
+    if (sorg) { sorg.disconnect(); an.disconnect(); }
+    osc.stop(); osc.disconnect(); g.disconnect(); c.close();
+  } };
+}
+
 const risultati = []; // {nome, blob}
 
 async function salva(nome, blob) {
@@ -170,8 +211,10 @@ async function salva(nome, blob) {
 
 // registra una variante: ritorna dopo SEC secondi con il file salvato
 async function registra(nomeVar, ctx, conIndice, flussoAperto) {
-  const vincoli = VINCOLI[nomeVar];
-  if (!vincoli) { log("variante sconosciuta: " + nomeVar); return; }
+  // "tutto-sil" = base "tutto" con un'uscita audio aperta in silenzio; "-bas" = con suono basso (binario M7)
+  const [base, uscita] = nomeVar.split("-");
+  const vincoli = VINCOLI[base];
+  if (!vincoli || (uscita && uscita !== "sil" && uscita !== "bas" && uscita !== "vis")) { log("variante sconosciuta: " + nomeVar); return; }
   log("INIZIO " + nomeVar + " vincoli=" + JSON.stringify(vincoli));
   let flusso = flussoAperto;
   if (!flusso) {
@@ -185,7 +228,18 @@ async function registra(nomeVar, ctx, conIndice, flussoAperto) {
   }
   avviaConto();
   const traccia = flusso.getAudioTracks()[0];
-  const meta = { variante: nomeVar, vincoli, impostazioni: traccia.getSettings(), etichetta: traccia.label,
+  // uscita audio aperta durante la registrazione (come Online Voice Recorder), subito dopo l'apertura del microfono
+  let uscitaAudio = null;
+  if (uscita) {
+    try {
+      uscitaAudio = await apriUscita(uscita, flusso);
+      log("uscita audio aperta (" + uscita + "): " + JSON.stringify(uscitaAudio.info));
+    } catch (e) {
+      log("ERRORE uscita audio " + nomeVar + ": " + e);
+      PROBLEMI.push("uscita audio " + nomeVar + ": " + e);
+    }
+  }
+  const meta = { variante: nomeVar, uscita: uscita || null, uscitaCtx: uscitaAudio ? uscitaAudio.info : null, vincoli, impostazioni: traccia.getSettings(), etichetta: traccia.label,
                  freqContesto: ctx ? ctx.sampleRate : null, secondi: SEC, modo: MODO, agente: navigator.userAgent };
   log("impostazioni effettive " + nomeVar + ": " + JSON.stringify(meta.impostazioni));
   const pezzi = [];
@@ -193,7 +247,7 @@ async function registra(nomeVar, ctx, conIndice, flussoAperto) {
   const t0 = performance.now();
   // variante ovr: come Online Voice Recorder, la stessa traccia va anche a un MediaRecorder (formato predefinito)
   let mr = null, pezziMr = [], mrFine = null;
-  if (nomeVar === "ovr" && typeof MediaRecorder !== "undefined") {
+  if (base === "ovr" && typeof MediaRecorder !== "undefined") {
     mr = new MediaRecorder(flusso);
     mr.ondataavailable = e => { if (e.data && e.data.size) pezziMr.push(e.data); };
     mrFine = new Promise(r => { mr.onstop = r; });
@@ -253,9 +307,10 @@ async function registra(nomeVar, ctx, conIndice, flussoAperto) {
     const est = /ogg/.test(tipo) ? "ogg" : /mp4|aac/.test(tipo) ? "m4a" : /wav/.test(tipo) ? "wav" : "webm";
     const bl = new Blob(pezziMr, { type: tipo });
     meta.mediaRecorderByte = bl.size;
-    await salva(ID + "-" + (conIndice ? MODO + "-" : "") + "ovr-rec." + est, bl);
+    await salva(ID + "-" + (conIndice ? MODO + "-" : "") + nomeVar + "-rec." + est, bl);
   }
   traccia.stop();
+  if (uscitaAudio) { try { uscitaAudio.chiudi(); } catch (e) { log("chiusura uscita: " + e); } }
   meta.freqCampioni = freq;
   meta.via = VIA;
   const campioni = pezzi.reduce((a, p) => a + p.length, 0);
@@ -263,9 +318,9 @@ async function registra(nomeVar, ctx, conIndice, flussoAperto) {
   meta.muroSecondi = (performance.now() - t0) / 1000;
   if (campioni === 0) PROBLEMI.push(nomeVar + ": nessun campione (la traccia e' terminata subito: due registrazioni insieme sullo stesso microfono non reggono, provare modo=seq)");
   log("FINE " + nomeVar + ": " + campioni + " campioni a " + freq + " Hz (" + (campioni / freq).toFixed(2) + " s di audio in " + meta.muroSecondi.toFixed(2) + " s di orologio)");
-  const base = ID + "-" + (conIndice ? MODO + "-" : "") + nomeVar;
-  await salva(base + ".wav", creaWav(pezzi, freq));
-  await salva(base + ".json", new Blob([JSON.stringify(meta, null, 1)], { type: "application/json" }));
+  const nomeFile = ID + "-" + (conIndice ? MODO + "-" : "") + nomeVar;
+  await salva(nomeFile + ".wav", creaWav(pezzi, freq));
+  await salva(nomeFile + ".json", new Blob([JSON.stringify(meta, null, 1)], { type: "application/json" }));
 }
 
 async function tutto() {
