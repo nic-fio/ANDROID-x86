@@ -1,0 +1,37 @@
+# Preparazione della sospensione (binario 3-F, fase 3.6). Vedi hal/sospensione/LEGGIMI.md.
+#
+# Il servizio sospende e risveglia gia' (android.system.suspend + HAL power di AOSP, in device/hal.mk);
+# chuwi-sospensione aggiunge le tre cose che dipendono dalla macchina: modo (s2idle o deep, scelta del
+# kernel o chuwi.sospensione= sulla riga di comando), sorgenti di risveglio (tasto di accensione,
+# coperchio, tastiere) e Bluetooth senza adattatore, che altrimenti tiene sveglia la macchina. Parte a
+# boot_completed (nessuna sospensione prima) e resta in esecuzione per vedere i dispositivi che
+# compaiono dopo.
+service chuwi_sospensione /vendor/bin/chuwi-sospensione
+    user root
+    group root
+    disabled
+
+on property:sys.boot_completed=1
+    start chuwi_sospensione
+
+# Il servizio non puo' parlare con il framework (e' un dominio vendor): chiede a init, con una proprieta',
+# di eseguire "cmd bluetooth_manager disable|enable" come la shell (lo stesso comando che si da' da adb).
+service chuwi_bt_spegni /system/bin/cmd bluetooth_manager disable
+    user shell
+    group shell
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+
+service chuwi_bt_accendi /system/bin/cmd bluetooth_manager enable
+    user shell
+    group shell
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+
+on property:vendor.chuwi.sospensione.bt=spegni
+    start chuwi_bt_spegni
+
+on property:vendor.chuwi.sospensione.bt=accendi
+    start chuwi_bt_accendi
