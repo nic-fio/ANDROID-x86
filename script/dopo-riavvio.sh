@@ -118,6 +118,29 @@ git_come_owner() { runuser -u "$owner" -- git "$@"; }
 [ -n "$(git_come_owner config --global --get user.email || true)" ] || git_come_owner config --global user.email "$owner@localhost"
 [ -n "$(git_come_owner config --global --get color.ui || true)" ] || git_come_owner config --global color.ui false
 
+# --- Claude Code (installato sul disco persistente; la home è in RAM) ---
+# Si rimettono, come proprietario, i collegamenti in ~/.local e il blocco in ~/.bashrc. Idempotente.
+CLAUDE_DISCO=$LAVORO/claude-code
+claude_msg="Claude Code: non installato sul disco ($CLAUDE_DISCO): passo saltato"
+if [ -d "$CLAUDE_DISCO/share/versions" ] && [ -n "$(ls -A "$CLAUDE_DISCO/share/versions")" ]; then
+    passo="errore imprevisto nel ripristino di Claude Code"
+    claude_ver=$(ls -1 "$CLAUDE_DISCO/share/versions" | sort -V | tail -n1)
+    owner_home=$(getent passwd "$owner" | cut -d: -f6)
+    runuser -u "$owner" -- mkdir -p "$owner_home/.local/share" "$owner_home/.local/bin" "$CLAUDE_DISCO/config"
+    runuser -u "$owner" -- ln -sfn "$CLAUDE_DISCO/share" "$owner_home/.local/share/claude"
+    runuser -u "$owner" -- ln -sfn "$CLAUDE_DISCO/share/versions/$claude_ver" "$owner_home/.local/bin/claude"
+    if ! grep -qs '^# >>> chuwi-claude-code >>>$' "$owner_home/.bashrc"; then
+        runuser -u "$owner" -- tee -a "$owner_home/.bashrc" >/dev/null <<EOF
+# >>> chuwi-claude-code >>>
+export CLAUDE_CONFIG_DIR=$CLAUDE_DISCO/config
+case ":\$PATH:" in *":\$HOME/.local/bin:"*) ;; *) export PATH="\$HOME/.local/bin:\$PATH" ;; esac
+# <<< chuwi-claude-code <<<
+EOF
+    fi
+    claude_msg="Claude Code: collegamenti rimessi (versione $claude_ver)"
+fi
+echo "$claude_msg"
+
 # --- Riepilogo ---
 motivi=()
 riga() { # nome, comando...
