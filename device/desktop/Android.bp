@@ -1,0 +1,25 @@
+// Finestre automatiche (binario 4-E, fase 4.5). Vedi LEGGIMI.md.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// Lo schermo interno viene dichiarato adatto alle finestre: config_isDesktopModeSupported e
+// config_canInternalDisplayHostDesktops (res/values/config.xml). Overlay statico (RRO) nella partizione vendor,
+// come device/overlay-sistema; e' un pacchetto a parte per non toccare i file di quell'altro componente.
+runtime_resource_overlay {
+    name: "chuwi_overlay_desktop",
+    soc_specific: true,
+    sdk_version: "current",
+    manifest: "overlay/AndroidManifest.xml",
+    resource_dirs: ["overlay/res"],
+}
+
+// Parametro di avvio androidboot.chuwi.finestre=sempre: regola di init (chuwi-finestre.rc). Sta nella partizione
+// system_ext perche' deve girare nel dominio "init" e non in "vendor_init": le proprieta' persist.wm.debug.* sono
+// system_restricted_prop e vendor_init non puo' scriverle (system/sepolicy/public/property.te).
+prebuilt_etc {
+    name: "chuwi-finestre.rc",
+    src: "chuwi-finestre.rc",
+    sub_dir: "init",
+    system_ext_specific: true,
+}

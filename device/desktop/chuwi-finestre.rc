@@ -1,0 +1,15 @@
+# Parametro di avvio facoltativo "androidboot.chuwi.finestre=sempre" (init lo esporta come
+# ro.boot.chuwi.finestre): forza le finestre sullo schermo interno anche senza tastiera + mouse, come uscita di
+# sicurezza (per esempio un PC con un puntatore che Android non riconosce). Vedi device/desktop/LEGGIMI.md.
+# Il controllo del passaggio (DesktopDisplayModeController, WMShell) legge all'avvio di SystemUI la proprieta'
+# persist.wm.debug.force_desktop_first_on_default_display_for_testing (analisi/f-desktop.md, punto 2).
+#
+# on load_persist_props_action: gira DOPO il caricamento di /data (init.rc: load_persist_props), cosi' un valore
+# salvato da un avvio precedente non prevale; e prima di zygote-start. Prima si riporta a "false" (altrimenti un
+# avvio con il parametro lascerebbe la forzatura salvata anche negli avvii senza), poi, se c'e' il parametro, a
+# "true": le due regole stanno nella stessa fase e si eseguono nell'ordine in cui sono scritte.
+on load_persist_props_action
+    setprop persist.wm.debug.force_desktop_first_on_default_display_for_testing false
+
+on load_persist_props_action && property:ro.boot.chuwi.finestre=sempre
+    setprop persist.wm.debug.force_desktop_first_on_default_display_for_testing true

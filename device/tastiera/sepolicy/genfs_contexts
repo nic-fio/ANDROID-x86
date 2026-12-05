@@ -1,0 +1,4 @@
+# Porte serio della i8042 (/sys/devices/platform/i8042/serioN: bind_mode, drvctl, description): etichetta
+# dedicata, cosi' il servizio di scelta della tastiera puo' scrivere solo li' e non su tutto sysfs
+# (convertibili: stacca la tastiera interna col modo tablet, vedi tastiera_scelta.c).
+genfscon sysfs /devices/platform/i8042 u:object_r:sysfs_chuwi_serio_i8042:s0

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Finestre automatiche (4.5): il desktop windowing di AOSP 17 (WMShell, SystemUI, taskbar di
+         Launcher3QuickStep) e' gia' nell'immagine; con aosp_current i flag che servono sono accesi in sola
+         lettura (analisi/f-desktop.md). Restava "falso" l'idoneita' del dispositivo: questi due valori la
+         dichiarano per lo schermo interno (DesktopStateImpl.isDesktopModeSupportedOnDisplay). Con questi
+         valori il display parte comunque a TUTTO SCHERMO: passa a finestre da solo quando
+         DesktopDisplayModeController trova tastiera fisica + touchpad/mouse (patch-aosp/desktop) o uno
+         schermo esterno, e torna a tutto schermo quando spariscono. Servono anche la feature freeform
+         (frammento-prodotto.mk) e uno schermo di almeno 600 dp di lato minimo (SAC "Support multi-window"). -->
+    <bool name="config_isDesktopModeSupported" translatable="false">true</bool>
+    <bool name="config_canInternalDisplayHostDesktops" translatable="false">true</bool>
+</resources>

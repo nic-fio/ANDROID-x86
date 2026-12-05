@@ -24,7 +24,8 @@
  *    lettere (non alfabetica) e i tasti di sistema continuano a funzionare. La porta resta collegata, nessun
  *    bind_mode toccato. Le tastiere Bluetooth e USB non sono toccate (restano "fisiche" e, finche' ce n'e'
  *    una, la tastiera a schermo sparisce).
- * Sui portatili (chassis 9, 10, ...) il servizio imposta solo la proprieta' a 0 ed esce: nulla cambia.
+ * Sui portatili (chassis 9, 10, ...) il servizio imposta la proprieta' a 0 e non tocca la tastiera; resta solo in
+ * attesa di un eventuale interruttore SW_TABLET_MODE (sezione "Convertibili" qui sotto). Senza interruttore nulla cambia.
  *
  * Ordine: il servizio parte da init (on init) e cerca la tastiera per al piu' 10 s; Android apre i
  * dispositivi di ingresso (system_server, EventHub) diversi secondi dopo, quando il dispositivo e' gia'
@@ -35,14 +36,30 @@
  * per esempio un convertibile senza tastiera vera), che ha la precedenza sul firmware (init la esporta
  * come ro.boot.chuwi.tastiera).
  *
- * Esito nelle proprieta' vendor.chuwi.tastiera.tablet (0/1) e vendor.chuwi.tastiera.ridotte (numero di
- * tastiere ridotte), registro "chuwi-tastiera".
+ * Convertibili (binario 4-E, fase 4.5): sulle macchine che NON sono tablet per chassis (portatili, convertibili
+ * con la cerniera a 360 gradi, chassis 31) il servizio non esce: resta in attesa (poll, una scansione di
+ * /dev/input al secondo per i dispositivi che compaiono dopo) di un dispositivo di ingresso con l'interruttore
+ * SW_TABLET_MODE (intel-vbtn, intel-hid, asus-wmi, ideapad-laptop, ...). Android da solo con quell'interruttore
+ * non fa nulla (lo legge solo InputManagerService, che lo passa ai listener: nessuna tastiera viene tolta e
+ * LatinIME resta nascosto). Con l'interruttore acceso (tastiera rivoltata dietro lo schermo) la porta serio
+ * "i8042 KBD port" si stacca dal suo driver (bind_mode=manual, drvctl=none): la tastiera interna sparisce per
+ * Android, che mostra la tastiera a schermo e (con patch-aosp/desktop) torna a tutto schermo; a interruttore
+ * spento si riattacca (bind_mode=auto, drvctl=rescan: atkbd ricrea il dispositivo con la tabella completa).
+ * Piu' dispositivi con l'interruttore: basta uno acceso. Se il dispositivo dell'interruttore sparisce vale
+ * "spento". All'avvio con l'interruttore gia' spento non si tocca nulla. Limite: solo la tastiera sulla porta
+ * i8042; una tastiera interna su altri bus (I2C-HID, USB interna) resta com'e' (il controllo delle finestre,
+ * nel Shell, la ignora comunque in modo tablet, ma la tastiera a schermo non compare).
+ *
+ * Esito nelle proprieta' vendor.chuwi.tastiera.tablet (0/1, per chassis), vendor.chuwi.tastiera.ridotte (numero di
+ * tastiere ridotte) e vendor.chuwi.tastiera.rivoltata (0/1, interruttore SW_TABLET_MODE; assente se la macchina
+ * e' un tablet per chassis), registro "chuwi-tastiera".
  */
 #include <android/log.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
+#include <poll.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,6 +73,10 @@
 #define PERCORSO_CHASSIS "/sys/class/dmi/id/chassis_type"
 #define CARTELLA_SERIO "/sys/bus/serio/devices"
 #define NOME_PORTA_TASTIERA "i8042 KBD port"
+#define CARTELLA_INPUT "/dev/input"
+#define MAX_EVENT 256
+#define SCANSIONE_MS 1000
+#define RIPROVA_MS 10000
 #define ATTESA_PORTA_MS 10000
 #define MAX_INDICI 4096
 #define PASSO_MS 100
@@ -247,6 +268,213 @@ static int riduci_tastiere_i8042(void)
     return ridotte > 0 ? ridotte : -1;
 }
 
+/* --- Convertibili: interruttore SW_TABLET_MODE ------------------------------------------------------ */
+
+static int fd_sw[MAX_EVENT];    /* dispositivo con SW_TABLET_MODE aperto (-1 = nessuno) */
+static int stato_sw[MAX_EVENT]; /* ultimo stato dell'interruttore di quel dispositivo */
+static int visto[MAX_EVENT];    /* nodo gia' esaminato e senza interruttore */
+
+static int bit_attivo(const unsigned char *mappa, unsigned bit)
+{
+    return (mappa[bit / 8] >> (bit % 8)) & 1;
+}
+
+static void chiudi_sw(int n)
+{
+    if (fd_sw[n] >= 0)
+        close(fd_sw[n]);
+    fd_sw[n] = -1;
+    stato_sw[n] = 0;
+}
+
+/* Esamina i nodi /dev/input/eventN nuovi: apre e tiene aperti quelli con SW_TABLET_MODE; dimentica quelli spariti. */
+static void scansiona_input(void)
+{
+    unsigned char presente[MAX_EVENT];
+    memset(presente, 0, sizeof presente);
+    DIR *d = opendir(CARTELLA_INPUT);
+    if (!d)
+        return;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        unsigned n;
+        char resto;
+        if (sscanf(e->d_name, "event%u%c", &n, &resto) != 1 || n >= MAX_EVENT)
+            continue;
+        presente[n] = 1;
+        if (fd_sw[n] >= 0 || visto[n])
+            continue;
+        char dev[64];
+        snprintf(dev, sizeof dev, CARTELLA_INPUT "/%s", e->d_name);
+        int fd = open(dev, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0)
+            continue; /* nodo non ancora utilizzabile: si riprova alla scansione dopo */
+        unsigned char tipi[(EV_MAX + 8) / 8];
+        unsigned char sw[(SW_MAX + 8) / 8];
+        memset(tipi, 0, sizeof tipi);
+        memset(sw, 0, sizeof sw);
+        if (ioctl(fd, EVIOCGBIT(0, sizeof tipi), tipi) >= 0 && bit_attivo(tipi, EV_SW) &&
+            ioctl(fd, EVIOCGBIT(EV_SW, sizeof sw), sw) >= 0 && bit_attivo(sw, SW_TABLET_MODE)) {
+            unsigned char stato[(SW_MAX + 8) / 8];
+            memset(stato, 0, sizeof stato);
+            if (ioctl(fd, EVIOCGSW(sizeof stato), stato) < 0)
+                memset(stato, 0, sizeof stato);
+            fd_sw[n] = fd;
+            stato_sw[n] = bit_attivo(stato, SW_TABLET_MODE);
+            registro("%s: interruttore SW_TABLET_MODE trovato, stato %d", dev, stato_sw[n]);
+        } else {
+            close(fd);
+            visto[n] = 1;
+        }
+    }
+    closedir(d);
+    for (int n = 0; n < MAX_EVENT; n++) {
+        if (!presente[n]) {
+            visto[n] = 0;
+            if (fd_sw[n] >= 0) {
+                registro("event%d: dispositivo con l'interruttore sparito", n);
+                chiudi_sw(n);
+            }
+        }
+    }
+}
+
+/* Legge gli eventi pendenti da un dispositivo con l'interruttore; lo chiude se e' sparito. */
+static void leggi_eventi_sw(int n)
+{
+    struct input_event ev[16];
+    for (;;) {
+        ssize_t r = read(fd_sw[n], ev, sizeof ev);
+        if (r < 0) {
+            if (errno != EAGAIN && errno != EINTR)
+                chiudi_sw(n); /* ENODEV: il dispositivo e' stato rimosso */
+            return;
+        }
+        if (r == 0) {
+            chiudi_sw(n);
+            return;
+        }
+        for (size_t i = 0; i < (size_t)r / sizeof ev[0]; i++) {
+            if (ev[i].type == EV_SW && ev[i].code == SW_TABLET_MODE)
+                stato_sw[n] = ev[i].value ? 1 : 0;
+        }
+    }
+}
+
+static int rivoltata_ora(void)
+{
+    for (int n = 0; n < MAX_EVENT; n++)
+        if (fd_sw[n] >= 0 && stato_sw[n])
+            return 1;
+    return 0;
+}
+
+static int scrivi_sysfs(const char *percorso, const char *valore)
+{
+    int fd = open(percorso, O_WRONLY | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    ssize_t r = write(fd, valore, strlen(valore));
+    close(fd);
+    return r < 0 ? -1 : 0;
+}
+
+/* Stacca (staccare=1) o riattacca (staccare=0) ogni porta serio "i8042 KBD port". Restituisce quante ne ha
+ * trattate, 0 se non ne ha trovate. */
+static int porte_tastiera(int staccare)
+{
+    DIR *d = opendir(CARTELLA_SERIO);
+    if (!d)
+        return 0;
+    int trattate = 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (strncmp(e->d_name, "serio", 5) != 0)
+            continue;
+        char perc[256], desc[64];
+        snprintf(perc, sizeof perc, CARTELLA_SERIO "/%s/description", e->d_name);
+        if (leggi(perc, desc, sizeof desc) != 0 || strcmp(desc, NOME_PORTA_TASTIERA) != 0)
+            continue;
+        char bind[256], drv[256];
+        snprintf(bind, sizeof bind, CARTELLA_SERIO "/%s/bind_mode", e->d_name);
+        snprintf(drv, sizeof drv, CARTELLA_SERIO "/%s/drvctl", e->d_name);
+        if (staccare) {
+            /* bind_mode=manual: il kernel non riaggancia atkbd da solo (dopo una sospensione o un reconnect) */
+            if (scrivi_sysfs(bind, "manual") != 0)
+                registro("%s: bind_mode=manual non riuscito: %s", e->d_name, strerror(errno));
+            if (scrivi_sysfs(drv, "none") != 0) {
+                registro("%s: drvctl=none non riuscito: %s", e->d_name, strerror(errno));
+                continue;
+            }
+        } else {
+            if (scrivi_sysfs(bind, "auto") != 0)
+                registro("%s: bind_mode=auto non riuscito: %s", e->d_name, strerror(errno));
+            if (scrivi_sysfs(drv, "rescan") != 0) {
+                registro("%s: drvctl=rescan non riuscito: %s", e->d_name, strerror(errno));
+                continue;
+            }
+        }
+        trattate++;
+    }
+    closedir(d);
+    return trattate;
+}
+
+static long ms_ora(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
+
+/* Resta in attesa dell'interruttore e segue la posizione della tastiera (vedi l'intestazione). Non ritorna. */
+static void segui_interruttore(void)
+{
+    for (int n = 0; n < MAX_EVENT; n++)
+        fd_sw[n] = -1;
+    int voluta = 0;      /* stato che l'interruttore chiede */
+    int applicata = 0;   /* stato in cui abbiamo messo la tastiera: 1 = i8042 staccata da noi */
+    long da_riprovare = 0; /* fino a quando riprovare se la porta non c'e' ancora (ms, 0 = niente) */
+    for (;;) {
+        scansiona_input();
+        struct pollfd pfd[MAX_EVENT];
+        int idx[MAX_EVENT];
+        int np = 0;
+        for (int n = 0; n < MAX_EVENT; n++) {
+            if (fd_sw[n] < 0)
+                continue;
+            pfd[np].fd = fd_sw[n];
+            pfd[np].events = POLLIN;
+            pfd[np].revents = 0;
+            idx[np++] = n;
+        }
+        poll(np ? pfd : NULL, np, SCANSIONE_MS);
+        for (int i = 0; i < np; i++) {
+            if (fd_sw[idx[i]] < 0)
+                continue;
+            if (pfd[i].revents & (POLLIN | POLLERR | POLLHUP))
+                leggi_eventi_sw(idx[i]);
+        }
+        int nuova = rivoltata_ora();
+        if (nuova != voluta) {
+            voluta = nuova;
+            registro("interruttore SW_TABLET_MODE: %s", voluta ? "acceso (tastiera rivoltata)" : "spento (tastiera davanti)");
+            imposta("vendor.chuwi.tastiera.rivoltata", voluta ? "1" : "0");
+            da_riprovare = ms_ora() + RIPROVA_MS;
+        }
+        if (voluta != applicata && da_riprovare && ms_ora() <= da_riprovare) {
+            int t = porte_tastiera(voluta);
+            if (t > 0) {
+                registro("tastiera i8042 %s (%d porte)", voluta ? "staccata" : "riattaccata", t);
+                applicata = voluta;
+                da_riprovare = 0;
+            }
+        } else if (voluta == applicata) {
+            da_riprovare = 0;
+        }
+    }
+}
+
 int main(void)
 {
     char scelta[PROP_VALUE_MAX] = "";
@@ -258,12 +486,15 @@ int main(void)
     else if (!strcmp(scelta, "schermo"))
         tablet = 1;
     registro("chassis_type=%d, riga di comando=\"%s\": %s", tipo, scelta,
-             tablet ? "tablet (tastiera i8042 ridotta ai tasti di sistema)" : "portatile/desktop (nulla cambia)");
+             tablet ? "tablet (tastiera i8042 ridotta ai tasti di sistema)" : "portatile/desktop (la tastiera non si tocca; si segue SW_TABLET_MODE se c'e')");
 
     imposta("vendor.chuwi.tastiera.ridotte", "0");
     imposta("vendor.chuwi.tastiera.tablet", tablet ? "1" : "0");
-    if (!tablet)
+    if (!tablet) {
+        imposta("vendor.chuwi.tastiera.rivoltata", "0");
+        segui_interruttore(); /* convertibili: non ritorna */
         return 0;
+    }
 
     int tentativi = ATTESA_PORTA_MS / PASSO_MS;
     int ridotte = -1;
