@@ -50,6 +50,8 @@ LOG=${PROVA_BROWSER_LOG:-$LAVORO/log}
 NOME=prova-microfono-browser
 STATO=$LOG/$NOME.stato
 AQUI=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+# shellcheck source=loopback-comune.sh
+source "$AQUI/loopback-comune.sh"
 # stessi file di lavoro/tablet-17/prodotti (verificato con cmp), che pero' non ha super.img: serve la cartella della build
 PRODOTTI_PREDEFINITI=$LAVORO/aosp/out/target/product/chuwiandroid_x86_64
 PORTA=${QEMU_PORTA_ADB:-5591}
@@ -87,9 +89,15 @@ EOS
 }
 
 stato() { printf '%s\n' "$1" >"$STATO"; }
-finale() { # $1 = SI | NO (motivo)
+FINALE_FATTO=0
+PRIMA_ACCESA=0
+FEEDER=
+rilascia() { loopback_rilascia; } # ferma ffmpeg e la VM, aspetta la scheda libera; si puo' chiamare piu' volte
+finale() { # $1 = SI | NO (motivo); prima rilascia la scheda Loopback, poi scrive la riga finale e lo stato
+    rilascia
     echo "MICROFONO BROWSER: $1"
     case $1 in SI) stato "FINITO OK" ;; *) stato "FALLITO: ${1#NO }" ;; esac
+    FINALE_FATTO=1
 }
 
 PRODOTTI=$PRODOTTI_PREDEFINITI
@@ -130,24 +138,29 @@ D=$LOG/$NOME-$(date +%F-%H%M%S)
 mkdir -p "$D"
 stato "IN CORSO"
 
-PRIMA_ACCESA=0
-FEEDER=
 SERVER_PID=
 PORTA_WEB=
 SERIALE=127.0.0.1:$PORTA
 A() { timeout 90 "$ADB" -s "$SERIALE" "$@"; }
 sh() { A shell "$@" 2>&1 | tr -d '\r' || true; }
 pulizia() {
+    local rc=$?
     set +e
-    [ -z "$FEEDER" ] || kill "$FEEDER" 2>/dev/null
     [ -z "$SERVER_PID" ] || kill "$SERVER_PID" 2>/dev/null
     if [ "$PRIMA_ACCESA" = 1 ]; then
         sh "rm -f /data/local/tmp/chrome-command-line; am force-stop $PKG" >/dev/null 2>&1
         [ -z "$PORTA_WEB" ] || A reverse --remove "tcp:$PORTA_WEB" >/dev/null 2>&1
-        QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" --ferma >>"$D/spegnimento.txt" 2>&1
+    fi
+    # uscita imprevista (errore non gestito, segnale): lo stato non resta mai "IN CORSO" e la riga finale c'e' sempre
+    if [ "$FINALE_FATTO" != 1 ]; then
+        finale "NO (uscita imprevista dello script, codice $rc: vedere $D)"
+        [ "$rc" -ne 0 ] || exit 1
+    else
+        rilascia
     fi
 }
 trap pulizia EXIT
+trap 'exit 143' TERM; trap 'exit 130' INT; trap 'exit 129' HUP # segnali: passano da pulizia (stato e scheda)
 PROBLEMI=()
 problema() { PROBLEMI+=("$1"); echo "PROBLEMA: $1"; }
 
@@ -237,14 +250,16 @@ CARTA=$(sed -n 's/^ *\([0-9][0-9]*\) \[Loopback.*/\1/p' /proc/asound/cards | hea
 if [ ! -r /dev/snd/pcmC${CARTA}D0c ] || [ ! -w /dev/snd/pcmC${CARTA}D0c ]; then
     echo "" | sudo -S chmod a+rw /dev/snd/controlC$CARTA /dev/snd/pcmC${CARTA}D* >>"$D/modprobe.txt" 2>&1 || true
 fi
-if pgrep -f 'ffmpeg.*alsa.*hw:Loopback' >/dev/null; then
-    finale "NO (un altro ffmpeg suona gia' su hw:Loopback)"
+# la scheda Loopback e' una sola: se qualcuno la tiene ancora (anche la prova precedente che sta finendo) si aspetta
+# (LOOPBACK_ATTESA_MAX, predefinito 60 s); scaduto il limite si esce con NO e il nome di chi la tiene
+if ! loopback_attendi_libera; then
+    finale "NO (scheda Loopback occupata da $LOOPBACK_OCCUPATA_DA)"
     exit 1
 fi
 
 # suona_voce <nome>: riavvia ffmpeg con il periodo di quella voce (in tempo reale, a ripetizione)
 suona_voce() {
-    [ -z "$FEEDER" ] || { kill "$FEEDER" 2>/dev/null; wait "$FEEDER" 2>/dev/null || true; sleep 1; }
+    [ -z "$FEEDER" ] || { loopback_ferma_feeder "$FEEDER"; FEEDER=; sleep 1; }
     ffmpeg -hide_banner -loglevel error -re -stream_loop -1 -f s16le -ar 44100 -ac 2 -i "$D/voce-$1.raw" -f alsa hw:Loopback,0,0 >"$D/ffmpeg-loopback-$1.txt" 2>&1 &
     FEEDER=$!
     sleep 2

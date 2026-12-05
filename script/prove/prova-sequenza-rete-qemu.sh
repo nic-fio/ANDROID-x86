@@ -15,6 +15,8 @@ LOG=${PROVA_SEQUENZA_LOG:-$LAVORO/log}
 NOME=prova-sequenza-rete-qemu
 STATO=$LOG/$NOME.stato
 AQUI=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+# shellcheck source=loopback-comune.sh
+source "$AQUI/loopback-comune.sh"
 PRODOTTI=$LAVORO/aosp/out/target/product/chuwiandroid_x86_64
 PORTA=${QEMU_PORTA_ADB:-5593}
 AVVIO_QEMU=${AVVIO_QEMU:-$AQUI/avvio-qemu.sh}
@@ -33,7 +35,13 @@ Cartella dei dati: log/prova-sequenza-rete-qemu-<data>/ (dentro, sequenza-rete-t
 EOS
 }
 stato() { printf '%s\n' "$1" >"$STATO"; }
-finale() { echo "PROVA SEQUENZA RETE QEMU: $1"; case $1 in SI) stato "FINITO OK" ;; *) stato "FALLITO: ${1#NO }" ;; esac; }
+FINALE_FATTO=0
+FEEDER=
+SIMULATORE=
+PRIMA_ACCESA=0
+rilascia() { loopback_rilascia; } # ferma ffmpeg e la VM, aspetta la scheda libera; si puo' chiamare piu' volte
+# la riga finale si scrive solo dopo aver rilasciato la scheda Loopback (vedere loopback-comune.sh)
+finale() { rilascia; echo "PROVA SEQUENZA RETE QEMU: $1"; case $1 in SI) stato "FINITO OK" ;; *) stato "FALLITO: ${1#NO }" ;; esac; FINALE_FATTO=1; }
 
 SEC=10
 while [ $# -gt 0 ]; do
@@ -53,6 +61,20 @@ mkdir -p "$LOG"
 stato "IN CORSO"
 D=$LOG/$NOME-$(date +%F-%H%M%S)
 mkdir -p "$D"
+pulizia() {
+    local rc=$?
+    set +e
+    [ -z "$SIMULATORE" ] || kill "$SIMULATORE" 2>/dev/null
+    # uscita imprevista (errore non gestito, segnale): lo stato non resta mai "IN CORSO" e la riga finale c'e' sempre
+    if [ "$FINALE_FATTO" != 1 ]; then
+        finale "NO (uscita imprevista dello script, codice $rc: vedere $D)"
+        [ "$rc" -ne 0 ] || exit 1
+    else
+        rilascia
+    fi
+}
+trap pulizia EXIT
+trap 'exit 143' TERM; trap 'exit 130' INT; trap 'exit 129' HUP # segnali: passano da pulizia (stato e scheda)
 
 # server condiviso: una VM alla volta, niente Remotix
 for _ in $(seq 1 180); do
@@ -64,17 +86,6 @@ if pgrep -af qemu-system >/dev/null; then finale "NO (un'altra VM e' rimasta acc
 if pgrep -af -i remotix | grep -v -e pgrep -e "$NOME" >/dev/null; then
     finale "NO (c'e' qualcosa di Remotix acceso: non lo spengo, avvisare l'utente)"; exit 1
 fi
-
-FEEDER=
-SIMULATORE=
-PRIMA_ACCESA=0
-pulizia() {
-    set +e
-    [ -z "$SIMULATORE" ] || kill "$SIMULATORE" 2>/dev/null
-    [ -z "$FEEDER" ] || kill "$FEEDER" 2>/dev/null
-    [ "$PRIMA_ACCESA" = 0 ] || QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" --ferma >>"$D/spegnimento.txt" 2>&1
-}
-trap pulizia EXIT
 
 echo "== 0. Voce da iniettare (frase sintetica con rumore da stanza, 44100 Hz stereo)"
 printf '%s\n' "$FRASE" >"$D/frase.txt"
@@ -108,7 +119,9 @@ CARTA=$(sed -n 's/^ *\([0-9][0-9]*\) \[Loopback.*/\1/p' /proc/asound/cards | hea
 if [ ! -r /dev/snd/pcmC${CARTA}D0c ] || [ ! -w /dev/snd/pcmC${CARTA}D0c ]; then
     echo "" | sudo -S chmod a+rw /dev/snd/controlC$CARTA /dev/snd/pcmC${CARTA}D* >>"$D/modprobe.txt" 2>&1 || true
 fi
-if pgrep -f 'ffmpeg.*alsa.*hw:Loopback' >/dev/null; then finale "NO (un altro ffmpeg suona gia' su hw:Loopback)"; exit 1; fi
+# la scheda Loopback e' una sola: se qualcuno la tiene ancora (anche la prova precedente che sta finendo) si aspetta
+# (LOOPBACK_ATTESA_MAX, predefinito 60 s); scaduto il limite si esce con NO e il nome di chi la tiene
+if ! loopback_attendi_libera; then finale "NO (scheda Loopback occupata da $LOOPBACK_OCCUPATA_DA)"; exit 1; fi
 ffmpeg -hide_banner -loglevel error -re -stream_loop -1 -f s16le -ar 44100 -ac 2 -i "$D/voce.raw" -f alsa hw:Loopback,0,0 >"$D/ffmpeg-loopback.txt" 2>&1 &
 FEEDER=$!
 sleep 2
@@ -151,7 +164,7 @@ set +e
 SEQUENZA_RETE_LOG=$D SEQUENZA_RETE_STAMP=prova "$AQUI/sequenza-rete-tablet.sh" --primo-piano --automatico --seriale "$SERIE" --attesa 3 \
     --attesa-ripresa 3 --attesa-prova 10 --attesa-c 6 --sec "$SEC" --indirizzo-server 10.0.2.2 --senza-controllo-wifi 2>&1 | tee "$D/sequenza-rete-tablet.out"
 set -e
-ultima=$(grep '^SEQUENZA RETE:' "$D/sequenza-rete-tablet.out" | tail -n 1)
+ultima=$(grep '^SEQUENZA RETE:' "$D/sequenza-rete-tablet.out" | tail -n 1 || true)
 [ -z "$SIMULATORE" ] || { kill "$SIMULATORE" 2>/dev/null || true; }
 SIMULATORE=
 
@@ -167,7 +180,4 @@ compgen -G "$SEQ/copiato/sdcard/Download/Record*" >/dev/null && echo "copiatore:
 { ls "$SEQ/C" | grep -q '^vecchio'; } && motivi+=("il file vecchio e' stato scambiato per la registrazione della prova C")
 grep -q 'Throughput B' "$D/sequenza-rete-tablet.out" || motivi+=("manca la riga del throughput di B")
 if [ -s "$SEQ/standby.log" ]; then echo "guardia dello schermo: ok ($(wc -l <"$SEQ/standby.log") risvegli)"; else echo "guardia dello schermo: NESSUN risveglio registrato (la VM non si e' addormentata o la guardia non e' scattata)"; fi
-PRIMA_ACCESA=0
-kill "$FEEDER" 2>/dev/null || true; FEEDER=
-QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" --ferma >>"$D/spegnimento.txt" 2>&1 || true
 if [ ${#motivi[@]} -eq 0 ]; then finale SI; else finale "NO ($(IFS='; '; echo "${motivi[*]}"))"; exit 1; fi

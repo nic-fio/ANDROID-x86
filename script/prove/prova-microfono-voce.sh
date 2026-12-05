@@ -27,6 +27,9 @@
 # sessione COM (dumpsys media.audio_policy) e quelli che offre alle app (AcousticEchoCanceler, NoiseSuppressor...).
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin
+AQUI=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+# shellcheck source=loopback-comune.sh
+source "$AQUI/loopback-comune.sh"
 
 LAVORO=/media/CHUWI-ANDROID
 LOG=${PROVA_VOCE_LOG:-$LAVORO/log}
@@ -60,9 +63,15 @@ EOS
 }
 
 stato() { printf '%s\n' "$1" >"$STATO"; }
-finale() { # $1 = SI | NO (motivo)
+FINALE_FATTO=0
+PRIMA_ACCESA=0
+FEEDER=
+rilascia() { loopback_rilascia; } # ferma ffmpeg e la VM, aspetta la scheda libera; si puo' chiamare piu' volte
+finale() { # $1 = SI | NO (motivo); prima rilascia la scheda, poi scrive la riga finale e lo stato
+    rilascia
     echo "MICROFONO VOCE: $1"
     case $1 in SI) stato "FINITO OK" ;; *) stato "FALLITO: ${1#NO }" ;; esac
+    FINALE_FATTO=1
 }
 
 PRODOTTI=$PRODOTTI_PREDEFINITI
@@ -84,16 +93,19 @@ D=$LOG/$NOME-$(date +%F-%H%M%S)
 mkdir -p "$D"
 stato "IN CORSO"
 
-PRIMA_ACCESA=0
-FEEDER=
 pulizia() {
+    local rc=$?
     set +e
-    [ -z "$FEEDER" ] || kill "$FEEDER" 2>/dev/null
-    if [ "$PRIMA_ACCESA" = 1 ]; then
-        QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" --ferma >>"$D/spegnimento.txt" 2>&1
+    # uscita imprevista (errore non gestito, segnale): lo stato non resta mai "IN CORSO" e la riga finale c'e' sempre
+    if [ "$FINALE_FATTO" != 1 ]; then
+        finale "NO (uscita imprevista dello script, codice $rc: vedere $D)"
+        [ "$rc" -ne 0 ] || exit 1
+    else
+        rilascia
     fi
 }
 trap pulizia EXIT
+trap 'exit 143' TERM; trap 'exit 130' INT; trap 'exit 129' HUP # segnali: passano da pulizia (stato e scheda)
 
 SERIALE=127.0.0.1:$PORTA
 A() { timeout 90 "$ADB" -s "$SERIALE" "$@"; }
@@ -147,9 +159,10 @@ CARTA=$(sed -n 's/^ *\([0-9][0-9]*\) \[Loopback.*/\1/p' /proc/asound/cards | hea
 if [ ! -r /dev/snd/pcmC${CARTA}D0c ] || [ ! -w /dev/snd/pcmC${CARTA}D0c ]; then
     echo "" | sudo -S chmod a+rw /dev/snd/controlC$CARTA /dev/snd/pcmC${CARTA}D* >>"$D/modprobe.txt" 2>&1 || true
 fi
-# la scheda Loopback e' una sola: se un'altra prova la sta usando (ffmpeg gia' attivo su hw:Loopback) ci si ferma
-if pgrep -f 'ffmpeg.*alsa.*hw:Loopback' >/dev/null; then
-    finale "NO (un altro ffmpeg suona gia' su hw:Loopback)"
+# la scheda Loopback e' una sola: se qualcuno la tiene ancora (anche la prova precedente che sta finendo) si aspetta
+# (LOOPBACK_ATTESA_MAX, predefinito 60 s); scaduto il limite si esce con NO e il nome di chi la tiene
+if ! loopback_attendi_libera; then
+    finale "NO (scheda Loopback occupata da $LOOPBACK_OCCUPATA_DA)"
     exit 1
 fi
 ffmpeg -hide_banner -loglevel error -re -stream_loop -1 -f s16le -ar 44100 -ac 2 -i "$D/periodo.raw" -f alsa hw:Loopback,0,0 >"$D/ffmpeg-loopback.txt" 2>&1 &

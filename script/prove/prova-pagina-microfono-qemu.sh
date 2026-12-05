@@ -13,6 +13,8 @@ LOG=${PROVA_PAGINA_LOG:-$LAVORO/log}
 NOME=prova-pagina-microfono-qemu
 STATO=$LOG/$NOME.stato
 AQUI=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+# shellcheck source=loopback-comune.sh
+source "$AQUI/loopback-comune.sh"
 PRODOTTI=$LAVORO/aosp/out/target/product/chuwiandroid_x86_64
 PORTA=${QEMU_PORTA_ADB:-5593}
 AVVIO_QEMU=${AVVIO_QEMU:-$AQUI/avvio-qemu.sh}
@@ -31,7 +33,12 @@ binario M8, con prelievo come i siti (tutto-sp, nulla-ctx, tutto-sp-carico, ...:
 EOS
 }
 stato() { printf '%s\n' "$1" >"$STATO"; }
-finale() { echo "PAGINA MICROFONO QEMU: $1"; case $1 in SI) stato "FINITO OK" ;; *) stato "FALLITO: ${1#NO }" ;; esac; }
+FINALE_FATTO=0
+FEEDER=
+PRIMA_ACCESA=0
+rilascia() { loopback_rilascia; } # ferma ffmpeg e la VM, aspetta la scheda libera; si puo' chiamare piu' volte
+# la riga finale si scrive solo dopo aver rilasciato la scheda Loopback (vedere loopback-comune.sh)
+finale() { rilascia; echo "PAGINA MICROFONO QEMU: $1"; case $1 in SI) stato "FINITO OK" ;; *) stato "FALLITO: ${1#NO }" ;; esac; FINALE_FATTO=1; }
 
 SEC=10
 SENZA_RITARDO=0
@@ -54,6 +61,19 @@ mkdir -p "$LOG"
 stato "IN CORSO"
 D=$LOG/$NOME-$(date +%F-%H%M%S)
 mkdir -p "$D"
+pulizia() {
+    local rc=$?
+    set +e
+    # uscita imprevista (errore non gestito, segnale): lo stato non resta mai "IN CORSO" e la riga finale c'e' sempre
+    if [ "$FINALE_FATTO" != 1 ]; then
+        finale "NO (uscita imprevista dello script, codice $rc: vedere $D)"
+        [ "$rc" -ne 0 ] || exit 1
+    else
+        rilascia
+    fi
+}
+trap pulizia EXIT
+trap 'exit 143' TERM; trap 'exit 130' INT; trap 'exit 129' HUP # segnali: passano da pulizia (stato e scheda)
 
 # server condiviso: una VM alla volta
 for _ in $(seq 1 180); do
@@ -66,14 +86,6 @@ if pgrep -af -i remotix | grep -v -e pgrep -e "$NOME" >/dev/null; then
     finale "NO (c'e' qualcosa di Remotix acceso: non lo spengo, avvisare l'utente)"; exit 1
 fi
 
-FEEDER=
-PRIMA_ACCESA=0
-pulizia() {
-    set +e
-    [ -z "$FEEDER" ] || kill "$FEEDER" 2>/dev/null
-    [ "$PRIMA_ACCESA" = 0 ] || QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" --ferma >>"$D/spegnimento.txt" 2>&1
-}
-trap pulizia EXIT
 
 echo "== 0. Voce da iniettare (frase sintetica con rumore da stanza, 44100 Hz stereo)"
 printf '%s\n' "$FRASE" >"$D/frase.txt"
@@ -107,7 +119,9 @@ CARTA=$(sed -n 's/^ *\([0-9][0-9]*\) \[Loopback.*/\1/p' /proc/asound/cards | hea
 if [ ! -r /dev/snd/pcmC${CARTA}D0c ] || [ ! -w /dev/snd/pcmC${CARTA}D0c ]; then
     echo "" | sudo -S chmod a+rw /dev/snd/controlC$CARTA /dev/snd/pcmC${CARTA}D* >>"$D/modprobe.txt" 2>&1 || true
 fi
-if pgrep -f 'ffmpeg.*alsa.*hw:Loopback' >/dev/null; then finale "NO (un altro ffmpeg suona gia' su hw:Loopback)"; exit 1; fi
+# la scheda Loopback e' una sola: se qualcuno la tiene ancora (anche la prova precedente che sta finendo) si aspetta
+# (LOOPBACK_ATTESA_MAX, predefinito 60 s); scaduto il limite si esce con NO e il nome di chi la tiene
+if ! loopback_attendi_libera; then finale "NO (scheda Loopback occupata da $LOOPBACK_OCCUPATA_DA)"; exit 1; fi
 ffmpeg -hide_banner -loglevel error -re -stream_loop -1 -f s16le -ar 44100 -ac 2 -i "$D/voce.raw" -f alsa hw:Loopback,0,0 >"$D/ffmpeg-loopback.txt" 2>&1 &
 FEEDER=$!
 sleep 2
@@ -125,10 +139,8 @@ set +e
 PAGINA_TABLET_LOG=$LOG "$AQUI/pagina-microfono-tablet.sh" --primo-piano --automatico --seriale "127.0.0.1:$PORTA" --attesa 3 --attesa-prova 10 \
     --sec "$SEC" "${EXTRA_PAGINA[@]}" 2>&1 | tee "$D/pagina-microfono-tablet.out"
 set -e
-ultima=$(grep '^PAGINA MICROFONO TABLET:' "$D/pagina-microfono-tablet.out" | tail -n 1)
-PRIMA_ACCESA=0
-kill "$FEEDER" 2>/dev/null || true; FEEDER=
-QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" --ferma >>"$D/spegnimento.txt" 2>&1 || true
+ultima=$(grep '^PAGINA MICROFONO TABLET:' "$D/pagina-microfono-tablet.out" | tail -n 1 || true)
+rilascia
 ritardo_anomalo=$(sed -n 's/.*(oltre 10 s: \([0-9][0-9]*\)).*/\1/p' "$D/pagina-microfono-tablet.out" | tail -n 1)
 if [ "$SENZA_RITARDO" = 1 ] && [ "${ritardo_anomalo:-0}" -gt 0 ]; then
     finale "NO (${ritardo_anomalo} avvisi 'Large audio delay' con ritardo di cattura oltre 10 s)"; exit 1
