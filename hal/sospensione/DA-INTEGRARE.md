@@ -26,3 +26,11 @@ scontext=u:r:init:s0 tcontext=u:object_r:chuwi_nera_file:s0 tclass=filesystem`; 
 /dev/block/nvme0n1pN:/dev/chuwi-nera/log ... Permission denied` ripetuto ogni 100 ms per circa 6 s): la partizione resta montata e
 sporca (journal da ripassare al prossimo avvio) e lo spegnimento è più lento. Riguarda il componente scatola nera (non mio): l'ho solo applicata
 nel worktree per verificare che la prova di spegnimento passi. La regola è senza condizioni (il tipo è definito nello stesso file).
+
+## Nota per chi integra: date dei file e build incrementale
+
+`sincronizza.sh` (rsync) conserva la data dei file di origine, che nel checkout e' piu' vecchia dei prodotti dell'ultima build: Soong non vede
+il cambiamento e non ricompila (successo con la regola di scatola-nera: build "finita in 1 minuto" senza la regola nell'immagine). Dopo una
+modifica a un solo file di sepolicy/rc conviene fare `touch` dei file cambiati nell'albero AOSP, dentro lo stesso comando tenuto dal lucchetto.
+Inoltre ogni sincronizzazione di un altro worktree riscrive i componenti comuni (`app/scatola-nera`, `device/`) con la propria versione:
+la regola 2 e' in AOSP solo finche' qualcun altro non sincronizza dal suo ramo.
