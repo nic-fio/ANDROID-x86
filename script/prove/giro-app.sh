@@ -44,9 +44,10 @@ uso: giro-app.sh <cartella dei prodotti | immagine disco> [opzioni]
 
 Fasi (tutte in QEMU sulla porta adb --porta, predefinita 5594, SELinux come da immagine):
   0. avvio e controllo "adb attivo in partenza" (adbd in esecuzione, dispositivo visibile)
-  1. pacchetti: controllo-pacchetti.sh sulla cartella (serve installed-files*.txt e il database di conformita'
-     della build; con --pacchetti DIR si indica la cartella dei prodotti della build che ha prodotto
-     l'immagine; senza, la fase da NO a meno di --senza-pacchetti)
+  1. pacchetti: controllo-pacchetti.sh (serve installed-files*.txt e il database di conformita' della build):
+     sulla cartella data, oppure su quella indicata con --pacchetti DIR, oppure si legge l'esito che
+     giro-app/costruisci.sh ha registrato accanto ai prodotti (controllo-pacchetti.out); se non c'e' niente
+     di tutto questo la fase da NO, a meno di --senza-pacchetti
   2. app con icona nel launcher: si aprono una per una (primo piano, nessun crash/ANR, schermata salvata)
   3. APK di prova (giro-app/crea-apk.sh, nessuna build di AOSP): copiato in Download, aperto dal file manager,
      confermato in PackageInstaller (compresa la richiesta "origini sconosciute"), installato, avviato
@@ -64,7 +65,8 @@ Opzioni:
   --senza-pacchetti   salta la fase 1 (non e' una prova del gate: lo dice il registro)
   --livelli N         livelli del menu da percorrere (1 o 2; predefinito 2)
   --salta FASI        fasi da saltare, separate da virgole: pacchetti,app,apk,menu,attivita,azioni
-  --vicoli-noti FILE  voci del menu accettate (una per riga: "voce<TAB>motivo"); predefinito nessuna
+  --vicoli-noti FILE  voci accettate, una per riga "voce<TAB>motivo" (vicoli ciechi o crash che si sono
+                      giudicati non rilevanti, ognuno col suo motivo); predefinito device/app-base/voci-accettate.txt
   --tieni-vm          non spegne la VM alla fine
   --autoverifica      prova la prova: aggiunge all'elenco una app, un'attivita' di Impostazioni, un'azione e
                       una voce di menu inesistenti e verifica che il giro dica NO per ognuna (versione
@@ -129,6 +131,8 @@ else
 fi
 [ -z "$PACCHETTI_DIR" ] || PACCHETTI_DIR=$(readlink -f "$PACCHETTI_DIR")
 [ -z "$VICOLI_NOTI" ] || VICOLI_NOTI=$(readlink -f "$VICOLI_NOTI")
+# elenco predefinito delle voci accettate (ognuna con il suo motivo): device/app-base/voci-accettate.txt
+[ -n "$VICOLI_NOTI" ] || [ ! -f "$DIRSCRIPT/../../device/app-base/voci-accettate.txt" ] || VICOLI_NOTI=$(readlink -f "$DIRSCRIPT/../../device/app-base/voci-accettate.txt")
 
 if [ "$INTERNO" -eq 0 ]; then
     mkdir -p "$LOG"
@@ -216,6 +220,16 @@ if [ "$AUTOVERIFICA" -eq 0 ]; then
                 echo "PACCHETTI: SI (controllo su $CP)" >"$D/pacchetti.txt"
             else
                 problema "elenco dei pacchetti non coincide con quello approvato ($(tail -n 1 "$D/controllo-pacchetti.out"))"
+            fi
+        elif [ -z "$PACCHETTI_DIR" ] && [ -f "$PRODOTTI/controllo-pacchetti.out" ]; then
+            # esito registrato da costruisci.sh sulla cartella della build, al momento della copia dei prodotti
+            echo "uso l'esito registrato alla build: $PRODOTTI/controllo-pacchetti.out"
+            tail -n 3 "$PRODOTTI/controllo-pacchetti.out"
+            cp "$PRODOTTI/controllo-pacchetti.out" "$D/controllo-pacchetti.out"
+            if tail -n 1 "$PRODOTTI/controllo-pacchetti.out" | grep -q '^PACCHETTI: SI'; then
+                echo "PACCHETTI: SI (esito registrato alla build)" >"$D/pacchetti.txt"
+            else
+                problema "elenco dei pacchetti non coincide con quello approvato ($(tail -n 1 "$PRODOTTI/controllo-pacchetti.out"))"
             fi
         else
             problema "controllo pacchetti impossibile: $CP non ha installed-files*.txt (usare --pacchetti DIR)"

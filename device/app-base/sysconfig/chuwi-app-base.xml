@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Componenti di app di sistema spenti perche' porterebbero a vicoli ciechi (binario 4-C, fase 4.3). Letto da
+  SystemConfig (<component-override>, frameworks/base/services/core/java/com/android/server/SystemConfig.java)
+  all'avvio e applicato da ScanPackageUtils.configurePackageComponents: nessun pacchetto in piu', nessuna
+  modifica ai sorgenti.
+-->
+<config>
+    <component-override package="com.android.settings">
+        <!-- Voce "Backup" di Impostazioni > Sistema: apre una pagina vuota (nessun servizio di backup nel sistema:
+             resta solo LocalTransport, che non ha una schermata). La voce nasce da questa attivita' (IA_SETTINGS,
+             categoria system): spenta, Impostazioni non la mostra. -->
+        <component class="com.android.settings.backup.UserBackupSettingsActivity" enabled="false" />
+    </component-override>
+</config>

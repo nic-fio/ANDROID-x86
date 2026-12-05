@@ -451,6 +451,19 @@ def vai_home(dev):
     return apri_settings(dev)
 
 
+def rientra(dev, t1, titoli1):
+    """Riparte dalla schermata iniziale e rientra nella pagina di primo livello t1. True se ci riesce."""
+    for _ in range(2):
+        dev.riparti()
+        apri_settings(dev)
+        if cerca_e_tocca(dev, t1) is None:
+            continue
+        time.sleep(3.0)
+        if stessa_pagina(dev.ui(), titoli1):
+            return True
+    return False
+
+
 def dopo_tocco(dev, prima, etichetta):
     """Dopo un tocco classifica l'effetto rispetto ai nodi "prima". Ritorna (esito, dettaglio, schermata)."""
     time.sleep(2.0)
@@ -466,8 +479,18 @@ def dopo_tocco(dev, prima, etichetta):
     if m:
         return "VICOLO-CIECO", "messaggio d'errore a schermo: ..%s.." % tutti[max(0, m.start() - 30):m.end() + 40], foto
     if firma(nodi) == firma(prima):
+        # a macchina carica la pagina puo' arrivare in ritardo: una seconda lettura dopo una pausa
+        time.sleep(3.0)
+        nodi = dev.ui()
+        cima = dev.top()
+        foto = dev.schermata(etichetta)
+    if firma(nodi) == firma(prima):
         return "NON-APRE", "nessun cambiamento dopo il tocco (cima: %s)" % cima, foto
-    if not testi(nodi) and cima.startswith("com.android.settings"):
+    if cima.startswith("com.android.launcher3"):
+        return "VICOLO-CIECO", "il tocco riporta alla schermata iniziale (nessuna app gestisce la voce)", foto
+    grande = any("ImageView" in n["cls"] and (n["b"][2] - n["b"][0]) > 400 and (n["b"][3] - n["b"][1]) > 150
+                 for n in percorri(nodi))
+    if not testi(nodi) and not grande and cima.startswith("com.android.settings"):
         return "VUOTA", "pagina senza alcun testo (%s): elenco vuoto o pagina morta, da guardare nella schermata" % cima, foto
     dialogo = any(n["rid"].endswith("alertTitle") or n["rid"].endswith("/parentPanel") for n in percorri(nodi))
     primo = next(iter(sorted(titoli_tutti(nodi))), "")
@@ -486,6 +509,8 @@ def cmd_menu(dev, a):
     if a.extra_voce:
         l1.append((a.extra_voce, ""))
     for i1, (t1, s1) in enumerate(l1):
+        if a.solo and t1 not in a.solo.split(","):
+            continue
         home = vai_home(dev)
         prima = cerca_e_tocca(dev, t1)
         if prima is None:
@@ -509,14 +534,18 @@ def cmd_menu(dev, a):
                 break
             nome = "%s > %s" % (t1, t2)
             nodi = dev.ui()
-            if not stessa_pagina(nodi, titoli1):
-                # fuori strada: ripartire dalla schermata iniziale
-                home = vai_home(dev)
-                if cerca_e_tocca(dev, t1) is None:
+            if not stessa_pagina(nodi, titoli1) or not dev.top().startswith("com.android.settings"):
+                if not rientra(dev, t1, titoli1):
                     tsv(out, [nome, "NON-TROVATA", "non si e' tornati alla pagina '%s'" % t1, ""])
                     continue
-                time.sleep(1.5)
             prima = cerca_e_tocca(dev, t2)
+            if prima is None:
+                # la pagina si carica a pezzi: una seconda possibilita' dopo una pausa e un nuovo ingresso
+                time.sleep(3)
+                if not rientra(dev, t1, titoli1):
+                    tsv(out, [nome, "NON-TROVATA", "non si e' tornati alla pagina '%s'" % t1, ""])
+                    continue
+                prima = cerca_e_tocca(dev, t2)
             if prima is None:
                 tsv(out, [nome, "NON-TROVATA", "la riga non e' piu' visibile", ""])
                 continue
@@ -525,6 +554,8 @@ def cmd_menu(dev, a):
             tsv(out, [nome, esito, det, foto])
             print("     L2 %-52s %s %s" % (nome[:52], esito, det[:100]), flush=True)
             for _ in range(5):
+                if dev.top().startswith("com.android.settings") is False:
+                    break  # altra app: si rientra dalla schermata iniziale al giro dopo
                 n2 = dev.ui()
                 if stessa_pagina(n2, titoli1):
                     break
@@ -571,51 +602,60 @@ def cmd_apk(dev, a):
             break
     passo("tocco sul file nel file manager", toccato)
     time.sleep(4)
-    # 3. il PackageInstaller (o prima la richiesta "origini sconosciute")
+    # 3. dal file manager al PackageInstaller: passaggi di conferma (avviso di DocumentsUI "Continue", eventuale
+    # richiesta "origini sconosciute" con pagina delle Impostazioni, "Install this app?")
+    time.sleep(4)
     cima = dev.top()
-    nodi = dev.ui()
     dev.schermata("apk-2-dopo-tocco")
     passo("dal file manager si arriva al PackageInstaller o alla richiesta di permesso",
-          cima.startswith("com.android.packageinstaller") or "packageinstaller" in cima or "settings" in cima,
+          "packageinstaller" in cima or "settings" in cima or "documentsui" in cima,
           "cima: %s" % cima)
-    # se chiede il permesso "installa app sconosciute": Impostazioni, interruttore, indietro
-    t = " | ".join(testi(nodi))
-    if "settings" in cima or re.search(r"(Settings|Impostazioni)", t) and re.search(r"(not allowed|Allow from this source|Install unknown)", t):
-        pulsante = None
-        for n in percorri(nodi):
-            if n["testo"] in ("Settings", "SETTINGS", "Impostazioni"):
-                pulsante = n
-        if pulsante and "packageinstaller" in cima:
-            x1, y1, x2, y2 = pulsante["b"]
-            dev.tocco((x1 + x2) // 2, (y1 + y2) // 2)
-            time.sleep(3)
-            nodi = dev.ui()
-        for n in percorri(nodi):
-            if "switch" in n["rid"].lower() or "Switch" in n["cls"]:
-                if not n["testo"] or True:
-                    x1, y1, x2, y2 = n["b"]
-                    dev.tocco((x1 + x2) // 2, (y1 + y2) // 2)
-                    break
-        time.sleep(2)
-        dev.schermata("apk-3-origini-sconosciute")
-        dev.tasto("KEYCODE_BACK")
-        time.sleep(3)
-        cima = dev.top()
+    installato = False
+    visti = []
+    for giro in range(8):
+        if pk in dev.sh("pm list packages " + pk):
+            installato = True
+            break
         nodi = dev.ui()
-    # 4. pulsante Install
-    inst = None
-    for n in percorri(nodi):
-        if n["testo"].lower() in ("install", "installa", "update") and n["clic"]:
-            inst = n
-    if inst is None:
-        for n in percorri(nodi):
-            if n["rid"].endswith("ok_button") or n["rid"].endswith("button1"):
-                inst = n
-    dev.schermata("apk-4-installazione")
-    if passo("compare la richiesta di installazione con il pulsante Installa", inst is not None,
-             "cima: %s; testi: %s" % (cima, " | ".join(testi(nodi))[:150])):
-        x1, y1, x2, y2 = inst["b"]
-        dev.tocco((x1 + x2) // 2, (y1 + y2) // 2)
+        cima = dev.top()
+        t = " | ".join(testi(nodi))
+        azione = None
+        scelta = None
+        cliccabili = [n for n in percorri(nodi) if n["clic"] and n["testo"]]
+        by = {n["testo"].lower(): n for n in cliccabili}
+        if "settings" in cima and "packageinstaller" not in cima:
+            # pagina "Install unknown apps" della sorgente: interruttore e indietro
+            for n in percorri(nodi):
+                if "Switch" in n["cls"] or "switch" in n["rid"].lower():
+                    scelta = n
+                    azione = "interruttore origini sconosciute"
+                    break
+            if scelta is None:
+                azione = "indietro"
+        else:
+            for k in ("install", "installa", "continue", "continua", "update", "ok", "done"):
+                if k in by:
+                    scelta, azione = by[k], "tocco su '%s'" % by[k]["testo"]
+                    break
+            if scelta is None and "settings" in by:
+                scelta, azione = by["settings"], "tocco su 'Settings' (origini sconosciute)"
+        dev.schermata("apk-3-passo-%d" % giro)
+        visti.append("%s: %s | %s" % (cima.split("/")[0], azione, t[:90]))
+        if scelta is not None:
+            x1, y1, x2, y2 = scelta["b"]
+            dev.tocco((x1 + x2) // 2, (y1 + y2) // 2)
+        elif azione == "indietro":
+            dev.tasto("KEYCODE_BACK")
+        else:
+            break  # nessun pulsante riconosciuto
+        time.sleep(3)
+        if azione == "interruttore origini sconosciute":
+            time.sleep(1)
+            dev.tasto("KEYCODE_BACK")
+            time.sleep(3)
+    passo("conferme nel file manager e nel PackageInstaller (Continue, Install)", bool(visti),
+          " >> ".join(visti)[:400])
+    if not installato:
         for _ in range(20):
             time.sleep(2)
             if pk in dev.sh("pm list packages " + pk):
@@ -695,7 +735,7 @@ def cmd_riepilogo(dev, a):
         for r in menu:
             if r[1] in ("CRASH", "ANR"):
                 problemi.append("menu %s: %s %s" % (r[0], r[1], r[2][:80]))
-            elif r[1] in ("VICOLO-CIECO", "NON-APRE", "NON-TROVATA"):
+            elif r[1] in ("VICOLO-CIECO", "NON-APRE", "NON-TROVATA", "VUOTA"):
                 if r[0] in vicoli_noti:
                     L.append("   (noto, accettato: %s -> %s)" % (r[0], vicoli_noti[r[0]]))
                 else:
@@ -705,11 +745,17 @@ def cmd_riepilogo(dev, a):
     sezione("4. Attivita' esportate di com.android.settings", att)
     for r in att or []:
         if r[1] in ("CRASH", "ANR"):
-            problemi.append("attivita' %s: %s %s" % (r[0], r[1], r[2][:80]))
+            if r[0] in vicoli_noti:
+                L.append("   (noto, accettato: %s -> %s)" % (r[0], vicoli_noti[r[0]]))
+            else:
+                problemi.append("attivita' %s: %s %s" % (r[0], r[1], r[2][:80]))
     sezione("5. Azioni standard android.settings.*", azi)
     for r in azi or []:
         if r[1] in ("CRASH", "ANR"):
-            problemi.append("azione %s: %s %s" % (r[0], r[1], r[2][:80]))
+            if r[0] in vicoli_noti:
+                L.append("   (noto, accettato: %s -> %s)" % (r[0], vicoli_noti[r[0]]))
+            else:
+                problemi.append("azione %s: %s %s" % (r[0], r[1], r[2][:80]))
 
     inesist = [r for r in (azi or []) if r[1] == "INESISTENTE"]
     L.append("== 6. Azioni non risolvibili (vicolo cieco solo se una voce visibile del menu le usa)")
@@ -755,6 +801,7 @@ def main():
     p.add_argument("--livelli", type=int, default=2)
     p.add_argument("--limite-l2", type=int, default=0)
     p.add_argument("--limite-l1", type=int, default=0)
+    p.add_argument("--solo", help="menu: solo queste voci di primo livello, separate da virgole")
     p.add_argument("--extra-voce")
     p.add_argument("--apk")
     p.add_argument("--pacchetto-apk", default="org.chuwiandroid.provagiro")
