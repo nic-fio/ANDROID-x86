@@ -63,6 +63,7 @@ ATTESA_SOSP=60
 ATTESA_RIS=90
 SPEGNIMENTO=1
 SIMULA=
+MODO=deep
 STRUMENTI=$LAVORO/lavoro/3-C/strumenti
 
 usage() {
@@ -85,7 +86,15 @@ Il risveglio alterna la tastiera PS/2 (sendkey) e system_wakeup del monitor di Q
   --attesa-sospensione S  secondi massimi per vedere la VM sospesa (predefinito 60)
   --senza-spegnimento     salta la fase di riavvio e spegnimento dal menu
   --strumenti DIR         dove sta ProvaAudio.apk (predefinito lavoro/3-C/strumenti)
-  --simula CASO           caso negativo, la prova deve dare NO: suspend-bloccata | servizio-morto
+  --modo s2idle           per un'immagine avviata con chuwi.sospensione=s2idle sulla riga di comando (crea-immagine-live.sh
+                          --cmdline chuwi.sospensione=s2idle): in s2idle la VM non si ferma per QEMU, la sospensione si vede
+                          dalla console seriale ("PM: suspend entry (s2idle)"), il risveglio e' solo da tastiera (l'interrupt
+                          della tastiera sveglia solo se power/wakeup e' abilitato: prova il servizio) e il modo nel dmesg
+                          e in vendor.chuwi.sospensione.modo deve essere s2idle (predefinito: deep, sospensione S3 di QEMU)
+  --attesa-risveglio S    secondi massimi di attesa di adb dopo il risveglio (predefinito 90)
+  --simula CASO           caso negativo, la prova deve dare NO: suspend-bloccata | servizio-morto |
+                          risveglio-disabilitato (con --modo s2idle: power/wakeup della tastiera spento a mano, la tastiera
+                          non deve piu' svegliare la VM)
   --stato                 stampa lo stato dell'ultima esecuzione e le ultime righe del registro
 Variabili: QEMU_VGA (std), QEMU_MEM, QEMU_SMP (passate al banco avvio-qemu.sh).
 Registro: /media/CHUWI-ANDROID/log/cicli-sospensione-<AAAA-MM-GG-HHMMSS>.log, tracce nella cartella omonima.
@@ -125,6 +134,8 @@ while [ $# -gt 0 ]; do
         --pausa) [ $# -ge 2 ] || errore_uso "manca il valore di --pausa"; PAUSA=$2; shift 2 ;;
         --attesa-sospensione) [ $# -ge 2 ] || errore_uso "manca il valore di --attesa-sospensione"; ATTESA_SOSP=$2; shift 2 ;;
         --senza-spegnimento) SPEGNIMENTO=0; shift ;;
+        --attesa-risveglio) [ $# -ge 2 ] || errore_uso "manca il valore di --attesa-risveglio"; ATTESA_RIS=$2; shift 2 ;;
+        --modo) [ $# -ge 2 ] || errore_uso "manca il valore di --modo"; MODO=$2; shift 2 ;;
         --strumenti) [ $# -ge 2 ] || errore_uso "manca il valore di --strumenti"; STRUMENTI=$2; shift 2 ;;
         --simula) [ $# -ge 2 ] || errore_uso "manca il valore di --simula"; SIMULA=$2; shift 2 ;;
         -*) errore_uso "opzione sconosciuta: $1" ;;
@@ -135,7 +146,11 @@ done
 [[ "$PORTA" =~ ^[0-9]+$ ]] || errore_uso "--porta non valida"
 [[ "$PAUSA" =~ ^[0-9]+$ ]] || errore_uso "--pausa non valida"
 [[ "$ATTESA_SOSP" =~ ^[0-9]+$ ]] || errore_uso "--attesa-sospensione non valida"
-case "$SIMULA" in "" | suspend-bloccata | servizio-morto) ;; *) errore_uso "--simula: caso sconosciuto: $SIMULA" ;; esac
+[[ "$ATTESA_RIS" =~ ^[0-9]+$ ]] || errore_uso "--attesa-risveglio non valida"
+[ "$SIMULA" != risveglio-disabilitato ] || [ "$MODO" = s2idle ] || errore_uso "--simula risveglio-disabilitato ha senso solo con --modo s2idle (in S3 QEMU sveglia comunque)"
+case "$MODO" in deep | s2idle) ;; *) errore_uso "--modo: atteso deep o s2idle" ;; esac
+[ "$MODO" = deep ] || [ "$GIA_AVVIATA" -eq 0 ] || errore_uso "--modo s2idle richiede di avviare la VM da qui (serve la console seriale)"
+case "$SIMULA" in "" | suspend-bloccata | servizio-morto | risveglio-disabilitato) ;; *) errore_uso "--simula: caso sconosciuto: $SIMULA" ;; esac
 if [ "$GIA_AVVIATA" -eq 0 ]; then
     if [ -z "$DISCO" ]; then
         DISCO=$(ls -1t "$LAVORO"/lavoro/*/live-seriale.img 2>/dev/null | head -n 1 || true)
@@ -156,7 +171,7 @@ if [ "$INTERNO" -eq 0 ]; then
     [ "$SPEGNIMENTO" -eq 1 ] || extra+=(--senza-spegnimento)
     [ -z "$SIMULA" ] || extra+=(--simula "$SIMULA")
     setsid nohup bash "$SELF" --interno --registro "$REGISTRO" "$N" --porta "$PORTA" --pausa "$PAUSA" \
-        --attesa-sospensione "$ATTESA_SOSP" --strumenti "$STRUMENTI" "${extra[@]}" >>"$REGISTRO" 2>&1 </dev/null &
+        --attesa-sospensione "$ATTESA_SOSP" --strumenti "$STRUMENTI" --modo "$MODO" --attesa-risveglio "$ATTESA_RIS" "${extra[@]}" >>"$REGISTRO" 2>&1 </dev/null &
     echo "Prova avviata in background (pid $!). Registro: $REGISTRO"
     echo "Controllo: $SELF --stato"
     exit 0
@@ -232,6 +247,7 @@ sys.stdout.write(leggi().decode("utf-8", "replace"))
 ' "$MON" "$1" | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | tr -d '\r'
 }
 stato_vm() { mon "info status" | sed -n 's/^VM status: *//p' | head -n 1; }
+voci_s2idle() { strings "$SERIALE_LOG" 2>/dev/null | grep -c 'PM: suspend entry (s2idle)'; }
 qemu_vivo() {
     local pid
     pid=$(cat "$QEMU_PIDFILE" 2>/dev/null) || return 1
@@ -352,6 +368,7 @@ echo "SELinux: $v"
 [ "$v" = Enforcing ] || problema "SELinux non e' Enforcing ($v)"
 echo "mem_sleep: $(sh 'cat /sys/power/mem_sleep')"
 echo "modo scelto da chuwi-sospensione: $(sh 'getprop vendor.chuwi.sospensione.modo') (motivo: $(sh 'getprop vendor.chuwi.sospensione.motivo'), sorgenti di risveglio: $(sh 'getprop vendor.chuwi.sospensione.risvegli'))"
+[ "$MODO" = deep ] || [ "$(sh 'getprop vendor.chuwi.sospensione.modo')" = s2idle ] || problema "--modo s2idle, ma vendor.chuwi.sospensione.modo non e' s2idle (l'immagine e' stata creata con chuwi.sospensione=s2idle?)"
 [ -n "$(sh 'getprop vendor.chuwi.sospensione.modo')" ] || nota "il servizio chuwi-sospensione non ha scritto vendor.chuwi.sospensione.modo (immagine senza il componente hal/sospensione?)"
 sh "settings put system screen_off_timeout 60000; settings put global stay_on_while_plugged_in 0; settings put secure lockscreen.disabled 1" >/dev/null
 sh "svc power stayon true; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME" >/dev/null
@@ -399,6 +416,10 @@ PY
 }
 sh "dmesg" >"$D/dmesg-iniziale.txt"
 DMESG_T0=$(dmesg_nuovo 0 "$D/dmesg-iniziale.txt" /dev/null)
+if [ "$SIMULA" = risveglio-disabilitato ]; then
+    sh 'for d in /sys/class/input/input*; do p=$(readlink -f $d); while [ "$p" != /sys/devices ] && [ -n "$p" ]; do [ -f $p/power/wakeup ] && echo disabled > $p/power/wakeup; p=$(dirname $p); done; done' >/dev/null
+    echo "SIMULAZIONE: power/wakeup spento lungo la catena di ogni dispositivo di input; tastiera PS/2: $(sh 'cat /sys/devices/platform/i8042/serio0/power/wakeup')"
+fi
 if [ "$SIMULA" = suspend-bloccata ]; then
     sh "echo chuwi-prova-negativa > /sys/power/wake_lock" >/dev/null
     echo "SIMULAZIONE: wakelock del kernel 'chuwi-prova-negativa' preso: la macchina non deve sospendersi"
@@ -408,16 +429,22 @@ for i in $(seq 1 "$N"); do
     c=$D/ciclo-$(printf %02d "$i")
     mkdir -p "$c"
     p_prima=$(( ${#PROBLEMI[@]} ))
-    if [ $((i % 2)) -eq 1 ]; then via=tastiera; else via=monitor; fi
+    if [ $((i % 2)) -eq 1 ] || [ "$MODO" = s2idle ]; then via=tastiera; else via=monitor; fi
     echo "--- ciclo $i/$N ($(date +%T)), risveglio: $via"
     # 1. spegnimento dello schermo e attesa della sospensione vera
     vol_prima=$(volume_musica)
+    [ "$MODO" != s2idle ] || VOCI0=$(voci_s2idle)
     sh_breve 20 "svc power stayon false; input keyevent KEYCODE_SLEEP" >/dev/null
     t0=$SECONDS
     sospesa=0
     while [ $((SECONDS - t0)) -lt "$ATTESA_SOSP" ]; do
         st=$(stato_vm)
-        case "$st" in *suspended*) sospesa=1; break ;; esac
+        if [ "$MODO" = s2idle ]; then
+            # s2idle: QEMU resta "running" (la CPU del guest e' in HLT): la sospensione si legge dalla console del guest
+            [ "$(voci_s2idle)" -gt "$VOCI0" ] && { sospesa=1; st="running (s2idle)"; break; }
+        else
+            case "$st" in *suspended*) sospesa=1; break ;; esac
+        fi
         sleep 1
     done
     if [ "$sospesa" -ne 1 ]; then
@@ -434,7 +461,7 @@ for i in $(seq 1 "$N"); do
     SOMMA_SOSP=$((SOMMA_SOSP + SECONDS - t0))
     echo "VM sospesa dopo $((SECONDS - t0)) s (QEMU: $st)"
     sleep "$PAUSA"
-    [ "$(stato_vm)" = "paused (suspended)" ] || problema "ciclo $i: la VM si e' risvegliata da sola durante la pausa di $PAUSA s ($(stato_vm))"
+    [ "$MODO" = s2idle ] || [ "$(stato_vm)" = "paused (suspended)" ] || problema "ciclo $i: la VM si e' risvegliata da sola durante la pausa di $PAUSA s ($(stato_vm))"
     if [ "$SIMULA" = servizio-morto ] && [ "$i" -eq 2 ]; then SIM_KILL=1; else SIM_KILL=0; fi
     # 2. risveglio
     if [ "$via" = tastiera ]; then
@@ -468,6 +495,7 @@ for i in $(seq 1 "$N"); do
     grep -q 'PM: suspend exit' "$c/dmesg-nuovo.txt" || problema "ciclo $i: nel dmesg manca 'PM: suspend exit'"
     modo=$(sed -n 's/.*PM: suspend entry (\(.*\)).*/\1/p' "$c/dmesg-nuovo.txt" | tail -n 1)
     echo "modo di sospensione: ${modo:-?}"
+    [ "$MODO" = deep ] || [ "$modo" = s2idle ] || problema "ciclo $i: modo di sospensione '${modo:-?}', atteso s2idle"
     cattivi=$(grep -E 'BUG:|WARNING:|Oops|soft lockup|hung task|blocked for more than|PM: .*failed|failed to resume|Call Trace|Unable to handle' "$c/dmesg-nuovo.txt" | head -n 5)
     [ -z "$cattivi" ] || { problema "ciclo $i: avvisi del kernel dopo il risveglio: $(head -n 1 <<<"$cattivi")"; echo "$cattivi"; }
     # avvio completato e servizi
