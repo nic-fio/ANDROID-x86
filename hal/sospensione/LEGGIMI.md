@@ -81,7 +81,12 @@ In più l'etichetta `sysfs_wakeup` per le statistiche di risveglio.
   `suspend_stats`, `PM: suspend entry/exit` nel dmesg), risveglio da tastiera PS/2 e da `system_wakeup` a rotazione, e controlli di adb, avvio
   completato, pid dei servizi, crash/ANR, schermo (Android sveglio, screencap, fotogrammi di SurfaceFlinger, screendump del monitor), tasti
   del volume, rete, audio (scheda HDA virtuale, tono con `ProvaAudio`, wav registrato che cresce); poi riavvio e spegnimento dal menu di
-  accensione verificati dalla console seriale. Casi negativi `--simula suspend-bloccata` e `--simula servizio-morto`.
+  accensione verificati dalla console seriale. Con `--modo s2idle` (immagine creata con `crea-immagine-live.sh --cmdline
+  chuwi.sospensione=s2idle`) prova anche s2idle: QEMU resta "running", la sospensione si legge dalla console del guest (`PM: suspend
+  entry (s2idle)`), si sveglia solo la tastiera PS/2 e solo se `power/wakeup` e' abilitato lungo la catena: e' la prova che il servizio
+  abilita davvero i risvegli e che la riga di comando sovrascrive il modo. Casi negativi (la prova deve dare NO): `--simula
+  suspend-bloccata` (wakelock del kernel), `--simula servizio-morto` (audioserver ucciso durante la sospensione), `--simula
+  risveglio-disabilitato` (con s2idle, `power/wakeup` spento a mano: la tastiera non sveglia piu' la VM).
   Con virtio-gpu lo schermo dopo una S3 vera resta fermo per un difetto del driver del kernel (solo VM): la prova usa la scheda `std`
   (bochs) e lo dichiara.
 
