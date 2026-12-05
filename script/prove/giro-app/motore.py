@@ -454,8 +454,9 @@ def vai_home(dev):
     """Torna alla schermata iniziale di Impostazioni (con "indietro", altrimenti riaprendo). Ritorna i nodi."""
     for _ in range(6):
         nodi = dev.ui()
-        if e_home(nodi) and dev.top().startswith("com.android.settings"):
-            # in cima alla pagina?
+        # la gerarchia di uiautomator puo' restare indietro (vedere dopo_tocco): si fida solo se anche l'attivita'
+        # in primo piano e' la schermata iniziale di Impostazioni
+        if e_home(nodi) and "SettingsHomepageActivity" in dev.top():
             return nodi
         dev.tasto("KEYCODE_BACK")
         time.sleep(1.0)
@@ -543,6 +544,11 @@ def cmd_menu(dev, a):
         if esito != "OK" or a.livelli < 2:
             continue
         cima1 = dev.top()
+        if "gerarchia di uiautomator non aggiornata" in det:
+            tsv(out, [t1 + " > (secondo livello)", "NON-VERIFICATO",
+                      "uiautomator non legge questa pagina (restituisce la finestra precedente): secondo livello non percorso", ""])
+            print("     livello 2 di '%s': non verificabile (uiautomator legge la finestra precedente)" % t1, flush=True)
+            continue
         if not cima1.startswith("com.android.settings"):
             tsv(out, [t1 + " > (altra app)", "OK", "la voce apre " + cima1, ""])
             continue
