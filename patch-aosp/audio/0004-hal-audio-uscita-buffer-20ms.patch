@@ -1,0 +1,223 @@
+Patch 0004 (audio) - hardware/interfaces/audio/aidl/default: uscita dell'HAL "primary" a circa 20 ms (blocchi da 1024 frame)
+===========================================================================================================================
+File toccati (sotto hardware/interfaces/audio/aidl/default): ModulePrimary.cpp (calculateBufferSizeFrames) e
+alsa/StreamAlsaMonoPipe.cpp + include/core-impl/StreamAlsaMonoPipe.h. Va applicata dopo la 0002 e non tocca nessuna
+riga delle precedenti (nessun file in comune con le righe modificate dalla 0001-0003: restano tutte riconoscibili da
+applica-patch.sh, anche con la 0004 applicata). E' la gemella per l'uscita della 0002 (che aveva portato a 20 ms solo l'ingresso).
+Si applica con patch-aosp/applica-patch.sh (--componente audio); per toglierla: --componente audio --togli.
+
+Problema (binario M10, misure sul tablet del 2026-12-05, dati in log/m10-tablet-2026-12-05/): in Chromium il contesto
+Web Audio con latencyHint predefinito ("interactive") avanza a 0,469 del tempo vero; i siti che prelevano a tempo vero
+(Online Voice Recorder) trovano meta' dell'audio e la forma d'onda avanza a scatti. Con latencyHint "playback" il
+rapporto e' 1,0.
+
+Causa (misurata con dumpsys media.audio_flinger): ModulePrimary::getNominalLatencyMs risponde 85 ms anche per l'uscita
+("valore scelto per 4096 frame a 48 kHz, che fa passare la CTS al dispositivo virtuale"), quindi il buffer dell'HAL e
+il giro del mixer di AudioFlinger sono di 4096 frame. Chromium apre AAudio in modo "legacy" (burst 960) e riduce il
+buffer della traccia a 1920 frame (due burst): a ogni giro il mixer trova al piu' 1920 frame su 4096, il resto e'
+silenzio (underrun che crescono di continuo) e l'orologio avanza di 1920/4096 = 0,469 per giro. Con "playback" la traccia
+ha 8196 frame e il mixer ne trova sempre abbastanza.
+
+Soluzione (generica: i frame li ricava il codice di AOSP dalla frequenza di campionamento; nessun valore legato al
+modello):
+ 1. ModulePrimary.cpp (calculateBufferSizeFrames): per le porte d'USCITA PCM senza flag MMAP il buffer minimo del flusso
+    si calcola su 20 ms invece di 85: 1024 frame a 44,1 e 48 kHz, 320 a 16 kHz. E' la funzione che da' il buffer
+    minimo sia a createStreamContext sia a setAudioPatch, quindi AudioFlinger vede 1024 e il suo mixer lavora a 1024
+    frame per giro, sotto i 1920 della traccia di Chromium. Si interviene qui e non in getNominalLatencyMs perche' le
+    righe di quella funzione sono gia' della 0002 (e perche' la latenza nominale serve solo come valore iniziale: la
+    latenza vera la riporta ogni trasferimento). Restano al valore di AOSP: offload (ramo precedente), porte MMAP,
+    uscita simulata (ro.boot.audio.tinyalsa.ignore_output) ed emulatore con buffer lato host
+    (ro.hardware.audio.tinyalsa.host_latency_ms maggiore di 0, la cui configurazione presuppone 4096 frame): la via
+    dell'emulatore non cambia.
+ 2. Geometria ALSA dell'uscita su scheda vera: NON cambia. Il tubo (MonoPipe) e il buffer ALSA dell'uscita nascevano dal
+    buffer del flusso (4096 frame a 48 kHz), con periodo = un quarto (1024 frame) e 4 periodi: la geometria che gira da
+    sempre sul tablet. Con il buffer del flusso a 1024 diventerebbe un periodo da 256 frame, mai provato (la 0002 ha gia'
+    visto in QEMU che una geometria cosi' stretta fallisce). StreamAlsaMonoPipe (usata solo da StreamPrimary) calcola
+    'mPipeBufferFrames' = buffer del flusso x fattore, dove il fattore e' l'arrotondamento di (85 ms in frame) / (buffer
+    del flusso), almeno 1: 4 con 1024 frame a 44,1 e 48 kHz, 1 se il flusso e' gia' da 85 ms (emulatore, uscita simulata).
+    Tubo, lettura del thread d'uscita e buffer ALSA (aperto da una funzione propria, identica a openDeviceProxies ma
+    con quei frame) restano da 4096 frame a 48 kHz: periodi da 1024, 4 periodi, circa 85 ms di margine contro gli xrun, e
+    ogni giro da 1024 frame del mixer riempie esattamente un periodo. Anche drain() aspetta quei 85 ms come prima.
+    Latenza d'uscita: non aumenta (buffer ALSA identico; il tubo e' vuoto se il ritmo regge) e il mixer non deve piu'
+    attendere 4096 frame per volta. Il ritmo lo da' ancora StreamPrimary::transfer (orologio della CPU), ora a passi di
+    circa 21 ms invece di 85. L'ingresso non cambia (ha il suo x4 della 0002).
+ 3. USB, r_submix, Bluetooth: non passano da qui. Il modulo USB usa StreamAlsa (non StreamAlsaMonoPipe) e Module::
+    calculateBufferSizeFrames di base; r_submix e Bluetooth hanno ognuno il proprio getNominalLatencyMs e non toccano
+    ModulePrimary.
+
+--- a/hardware/interfaces/audio/aidl/default/ModulePrimary.cpp
++++ b/hardware/interfaces/audio/aidl/default/ModulePrimary.cpp
+@@ -67,6 +67,24 @@
+         *bufferSizeFrames = sampleRateHz / 2;  // 1/2 of a second.
+         return ndk::ScopedAStatus::ok();
+     }
++    // Uscita PCM su hardware vero: con 85 ms ('getNominalLatencyMs') il buffer dell'HAL e il giro del mixer di
++    // AudioFlinger sono di 4096 frame a 48 kHz, ma la traccia di Chromium (AAudio "legacy", burst 960) ne tiene 1920:
++    // a ogni giro mancano frame, underrun continui e l'orologio di Web Audio avanza a 1920/4096 del tempo vero. Il
++    // buffer dell'uscita si calcola quindi su circa 20 ms (1024 frame a 44,1 e 48 kHz, 320 a 16 kHz), come l'ingresso
++    // (patch 0002). Restano al valore di AOSP le porte MMAP, l'uscita simulata
++    // (ro.boot.audio.tinyalsa.ignore_output) e l'emulatore con buffer lato host
++    // (ro.hardware.audio.tinyalsa.host_latency_ms > 0, la cui configurazione presuppone 4096 frame). Il tubo e il
++    // buffer ALSA dell'uscita non seguono questo valore: vedi StreamAlsaMonoPipe. Usa i nomi con prefisso perche' le
++    // 'using' e l'include di <android-base/properties.h> sono gia' in testa al file (patch 0002).
++    static constexpr int32_t kOutputLatencyMs = 20;
++    static const bool kIgnoreOutput =
++            android::base::GetBoolProperty("ro.boot.audio.tinyalsa.ignore_output", false);
++    static const bool kHostBufferedOutput =
++            android::base::GetIntProperty("ro.hardware.audio.tinyalsa.host_latency_ms", 0) > 0;
++    if (flags.getTag() == AudioIoFlags::Tag::output && !hasMmapFlag(flags) && !kIgnoreOutput &&
++        !kHostBufferedOutput) {
++        latencyMs = kOutputLatencyMs;
++    }
+     return Module::calculateBufferSizeFrames(format, flags, latencyMs, sampleRateHz,
+                                              bufferSizeFrames);
+ }
+--- a/hardware/interfaces/audio/aidl/default/alsa/StreamAlsaMonoPipe.cpp
++++ b/hardware/interfaces/audio/aidl/default/alsa/StreamAlsaMonoPipe.cpp
+@@ -15,8 +15,11 @@
+  */
+ 
+ #define LOG_TAG "AHAL_StreamAlsaMonoPipe"
++#include <algorithm>
++
+ #include <Log.h>
+ 
++#include <audio_utils/clock.h>
+ #include <media/AidlConversionCppNdk.h>
+ 
+ #include "core-impl/StreamAlsaMonoPipe.h"
+@@ -25,9 +28,29 @@
+ 
+ namespace aidl::android::hardware::audio::core {
+ 
++// Uscita: il modulo "primary" dichiara circa 20 ms (ModulePrimary::calculateBufferSizeFrames), cioe' blocchi da 1024
++// frame a 48 kHz per giro del mixer di AudioFlinger. Il tubo e il buffer ALSA invece restano alla durata storica di 85
++// ms (valore di AOSP: 4096 frame a 48 kHz, periodi da 1024, 4 periodi), gia' provata su scheda vera: con il buffer del
++// flusso a 1024 il periodo ALSA sarebbe di 256 frame, mai provato. Ogni giro del mixer riempie un periodo e restano 85
++// ms di margine contro gli xrun; la latenza dell'uscita non aumenta rispetto a prima. Il fattore e' l'arrotondamento
++// di (85 ms in frame) / (buffer del flusso), almeno 1: se il flusso e' gia' da 85 ms (emulatore, uscita simulata)
++// vale 1 e nulla cambia. Ingresso: resta 'mBufferSizeFrames' (ha gia' il suo fattore, patch 0002).
++// static
++size_t StreamAlsaMonoPipe::getPipeBufferFrames(const StreamContext& context, bool isInput,
++                                               size_t bufferSizeFrames) {
++    static constexpr int64_t kOutputAlsaBufferMs = 85;
++    if (isInput || bufferSizeFrames == 0 || context.getSampleRate() <= 0) {
++        return bufferSizeFrames;
++    }
++    const int64_t targetFrames = kOutputAlsaBufferMs * context.getSampleRate() / 1000;
++    const int64_t scale = (targetFrames + bufferSizeFrames / 2) / bufferSizeFrames;
++    return bufferSizeFrames * static_cast<size_t>(std::max<int64_t>(scale, 1));
++}
++
+ StreamAlsaMonoPipe::StreamAlsaMonoPipe(StreamContext* context, const Metadata& metadata,
+                                        int readWriteRetries)
+-    : StreamAlsaBase(context, metadata, readWriteRetries) {}
++    : StreamAlsaBase(context, metadata, readWriteRetries),
++      mPipeBufferFrames(getPipeBufferFrames(getContext(), mIsInput, mBufferSizeFrames)) {}
+ 
+ StreamAlsaMonoPipe::~StreamAlsaMonoPipe() {
+     cleanupWorker();
+@@ -42,7 +65,7 @@
+ 
+ ::android::sp<::android::MonoPipe> StreamAlsaMonoPipe::makeSink(bool writeCanBlock) {
+     const ::android::NBAIO_Format format = getPipeFormat();
+-    auto sink = ::android::sp<::android::MonoPipe>::make(mBufferSizeFrames, format, writeCanBlock);
++    auto sink = ::android::sp<::android::MonoPipe>::make(mPipeBufferFrames, format, writeCanBlock);
+     const ::android::NBAIO_Format offers[1] = {format};
+     size_t numCounterOffers = 0;
+     ssize_t index = sink->negotiate(offers, 1, nullptr, numCounterOffers);
+@@ -61,6 +84,40 @@
+     return source;
+ }
+ 
++// Come 'StreamAlsaBase::drain', ma sulla durata del buffer ALSA vero (vedi il costruttore).
++::android::status_t StreamAlsaMonoPipe::drain(StreamDescriptor::DrainMode mode) {
++    if (!mIsInput && mPipeBufferFrames != mBufferSizeFrames) {
++        usleep(static_cast<useconds_t>(static_cast<int64_t>(mPipeBufferFrames) * MICROS_PER_SECOND /
++                                       mSampleRate));
++        return ::android::OK;
++    }
++    return StreamAlsaBase::drain(mode);
++}
++
++// Uscita con buffer ALSA piu' largo del buffer del flusso: come 'StreamAlsaBase::openDeviceProxies', con i frame
++// del tubo al posto di 'mBufferSizeFrames'.
++::android::status_t StreamAlsaMonoPipe::openWideOutputDeviceProxies(
++        std::vector<alsa::DeviceProxy>* proxies) {
++    for (const auto& device : getDeviceProfiles()) {
++        if (device.direction == PCM_IN) {
++            continue;
++        }
++        alsa::DeviceProxy proxy =
++                device.isExternal
++                        ? alsa::openProxyForExternalDevice(
++                                  device, const_cast<struct pcm_config*>(&mConfig.value()),
++                                  true /*require_exact_match*/)
++                        : alsa::openProxyForAttachedDevice(
++                                  device, const_cast<struct pcm_config*>(&mConfig.value()),
++                                  mPipeBufferFrames, 1 /*periodCountFactor*/);
++        if (proxy.get() == nullptr) {
++            return ::android::NO_INIT;
++        }
++        proxies->push_back(std::move(proxy));
++    }
++    return proxies->empty() ? ::android::NO_INIT : ::android::OK;
++}
++
+ ::android::status_t StreamAlsaMonoPipe::standby() {
+     teardownIo();
+     return ::android::OK;
+@@ -74,7 +131,9 @@
+     decltype(mAlsaDeviceProxies) alsaDeviceProxies;
+     decltype(mSources) sources;
+     decltype(mSinks) sinks;
+-    if (::android::status_t status = openDeviceProxies(&alsaDeviceProxies);
++    if (::android::status_t status = (!mIsInput && mPipeBufferFrames != mBufferSizeFrames)
++                                             ? openWideOutputDeviceProxies(&alsaDeviceProxies)
++                                             : openDeviceProxies(&alsaDeviceProxies);
+         status != ::android::OK) {
+         return status;
+     }
+@@ -187,10 +246,10 @@
+     const std::string threadName = (std::string("out_") + std::to_string(idx)).substr(0, 15);
+     pthread_setname_np(pthread_self(), threadName.c_str());
+ #endif
+-    const size_t bufferSize = mBufferSizeFrames * mFrameSizeBytes;
++    const size_t bufferSize = mPipeBufferFrames * mFrameSizeBytes;
+     std::vector<char> buffer(bufferSize);
+     while (mIoThreadIsRunning) {
+-        ssize_t framesReadOrError = mSources[idx]->read(&buffer[0], mBufferSizeFrames);
++        ssize_t framesReadOrError = mSources[idx]->read(&buffer[0], mPipeBufferFrames);
+         if (framesReadOrError > 0) {
+             int ret = proxy_write_with_retries(mAlsaDeviceProxies[idx].get(), &buffer[0],
+                                                framesReadOrError * mFrameSizeBytes,
+--- a/hardware/interfaces/audio/aidl/default/include/core-impl/StreamAlsaMonoPipe.h
++++ b/hardware/interfaces/audio/aidl/default/include/core-impl/StreamAlsaMonoPipe.h
+@@ -37,6 +37,7 @@
+     ~StreamAlsaMonoPipe();
+ 
+     // Methods of 'DriverInterface'.
++    ::android::status_t drain(StreamDescriptor::DrainMode mode) override;
+     ::android::status_t standby() override;
+     ::android::status_t start() override;
+     ::android::status_t transfer(void* buffer, size_t frameCount, size_t* actualFrameCount,
+@@ -44,6 +45,11 @@
+     void shutdown() override;
+ 
+   private:
++    // Dimensione in frame del tubo, del buffer ALSA dell'uscita e della lettura del thread d'uscita (vedi il
++    // costruttore). Per l'ingresso e' 'mBufferSizeFrames'.
++    static size_t getPipeBufferFrames(const StreamContext& context, bool isInput,
++                                      size_t bufferSizeFrames);
++    ::android::status_t openWideOutputDeviceProxies(std::vector<alsa::DeviceProxy>* proxies);
+     ::android::NBAIO_Format getPipeFormat() const;
+     ::android::sp<::android::MonoPipe> makeSink(bool writeCanBlock);
+     ::android::sp<::android::MonoPipeReader> makeSource(::android::MonoPipe* pipe);
+@@ -57,6 +63,7 @@
+     std::vector<::android::sp<::android::MonoPipeReader>> mSources;
+     std::vector<std::thread> mIoThreads;
+     std::atomic<bool> mIoThreadIsRunning = false;  // used by all threads
++    const size_t mPipeBufferFrames;
+ };
+ 
+ }  // namespace aidl::android::hardware::audio::core
