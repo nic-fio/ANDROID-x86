@@ -423,7 +423,7 @@ for i in $(seq 1 "$N"); do
         problema "ciclo $i: la VM non si e' sospesa in ${ATTESA_SOSP} s (stato QEMU: '${st:-?}')"
         {
             echo "--- dumpsys power"; sh_breve 30 "dumpsys power | grep -E 'mWakefulness=|mHolding|Wake Locks|WAKE_LOCK|SCREEN'"
-            echo "--- wakelock attivi (system_suspend)"; sh_breve 30 "dumpsys suspend_control_internal | grep -E ' Active  | Active '" | cut -c1-110
+            echo "--- wakelock attivi (system_suspend)"; sh_breve 30 "dumpsys suspend_control_internal | grep -E '\\| *Active *\\|'" | cut -c1-110
             echo "--- /sys/power/wake_lock"; sh_breve 10 "cat /sys/power/wake_lock"
             echo "--- suspend_stats"; sh_breve 10 "for f in /sys/power/suspend_stats/*; do echo \$f \$(cat \$f); done"
         } >"$c/non-sospesa.txt" 2>&1
@@ -567,18 +567,33 @@ fi
 
 # ------------------------------------------------------------------ 4. riavvio e spegnimento dal menu
 voce_menu() { # <cartella> <nome voce in inglese> <nome in italiano>: apre il menu di accensione e tocca la voce
-    local d=$1 riga b x1 y1 x2 y2
+    local d=$1 b x1 y1
     sh_breve 20 "input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME; svc power stayon true" >/dev/null
     sleep 1
     sh_breve 20 "input keyevent --longpress KEYCODE_POWER" >/dev/null
     sleep 3
     sh_breve 30 "uiautomator dump /sdcard/menu.xml >/dev/null 2>&1; cat /sdcard/menu.xml" >"$d/menu.xml"
-    riga=$(tr '>' '>\n' <"$d/menu.xml" | grep -E "text=\"($2|$3)\"" | head -n 1)
-    b=$(sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' <<<"$riga")
+    # il centro del riquadro della voce di menu, dal dump di uiautomator
+    b=$(python3 -I - "$d/menu.xml" "$2" "$3" <<'PY'
+import re, sys
+import xml.etree.ElementTree as ET
+try:
+    radice = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    sys.exit(0)
+for n in radice.iter("node"):
+    if n.get("text") in (sys.argv[2], sys.argv[3]):
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds", ""))
+        if m:
+            x1, y1, x2, y2 = [int(v) for v in m.groups()]
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+            break
+PY
+)
     [ -n "$b" ] || return 1
-    read -r x1 y1 x2 y2 <<<"$b"
-    echo "voce '$2' del menu a ($(((x1 + x2) / 2)),$(((y1 + y2) / 2)))"
-    sh_breve 20 "input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))" >/dev/null
+    read -r x1 y1 <<<"$b"
+    echo "voce '$2' del menu a ($x1,$y1)"
+    sh_breve 20 "input tap $x1 $y1" >/dev/null
 }
 attendi_uscita_qemu() { # <secondi>: vero se QEMU esce da solo
     local t0=$SECONDS
@@ -590,9 +605,14 @@ attendi_uscita_qemu() { # <secondi>: vero se QEMU esce da solo
 }
 controlla_console() { # <nome> <riga attesa> <da riga>: errori di smontaggio e di file system nella parte di console dopo <da riga>
     local nome=$1 attesa=$2 da=$3 f=$D/console-$1.txt
-    tail -n +"$da" "$SERIALE_LOG" 2>/dev/null | strings >"$f"
+    strings "$SERIALE_LOG" 2>/dev/null | tail -n +"$da" >"$f"
     grep -q "$attesa" "$f" || problema "$nome: nella console manca '$attesa'"
-    cattivi=$(grep -E 'EXT4-fs error|I/O error|Buffer I/O|Unable to handle|BUG:|Oops|umount.*(fail|busy)|Device or resource busy|Failed to (un)?mount|unmount failed|Kernel panic|reboot: .*(timed out|failed)' "$f" | head -n 4)
+    # Le righe "libprocessgroup: Unable to remove cgroup ...: Device or resource busy" sono rumore noto dell'arresto
+    # (cgroup di processi ancora in uscita, questione e2 del piano): si contano, non sono errori di smontaggio.
+    grep -c 'libprocessgroup: Unable to remove cgroup' "$f" | sed "s/^/righe libprocessgroup nella console ($nome): /"
+    # init: "Cannot umount <bind mount>: Invalid argument" e' rumore (il bind non e' un punto di montaggio); ogni altro
+    # "Cannot umount" (Permission denied, busy) vuol dire un file system lasciato montato allo spegnimento.
+    cattivi=$(grep -v -e 'libprocessgroup:' -e 'Umounted' -e 'Cannot umount.*Invalid argument' "$f" | grep -E 'Cannot umount|EXT4-fs error|EXT4-fs \(.*\): .*(error|abort)|I/O error|Buffer I/O|Unable to handle|BUG:|Oops|Kernel panic|Failed to (un)?mount|unmount failed|reboot: .*(timed out|failed)' | sed 's/^\[[ 0-9.]*\] //' | sort -u | head -n 4)
     [ -z "$cattivi" ] || { problema "$nome: errori nella console durante lo spegnimento: $(head -n 1 <<<"$cattivi")"; echo "$cattivi"; }
 }
 
