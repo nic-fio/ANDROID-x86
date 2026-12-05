@@ -6,6 +6,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 
 ## Punto di ripresa
 
+- **Dove siamo (2026-12-05, 23:30)**: sessione unica sul server (quella sul tablet è chiusa). Binario **M10** (mezzo orologio di Web Audio) corretto con `patch-aosp/audio/0004`, provato in QEMU e sul Chuwi con `tablet-21`; l'utente riferisce: risolto (dettagli in `RELAZIONE-2026-12-05.md` e nella sezione M10). Restano dal tablet: misura numerica dell'orologio (solo al via dell'utente), lettura della scatola nera di `tablet-21`. Binario H (cuffie Bluetooth) in sospeso finché non arrivano le cuffie. **Notte del 5-6 dicembre, in autonomia su richiesta dell'utente ("porta avanti per questa notte tutte le attività che non richiedono l'uso del tablet")**: ondata di cinque agenti in parallelo, ciascuno nel proprio worktree `lavoro/<binario>/progetto` e ramo `binario-<nome>`, porte adb 5591-5595: **3-F** sospensione (`hal/sospensione/`, `cicli-sospensione.sh`), **4-E** finestre automatiche con i convertibili 2-in-1 (`device/desktop/`, `patch-aosp/desktop/`, `prova-finestre.sh`), **5-D** webcam USB (`hal/webcam/`, `prova-webcam.sh`), **4-C** app di base (`device/app-base/`, `giro-app.sh`, confronto dei terminali: la scelta resta all'utente), **piccoli** (attesa sulla scheda Loopback nelle prove audio, `analizza-fase.py`). Le schede di lavoro non sono state mostrate prima all'utente (autorizzazione generale per la notte): revisione della sessione principale e integrazione in `main` dopo i rapporti; i gate di fase sul tablet restano da fare. `/quota-pacer:status` non disponibile in questa sessione: non controllato.
 - **Dove siamo (2026-12-05, 06:30)**: undicesima sessione (`tablet-15`), esito riferito dall'utente: tasti del volume e tastiera a schermo a posto (senza hub USB il tablet fa da tablet); resta il **microfono**. Scatola nera letta (`log/scatola-nera-20261205-0618/`, un avvio di 7 min, nessun segnalibro): causa trovata nell'HAL audio di AOSP (buchi di silenzio e overrun), binario **M3** avviato (sezione "Dopo l'undicesima sessione"). Wi-Fi: nessuna lamentela riferita.
 - **Dove siamo (2026-12-05, 00:20)**: decima sessione (`tablet-14`), esito riferito dall'utente: tastiera a schermo a posto; **tasti del volume persi**, **microfono** ancora crepitii e voce incomprensibile, **Wi-Fi** di nuovo instabile. Misure su Debian: i tasti del volume arrivano dalla i8042 (scancode ae/b0), che il binario T scollegava; il microfono con i livelli di Android registra pulito da `hw:0,0` (guasto nel percorso di Android). Notte in autonomia (sezione "Dopo la decima sessione"): **V** (i8042 ridotta ai tasti di sistema con EVIOCSKEYCODE, `TASTIERA SCHERMO: SI` con volume da PS/2, `log/prova-tastiera-schermo-2026-12-04-233326.log`) e **S** (scatola nera: kmsg, logcat, fotografie ogni 60 s su `chuwi-log`, riquadro Segnalibro con due registrazioni HAL/diretta; `PROVA SCATOLA NERA: SI`, `log/prova-scatola-nera-2026-12-04-235626/`), rivisti e approvati dalla sessione principale. `prova-live.sh` ora ammette la sola `chuwi-log` della chiavetta montata. Build `log/compila-2026-12-05-0001.log`; `tablet-15`: `LIVE SCHERMO`, `SOFTDEP`, `BLUETOOTH` a SI (`log/prepara-tablet-2026-12-05-0002.log`), `LIVE: SI` rifatta dopo la correzione della prova (`log/prova-live-tablet15.out`); sha256 `c14405f0…ef71a`; **chiavetta scritta** (`CHIAVETTA: SI`, 00:19). **Prossimo**: undicesima sessione con `tablet-15`: tasti del volume + tastiera a schermo, uso normale con Wi-Fi, voce registrata con un'app, riquadro Segnalibro quando Wi-Fi o microfono sbagliano; poi da Debian `script/leggi-scatola-nera.sh` e analisi (M2, W).
 - **Dove siamo (2026-12-04, 20:25)**: nona sessione sul Chuwi (`tablet-12`), esito riferito dall'utente: **pinch to zoom**, **Bluetooth**, **alimentazione** a posto; **seconda chiavetta USB** letta; **microfono inutilizzabile** (solo crepitii; registrazione dell'utente in `log/mic-tablet-12.ogg` sul server: rumore saturato, RMS -8 dB). Causa trovata su Debian, sul tablet stesso: il microfono interno è **digitale** (DMIC del Realtek, nodo 0x12, "Conn = Digital"), non analogico come scritto in M; con i valori di Android (Mic Boost 66% = +20 dB, Capture 75%) anche Debian registra solo crepitii saturati, mentre con Boost 0 il segnale è pulito (RMS -30 dB in ambiente). Correzione: `LIVELLO_MIC_BOOST` 0 (commit "Mic Boost a zero"), rivista dalla sessione principale; build `log/compila-2026-12-04-2023.log`, chiavetta `tablet-13` pronta: `PREPARA TABLET: SI` (`log/prepara-tablet-2026-12-04-2024.log`, sha256 `0465346a…640d`), `MICROFONO: SI` in QEMU (`log/M-prova-tablet13.log`); scritta (`CHIAVETTA: SI`, 21:10) ma superata. Difetto dimenticato dall'utente nella nona sessione: la tastiera a schermo compariva sempre, anche con tastiera fisica collegata; causa: il binario T accendeva `show_ime_with_hard_keyboard`. Tolto (778b071, rivisto e approvato dalla sessione principale); build `log/compila-2026-12-04-2111.log`, `prova-tastiera-schermo.sh` → `TASTIERA SCHERMO: SI` con il caso nuovo tablet + tastiera USB (`log/prova-tastiera-schermo-2026-12-04-211245.log`). Chiavetta `tablet-14` pronta e scritta: `PREPARA TABLET: SI` (`log/prepara-tablet-2026-12-04-2116.log`, sha256 `6c729f19…0788`), `CHIAVETTA: SI`. Prossimo: decima sessione con `tablet-14` (microfono, tastiera a schermo con e senza tastiera fisica). Da notare: con Boost 0 il microfono analogico delle cuffie potrebbe risultare basso (non provato). La raccolta Wi-Fi `raccogli-wifi-2026-12-04-195114` è ancora attiva (tablet ora su Debian). Prossimo: chiavetta `tablet-13`, gate del microfono (registrare la voce e riascoltarla).
@@ -120,10 +121,10 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 |---|---|:-:|:-:|:-:|
 | 3.1 Wi-Fi | 3-A | ☑ | ☑ | ☐ (stabilità in corso: tablet-11) |
 | 3.2 Bluetooth | 3-B | ☑ | ☑ | ☐ (mancano le cuffie Bluetooth) |
-| 3.3 Audio | 3-C | ☐ (3.3-a altoparlanti ☑; microfono in corso, binario M) | ☐ (3.3-a ☑) | ☐ |
+| 3.3 Audio | 3-C | ☐ (3.3-a altoparlanti ☑; microfono: binari M-M10 fatti, M10 risolto a orecchio su `tablet-21`; resto della 3.3 da fare) | ☐ (3.3-a ☑) | ☐ |
 | 3.4 Sensori e rotazione | 3-D | ☑ | ☑ | ☐ (rotazione a posto; manca il confronto dell'elenco dei sensori) |
 | 3.5 Batteria, luminosità, tasti | 3-E | ☑ | ☑ | ☐ (mancano alimentatore e tasto di accensione) |
-| 3.6 Sospensione e spegnimento | 3-F | ☐ | ☐ | ☐ (schermo spento e blocco già a posto sul tablet, 2026-12-04) |
+| 3.6 Sospensione e spegnimento | 3-F | ☐ (in corso dal 2026-12-05 notte) | ☐ | ☐ (schermo spento e blocco già a posto sul tablet, 2026-12-04) |
 | 3.7 Collegamenti esterni | 3-G | ☑ | ☑ | ☐ (manca la chiavetta USB sul tablet) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
@@ -132,11 +133,11 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
-| 4.1 Chromium | 4-A (anticipato) | ☑ | ☑ | ☐ (manca la tastiera a schermo, binario T, e la procedura di aggiornamento) |
+| 4.1 Chromium | 4-A (anticipato) | ☑ | ☑ | ☐ (tastiera a schermo a posto dal 2026-12-05; manca la procedura di aggiornamento) |
 | 4.2 WebView di sistema | 4-B (anticipato) | ☑ | ☑ | ☐ |
-| 4.3 App di base | 4-C | ☐ (tastiera a schermo in corso, binario T) | ☐ | ☐ |
+| 4.3 App di base | 4-C | ☐ (tastiera a schermo fatta, binario T; resto in corso dal 2026-12-05 notte) | ☐ | ☐ |
 | 4.4 Maschera di primo avvio | 4-D (anticipato) | ☑ | ☑ | ☐ (spenta nella live) |
-| 4.5 Finestre automatiche | 4-E | ☐ | ☐ | ☐ |
+| 4.5 Finestre automatiche | 4-E | ☐ (in corso dal 2026-12-05 notte) | ☐ | ☐ |
 | 4.6 Altre app ad hoc | 4-F (anticipabili) | ☐ | ☐ | ☐ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
@@ -148,7 +149,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 5.1 Driver nel kernel | 5-A (anticipato) | ☑ | ☑ | ☐ |
 | 5.2 Acquisizione con libcamera | 5-B | ☐ | ☐ | ☐ |
 | 5.3 HAL fotocamera | 5-C | ☐ | ☐ | ☐ |
-| 5.4 Webcam USB | 5-D | ☐ | ☐ | ☐ |
+| 5.4 Webcam USB | 5-D | ☐ (in corso dal 2026-12-05 notte, anticipato) | ☐ | ☐ |
 | 5.5 Uso reale | 5-E | ☐ | ☐ | ☐ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
