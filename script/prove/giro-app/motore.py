@@ -72,6 +72,13 @@ class Dev:
         m = re.search(r"topResumedActivity=ActivityRecord\{[^ ]* [^ ]* ([^ ]*) ", o)
         return m.group(1) if m else ""
 
+    def top_id(self):
+        """Identita' dell'istanza in primo piano (indirizzo del record e compito): cambia a ogni nuova attivita',
+        anche se il nome e' lo stesso (SubSettings)."""
+        o = self.sh("dumpsys activity activities")
+        m = re.search(r"topResumedActivity=ActivityRecord\{([^ ]*) [^ ]* ([^ ]*) t(\d+)", o)
+        return "%s/%s/%s" % (m.group(1), m.group(2), m.group(3)) if m else ""
+
     def logcat_pulisci(self):
         self.sh("logcat -b all -c")
 
@@ -421,6 +428,7 @@ def cerca_e_tocca(dev, titolo, massimo=12):
             nodi = dev.ui()
             for tit, sub, x, y in righe_pagina(nodi, dev):
                 if tit == titolo:
+                    dev.id_prima = dev.top_id()
                     dev.tocco(x, y)
                     return nodi
             f = firma(nodi)
@@ -481,13 +489,21 @@ def dopo_tocco(dev, prima, etichetta):
     m = RE_ERRORE_UI.search(tutti)
     if m:
         return "VICOLO-CIECO", "messaggio d'errore a schermo: ..%s.." % tutti[max(0, m.start() - 30):m.end() + 40], foto
-    if firma(nodi) == firma(prima):
-        # a macchina carica la pagina puo' arrivare in ritardo: una seconda lettura dopo una pausa
-        time.sleep(3.0)
+    id_prima = getattr(dev, "id_prima", "")
+    for _ in range(3):
+        # a macchina carica la gerarchia letta da uiautomator puo' restare indietro rispetto allo schermo (la
+        # finestra in primo piano e' gia' un'altra): si rilegge dopo una pausa, al massimo tre volte
+        if firma(nodi) != firma(prima):
+            break
+        time.sleep(2.5)
         nodi = dev.ui()
         cima = dev.top()
         foto = dev.schermata(etichetta)
+        if dev.top_id() == id_prima and firma(nodi) == firma(prima) and _ >= 1:
+            break
     if firma(nodi) == firma(prima):
+        if id_prima and dev.top_id() != id_prima:
+            return "OK", "%s (nuova attivita'; gerarchia di uiautomator non aggiornata, vedere la schermata)" % cima, foto
         return "NON-APRE", "nessun cambiamento dopo il tocco (cima: %s)" % cima, foto
     if cima.startswith("com.android.launcher3"):
         return "VICOLO-CIECO", "il tocco riporta alla schermata iniziale (nessuna app gestisce la voce)", foto
