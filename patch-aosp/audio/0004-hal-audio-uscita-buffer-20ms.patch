@@ -62,9 +62,9 @@ modello):
 +    // 'using' e l'include di <android-base/properties.h> sono gia' in testa al file (patch 0002).
 +    static constexpr int32_t kOutputLatencyMs = 20;
 +    static const bool kIgnoreOutput =
-+            android::base::GetBoolProperty("ro.boot.audio.tinyalsa.ignore_output", false);
++            ::android::base::GetBoolProperty("ro.boot.audio.tinyalsa.ignore_output", false);
 +    static const bool kHostBufferedOutput =
-+            android::base::GetIntProperty("ro.hardware.audio.tinyalsa.host_latency_ms", 0) > 0;
++            ::android::base::GetIntProperty("ro.hardware.audio.tinyalsa.host_latency_ms", 0) > 0;
 +    if (flags.getTag() == AudioIoFlags::Tag::output && !hasMmapFlag(flags) && !kIgnoreOutput &&
 +        !kHostBufferedOutput) {
 +        latencyMs = kOutputLatencyMs;
