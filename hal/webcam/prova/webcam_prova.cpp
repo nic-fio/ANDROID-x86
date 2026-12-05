@@ -13,6 +13,7 @@
 // Codici d'uscita: 0 ok, 2 uso errato, 3 nessuna fotocamera / id non trovato, 4 apertura o sessione fallita,
 // 5 nessun fotogramma entro --attesa (predefinito 20 s).
 
+#include <android/binder_process.h>
 #include <camera/NdkCameraCaptureSession.h>
 #include <camera/NdkCameraDevice.h>
 #include <camera/NdkCameraManager.h>
@@ -119,6 +120,11 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
+
+    // Servono thread binder nel processo: il lato consumatore del buffer queue dell'AImageReader sta qui e
+    // cameraserver ci chiama in binder per ogni dequeueBuffer. Senza, ogni richiesta resta appesa (provato).
+    ABinderProcess_setThreadPoolMaxThreadCount(2);
+    ABinderProcess_startThreadPool();
 
     ACameraManager* mgr = ACameraManager_create();
     ACameraIdList* lista = nullptr;

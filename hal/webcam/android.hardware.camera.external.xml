@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Funzione dichiarata: il dispositivo accetta fotocamere esterne (webcam USB) collegate a caldo.
+     Diverso dal file di AOSP (frameworks/native/data/etc/android.hardware.camera.external.xml), che dichiara
+     ANCHE android.hardware.camera.any ("c'e' almeno una fotocamera"): senza webcam collegata sarebbe falso,
+     e Android deve dichiarare zero fotocamere. Decisione da confermare con l'utente. -->
+<permissions>
+    <feature name="android.hardware.camera.external" />
+</permissions>

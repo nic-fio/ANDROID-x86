@@ -3,13 +3,17 @@
 # Parte in background (--primo-piano per restare in primo piano). Ultima riga: "WEBCAM: SI" oppure "WEBCAM: NO (<motivo>)".
 # Porta adb dell'host: 5593 (QEMU_PORTA_ADB). Mai spegne QEMU altrui: ferma solo quella della propria porta.
 #
-# Metodo. In QEMU non esiste una webcam emulata, quindi la webcam e' un VERO dispositivo UVC fatto dal
-# kernel stesso: gadget USB f_uvc (configfs) collegato al controller finto dummy_hcd; un programma nostro
-# (chuwi-webcam-finta) gli da fotogrammi MJPEG. Dall'altra parte il driver uvcvideo, lo stack USB, i nodi
-# /dev/video*, ueventd, il provider "external camera" di AOSP, cameraserver e un client camera2 (NDK,
-# chuwi-webcam-prova) sono quelli veri del prodotto. Collegare e staccare = scrivere/svuotare UDC del gadget.
-# Non provato qui (resta da provare con una webcam vera sul tablet): descrittori e stranezze di una webcam
-# di marca, alimentazione/hub, velocita' USB 3, frequenze e dimensioni vere, qualita' dell'immagine.
+# Metodo. In QEMU non esiste una webcam emulata (nessun dispositivo video/UVC in qemu-system-x86_64, e senza
+# webcam vera sul server non c'e' nulla da passare con usb-host), e il gadget USB UVC del kernel (f_uvc) non
+# puo' collegarsi a dummy_hcd, che non supporta i trasferimenti isocroni (provato: "Unable to allocate streaming
+# EP"). SURROGATO: la webcam e' un modulo del kernel nostro (hal/webcam/prova/modulo/chuwi_webcam_finta.c,
+# compilato fuori albero da questa prova) che registra due nodi V4L2 come uvcvideo (cattura MJPEG con le
+# dimensioni 640x480 e 1280x720, e metadati) e trasmette un fotogramma JPEG dato dalla prova; "collegare" e
+# "staccare" = registrare/cancellare i nodi (uevent, ueventd, /dev/videoN, come con una UVC vera). Tutto il
+# resto e' quello vero del prodotto: ueventd, permessi, SELinux, provider "external camera" di AOSP,
+# cameraserver, un client camera2 (NDK, chuwi-webcam-prova).
+# NON provato qui (resta da provare con una webcam vera sul tablet): uvcvideo e lo stack USB, descrittori e
+# stranezze di una webcam di marca, alimentazione/hub, velocita' USB 3, frequenze e dimensioni vere, qualita'.
 #
 # Fasi:
 #  1. avvio senza webcam: provider e cameraserver vivi, zero fotocamere (dumpsys media.camera e API camera2),
@@ -37,20 +41,25 @@ ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
 [ -x "$ADB" ] || ADB=$(command -v adb 2>/dev/null || true)
 SELF=$(readlink -f "$0")
 AQUI=$(dirname "$SELF")/webcam
+PROGETTO=$(cd "$(dirname "$SELF")/../.." && pwd)
+SYS=/sys/devices/platform/chuwi-webcam-finta
 GUEST=/data/local/tmp/webcam
 PROVIDER=android.hardware.camera.provider-V1-external-service
 
+MODULO_PRONTO=""
 usage() {
     cat <<'EOS'
 uso: prova-webcam.sh [--prodotti <cartella>] [--primo-piano]
      prova-webcam.sh --stato
      prova-webcam.sh --help
 
-Prova del passo 5.4 in QEMU: webcam USB (UVC vera fatta dal kernel con gadget f_uvc + dummy_hcd, fotogrammi
-MJPEG da un programma nostro) collegata e staccata a caldo; anteprima attraverso cameraserver con un client
-camera2 (NDK). Vedere l'intestazione dello script per le fasi e per cio' che non copre.
+Prova del passo 5.4 in QEMU: webcam USB finta (modulo V4L2 nostro che imita i nodi di uvcvideo, MJPEG) collegata
+e staccata a caldo; anteprima attraverso cameraserver con un client camera2 (NDK). Vedere l'intestazione dello
+script per le fasi e per cio' che NON prova (uvcvideo / USB vero).
   --prodotti DIR   prodotti della build (in sola lettura), che devono contenere gli strumenti di prova
                    (build userdebug del nostro bersaglio); predefinito aosp/out/target/product/chuwiandroid_x86_64
+  --modulo FILE    modulo chuwi_webcam_finta.ko gia' compilato (altrimenti lo compila la prova con
+                   hal/webcam/prova/modulo/compila.sh, a partire dalla cartella del progetto di questo script)
   --primo-piano    non si stacca: scrive sul terminale (di serie parte in background e scrive nel registro)
 Porta adb della VM: 5593 (QEMU_PORTA_ADB). Registri e fotogrammi: /media/CHUWI-ANDROID/log/prova-webcam-<data>/
 (il registro generale e' prova-webcam-<data>.log). Stato: log/prova-webcam.stato.
@@ -72,6 +81,7 @@ while [ $# -gt 0 ]; do
         -h | --help) usage; exit 0 ;;
         --stato) cat "$STATO" 2>/dev/null || echo "mai eseguita"; exit 0 ;;
         --prodotti) [ $# -ge 2 ] || { echo "prova-webcam.sh: manca il valore di --prodotti" >&2; exit 2; }; PRODOTTI=$2; shift 2 ;;
+        --modulo) [ $# -ge 2 ] || { echo "prova-webcam.sh: manca il valore di --modulo" >&2; exit 2; }; MODULO_PRONTO=$2; shift 2 ;;
         --primo-piano) PRIMO_PIANO=1; shift ;;
         --interno) INTERNO=1; PRIMO_PIANO=1; shift ;;
         *) echo "prova-webcam.sh: argomento sconosciuto: $1 (vedere --help)" >&2; exit 2 ;;
@@ -82,7 +92,7 @@ mkdir -p "$LOG"
 if [ "$PRIMO_PIANO" = 0 ]; then
     REG=$LOG/$NOME-$(date +%F-%H%M%S).log
     stato "IN CORSO"
-    setsid nohup bash "$SELF" --interno --prodotti "$PRODOTTI" >"$REG" 2>&1 </dev/null &
+    setsid nohup bash "$SELF" --interno --prodotti "$PRODOTTI" ${MODULO_PRONTO:+--modulo "$MODULO_PRONTO"} >"$REG" 2>&1 </dev/null &
     echo "Prova avviata in background (pid $!)."
     echo "Registro: $REG"
     echo "Controllo: $SELF --stato   (ultima riga del registro: WEBCAM: SI/NO)"
@@ -94,13 +104,22 @@ for t in ffmpeg python3; do
     command -v "$t" >/dev/null 2>&1 || { finale "NO (manca $t sul server)"; exit 1; }
 done
 python3 -I -c 'import numpy' 2>/dev/null || { finale "NO (python3 senza numpy)"; exit 1; }
-for f in gadget.sh controlla-fotogramma.py; do
+for f in controlla-fotogramma.py; do
     [ -f "$AQUI/$f" ] || { finale "NO (manca $AQUI/$f)"; exit 1; }
 done
 D=$LOG/$NOME-$(date +%F-%H%M%S)
 mkdir -p "$D"
 stato "IN CORSO"
 echo "Cartella della prova: $D"
+
+MODULO=$D/chuwi_webcam_finta.ko
+if [ -n "$MODULO_PRONTO" ]; then
+    cp "$MODULO_PRONTO" "$MODULO"
+else
+    echo "== Compilazione del modulo della webcam finta"
+    [ -x "$PROGETTO/hal/webcam/prova/modulo/compila.sh" ] || { finale "NO (manca $PROGETTO/hal/webcam/prova/modulo/compila.sh: usare --modulo)"; exit 1; }
+    "$PROGETTO/hal/webcam/prova/modulo/compila.sh" "$MODULO" >"$D/compila-modulo.txt" 2>&1 || { finale "NO (compilazione del modulo fallita: $D/compila-modulo.txt)"; exit 1; }
+fi
 
 PRIMA_ACCESA=0
 pulizia() {
@@ -116,7 +135,6 @@ A() { timeout 90 "$ADB" -s "$SERIALE" "$@"; }
 sh() { A shell "$@" 2>&1 | tr -d '\r' || true; }
 PROBLEMI=()
 problema() { PROBLEMI+=("$1"); echo "PROBLEMA: $1"; }
-gadget() { sh "sh $GUEST/gadget.sh $1"; }
 
 # ---- Fotogrammi MJPEG (due dimensioni; un set normale e uno nero per il caso negativo) ------------------
 echo "== 0. Fotogrammi MJPEG per la webcam finta"
@@ -147,12 +165,12 @@ sleep 3
 sh getenforce | grep -q Enforcing || problema "SELinux non e' in enforcing"
 echo "SELinux: $(sh getenforce)"
 
-for f in /system/bin/chuwi-webcam-finta /system/bin/chuwi-webcam-prova /vendor/etc/external_camera_config.xml \
+for f in /system/bin/chuwi-webcam-prova /vendor/etc/external_camera_config.xml \
          /vendor/bin/hw/$PROVIDER /odm/etc/ueventd.rc; do
     sh "ls $f >/dev/null 2>&1 && echo si || echo no" | grep -q si || { finale "NO (manca nell'immagine: $f)"; exit 1; }
 done
 sh "mkdir -p $GUEST"
-A push "$AQUI/gadget.sh" $GUEST/gadget.sh >/dev/null
+A push "$MODULO" $GUEST/chuwi_webcam_finta.ko >/dev/null
 A push "$D/ok" $GUEST/ok >/dev/null 2>&1 || { sh "mkdir -p $GUEST/ok"; for f in "$D"/ok/*.jpg; do A push "$f" $GUEST/ok/ >/dev/null; done; }
 sh "mkdir -p $GUEST/neri"; for f in "$D"/neri/*.jpg; do A push "$f" $GUEST/neri/ >/dev/null; done
 sh "ls $GUEST/ok $GUEST/neri" | tr '\n' ' ' >"$D/fotogrammi-guest.txt"
@@ -193,23 +211,19 @@ if [ -s "$D/avc-senza.txt" ]; then
 fi
 grep -E "ExternalCameraProvider|CameraProvider.*ext|ExternalCameraUtils|external camera" "$D/logcat-senza.txt" >"$D/provider-avvio.txt" || true
 
-# ---- Webcam finta: moduli e gadget -----------------------------------------------------------------------
+# ---- Webcam finta: modulo del kernel ------------------------------------------------------------------------
 echo "== 2. Webcam collegata a caldo"
-gadget moduli >"$D/gadget-moduli.txt"; cat "$D/gadget-moduli.txt"
-grep -q 'udc: dummy_udc' "$D/gadget-moduli.txt" || { finale "NO (dummy_hcd non ha creato il controller UDC: $(tr '\n' ' ' <"$D/gadget-moduli.txt"))"; exit 1; }
-gadget crea >"$D/gadget-crea.txt"; cat "$D/gadget-crea.txt"
-grep -q 'gadget creato' "$D/gadget-crea.txt" || { finale "NO (gadget UVC non creato: $(tr '\n' ' ' <"$D/gadget-crea.txt" | cut -c1-200))"; exit 1; }
+sh "modprobe -d /vendor/lib/modules videobuf2-vmalloc; modprobe -d /vendor/lib/modules videobuf2-v4l2; modprobe -d /vendor/lib/modules videodev; insmod $GUEST/chuwi_webcam_finta.ko; echo insmod=\$?" >"$D/modulo-carica.txt"
+cat "$D/modulo-carica.txt"
+grep -q 'insmod=0' "$D/modulo-carica.txt" || { sh dmesg | tail -n 15 >"$D/modulo-dmesg.txt"; finale "NO (il modulo della webcam finta non si carica: $(tr '\n' ' ' <"$D/modulo-carica.txt" | cut -c1-200))"; exit 1; }
+sh "ls $SYS" >"$D/modulo-sysfs.txt"
+grep -q connected "$D/modulo-sysfs.txt" || { finale "NO (il modulo non ha creato $SYS)"; exit 1; }
 
 collega() { # <cartella dei fotogrammi nel guest: ok|neri> <etichetta>
-    sh "killall chuwi-webcam-finta 2>/dev/null; true" >/dev/null
-    sh "setsid nohup chuwi-webcam-finta -i $GUEST/$1 -v >$GUEST/finta-$2.log 2>&1 </dev/null &" >/dev/null
-    sleep 1
-    gadget collega >>"$D/gadget-$2.txt"
+    sh "cat $GUEST/$1/640x480_1.jpg >$SYS/jpg_640x480; cat $GUEST/$1/1280x720_1.jpg >$SYS/jpg_1280x720; echo 1 >$SYS/connected; echo collegata=\$(cat $SYS/connected)" >>"$D/collega-$2.txt"
 }
 scollega() { # <etichetta>
-    gadget scollega >>"$D/gadget-$2.txt"
-    sleep 1
-    sh "killall chuwi-webcam-finta 2>/dev/null; true" >/dev/null
+    sh "echo 0 >$SYS/connected; echo collegata=\$(cat $SYS/connected)" >>"$D/collega-$1.txt"
 }
 attendi_camere() { # <numero atteso> <secondi>: aspetta che dumpsys media.camera dica quel numero
     local n=$1 t=$2 i letto=""
@@ -223,8 +237,7 @@ attendi_camere() { # <numero atteso> <secondi>: aspetta che dumpsys media.camera
 }
 id_camera() { sh "chuwi-webcam-prova --elenco" | sed -n 's/^PROVA: ELENCO [0-9]* *//p' | awk '{print $1}'; }
 scarica_log() { # <etichetta>: registri della VM utili a capire un problema
-    sh "cat $GUEST/finta-$1.log" >"$D/finta-$1.log" || true
-    sh "dmesg | grep -i -E 'uvc|dummy|gadget|usb|video'" >"$D/dmesg-$1.txt" || true
+    sh "dmesg | grep -i -E 'chuwi|video|v4l'" >"$D/dmesg-$1.txt" || true
     sh "logcat -d -b all | grep -i -E 'ExternalCamera|CameraProvider|CameraService|cameraserver|camera'" >"$D/logcat-camera-$1.txt" || true
 }
 
@@ -249,7 +262,7 @@ echo "== 3. Anteprima attraverso cameraserver"
 anteprima() { # <id> <dimensione> <etichetta> <sorgente jpg> [opzioni del client]: salva e controlla; stampa l'esito del controllo
     local id=$1 dim=$2 et=$3 src=$4
     shift 4
-    sh "rm -f $GUEST/$et.ppm; chuwi-webcam-prova --id $id --dimensione $dim --uscita $GUEST/$et.ppm $*; echo CODICE=\$?" >"$D/client-$et.txt"
+    sh "rm -f $GUEST/$et.ppm; timeout 60 chuwi-webcam-prova --id $id --dimensione $dim --uscita $GUEST/$et.ppm $*; echo CODICE=\$?" >"$D/client-$et.txt"
     cat "$D/client-$et.txt"
     A pull $GUEST/$et.ppm "$D/anteprima-$et.ppm" >/dev/null 2>&1 || { echo "ESITO: NO (nessun file salvato)"; return 1; }
     ffmpeg -v error -y -i "$D/anteprima-$et.ppm" "$D/anteprima-$et.png" 2>/dev/null || true
@@ -275,7 +288,7 @@ scarica_log uno
 
 echo "== 4. Distacco a caldo con la webcam in uso, secondo collegamento"
 if [ -n "$ID" ]; then
-    sh "rm -f $GUEST/uso.ppm $GUEST/uso.txt; setsid nohup sh -c 'chuwi-webcam-prova --id $ID --dimensione 640x480 --resta 40 --uscita $GUEST/uso.ppm >$GUEST/uso.txt 2>&1; echo CODICE=\$? >>$GUEST/uso.txt' </dev/null >/dev/null 2>&1 &" >/dev/null
+    sh "rm -f $GUEST/uso.ppm $GUEST/uso.txt; setsid nohup sh -c 'timeout 90 chuwi-webcam-prova --id $ID --dimensione 640x480 --resta 40 --uscita $GUEST/uso.ppm >$GUEST/uso.txt 2>&1; echo CODICE=\$? >>$GUEST/uso.txt' </dev/null >/dev/null 2>&1 &" >/dev/null
     for ((i = 0; i < 40; i++)); do
         sh "grep -c 'PROVA: FOTOGRAMMA' $GUEST/uso.txt 2>/dev/null" | grep -q '^1' && break
         sleep 0.5
@@ -331,7 +344,11 @@ if attendi_camere 1 30; then
             problema "CASO NEGATIVO NON RICONOSCIUTO: il controllo ha detto SI su fotogrammi neri (la prova non sa dire NO)"
         else
             cat "$D/anteprima-nera.out"
-            echo "caso negativo dimostrato: il controllo dice NO su fotogrammi neri ($(grep '^ESITO' "$D/anteprima-nera.out" | head -n 1))"
+            if grep -q '^ESITO: NO (fotogramma nero' "$D/anteprima-nera.out"; then
+                echo "caso negativo dimostrato: il controllo dice NO su fotogrammi neri ($(grep '^ESITO' "$D/anteprima-nera.out" | head -n 1))"
+            else
+                problema "caso negativo: NO ma per un altro motivo (non 'fotogramma nero'): $(grep '^ESITO' "$D/anteprima-nera.out" | head -n 1)"
+            fi
         fi
     else
         problema "caso negativo: la webcam nera non compare nell'elenco camera2"
@@ -359,7 +376,6 @@ else
 fi
 [ "$(cs_prov)" = "$PROV0" ] || problema "il provider ha cambiato pid durante la prova ($PROV0 -> $(cs_prov))"
 [ "$(cs_cam)" = "$CAM0" ] || problema "cameraserver ha cambiato pid durante la prova ($CAM0 -> $(cs_cam))"
-sh "ps -A -o PID,NAME | grep -E 'uvc|finta'" >"$D/processi-finta.txt" || true
 
 echo "== Spegnimento della VM"
 PRIMA_ACCESA=0

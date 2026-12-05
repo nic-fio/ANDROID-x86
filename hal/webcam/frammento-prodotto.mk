@@ -21,12 +21,13 @@ PRODUCT_COPY_FILES += \
 # Funzione hardware dichiarata: "si possono collegare fotocamere esterne". NON si dichiara
 # android.hardware.camera.any ne' .front/.back: il dispositivo di serie non ha nessuna fotocamera e
 # Android deve dichiararne zero finche' non si collega una webcam (le funzioni sono statiche, le
-# fotocamere no: le annuncia il servizio a caldo).
+# fotocamere no: le annuncia il servizio a caldo). Per questo non si usa il file di AOSP, che dichiara
+# anche camera.any: ne abbiamo uno nostro con la sola funzione "external".
 PRODUCT_COPY_FILES += \
-    frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
+    $(WEBCAM_PATH)/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
 
-# Strumenti di prova (hal/webcam/prova/), solo nelle build di sviluppo (userdebug/eng): una webcam UVC
-# finta (gadget dummy_hcd + f_uvc alimentato da un programma nostro) e un client camera2 (NDK).
+# Strumento di prova (hal/webcam/prova/), solo nelle build di sviluppo (userdebug/eng): client camera2 (NDK)
+# che elenca le fotocamere e salva un fotogramma dell'anteprima. La webcam finta e' un modulo del kernel
+# compilato fuori albero dalla prova (prova/modulo/), non fa parte dell'immagine.
 PRODUCT_PACKAGES_DEBUG += \
-    chuwi-webcam-finta \
     chuwi-webcam-prova

@@ -17,18 +17,6 @@ prebuilt_etc {
     vendor: true,
 }
 
-// Prova: webcam UVC finta (gadget f_uvc + fotogrammi MJPEG da file). Solo build di sviluppo.
-cc_binary {
-    name: "chuwi-webcam-finta",
-    srcs: ["prova/webcam_finta.c"],
-    cflags: [
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-    ],
-    shared_libs: [],
-}
-
 // Prova: client camera2 (NDK) che salva un fotogramma dell'anteprima. Solo build di sviluppo.
 cc_binary {
     name: "chuwi-webcam-prova",
@@ -39,6 +27,7 @@ cc_binary {
         "-Werror",
     ],
     shared_libs: [
+        "libbinder_ndk",
         "libcamera2ndk",
         "libmediandk",
         "libnativewindow",
