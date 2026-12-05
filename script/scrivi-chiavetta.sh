@@ -146,6 +146,10 @@ controlla_disco() {
         MOTIVO="$d ha dimensione zero (nessun supporto inserito?)"; return 1
     fi
     while read -r src mp resto; do
+        # radice in RAM (rootfs, tmpfs, ramfs: p. es. il server di compilazione): / non sta su nessun disco
+        if [[ $mp == / && $src != /dev/* ]]; then
+            case ${resto%% *} in rootfs|tmpfs|ramfs) radice_trovata=1;; esac
+        fi
         [[ $src == /dev/* ]] || continue
         mp=$(printf '%b' "$mp")
         dd_=$(dischi_di_sorgente "$src")
