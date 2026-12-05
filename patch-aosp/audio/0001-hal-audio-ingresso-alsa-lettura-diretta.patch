@@ -1,7 +1,12 @@
-Patch 0001 (audio) - hardware/interfaces/audio/aidl/default: ingresso su scheda ALSA vera letto in modo diretto
-==============================================================================================================
+Patch 0001 (audio) - hardware/interfaces/audio/aidl/default: ingresso su scheda ALSA vera letto in modo diretto, con filtro del colpo d'apertura
+=========================================================================================================================================
 File toccati (tutti sotto hardware/interfaces/audio/aidl/default): primary/StreamPrimary.cpp,
-include/core-impl/StreamPrimary.h, alsa/StreamAlsaBase.cpp, alsa/UtilsAlsa.cpp, alsa/UtilsAlsa.h.
+include/core-impl/StreamPrimary.h, include/core-impl/InputOpenFilter.h (NUOVO), alsa/StreamAlsaBase.cpp,
+alsa/UtilsAlsa.cpp, alsa/UtilsAlsa.h.
+Due modifiche in una sola patch: la prima (M3: lettura diretta, buffer ALSA piu' lungo) e la seconda (M5: filtro del
+colpo d'apertura, in fondo a questa intestazione). Sono una patch sola perche' toccano le stesse righe di
+StreamPrimary.cpp: con due patch sovrapposte il controllo di applica-patch.sh (annullamento a prova, senza tolleranza
+sulle righe) non riconoscerebbe piu' come applicata la prima.
 Si applica con patch-aosp/applica-patch.sh (--componente audio); per toglierla: --componente audio --togli.
 
 Problema (misura del 2026-12-05, scatola nera log/scatola-nera-20261205-0618, registrazione da Chromium, scheda HDA
@@ -26,9 +31,36 @@ Soluzione (generica, vale per ogni scheda ALSA vera; l'uscita non cambia):
    buffer lungo il doppio): un ritardo del lettore non porta subito a un overrun. openProxyForAttachedDevice
    riceve il fattore (predefinito 1: nessun'altra chiamata cambia).
 
+Modifica M5 - filtro del colpo d'apertura del microfono
+=======================================================
+Problema (misure del 2026-12-05 su tablet-17): le registrazioni del Segnalibro (app Android) si sentono bene, la nota
+vocale di WhatsApp Web in Chromium no (fondo schiacciato, livello quasi costante, voce rovinata). Il banco di prova
+script/prove/prova-microfono-browser.sh riproduce il difetto in QEMU: con la voce reale e il colpo d'apertura iniettato
+la catena di elaborazione di WebRTC (cancellazione d'eco + riduzione del rumore + controllo del volume) va fuori
+controllo (guadagno fra -37 e +23 dB, 14-19 cali, ~48% del parlato perso). Il colpo e' del microfono digitale acceso a
+freddo: all'apertura del dispositivo campioni saturi per 164-328 ms e poi una coda di continua (DC) che scende piano
+(costante di tempo circa 170 ms), misurata su app-hal.wav (Segnalibro) e debian-ambiente.wav (Debian, stesso tablet).
+La registrazione aperta subito dopo non ce l'ha: dipende dall'accensione a freddo del DMIC.
+
+Soluzione (generica: nessun valore legato al modello, vale per ogni scheda ALSA vera; l'uscita e i tempi non cambiano):
+ - InputOpenFilter.h (solo libreria standard: lo stesso file si compila sul server per la prova fuori linea
+   script/prove/prova-filtro-apertura.sh, che lo estrae da questa patch) fa due cose sui soli VALORI dei campioni:
+   a) passa-alto del primo ordine sempre attivo (taglio 20 Hz), per canale, stato azzerato a ogni apertura: toglie la
+      continua e la coda;
+   b) silenziamento all'avvio: nella finestra iniziale (al massimo 1 s dall'apertura), finche' ci sono campioni saturi
+      consecutivi (16 a >= 98% del fondo scala, anche a cavallo di due consegne) o una continua che domina il livello
+      (media su 20 ms oltre il 10% del fondo scala e oltre 2 volte la deviazione standard), si consegna silenzio; dopo 50 ms senza questi segni si riapre con una
+      dissolvenza di 20 ms. Se dopo 1 s e' ancora sporco si riapre comunque. Senza colpo non si silenzia nulla.
+ - StreamPrimary: sull'ingresso su scheda ALSA vera il filtro si azzera (open) in start() dopo ogni apertura del
+   dispositivo (non nelle riprese dopo una pausa) e si applica (process) in transfer() ai dati letti dalla scheda; mai
+   bloccare o cambiare i tempi di consegna: stessi frame negli stessi momenti. Se la lettura fallisce (silenzio con
+   avviso) il filtro non interviene. Formati: S16, S32, float; altri passano senza modifiche. Un messaggio di log
+   (AHAL_StreamPrimary, INFO) dice quanti ms sono stati silenziati. tinycap (controllo diretto del Segnalibro) non
+   passa dall'HAL e non e' toccato; ingressi simulati (stub) e uscita invariati.
+
 --- a/hardware/interfaces/audio/aidl/default/alsa/StreamAlsaBase.cpp
 +++ b/hardware/interfaces/audio/aidl/default/alsa/StreamAlsaBase.cpp
-@@ -119,8 +119,11 @@
+@@ -119,8 +119,11 @@ ndk::ScopedAStatus StreamAlsaBase::setGain(float gain) {
                      device, const_cast<struct pcm_config*>(&mConfig.value()),
                      true /*require_exact_match*/);
          } else {
@@ -43,7 +75,7 @@ Soluzione (generica, vale per ogni scheda ALSA vera; l'uscita non cambia):
              return ::android::NO_INIT;
 --- a/hardware/interfaces/audio/aidl/default/alsa/UtilsAlsa.cpp
 +++ b/hardware/interfaces/audio/aidl/default/alsa/UtilsAlsa.cpp
-@@ -404,7 +404,8 @@
+@@ -404,7 +404,8 @@ std::vector<int> getSampleRatesFromProfile(const alsa_device_profile* profile) {
  }
  
  DeviceProxy openProxyForAttachedDevice(const DeviceProfile& deviceProfile,
@@ -53,7 +85,7 @@ Soluzione (generica, vale per ogni scheda ALSA vera; l'uscita non cambia):
      if (deviceProfile.isExternal) {
          LOG(FATAL) << __func__ << ": called for an external device, address=" << deviceProfile;
      }
-@@ -412,6 +413,10 @@
+@@ -412,6 +413,10 @@ DeviceProxy openProxyForAttachedDevice(const DeviceProfile& deviceProfile,
      if (!profile_fill_builtin_device_info(proxy.getProfile(), pcmConfig, bufferFrameCount)) {
          LOG(FATAL) << __func__ << ": failed to init for built-in device, address=" << deviceProfile;
      }
@@ -66,7 +98,7 @@ Soluzione (generica, vale per ogni scheda ALSA vera; l'uscita non cambia):
                     << " error=" << err;
 --- a/hardware/interfaces/audio/aidl/default/alsa/UtilsAlsa.h
 +++ b/hardware/interfaces/audio/aidl/default/alsa/UtilsAlsa.h
-@@ -78,7 +78,8 @@
+@@ -78,7 +78,8 @@ std::optional<DeviceProfile> getDeviceProfile(
  std::optional<struct pcm_config> getPcmConfig(const StreamContext& context, bool isInput);
  std::vector<int> getSampleRatesFromProfile(const alsa_device_profile* profile);
  DeviceProxy openProxyForAttachedDevice(const DeviceProfile& deviceProfile,
@@ -76,17 +108,296 @@ Soluzione (generica, vale per ogni scheda ALSA vera; l'uscita non cambia):
  DeviceProxy openProxyForExternalDevice(const DeviceProfile& deviceProfile,
                                         struct pcm_config* pcmConfig, bool requireExactMatch);
  DeviceProxy readAlsaDeviceInfo(const DeviceProfile& deviceProfile);
+--- /dev/null
++++ b/hardware/interfaces/audio/aidl/default/include/core-impl/InputOpenFilter.h
+@@ -0,0 +1,264 @@
++/*
++ * Copyright (C) 2026 CHUWI-ANDROID
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#pragma once
++
++// Filtro dei campioni d'ingresso del microfono (binario M5). Solo libreria standard: lo stesso file
++// si compila anche sul server (script/prove/filtro-apertura/) per la prova fuori linea.
++//
++// Il microfono digitale (DMIC) acceso a freddo da' all'apertura del dispositivo un colpo: campioni
++// saturi per 100-300 ms e poi una coda di continua (DC) che scende piano (costante di tempo circa
++// 170 ms). Lo sente l'elaborazione della voce dei browser (WebRTC: cancellazione dell'eco, riduzione
++// del rumore, controllo automatico del volume) e la catena va fuori controllo. Qui si tolgono i valori
++// sbagliati, SENZA mai cambiare i tempi: stessi frame consegnati negli stessi momenti, solo campioni
++// diversi.
++//  a) passa-alto del primo ordine (taglio kHighPassHz = 20 Hz), per canale, sempre attivo; stato azzerato a
++//     ogni apertura (open): toglie la continua e la coda.
++//  b) silenziamento all'avvio: nella finestra iniziale (al massimo kMaxWindowMs dall'apertura), finche'
++//     ci sono campioni saturi o il livello e' dominato da una continua forte, si consegna silenzio;
++//     dopo kCleanMs senza questi segni si riapre con una dissolvenza di kFadeMs. Se alla fine della
++//     finestra il segnale e' ancora sporco si riapre comunque. Senza colpo nulla viene silenziato.
++
++#include <algorithm>
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++#include <vector>
++
++namespace aidl::android::hardware::audio::core {
++
++class InputOpenFilter {
++  public:
++    enum class Format { S16, S32, FLOAT32, OTHER };  // OTHER: i campioni non si toccano
++
++    static constexpr double kHighPassHz = 20.0;
++    static constexpr int kMaxWindowMs = 1000;
++    static constexpr int kCleanMs = 50;
++    static constexpr int kFadeMs = 20;
++    static constexpr int kBlockMs = 10;
++    static constexpr double kSaturation = 0.98;  // frazione del fondo scala
++    static constexpr size_t kSaturationRun = 16;  // campioni saturi consecutivi
++    static constexpr double kDcLimit = 0.10;      // continua forte: media oltre il 10% del fondo scala...
++    static constexpr double kDcOverStd = 2.0;     // ...e oltre 2 volte la deviazione standard
++    static constexpr int kDcWindowMs = 20;        // finestra mobile su cui si giudica la continua
++
++    // Da chiamare a ogni apertura del dispositivo ALSA: azzera tutto lo stato.
++    void open(unsigned sampleRate, unsigned channels, Format format) {
++        mRate = sampleRate ? sampleRate : 48000;
++        mChannels = channels;
++        mFormat = format;
++        mHop = std::max<size_t>(1, mRate * kBlockMs / 1000);
++        mCleanFrames = static_cast<size_t>(mRate) * kCleanMs / 1000;
++        mFadeFrames = std::max<size_t>(1, static_cast<size_t>(mRate) * kFadeMs / 1000);
++        mMaxFrames = static_cast<size_t>(mRate) * kMaxWindowMs / 1000;
++        mAlpha = 1.0 / (1.0 + 2.0 * M_PI * kHighPassHz / mRate);
++        mPrevIn.assign(channels, 0.0);
++        mPrevOut.assign(channels, 0.0);
++        mTmp.assign(mHop * std::max<size_t>(channels, 1), 0.0);
++        mDcFrames = std::max<size_t>(1, static_cast<size_t>(mRate) * kDcWindowMs / 1000);
++        mHist.assign(mDcFrames * std::max<size_t>(channels, 1), 0.0);
++        mHistPos = 0;
++        mHistCount = 0;
++        mRun.assign(channels, 0);
++        mFirst = true;
++        mFrames = 0;
++        mPhase = Phase::WATCH;
++        mCleanRun = 0;
++        mFadePos = 0;
++        mMuted = 0;
++        mReport = false;
++    }
++
++    // Elabora in sito 'frames' frame interleaved.
++    void process(void* buffer, size_t frames) {
++        if (mChannels == 0 || mFormat == Format::OTHER || buffer == nullptr) return;
++        size_t pos = 0;
++        while (pos < frames) {
++            const size_t n = std::min(mHop, frames - pos);
++            processBlock(buffer, pos, n);
++            mFrames += n;
++            pos += n;
++        }
++    }
++
++    // Vero una sola volta, quando e' finito un silenziamento: 'mutedFrames' = frame silenziati.
++    bool consumeMuteReport(size_t* mutedFrames) {
++        if (!mReport) return false;
++        mReport = false;
++        *mutedFrames = mMuted;
++        return true;
++    }
++    size_t mutedFrames() const { return mMuted; }
++    unsigned sampleRate() const { return mRate; }
++
++  private:
++    enum class Phase { WATCH, MUTED, FADE_IN, DONE };
++
++    double load(const void* b, size_t i) const {
++        switch (mFormat) {
++            case Format::S16:
++                return static_cast<const int16_t*>(b)[i] / 32768.0;
++            case Format::S32:
++                return static_cast<const int32_t*>(b)[i] / 2147483648.0;
++            case Format::FLOAT32:
++                return static_cast<const float*>(b)[i];
++            default:
++                return 0.0;
++        }
++    }
++    void store(void* b, size_t i, double v) const {
++        switch (mFormat) {
++            case Format::S16:
++                static_cast<int16_t*>(b)[i] = static_cast<int16_t>(
++                        std::lrint(std::max(-32768.0, std::min(32767.0, v * 32768.0))));
++                break;
++            case Format::S32:
++                static_cast<int32_t*>(b)[i] = static_cast<int32_t>(std::llrint(
++                        std::max(-2147483648.0, std::min(2147483647.0, v * 2147483648.0))));
++                break;
++            case Format::FLOAT32:
++                static_cast<float*>(b)[i] = static_cast<float>(v);
++                break;
++            default:
++                break;
++        }
++    }
++
++    // Il blocco appena letto (campioni grezzi in mTmp, prima del passa-alto) ha il colpo? Campioni saturi consecutivi
++    // (la serie continua anche fra una consegna e l'altra) oppure continua che domina il livello, giudicata su una
++    // finestra mobile di kDcWindowMs che comprende anche i campioni delle consegne precedenti.
++    bool dirty(size_t n) {
++        bool d = false;
++        for (size_t k = 0; k < n; ++k) {
++            for (unsigned c = 0; c < mChannels; ++c) {
++                const double x = mTmp[k * mChannels + c];
++                if (std::fabs(x) >= kSaturation) {
++                    if (++mRun[c] >= kSaturationRun) d = true;
++                } else {
++                    mRun[c] = 0;
++                }
++                mHist[mHistPos * mChannels + c] = x;
++            }
++            mHistPos = (mHistPos + 1) % mDcFrames;
++            if (mHistCount < mDcFrames) ++mHistCount;
++        }
++        if (mHistCount >= mHop) {  // meno di un blocco di dati: la continua non si giudica
++            for (unsigned c = 0; c < mChannels && !d; ++c) {
++                double sum = 0, sum2 = 0;
++                for (size_t k = 0; k < mHistCount; ++k) {
++                    const double x = mHist[k * mChannels + c];  // l'ordine non conta per media e varianza
++                    sum += x;
++                    sum2 += x * x;
++                }
++                const double mean = sum / mHistCount;
++                const double var = std::max(0.0, sum2 / mHistCount - mean * mean);
++                if (std::fabs(mean) > kDcLimit && std::fabs(mean) > kDcOverStd * std::sqrt(var)) d = true;
++            }
++        }
++        return d;
++    }
++
++    void processBlock(void* buffer, size_t pos, size_t n) {
++        for (size_t k = 0; k < n; ++k) {
++            for (unsigned c = 0; c < mChannels; ++c) {
++                mTmp[k * mChannels + c] = load(buffer, (pos + k) * mChannels + c);
++            }
++        }
++        const bool inWindow = mFrames < mMaxFrames;
++        const bool isDirty = (inWindow && mPhase != Phase::DONE) ? dirty(n) : false;
++        // passa-alto, sempre (anche mentre si silenzia: cosi' l'uscita e' gia' a regime alla riapertura)
++        for (size_t k = 0; k < n; ++k) {
++            for (unsigned c = 0; c < mChannels; ++c) {
++                const double x = mTmp[k * mChannels + c];
++                if (mFirst) {  // il primo campione e' la linea di base: nessun gradino iniziale
++                    mPrevIn[c] = x;
++                    mPrevOut[c] = 0.0;
++                }
++                const double y = mAlpha * (mPrevOut[c] + x - mPrevIn[c]);
++                mPrevIn[c] = x;
++                mPrevOut[c] = y;
++                mTmp[k * mChannels + c] = y;
++            }
++            mFirst = false;
++        }
++        // macchina a stati del silenziamento
++        switch (mPhase) {
++            case Phase::WATCH:
++                if (!inWindow) {
++                    mPhase = Phase::DONE;
++                } else if (isDirty) {
++                    mPhase = Phase::MUTED;
++                    mCleanRun = 0;
++                }
++                break;
++            case Phase::MUTED:
++                if (isDirty) {
++                    mCleanRun = 0;
++                } else {
++                    mCleanRun += n;
++                }
++                if (mCleanRun >= mCleanFrames || !inWindow) {  // pulito abbastanza, o finestra finita
++                    mPhase = Phase::FADE_IN;
++                    mFadePos = 0;
++                    mReport = true;
++                }
++                break;
++            default:
++                break;
++        }
++        const bool muted = mPhase == Phase::MUTED;
++        for (size_t k = 0; k < n; ++k) {
++            double g = 1.0;
++            if (muted) {
++                g = 0.0;
++            } else if (mPhase == Phase::FADE_IN) {
++                g = std::min(1.0, static_cast<double>(mFadePos) / mFadeFrames);
++                ++mFadePos;
++            }
++            for (unsigned c = 0; c < mChannels; ++c) {
++                store(buffer, (pos + k) * mChannels + c, mTmp[k * mChannels + c] * g);
++            }
++        }
++        if (mPhase == Phase::FADE_IN && mFadePos >= mFadeFrames) mPhase = Phase::DONE;
++        if (muted) mMuted += n;
++    }
++
++    unsigned mRate = 48000;
++    unsigned mChannels = 0;
++    Format mFormat = Format::OTHER;
++    size_t mHop = 480;
++    size_t mCleanFrames = 2400;
++    size_t mFadeFrames = 960;
++    size_t mMaxFrames = 48000;
++    double mAlpha = 1.0;
++    std::vector<double> mPrevIn, mPrevOut;
++    std::vector<double> mTmp;
++    std::vector<double> mHist;  // anello degli ultimi campioni grezzi (finestra della continua)
++    std::vector<size_t> mRun;   // campioni saturi consecutivi per canale
++    size_t mDcFrames = 960;
++    size_t mHistPos = 0;
++    size_t mHistCount = 0;
++    bool mFirst = true;
++    size_t mFrames = 0;
++    Phase mPhase = Phase::DONE;
++    size_t mCleanRun = 0;
++    size_t mFadePos = 0;
++    size_t mMuted = 0;
++    bool mReport = false;
++};
++
++}  // namespace aidl::android::hardware::audio::core
 --- a/hardware/interfaces/audio/aidl/default/include/core-impl/StreamPrimary.h
 +++ b/hardware/interfaces/audio/aidl/default/include/core-impl/StreamPrimary.h
-@@ -69,6 +69,8 @@
+@@ -22,6 +22,7 @@
+ #include <android-base/thread_annotations.h>
+ 
+ #include "DriverStubImpl.h"
++#include "InputOpenFilter.h"
+ #include "StreamAlsaMonoPipe.h"
+ #include "primary/PrimaryMixer.h"
+ 
+@@ -69,7 +70,12 @@ class StreamPrimary : public StreamAlsaMonoPipe {
                                const ::aidl::android::media::audio::common::AudioDevice& device);
  
      bool isStubStreamOnWorker() const { return mCurrAlsaDeviceId == kStubDeviceId; }
 +    ::android::status_t transferInputDirect(void* buffer, size_t frameCount,
 +                                            size_t* actualFrameCount, int32_t* latencyMs);
  
++    // Filtro dei campioni d'ingresso (colpo d'apertura del microfono): vedi InputOpenFilter.h.
++    // Usato solo dal thread del flusso (open in start(), process in transfer()).
++    InputOpenFilter mInputFilter;
      DriverStubImpl mStubDriver;
      mutable std::mutex mLock;
+     AlsaDeviceId mAlsaDeviceId GUARDED_BY(mLock) = kStubDeviceId;
 --- a/hardware/interfaces/audio/aidl/default/primary/StreamPrimary.cpp
 +++ b/hardware/interfaces/audio/aidl/default/primary/StreamPrimary.cpp
 @@ -16,7 +16,9 @@
@@ -99,21 +410,40 @@ Soluzione (generica, vale per ogni scheda ALSA vera; l'uscita non cambia):
  
  #include <Log.h>
  #include <android-base/parseint.h>
-@@ -85,6 +87,13 @@
+@@ -85,6 +87,32 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
      if (isStub) {
          return mStubDriver.start();
      }
 +    if (mIsInput) {
 +        // Ingresso su scheda ALSA vera: lettura diretta nel 'transfer', senza tubo ne' thread.
 +        if (!mAlsaDeviceProxies.empty()) {
-+            return ::android::OK;  // Ripresa dopo una pausa.
++            return ::android::OK;  // Ripresa dopo una pausa: il filtro continua com'e'.
 +        }
-+        return openDeviceProxies(&mAlsaDeviceProxies);
++        RETURN_STATUS_IF_ERROR(openDeviceProxies(&mAlsaDeviceProxies));
++        // Il dispositivo e' stato appena aperto: il filtro riparte da zero (colpo d'apertura del microfono).
++        InputOpenFilter::Format format = InputOpenFilter::Format::OTHER;
++        if (mConfig.has_value()) {
++            switch (mConfig->format) {
++                case PCM_FORMAT_S16_LE:
++                    format = InputOpenFilter::Format::S16;
++                    break;
++                case PCM_FORMAT_S32_LE:
++                    format = InputOpenFilter::Format::S32;
++                    break;
++                case PCM_FORMAT_FLOAT_LE:
++                    format = InputOpenFilter::Format::FLOAT32;
++                    break;
++                default:
++                    break;
++            }
++        }
++        mInputFilter.open(mSampleRate, mConfig.has_value() ? mConfig->channels : 0, format);
++        return ::android::OK;
 +    }
      RETURN_STATUS_IF_ERROR(StreamAlsaMonoPipe::start());
      mStartTimeNs = ::android::uptimeNanos();
      mFramesSinceStart = 0;
-@@ -97,6 +106,9 @@
+@@ -97,6 +125,9 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
      if (isStubStreamOnWorker()) {
          return mStubDriver.transfer(buffer, frameCount, actualFrameCount, latencyMs);
      }
@@ -123,7 +453,7 @@ Soluzione (generica, vale per ogni scheda ALSA vera; l'uscita non cambia):
      // This is a workaround for the emulator implementation which has a host-side buffer
      // and is not being able to achieve real-time behavior similar to ADSPs (b/302587331).
      if (!mSkipNextTransfer) {
-@@ -130,6 +142,35 @@
+@@ -130,6 +161,43 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
      return ::android::OK;
  }
  
@@ -149,6 +479,14 @@ Soluzione (generica, vale per ogni scheda ALSA vera; l'uscita non cambia):
 +        LOG(WARNING) << __func__ << ": read failed: " << ret << ", delivering silence";
 +        memset(buffer, 0, bytesToTransfer);
 +        usleep(frameCount * MICROS_PER_SECOND / mContext.getSampleRate());
++    } else {
++        // Solo i valori dei campioni, mai i tempi: passa-alto sempre, silenzio durante il colpo d'apertura.
++        mInputFilter.process(buffer, frameCount);
++        size_t mutedFrames = 0;
++        if (mInputFilter.consumeMuteReport(&mutedFrames)) {
++            LOG(INFO) << __func__ << ": colpo d'apertura del microfono: "
++                      << mutedFrames * 1000 / mSampleRate << " ms consegnati come silenzio";
++        }
 +    }
 +    *actualFrameCount = frameCount;
 +    unsigned latency = proxy_get_latency(mAlsaDeviceProxies[0].get());

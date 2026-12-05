@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prova microfono nel browser</title>
+<!--
+Pagina di prova del binario M5: registra la stessa voce con getUserMedia in varianti di elaborazione (come fa
+WhatsApp Web: echoCancellation, noiseSuppression, autoGainControl) e rimanda al server l'audio GREZZO (WAV PCM
+16 bit mono, preso da Web Audio, non opus). Si apre su un contesto sicuro (http://localhost, via "adb reverse"
+sulla prova automatica; sul tablet, la stessa pagina servita dal server o aperta da file con il bottone).
+
+Parametri nell'URL (tutti facoltativi):
+  auto=1       parte da sola (la prova automatica); senza, si tocca il bottone "Registra"
+  var=a,b,...  varianti da registrare, in ordine: tutto (come WhatsApp: audio:true, impostazioni di Chromium),
+               nulla (tutti e tre falsi), aec, ns, agc (un solo effetto acceso, gli altri falsi).
+               Predefinito: tutto,nulla,aec,ns,agc
+  sec=12       secondi per variante
+  modo=seq     seq = una variante dopo l'altra (predefinito); par = tutte insieme, ognuna con il suo getUserMedia
+  via=mstp|ctx come si preleva l'audio grezzo: mstp = MediaStreamTrackProcessor (i campioni della traccia, senza passare
+               dall'uscita audio; predefinito se c'e'), ctx = Web Audio (AudioWorklet; la sua uscita audio fa da
+               orologio: in QEMU lo scorrere piu' lento dell'uscita fa perdere campioni all'ingresso)
+  id=nome      etichetta della serie (prefisso dei file)
+  server=URL   dove rimandare i file (predefinito: la stessa origine della pagina)
+Il server (server.py) salva ogni file con POST /salva?nome=..., riceve il registro con POST /log e i
+metadati (impostazioni effettive della traccia) con POST /salva?nome=...json. Se il rimando fallisce (per
+esempio sul tablet senza server), la pagina mostra i link per scaricare i file a mano. Aperta da file (file:///sdcard/Download/pagina.html,
+senza server=) non prova nemmeno il rimando: i link compaiono alla fine della serie e i file vanno in Download.
+-->
+<style>
+ body { font: 16px sans-serif; margin: 12px; }
+ button { font-size: 28px; padding: 18px 34px; }
+ pre { white-space: pre-wrap; background: #eee; padding: 8px; min-height: 8em; }
+ a { display: block; margin: 6px 0; font-size: 20px; }
+</style>
+</head>
+<body>
+<h3>Prova microfono nel browser</h3>
+<p><button id="parti">Registra</button></p>
+<pre id="log"></pre>
+<div id="link"></div>
+<script>
+"use strict";
+const P = new URLSearchParams(location.search);
+const AUTO = P.get("auto") === "1";
+const VARIANTI = (P.get("var") || "tutto,nulla,aec,ns,agc").split(",").filter(Boolean);
+const SEC = parseFloat(P.get("sec") || "12");
+const MODO = P.get("modo") || "seq";
+const ID = P.get("id") || ("serie-" + new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14));
+const VIA = P.get("via") || (typeof MediaStreamTrackProcessor !== "undefined" ? "mstp" : "ctx");
+const SERVER = (P.get("server") || "").replace(/\/$/, "");
+// aperta da file (file:///...) e senza server=: niente rimando, i file si scaricano dai link in fondo alla pagina
+const SENZA_SERVER = location.protocol === "file:" && !P.get("server");
+const logEl = document.getElementById("log");
+
+// vincoli di getUserMedia per ogni variante. "tutto" = audio:true come fa WhatsApp Web (valori predefiniti di Chromium)
+const VINCOLI = {
+  tutto: { audio: true },
+  nulla: { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } },
+  aec: { audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } },
+  ns: { audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false } },
+  agc: { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } },
+};
+
+function log(m) {
+  const riga = new Date().toISOString().slice(11, 23) + " " + m;
+  logEl.textContent += riga + "\n";
+  if (!SENZA_SERVER) fetch(SERVER + "/log", { method: "POST", body: riga + "\n" }).catch(() => {});
+}
+function attesa(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+const CODICE_WORKLET = `
+class Reg extends AudioWorkletProcessor {
+  process(ingressi) {
+    const c = ingressi[0] && ingressi[0][0];
+    if (c) this.port.postMessage(c.slice(0));
+    return true;
+  }
+}
+registerProcessor("registratore", Reg);`;
+
+// WAV PCM 16 bit mono da pezzi float32
+function creaWav(pezzi, freq) {
+  let n = 0;
+  for (const p of pezzi) n += p.length;
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const s = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  s(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); s(8, "WAVE"); s(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, freq, true); v.setUint32(28, freq * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  s(36, "data"); v.setUint32(40, n * 2, true);
+  let o = 44;
+  for (const p of pezzi) {
+    for (let i = 0; i < p.length; i++) {
+      const x = Math.max(-1, Math.min(1, p[i]));
+      v.setInt16(o, x < 0 ? x * 32768 : x * 32767, true);
+      o += 2;
+    }
+  }
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+const risultati = []; // {nome, blob}
+
+async function salva(nome, blob) {
+  risultati.push({ nome, blob });
+  if (SENZA_SERVER) { log("file pronto (si scarica dal link in fondo): " + nome + " (" + blob.size + " byte)"); return; }
+  try {
+    const r = await fetch(SERVER + "/salva?nome=" + encodeURIComponent(nome), { method: "POST", body: blob });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    log("salvato sul server: " + nome + " (" + blob.size + " byte)");
+  } catch (e) {
+    log("RIMANDO FALLITO per " + nome + ": " + e);
+  }
+}
+
+// registra una variante: ritorna dopo SEC secondi con il file salvato
+async function registra(nomeVar, ctx, conIndice) {
+  const vincoli = VINCOLI[nomeVar];
+  if (!vincoli) { log("variante sconosciuta: " + nomeVar); return; }
+  log("INIZIO " + nomeVar + " vincoli=" + JSON.stringify(vincoli));
+  let flusso;
+  try {
+    flusso = await navigator.mediaDevices.getUserMedia(vincoli);
+  } catch (e) {
+    log("ERRORE getUserMedia " + nomeVar + ": " + e);
+    return;
+  }
+  const traccia = flusso.getAudioTracks()[0];
+  const meta = { variante: nomeVar, vincoli, impostazioni: traccia.getSettings(), etichetta: traccia.label,
+                 freqContesto: ctx ? ctx.sampleRate : null, secondi: SEC, modo: MODO, agente: navigator.userAgent };
+  log("impostazioni effettive " + nomeVar + ": " + JSON.stringify(meta.impostazioni));
+  const pezzi = [];
+  let freq = ctx ? ctx.sampleRate : 0;
+  const t0 = performance.now();
+  if (VIA === "mstp") {
+    // campioni della traccia, uno per uno, senza Web Audio
+    const lettore = new MediaStreamTrackProcessor({ track: traccia }).readable.getReader();
+    while (performance.now() - t0 < SEC * 1000) {
+      const { value, done } = await lettore.read();
+      if (done) break;
+      freq = value.sampleRate;
+      const b = new Float32Array(value.numberOfFrames);
+      value.copyTo(b, { planeIndex: 0, format: "f32-planar" });
+      pezzi.push(b);
+      value.close();
+    }
+    await lettore.cancel().catch(() => {});
+  } else {
+    const sorgente = ctx.createMediaStreamSource(flusso);
+    const nodo = new AudioWorkletNode(ctx, "registratore", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+    nodo.port.onmessage = e => pezzi.push(e.data);
+    const muto = ctx.createGain();
+    muto.gain.value = 0;
+    sorgente.connect(nodo);
+    nodo.connect(muto);
+    muto.connect(ctx.destination);
+    await attesa(SEC * 1000);
+    sorgente.disconnect();
+    nodo.disconnect();
+    muto.disconnect();
+  }
+  traccia.stop();
+  meta.freqCampioni = freq;
+  meta.via = VIA;
+  const campioni = pezzi.reduce((a, p) => a + p.length, 0);
+  meta.campioni = campioni;
+  meta.muroSecondi = (performance.now() - t0) / 1000;
+  log("FINE " + nomeVar + ": " + campioni + " campioni a " + freq + " Hz (" + (campioni / freq).toFixed(2) + " s di audio in " + meta.muroSecondi.toFixed(2) + " s di orologio)");
+  const base = ID + "-" + (conIndice ? MODO + "-" : "") + nomeVar;
+  await salva(base + ".wav", creaWav(pezzi, freq));
+  await salva(base + ".json", new Blob([JSON.stringify(meta, null, 1)], { type: "application/json" }));
+}
+
+async function tutto() {
+  document.getElementById("parti").disabled = true;
+  log("serie " + ID + " modo=" + MODO + " varianti=" + VARIANTI.join(",") + " sec=" + SEC);
+  log("contesto sicuro: " + window.isSecureContext + "; origine " + location.origin);
+  log("via di prelievo: " + VIA);
+  let ctx = null;
+  if (VIA === "ctx") {
+    ctx = new AudioContext();
+    await ctx.resume();
+    const url = URL.createObjectURL(new Blob([CODICE_WORKLET], { type: "application/javascript" }));
+    await ctx.audioWorklet.addModule(url);
+    log("AudioContext " + ctx.state + " a " + ctx.sampleRate + " Hz");
+  }
+  if (MODO === "par") {
+    await Promise.all(VARIANTI.map(v => registra(v, ctx, true)));
+  } else {
+    for (const v of VARIANTI) {
+      await registra(v, ctx, false);
+      await attesa(1000);
+    }
+  }
+  if (ctx) await ctx.close();
+  const d = document.getElementById("link");
+  for (const r of risultati) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(r.blob);
+    a.download = r.nome;
+    a.textContent = "scarica " + r.nome;
+    d.appendChild(a);
+  }
+  log("FINE SERIE " + ID);
+  document.getElementById("parti").disabled = false;
+}
+
+document.getElementById("parti").onclick = () => { tutto().catch(e => log("ERRORE: " + e)); };
+if (AUTO) { tutto().catch(e => log("ERRORE: " + e)); }
+</script>
+</body>
+</html>
