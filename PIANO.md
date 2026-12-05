@@ -684,6 +684,20 @@ Revisione della sessione principale (2026-12-05): patch 0003 e prove controllate
 
 **Registrazione di Online Voice Recorder misurata (2026-12-05 sera, agente Fable)**: i due file scaricati dall'utente sono sul server in `log/ovr-registrazioni-2026-12-05/` (analisi in `analisi/`, mappa leggibile `copie-fini.txt`, controllata a campione dalla sessione principale). `recording.webm` è troncato e non è la stessa registrazione: escluso. L'mp3 (256 kbit/s, mono, 48 kHz, 6,2 s), che secondo l'utente riproduce il difetto, è codificato dalla pagina stessa da PCM a blocchi di 2048/4096 campioni, quindi non viene dal MediaRecorder. Difetti misurati: zeri esatti per 1,05 s all'inizio, con l'inizio della parola tagliato; ogni 8192 campioni (170 ms) un tratto da 21 a 128 ms che è la copia esatta dell'audio di 4096 campioni prima (38% dell'audio), con lunghezza a dente di sega; buchi a metà parola da 43 a 341 ms. Nessuna attenuazione AGC/AEC, nessun clipping. Lettura: un buffer circolare letto più in fretta di quanto viene riempito (circa 5100-6100 campioni nuovi ogni 8192 letti), quindi a valle della cattura, nel percorso Web Audio a blocchi (ScriptProcessorNode o simile, nel filo principale della pagina). La nostra pagina di prova usa MediaStreamTrackProcessor, AudioWorklet e MediaRecorder e non ha mai misurato questo percorso: spiega perché la nostra pagina registra perfetta e i siti no.
 
+### Microfono nei siti, binario M8 (2026-12-05) — approvato dall'utente ("la proposta 1 ... lì dovremmo capire il problema"), in corso
+
+Dati: misura dell'mp3 di Online Voice Recorder qui sopra (copie periodiche a blocchi da 4096, buffer letto più in fretta di quanto si riempie).
+
+**Passi**
+1. Pagina di prova (`script/prove/microfono-browser/pagina.html`, `confronta.py`, `prova-pagina-microfono-qemu.sh`, `pagina-microfono-tablet.sh`): varianti che prelevano come i siti: `sp` (ScriptProcessorNode da 4096 collegato a `destination`, PCM accumulato in JavaScript come fa un codificatore mp3 nella pagina), `ctx` (AudioWorklet dentro AudioContext, già previsto) e le stesse con carico artificiale sul filo principale (`sp-carico`, `ctx-carico`), con e senza elaborazione (tutto/nulla). Misure: velocità dell'orologio di AudioContext (`currentTime`) contro l'orologio vero (`performance.now`) e contro i campioni ricevuti; `sampleRate`, `baseLatency`, `outputLatency`; callback al secondo e ritardi del filo principale; campioni ricevuti contro attesi; blocchi uguali all'audio di 4096 campioni prima (stessa firma dell'mp3, rilevatore come `copie-ovr.py`); zeri iniziali e buchi.
+2. Prova in QEMU: deve dire se la firma compare e, se sì, quale dei due sospetti (orologi diversi o filo principale in ritardo) la spiega.
+3. Se in QEMU non compare: pagina sul tablet al via dell'utente, dopo le sue prove a mano.
+4. Fermarsi e riferire prima di qualunque correzione.
+
+**Rischi**: in QEMU l'uscita audio è virtuale e l'orologio potrebbe non derivare; allora decide il tablet. Nessuna modifica all'immagine in questo binario: si cambia solo la pagina di prova.
+
+**Completamento**: varianti nuove funzionanti in QEMU con le misure stampate nel registro; `PAGINA MICROFONO QEMU: SI` sulle varianti di sempre (nessuna regressione); verdetto sui due sospetti, dal QEMU o dal tablet.
+
 ### Cuffie Bluetooth con microfono, binario H (2026-12-05) — in sospeso per decisione dell'utente, si riprende quando arrivano le cuffie (lavoro fermato prima di toccare file)
 
 Decisione dell'utente (2026-12-05), dopo lo studio `analisi/h-audio-instradamento.md`: per ora la via semplice. **Con cuffie Bluetooth collegate tutto va su di loro, ascolto e microfono, sul canale voce (HFP/SCO, mono)**, anche la musica; la qualità stereo A2DP con le cuffie non si usa finché non si farà la gestione più sofisticata (servizio di regole, app "Gestione audio": fase successiva, da proporre). Senza cuffie: altoparlanti e microfono del tablet come oggi; cuffie col filo come oggi.
