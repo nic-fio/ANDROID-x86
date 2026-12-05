@@ -1,0 +1,11 @@
+<manifest version="1.0" type="device">
+    <!-- Provider AIDL delle webcam USB (AOSP, external camera HAL). Istanza external/0: l'istanza
+         delle fotocamere integrate sara' un'altra (libcamera/0, binario 5-C) e convivera' perche'
+         cameraserver legge tutte le istanze dichiarate. Versione 1: quella del binario
+         android.hardware.camera.provider-V1-external-service. -->
+    <hal format="aidl">
+        <name>android.hardware.camera.provider</name>
+        <version>1</version>
+        <fqname>ICameraProvider/external/0</fqname>
+    </hal>
+</manifest>

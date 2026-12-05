@@ -1,0 +1,4 @@
+# Istanza AIDL del provider delle webcam USB. AOSP etichetta solo internal/0 e virtual/0
+# (system/sepolicy/private/service_contexts:53-54): external/0 va dichiarata dal vendor.
+# L'istanza delle fotocamere integrate (libcamera/0, binario 5-C) la dichiara quel binario.
+android.hardware.camera.provider.ICameraProvider/external/0    u:object_r:hal_camera_service:s0

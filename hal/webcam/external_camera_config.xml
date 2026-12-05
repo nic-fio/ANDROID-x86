@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Configurazione del provider delle webcam USB (letta da ExternalCameraConfig::loadFromCfg,
+  hardware/interfaces/camera/device/default/ExternalCameraUtils.cpp). Percorso fisso: /vendor/etc/external_camera_config.xml.
+
+  ATTENZIONE: se manca l'elemento <ignore> il lettore si ferma li' e NON legge la sezione <Device>
+  (ExternalCameraUtils.cpp, "no internal ignored device specified"): <ignore/> deve esserci anche se vuoto.
+-->
+<ExternalCamera>
+    <Provider>
+        <!-- Numero da sommare al numero del nodo /dev/videoN per ottenere l'id della fotocamera
+             (device@1.1/external/<id>): ids a 100 e oltre lasciano liberi 0..99 alle fotocamere
+             integrate (binario 5-C, libcamera). -->
+        <CameraIdOffset>100</CameraIdOffset>
+        <!-- Nodi /dev/videoN da NON trattare come webcam USB (solo il numero, senza spazi). Oggi vuoto:
+             il filtro vero e' il controllo del provider (V4L2_CAP_VIDEO_CAPTURE + formato MJPEG), che gia'
+             scarta i nodi di metadati UVC, le uscite del gadget e le fotocamere integrate (non MJPEG).
+             Il binario 5-C puo' aggiungere qui <id>N</id> per i nodi delle fotocamere integrate che
+             dovessero produrre MJPEG. I numeri dei nodi non sono stabili fra un avvio e l'altro: se
+             serve una regola stabile, va fatta nel provider integrato e non qui. -->
+        <ignore/>
+    </Provider>
+    <Device>
+        <!-- Dimensione massima di un fotogramma JPEG in byte (3 MiB, circa 1080p). -->
+        <MaxJpegBufferSize bytes="3145728"/>
+        <!-- Buffer V4L2 in coda con almeno 30 fps / con meno di 30 fps. -->
+        <NumVideoBuffers count="4"/>
+        <NumStillBuffers count="2"/>
+        <!-- Massimo di fotogrammi al secondo dichiarato per dimensione (larghezza e fpsBound
+             crescenti/decrescenti come richiesto da ExternalCameraUtils.cpp). Oltre l'ultima
+             dimensione l'immagine non e' offerta. Valori prudenti, validi per webcam UVC comuni. -->
+        <FpsList>
+            <Limit width="640" height="480" fpsBound="30.0"/>
+            <Limit width="1280" height="720" fpsBound="30.0"/>
+            <Limit width="1920" height="1080" fpsBound="30.0"/>
+        </FpsList>
+        <!-- Orientamento del sensore: 0 va bene per schermi orizzontali di default (portatile, tablet in
+             orizzontale); webcam USB girevoli o su telefoni potrebbero richiedere altro. -->
+        <Orientation degree="0"/>
+    </Device>
+</ExternalCamera>

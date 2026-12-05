@@ -1,0 +1,4 @@
+# Regole in piu' per il provider delle webcam USB (dominio standard hal_camera_default, gia' assegnato
+# al binario ...-V1-external-service da system/sepolicy/vendor/file_contexts:42). Il resto (nodi
+# /dev/video*, binder, dmabuf) e' in system/sepolicy/private/hal_camera.te. Qui solo cio' che le
+# prove mostrano mancare; nessuna regola "permetti tutto".

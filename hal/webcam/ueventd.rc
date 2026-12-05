@@ -1,0 +1,6 @@
+# Permessi dei nodi V4L2 per le webcam USB (binario 5-D). Letto da ueventd come /odm/etc/ueventd.rc
+# (importato da system/core/rootdir/ueventd.rc:2; con l'immagine senza partizione odm e' /vendor/odm/etc).
+# Senza questa riga i nodi /dev/video* nascono root:root 0600 e il provider (utente cameraserver, gruppo
+# camera) non puo' aprirli. Il gruppo camera e' quello del servizio in
+# android.hardware.camera.provider-V1-external-service.rc. Vale per ogni nodo, di ogni macchina.
+/dev/video*   0660   system   camera
