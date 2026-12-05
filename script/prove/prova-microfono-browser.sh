@@ -324,7 +324,7 @@ registra_voce() {
         A exec-out "cat /data/local/tmp/dir.wav" >"$V/dir.wav" 2>/dev/null || true
         [ -s "$V/dir.wav" ] && dir="--dir $V/dir.wav"
     fi
-    python3 -I "$PAGINA_DIR/confronta.py" "$D/voce-$v.raw" "$V" "$v" --colpo-ms "$colpo" --misura "$MISURA" $dir >"$V/misure.txt" 2>&1 || true
+    python3 -I "$PAGINA_DIR/confronta.py" "$D/voce-$v.raw" "$V" "$v" --colpo-ms "$colpo" --misura "$MISURA" --varianti "$VARIANTI" $dir >"$V/misure.txt" 2>&1 || true
     sed 's/^/   /' "$V/misure.txt"
     local verdetto
     verdetto=$(grep '^VERDETTO:' "$V/misure.txt" | tail -n 1)

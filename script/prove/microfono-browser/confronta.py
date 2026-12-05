@@ -3,10 +3,13 @@
 # (tutto, nulla, aec, ns, agc) dice quanto la registrazione segue l'originale e quanto l'elaborazione ha schiacciato il fondo.
 #
 # uso: confronta.py <originale.raw> <cartella> <prefisso> [--colpo-ms N] [--misura <misura-voce.py>] [--dir <file.wav>]
+#                   [--varianti a,b,..]
 #   originale.raw   PCM 16 bit stereo 44100 Hz (il periodo che la prova suona a ripetizione nella scheda Loopback)
 #   cartella        dove stanno <prefisso>-<variante>.wav (WAV 16 bit mono che la pagina ha rimandato)
 #   --colpo-ms N    i primi N ms dell'originale sono il "colpo" iniettato: non contano ne' come voce ne' come pausa
 #   --dir           registrazione di controllo diretta da ALSA (tinycap), solo per confronto
+#   --varianti      elenco delle varianti da misurare (predefinito: tutto,nulla,aec,ns,agc; binario M7: anche quelle con uscita
+#                   audio aperta, es. tutto-sil, che si stampano con il loro profilo di guadagno ma non entrano nel verdetto)
 # Per ogni file: corr, cali e perdite seguono misura-voce.py (la misura di prova-microfono-voce.sh: allineamento,
 # finestre di parlato perse, cali brevi), ma saltando le finestre del colpo iniettato (--colpo-ms), che un filtro
 # puo' sopprimere senza rovinare la voce; i valori di misura-voce.py cosi' com'e', colpo compreso, sono scritti
@@ -232,10 +235,13 @@ def main():
     colpo_ms = 0
     misura = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "misura-voce.py")
     dirwav = None
+    varianti = VARIANTI
     pos = []
     i = 0
     while i < len(a):
-        if a[i] == "--colpo-ms":
+        if a[i] == "--varianti":
+            varianti = [v for v in a[i + 1].split(",") if v]; i += 2
+        elif a[i] == "--colpo-ms":
             colpo_ms = int(a[i + 1]); i += 2
         elif a[i] == "--misura":
             misura = a[i + 1]; i += 2
@@ -251,7 +257,7 @@ def main():
     voce, pausa = classifica(orig, colpo_ms // FRAME_MS)
     print("originale: %.1f s, finestre di voce %d, di pausa %d (colpo escluso: %d ms)" % (len(orig) * FRAME_MS / 1000, len(voce), len(pausa), colpo_ms))
     ris = {}
-    elenco = [(v, os.path.join(cartella, "%s-%s.wav" % (pre, v))) for v in VARIANTI]
+    elenco = [(v, os.path.join(cartella, "%s-%s.wav" % (pre, v))) for v in varianti]
     if dirwav:
         elenco.append(("dir", dirwav))
     print("(corr, cali, perdite% sono quelli senza le finestre del colpo iniettato; tra parentesi quelli di misura-voce.py, colpo compreso)")
