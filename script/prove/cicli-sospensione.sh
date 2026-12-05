@@ -37,7 +37,7 @@
 #      "reboot: Restarting system" / "reboot: Power down", nessun errore di smontaggio o di file system.
 # NON si possono provare in QEMU (annotati nel registro): risveglio dal tasto di accensione ACPI e dal
 # coperchio (QEMU non li inoltra a una VM sospesa), Wi-Fi, Bluetooth e tocco (la VM non ha adattatori ne'
-# touchscreen), consumo, differenza fra s2idle e deep (QEMU offre solo S3). Con la scheda video virtio-gpu lo
+# touchscreen), consumo e confronto fra s2idle e deep (con --modo s2idle QEMU prova anche s2idle, ma non misura i consumi). Con la scheda video virtio-gpu lo
 # schermo dopo una S3 vera resta fermo per un difetto del driver del kernel (solo VM): la prova usa la scheda
 # video "std" (bochs), dove il controllo dello schermo e' valido; QEMU_VGA la cambia.
 # Casi negativi (la prova deve saper dire NO): --simula suspend-bloccata (un wakelock del kernel impedisce la
@@ -686,7 +686,7 @@ elif [ "$SPEGNIMENTO" -eq 1 ]; then
 fi
 
 # ------------------------------------------------------------------ riepilogo
-nota "non provabili in QEMU: risveglio dal tasto di accensione ACPI e dal coperchio, Wi-Fi, Bluetooth e tocco al risveglio, consumo, s2idle contro deep (QEMU offre solo S3)"
+nota "non provabili in QEMU: risveglio dal tasto di accensione ACPI e dal coperchio, Wi-Fi, Bluetooth e tocco al risveglio, consumo e confronto di consumi fra s2idle e deep (QEMU prova entrambi i modi, ma non misura nulla)"
 echo "== riepilogo"
 for n in "${NOTE[@]}"; do echo "NOTA: $n"; done
 if [ ${#PROBLEMI[@]} -eq 0 ]; then

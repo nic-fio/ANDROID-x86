@@ -95,7 +95,7 @@ In più l'etichetta `sysfs_wakeup` per le statistiche di risveglio.
 - QEMU non inoltra il tasto di accensione ACPI (`system_powerdown`) né il coperchio a una VM sospesa: il risveglio da quelli resta da
   provare sul tablet. Wi-Fi, Bluetooth e tocco non esistono nella VM (nessun adattatore, nessun touchscreen): la prova controlla solo che
   `dumpsys wifi` e `bluetooth_manager` rispondano e che i processi non siano stati ricreati.
-- QEMU offre solo S3: la differenza fra s2idle e deep e il consumo non si misurano. Il criterio `auto` è solo ragionato.
+- QEMU prova il meccanismo in entrambi i modi (S3 e s2idle con `--modo s2idle`), ma non misura consumi né dice quale dei due convenga sul tablet: il criterio `auto` è solo ragionato.
 - `chuwi.sospensione.bt` e la guardia del Bluetooth non sono provate con un adattatore vero; in QEMU l'adattatore simulato arriva con
   `prova-bluetooth.sh` (root-canal), non con questa prova.
 - Le lettere `KEY_*` delle tastiere sono riconosciute dalle capacità del dispositivo (Invio, Q e spazio insieme): una tastiera con una mappa
