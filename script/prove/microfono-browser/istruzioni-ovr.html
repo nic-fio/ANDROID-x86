@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prova C: Online Voice Recorder</title>
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 24px; font-size: 22px; line-height: 1.4; background: #fff8e1; color: #222; }
+  h1 { margin: 0 0 12px 0; font-size: 30px; }
+  ol { padding-left: 28px; }
+  li { margin-bottom: 10px; }
+  a.grande { display: inline-block; margin: 10px 0 18px 0; padding: 18px 28px; background: #1565c0; color: #fff; font-size: 26px; border-radius: 10px; text-decoration: none; }
+  #stato { margin-top: 18px; padding: 18px; border-radius: 10px; background: #fdd835; font-size: 26px; font-weight: bold; }
+  #stato.ok { background: #43a047; color: #fff; }
+  small { color: #555; }
+</style>
+</head>
+<body>
+<h1>Prova C: registrare con Online Voice Recorder</h1>
+<ol>
+  <li>Tocca il pulsante blu: si apre Online Voice Recorder in una nuova scheda.</li>
+  <li>Registra circa <b>1 minuto</b> (la TV accesa fa da sorgente), senza toccare altro.</li>
+  <li>Ferma la registrazione e <b>scarica il file</b> (Salva / Download, mp3).</li>
+  <li>Se vuoi, torna a questa scheda: diventa verde quando il file e' arrivato al server.</li>
+</ol>
+<a class="grande" href="https://online-voice-recorder.com/" target="_blank" rel="noopener">Apri Online Voice Recorder</a>
+<div id="stato">In attesa del file scaricato... <span id="tempo">0:00</span></div>
+<p><small>La prova resta in attesa fino a 30 minuti dall'apertura di questa pagina. Il file si trova da solo nei download del tablet: non serve altro.</small></p>
+<script>
+const t0 = Date.now();
+const st = document.getElementById("stato");
+setInterval(async () => {
+  const s = Math.floor((Date.now() - t0) / 1000);
+  const t = document.getElementById("tempo");
+  if (t) t.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  try {
+    const r = await fetch("/serie-finita");
+    if (r.status === 200) { st.className = "ok"; st.textContent = "FILE RICEVUTO: la prova C e' finita, puoi spegnere."; }
+  } catch (e) { /* server non raggiungibile: si riprova */ }
+}, 3000);
+</script>
+</body>
+</html>

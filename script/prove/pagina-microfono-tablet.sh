@@ -38,6 +38,8 @@
 # 'nulla') si calcolano quindi solo in par, in seq confronta.py confronta i conteggi assoluti con quelli di 'nulla';
 # (3) --automatico scrive /data/local/tmp/chrome-command-line (adb root, solo userdebug) con
 # --use-fake-ui-for-media-stream e lo toglie alla fine; sul tablet vero non serve e non si usa.
+# --solo-attesa (uso di sequenza-rete-tablet.sh): trova il tablet, aspetta sys.boot_completed, scrive "TABLET PRONTO: <seriale>" ed esce
+# (SI) senza toccare altro; cosi' chi orchestra piu' prove riusa la scansione di questo script.
 # Uscita del lavoratore: 0 = SI, 1 = NO. Il lancio ritorna 0 appena il lavoratore e' partito, 2 = uso errato.
 set -Eeuo pipefail
 export LC_ALL=C
@@ -64,6 +66,7 @@ PORTA_TABLET=5555
 PKG=${PAGINA_TABLET_PKG:-org.chromium.chrome.stable}
 AUTOMATICO=0
 PRIMO_PIANO=0
+SOLO_ATTESA=0
 
 ADB=${ADB:-}
 if [ -z "$ADB" ]; then
@@ -107,6 +110,7 @@ Opzioni (durate: 20 = minuti, oppure 90s, 20m, 1h):
   --automatico            prova senza persona (QEMU): la pagina parte da sola e il permesso del microfono si concede da
                           solo (userdebug: chrome-command-line con --use-fake-ui-for-media-stream, tolto alla fine)
   --primo-piano           non si stacca: resta nel terminale (uso interno delle prove)
+  --solo-attesa           trova il tablet e aspetta l'avvio, scrive "TABLET PRONTO: <seriale>" ed esce (SI), senza aprire la pagina
   --stato                 stato dell'ultima esecuzione
   --ferma                 ferma l'esecuzione in corso
 Variabili: ADB (binario adb), PAGINA_TABLET_PKG (browser), PAGINA_TABLET_LOG (cartella dei registri).
@@ -139,6 +143,7 @@ leggi_opzioni() {
         case $1 in
             --automatico) AUTOMATICO=1; shift ;;
             --primo-piano) PRIMO_PIANO=1; shift ;;
+            --solo-attesa) SOLO_ATTESA=1; shift ;;
             --indirizzo | --seriale | --attesa | --attesa-prova | --sec | --modo | --varianti | --browser)
                 [ $# -ge 2 ] || errore_uso "manca il valore di $1"
                 case $1 in
@@ -419,6 +424,12 @@ lavoratore() {
     motivo="il dispositivo non ha finito l'avvio (sys.boot_completed) entro 5 minuti"
     attendi_avvio || exit 1
     say "modello: $(disp getprop ro.product.model); build: $(disp getprop ro.build.fingerprint)"
+    if [ "$SOLO_ATTESA" = 1 ]; then
+        say "TABLET PRONTO: $SERIALE"
+        motivo="errore imprevisto"
+        finale=1
+        exit 0
+    fi
 
     if [ "$AUTOMATICO" = 1 ]; then
         # solo prove senza persona: adb root e chrome-command-line con --use-fake-ui-for-media-stream (userdebug)
