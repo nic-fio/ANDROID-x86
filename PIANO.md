@@ -577,7 +577,7 @@ Esito riferito dall'utente con `tablet-15`: tasti del volume a posto; tastiera a
 
 **Esito** (commit 186fa16, patch `patch-aosp/audio/0001-hal-audio-ingresso-alsa-lettura-diretta.patch`, rivista e approvata dalla sessione principale): ingresso letto in modo bloccante dalla scheda, buffer ALSA d'ingresso 8×1024 invece di 4×1024, uscita e stub invariati. Prova nuova PRIMA con `tablet-15`: `MICROFONO: NO` (11 buchi da 85 ms, 12 "inserting … silence", `log/prova-microfono-m3-prima.out`); DOPO: `MICROFONO: SI` (0 buchi, 0 messaggi, tono 880 Hz, 50/50 finestre, `log/prova-microfono-m3-dopo.out`); `AUDIO: SI` (`log/prova-audio-m3.out`); nessun nuovo rifiuto SELinux; build `log/compila-2026-12-05-0627.log`. Chiavetta `tablet-16`: `PREPARA TABLET: SI` (`LIVE`, `LIVE SCHERMO`, `SOFTDEP`, `BLUETOOTH` a SI, `log/prepara-tablet-2026-12-05-0633.log`), sha256 `d90d5003…39c7`, scritta (`CHIAVETTA: SI`, 06:54). Nota: `coda-build.sh` vuole il percorso assoluto dello script.
 
-### Cuffie Bluetooth con microfono, binario H (2026-12-05) — in corso
+### Cuffie Bluetooth con microfono, binario H (2026-12-05) — in sospeso per decisione dell'utente, si riprende quando arrivano le cuffie (lavoro fermato prima di toccare file)
 
 Decisione dell'utente (2026-12-05), dopo lo studio `analisi/h-audio-instradamento.md`: per ora la via semplice. **Con cuffie Bluetooth collegate tutto va su di loro, ascolto e microfono, sul canale voce (HFP/SCO, mono)**, anche la musica; la qualità stereo A2DP con le cuffie non si usa finché non si farà la gestione più sofisticata (servizio di regole, app "Gestione audio": fase successiva, da proporre). Senza cuffie: altoparlanti e microfono del tablet come oggi; cuffie col filo come oggi.
 
