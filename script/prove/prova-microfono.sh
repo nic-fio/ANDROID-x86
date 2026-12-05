@@ -23,7 +23,11 @@
 #      incorporato (tipo AudioDeviceInfo 15 = TYPE_BUILTIN_MIC);
 #   5. nessun rifiuto SELinux (avc) per audioserver, HAL audio e servizio dei volumi;
 #   6. il file registrato NON e' silenzio ed ha il tono iniettato (picco/RMS a finestre di 100 ms; frequenza
-#      dai passaggi per lo zero nella finestra piu' forte, 882 Hz).
+#      dai passaggi per lo zero nella finestra piu' forte, 882 Hz);
+#   7. nessun buco: dentro il tono (dal primo all'ultimo campione forte) nessuna sequenza di zeri o quasi zeri
+#      (|campione| <= 8) piu' lunga di 5 ms; un tono puro non ne ha, la voce spezzettata dall'HAL si'. Nel logcat
+#      della prova (log dell'HAL audio) nessun "inserting ... frames of silence" (consegna di silenzio al posto
+#      dei dati) ne' "skipping transfer" (trasferimento saltato). Si stampano sempre i conteggi.
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin
 
@@ -236,6 +240,13 @@ if [ -s "$D/avc-audio.txt" ]; then
 else
     echo "nessun rifiuto SELinux per audio"
 fi
+# buchi dichiarati dall'HAL audio: silenzio inserito al posto dei dati, trasferimenti saltati (solo log dell'HAL)
+BUCHI_INSERITI=$(grep -c 'AHAL.*inserting [0-9]* frames of silence' "$D/logcat.txt" || true)
+TRASF_SALTATI=$(grep -c 'AHAL.*skipping transfer' "$D/logcat.txt" || true)
+echo "logcat HAL audio: 'inserting ... frames of silence' = $BUCHI_INSERITI, 'skipping transfer' = $TRASF_SALTATI"
+echo "inserting=$BUCHI_INSERITI skipping=$TRASF_SALTATI" >"$D/buchi-hal.txt"
+[ "$BUCHI_INSERITI" -eq 0 ] || problema "l'HAL audio ha inserito silenzio al posto dei dati d'ingresso $BUCHI_INSERITI volte (vedere logcat.txt: 'inserting ... frames of silence')"
+[ "$TRASF_SALTATI" -eq 0 ] || problema "l'HAL audio ha saltato $TRASF_SALTATI trasferimenti ('skipping transfer' nel logcat.txt)"
 sh "logcat -d -b crash" >"$D/crash.txt" || true
 grep -q -i -E 'audio' "$D/crash.txt" && problema "e' caduto un processo audio (vedere crash.txt)"
 
@@ -272,12 +283,28 @@ fr = passaggi * freq / max(1, len(f))
 con = sum(1 for i in range(0, n - finestra + 1, finestra)
           if (sum(x * x for x in c[i:i + finestra]) / finestra) ** 0.5 > 50)
 totali = max(1, n // finestra)
+# buchi dentro il tono: sequenze di zeri / quasi zeri (|x| <= 8) piu' lunghe di 5 ms fra il primo e l'ultimo
+# campione forte (|x| > 1000); fuori da quell'intervallo il silenzio e' lecito (avvio e fine della registrazione)
+lim_buco = freq * 5 // 1000
+forti = [i for i, x in enumerate(c) if abs(x) > 1000]
+buchi, buco_max = 0, 0
+if forti:
+    corsa = 0
+    for x in c[forti[0]:forti[-1] + 1]:
+        if abs(x) <= 8:
+            corsa += 1
+        else:
+            if corsa > lim_buco:
+                buchi += 1
+            buco_max = max(buco_max, corsa)
+            corsa = 0
 righe = [
     "campioni: %d (%.1f s a %d Hz, mono, 16 bit)" % (n, n / freq, freq),
     "picco: %d / 32768" % picco,
     "RMS massimo (finestre di 100 ms): %.0f" % rms,
     "finestre con segnale: %d su %d" % (con, totali),
     "frequenza stimata nella finestra piu' forte: %.0f Hz (iniettata: %.0f Hz)" % (fr, atteso),
+    "buchi (zeri/quasi zeri > 5 ms) dentro il tono: %d; sequenza di zeri piu' lunga: %.1f ms" % (buchi, buco_max * 1000.0 / freq),
 ]
 open(uscita, "w").write("\n".join(righe) + "\n")
 print("\n".join(righe))
@@ -287,6 +314,8 @@ if abs(fr - atteso) > 40:
     sys.exit("frequenza %.0f Hz lontana dai %.0f Hz iniettati" % (fr, atteso))
 if con < totali * 0.6:
     sys.exit("il segnale c'e' solo in %d finestre su %d" % (con, totali))
+if buchi > 0:
+    sys.exit("%d buchi di silenzio dentro il tono (il piu' lungo %.1f ms, limite 5 ms)" % (buchi, buco_max * 1000.0 / freq))
 PYEOF
     cat "$D/misura.out"
 fi

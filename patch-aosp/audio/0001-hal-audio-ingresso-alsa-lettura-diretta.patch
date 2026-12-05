@@ -1,0 +1,161 @@
+Patch 0001 (audio) - hardware/interfaces/audio/aidl/default: ingresso su scheda ALSA vera letto in modo diretto
+==============================================================================================================
+File toccati (tutti sotto hardware/interfaces/audio/aidl/default): primary/StreamPrimary.cpp,
+include/core-impl/StreamPrimary.h, alsa/StreamAlsaBase.cpp, alsa/UtilsAlsa.cpp, alsa/UtilsAlsa.h.
+Si applica con patch-aosp/applica-patch.sh (--componente audio); per toglierla: --componente audio --togli.
+
+Problema (misura del 2026-12-05, scatola nera log/scatola-nera-20261205-0618, registrazione da Chromium, scheda HDA
+con codec Realtek, livelli del mixer giusti): la voce registrata e' spezzettata, con crepitii. Causa nell'HAL audio
+di default di AOSP, pensato per l'emulatore, per l'ingresso del modulo "primary" (StreamPrimary + StreamAlsaMonoPipe):
+ - StreamPrimary::transfer regola il ritmo con l'orologio della CPU e, quando resta indietro, SALTA un trasferimento
+   e consegna 4096 frame (85 ms) di silenzio invece dei dati (workaround per l'emulatore, b/302587331);
+ - StreamAlsaMonoPipe legge dalla scheda con un thread che chiede l'intero buffer ALSA (4096 frame) in un colpo e lo
+   versa in un tubo (MonoPipe) grande quanto quel buffer; chi consuma prende quel che c'e' e riempie il resto di
+   silenzio ("incomplete data received, inserting 4096 frames of silence").
+Misurato: 62 buchi di silenzio da 4096 frame in 40 s e la scheda in overrun (lettore 40 640 frame indietro su un
+buffer di 4096).
+
+Soluzione (generica, vale per ogni scheda ALSA vera; l'uscita non cambia):
+ - StreamPrimary, per l'ingresso su scheda ALSA vera (non "stub": ingressi simulati o telefonia restano com'erano),
+   apre il dispositivo in start() e legge direttamente dalla scheda in transfer() con proxy_read_with_retries,
+   in modo bloccante, come StreamAlsa::transfer: il ritmo lo da' l'hardware; niente orologio della CPU, niente
+   trasferimenti saltati, niente tubo, niente thread di lettura. Se la lettura fallisce si consegna silenzio con un
+   avviso, al ritmo del tempo reale. Standby, chiusura e flush riusano teardownIo() di StreamAlsaMonoPipe, che con
+   zero thread e zero tubi si limita a fermare e chiudere il dispositivo.
+ - Il buffer ALSA d'ingresso dei dispositivi incorporati ha il doppio dei periodi (periodi della stessa durata,
+   buffer lungo il doppio): un ritardo del lettore non porta subito a un overrun. openProxyForAttachedDevice
+   riceve il fattore (predefinito 1: nessun'altra chiamata cambia).
+
+--- a/hardware/interfaces/audio/aidl/default/alsa/StreamAlsaBase.cpp
++++ b/hardware/interfaces/audio/aidl/default/alsa/StreamAlsaBase.cpp
+@@ -119,8 +119,11 @@
+                     device, const_cast<struct pcm_config*>(&mConfig.value()),
+                     true /*require_exact_match*/);
+         } else {
++            // Ingresso: il buffer ALSA ha il doppio dei periodi (stessa durata del periodo), cosi'
++            // un ritardo del lettore non porta subito alla perdita di dati (overrun).
+             proxy = alsa::openProxyForAttachedDevice(
+-                    device, const_cast<struct pcm_config*>(&mConfig.value()), mBufferSizeFrames);
++                    device, const_cast<struct pcm_config*>(&mConfig.value()), mBufferSizeFrames,
++                    mIsInput ? 2 : 1 /*periodCountFactor*/);
+         }
+         if (proxy.get() == nullptr) {
+             return ::android::NO_INIT;
+--- a/hardware/interfaces/audio/aidl/default/alsa/UtilsAlsa.cpp
++++ b/hardware/interfaces/audio/aidl/default/alsa/UtilsAlsa.cpp
+@@ -404,7 +404,8 @@
+ }
+ 
+ DeviceProxy openProxyForAttachedDevice(const DeviceProfile& deviceProfile,
+-                                       struct pcm_config* pcmConfig, size_t bufferFrameCount) {
++                                       struct pcm_config* pcmConfig, size_t bufferFrameCount,
++                                       unsigned periodCountFactor) {
+     if (deviceProfile.isExternal) {
+         LOG(FATAL) << __func__ << ": called for an external device, address=" << deviceProfile;
+     }
+@@ -412,6 +413,10 @@
+     if (!profile_fill_builtin_device_info(proxy.getProfile(), pcmConfig, bufferFrameCount)) {
+         LOG(FATAL) << __func__ << ": failed to init for built-in device, address=" << deviceProfile;
+     }
++    if (periodCountFactor > 1) {
++        // Piu' periodi della stessa durata: il buffer ALSA cresce senza allungare il periodo.
++        proxy.getProfile()->default_config.period_count *= periodCountFactor;
++    }
+     if (int err = proxy_prepare_from_default_config(proxy.get(), proxy.getProfile()); err != 0) {
+         LOG(FATAL) << __func__ << ": fail to prepare for device address=" << deviceProfile
+                    << " error=" << err;
+--- a/hardware/interfaces/audio/aidl/default/alsa/UtilsAlsa.h
++++ b/hardware/interfaces/audio/aidl/default/alsa/UtilsAlsa.h
+@@ -78,7 +78,8 @@
+ std::optional<struct pcm_config> getPcmConfig(const StreamContext& context, bool isInput);
+ std::vector<int> getSampleRatesFromProfile(const alsa_device_profile* profile);
+ DeviceProxy openProxyForAttachedDevice(const DeviceProfile& deviceProfile,
+-                                       struct pcm_config* pcmConfig, size_t bufferFrameCount);
++                                       struct pcm_config* pcmConfig, size_t bufferFrameCount,
++                                       unsigned periodCountFactor = 1);
+ DeviceProxy openProxyForExternalDevice(const DeviceProfile& deviceProfile,
+                                        struct pcm_config* pcmConfig, bool requireExactMatch);
+ DeviceProxy readAlsaDeviceInfo(const DeviceProfile& deviceProfile);
+--- a/hardware/interfaces/audio/aidl/default/include/core-impl/StreamPrimary.h
++++ b/hardware/interfaces/audio/aidl/default/include/core-impl/StreamPrimary.h
+@@ -69,6 +69,8 @@
+                               const ::aidl::android::media::audio::common::AudioDevice& device);
+ 
+     bool isStubStreamOnWorker() const { return mCurrAlsaDeviceId == kStubDeviceId; }
++    ::android::status_t transferInputDirect(void* buffer, size_t frameCount,
++                                            size_t* actualFrameCount, int32_t* latencyMs);
+ 
+     DriverStubImpl mStubDriver;
+     mutable std::mutex mLock;
+--- a/hardware/interfaces/audio/aidl/default/primary/StreamPrimary.cpp
++++ b/hardware/interfaces/audio/aidl/default/primary/StreamPrimary.cpp
+@@ -16,7 +16,9 @@
+ 
+ #define LOG_TAG "AHAL_StreamPrimary"
+ 
++#include <algorithm>
+ #include <cstdio>
++#include <limits>
+ 
+ #include <Log.h>
+ #include <android-base/parseint.h>
+@@ -85,6 +87,13 @@
+     if (isStub) {
+         return mStubDriver.start();
+     }
++    if (mIsInput) {
++        // Ingresso su scheda ALSA vera: lettura diretta nel 'transfer', senza tubo ne' thread.
++        if (!mAlsaDeviceProxies.empty()) {
++            return ::android::OK;  // Ripresa dopo una pausa.
++        }
++        return openDeviceProxies(&mAlsaDeviceProxies);
++    }
+     RETURN_STATUS_IF_ERROR(StreamAlsaMonoPipe::start());
+     mStartTimeNs = ::android::uptimeNanos();
+     mFramesSinceStart = 0;
+@@ -97,6 +106,9 @@
+     if (isStubStreamOnWorker()) {
+         return mStubDriver.transfer(buffer, frameCount, actualFrameCount, latencyMs);
+     }
++    if (mIsInput) {
++        return transferInputDirect(buffer, frameCount, actualFrameCount, latencyMs);
++    }
+     // This is a workaround for the emulator implementation which has a host-side buffer
+     // and is not being able to achieve real-time behavior similar to ADSPs (b/302587331).
+     if (!mSkipNextTransfer) {
+@@ -130,6 +142,35 @@
+     return ::android::OK;
+ }
+ 
++// Ingresso su scheda ALSA vera: il ritmo lo da' l'hardware, come in 'StreamAlsa::transfer'. La
++// lettura e' bloccante e il thread del flusso resta fermo qui dentro finche' la scheda non ha
++// consegnato i dati (al massimo la durata di 'frameCount' frame; anche alla chiusura del flusso,
++// perche' la scheda continua a produrre dati). Niente orologio della CPU, niente trasferimenti
++// saltati con silenzio, niente tubo: il workaround per l'emulatore sopra e il tubo dell'I/O
++// (che consegnava silenzio quando il lettore restava indietro) spezzettavano la voce.
++::android::status_t StreamPrimary::transferInputDirect(void* buffer, size_t frameCount,
++                                                       size_t* actualFrameCount,
++                                                       int32_t* latencyMs) {
++    if (mAlsaDeviceProxies.empty()) {
++        LOG(ERROR) << __func__ << ": no opened devices";
++        return ::android::NO_INIT;
++    }
++    const size_t bytesToTransfer = frameCount * mFrameSizeBytes;
++    if (int ret = proxy_read_with_retries(mAlsaDeviceProxies[0].get(), buffer, bytesToTransfer,
++                                          mReadWriteRetries);
++        ret != 0) {
++        // Errore di lettura (scheda bloccata o scomparsa): si consegna silenzio con un avviso,
++        // al ritmo del tempo reale, per non girare a vuoto e per non far cadere la registrazione.
++        LOG(WARNING) << __func__ << ": read failed: " << ret << ", delivering silence";
++        memset(buffer, 0, bytesToTransfer);
++        usleep(frameCount * MICROS_PER_SECOND / mContext.getSampleRate());
++    }
++    *actualFrameCount = frameCount;
++    unsigned latency = proxy_get_latency(mAlsaDeviceProxies[0].get());
++    *latencyMs = std::min(latency, static_cast<unsigned>(std::numeric_limits<int32_t>::max()));
++    return ::android::OK;
++}
++
+ ::android::status_t StreamPrimary::refinePosition(StreamDescriptor::Position*) {
+     // Since not all data is actually sent to the HAL, use the position maintained by Stream class
+     // which accounts for all frames passed from / to the client.
