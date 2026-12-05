@@ -1,0 +1,186 @@
+Patch 0001 (desktop) - frameworks/base (WMShell): il mouse conta per le finestre automatiche; modo tablet; attesa al ritorno a tutto schermo
+=====================================================================================================================================
+File toccato: frameworks/base/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeController.kt
+Binario 4-E (fase 4.5, "Finestre automatiche"). Si applica con patch-aosp/applica-patch.sh (--componente desktop);
+per toglierla: --componente desktop --togli. Serve insieme a device/desktop (overlay con i config_* del desktop, file
+feature freeform, parametro di avvio): vedi device/desktop/LEGGIMI.md.
+
+Perche' (analisi/f-desktop.md, punto 3): DesktopDisplayModeController porta il display da tutto schermo a finestre
+("desktop-first") quando trova una tastiera fisica completa insieme a un TOUCHPAD (SOURCE_TOUCHPAD), oppure uno
+schermo esterno; torna a tutto schermo a ogni rimozione. Un mouse semplice ha solo SOURCE_MOUSE: di serie non basta
+(provato: tastiera USB + mouse USB di QEMU, hasAnyTouchpadDevice=false, il display resta a tutto schermo).
+
+Cosa cambia:
+ 1. hasAnyTouchpadDevice conta anche un dispositivo SOURCE_MOUSE non virtuale (nome e firma invariati).
+ 2. Modo tablet dei convertibili: il controller ascolta InputManager.registerOnTabletModeChangedListener (interruttore
+    SW_TABLET_MODE del kernel; SystemUI ha il permesso TABLET_MODE). Con la tastiera rivoltata i dispositivi di ingresso
+    INTERNI (!isExternal: tastiera, touchpad, mouse) non contano, quindi senza tastiera ne' mouse esterni il display
+    resta (o torna) a tutto schermo. Con una tastiera USB/Bluetooth + mouse esterni si resta a finestre.
+ 3. Attesa di 1,5 s prima di passare da finestre a tutto schermo (un solo Runnable in sospeso, annullato se prima
+    tornano le condizioni delle finestre): una tastiera/mouse Bluetooth che si riconnette manda "rimosso" e "aggiunto"
+    a pochi decimi di secondo e non deve far ridisporre due volte le finestre. Il passaggio a finestre e' immediato.
+ 4. Una riga di registro per ogni vero passaggio, tag ChuwiFinestre: "display#0 -> finestre|tutto-schermo (tastiera=..
+    puntatore=.. schermo-esterno=.. modo-tablet=.. forzato=..)" (usata da script/prove/prova-finestre.sh per contare
+    i passaggi). Il dump del controller (dumpsys activity service SystemUIService dump WMShell) mostra anche isTabletMode.
+
+--- a/frameworks/base/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeController.kt
++++ b/frameworks/base/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/desktopfirst/DesktopDisplayModeController.kt
+@@ -29,6 +29,7 @@
+ import android.provider.Settings
+ import android.provider.Settings.Global.DEVELOPMENT_FORCE_DESKTOP_MODE_ON_EXTERNAL_DISPLAYS
+ import android.util.IndentingPrintWriter
++import android.util.Log
+ import android.view.Display.DEFAULT_DISPLAY
+ import android.view.IWindowManager
+ import android.view.InputDevice
+@@ -97,6 +98,25 @@
+             }
+         }
+ 
++    // CHUWI: true se il dispositivo e' un convertibile con la tastiera rivoltata (interruttore
++    // SW_TABLET_MODE del kernel, letto da InputManagerService). In quel caso i dispositivi di ingresso
++    // INTERNI (tastiera, touchpad, mouse) non contano: la tastiera e' dietro lo schermo.
++    private var isTabletMode = false
++
++    private val tabletModeListener =
++        InputManager.OnTabletModeChangedListener { _, inTabletMode ->
++            if (inTabletMode != isTabletMode) {
++                isTabletMode = inTabletMode
++                updateDefaultDisplayWindowingMode()
++            }
++        }
++
++    // CHUWI: passaggio da finestre a tutto schermo in attesa (vedi updateDefaultDisplayWindowingMode).
++    private var chuwiPendingFullscreen: Runnable? = null
++
++    // CHUWI: ultimo modo applicato al display, solo per il registro "ChuwiFinestre".
++    private var chuwiLastAppliedMode = WINDOWING_MODE_UNDEFINED
++
+     // True if the last notified device state is eligible for desktop-first.
+     private var isDesktopFirstDeviceState = false
+ 
+@@ -130,6 +150,12 @@
+     init {
+         shellInit.addInitCallback({ onInit() }, this)
+         inputManager.registerInputDeviceListener(inputDeviceListener, mainHandler)
++        try {
++            isTabletMode = inputManager.isInTabletMode() == InputManager.SWITCH_STATE_ON
++            inputManager.registerOnTabletModeChangedListener(tabletModeListener, mainHandler)
++        } catch (e: SecurityException) {
++            Log.w(CHUWI_TAG, "interruttore di modo tablet non leggibile: $e")
++        }
+         if (Flags.enableDesktopFirstLaptopStateBugfix()) {
+             deviceStateManager.registerCallback(mainExecutor, deviceStateCallback)
+         }
+@@ -171,7 +197,57 @@
+     fun updateDefaultDisplayWindowingMode() {
+         if (!DesktopExperienceFlags.ENABLE_DISPLAY_WINDOWING_MODE_SWITCHING.isTrue) return
+ 
+-        updateDisplayWindowingMode(DEFAULT_DISPLAY, getTargetWindowingModeForDefaultDisplay())
++        val target = getTargetWindowingModeForDefaultDisplay()
++        val current =
++            rootTaskDisplayAreaOrganizer
++                .getDisplayAreaInfo(DEFAULT_DISPLAY)
++                ?.configuration
++                ?.windowConfiguration
++                ?.windowingMode
++        if (
++            target == DESKTOP_FIRST_DISPLAY_WINDOWING_MODE ||
++                current != DESKTOP_FIRST_DISPLAY_WINDOWING_MODE
++        ) {
++            chuwiCancelPendingFullscreen()
++            chuwiApplyDefaultDisplayWindowingMode(target)
++            return
++        }
++        // CHUWI: da finestre a tutto schermo si aspetta un attimo. Una tastiera o un mouse Bluetooth
++        // che si riconnette manda prima "rimosso" e poi "aggiunto": senza attesa il display farebbe
++        // tutto schermo e subito finestre (con le finestre aperte ridisposte due volte). Se entro
++        // l'attesa le condizioni tornano, non cambia nulla.
++        if (chuwiPendingFullscreen == null) {
++            val pending = Runnable {
++                chuwiPendingFullscreen = null
++                chuwiApplyDefaultDisplayWindowingMode(getTargetWindowingModeForDefaultDisplay())
++            }
++            chuwiPendingFullscreen = pending
++            mainHandler.postDelayed(pending, CHUWI_FULLSCREEN_DELAY_MS)
++        }
++    }
++
++    private fun chuwiCancelPendingFullscreen() {
++        chuwiPendingFullscreen?.let { mainHandler.removeCallbacks(it) }
++        chuwiPendingFullscreen = null
++    }
++
++    private fun chuwiApplyDefaultDisplayWindowingMode(target: Int) {
++        if (target != chuwiLastAppliedMode) {
++            chuwiLastAppliedMode = target
++            // Una riga per ogni vero passaggio (la usa script/prove/prova-finestre.sh per contarli).
++            Log.i(
++                CHUWI_TAG,
++                "display#0 -> " +
++                    (if (target == DESKTOP_FIRST_DISPLAY_WINDOWING_MODE) "finestre"
++                    else "tutto-schermo") +
++                    " (tastiera=${hasAnyPhysicalKeyboardDevice()}" +
++                    " puntatore=${hasAnyTouchpadDevice()}" +
++                    " schermo-esterno=${hasExternalDisplay()}" +
++                    " modo-tablet=$isTabletMode" +
++                    " forzato=$FORCE_DESKTOP_FIRST_ON_DEFAULT_DISPLAY)",
++            )
++        }
++        updateDisplayWindowingMode(DEFAULT_DISPLAY, target)
+     }
+ 
+     private fun updateDisplayWindowingMode(displayId: Int, targetDisplayWindowingMode: Int) {
+@@ -317,20 +393,31 @@
+     private fun hasExternalDisplay() =
+         rootTaskDisplayAreaOrganizer.getDisplayIds().any { it != DEFAULT_DISPLAY }
+ 
++    // CHUWI: oltre al touchpad conta anche un mouse (di serie un mouse semplice, SOURCE_MOUSE, non
++    // faceva scattare le finestre), non virtuale. Nome e firma restano quelli di AOSP.
+     private fun hasAnyTouchpadDevice() =
+         inputManager.inputDeviceIds.any { deviceId ->
+             inputManager.getInputDevice(deviceId)?.let { device ->
+-                device.supportsSource(InputDevice.SOURCE_TOUCHPAD) && device.isEnabled()
++                (device.supportsSource(InputDevice.SOURCE_TOUCHPAD) ||
++                    (device.supportsSource(InputDevice.SOURCE_MOUSE) && !device.isVirtual())) &&
++                    device.isEnabled() &&
++                    !isIgnoredInTabletMode(device)
+             } ?: false
+         }
+ 
+     private fun hasAnyPhysicalKeyboardDevice() =
+         inputManager.inputDeviceIds.any { deviceId ->
+             inputManager.getInputDevice(deviceId)?.let { device ->
+-                !device.isVirtual() && device.isFullKeyboard() && device.isEnabled()
++                !device.isVirtual() &&
++                    device.isFullKeyboard() &&
++                    device.isEnabled() &&
++                    !isIgnoredInTabletMode(device)
+             } ?: false
+         }
+ 
++    // CHUWI: con la tastiera rivoltata (modo tablet) i dispositivi interni si trattano come assenti.
++    private fun isIgnoredInTabletMode(device: InputDevice) = isTabletMode && !device.isExternal()
++
+     private fun isDefaultDisplayDesktopEligible(): Boolean {
+         return desktopState.isDesktopModeSupportedOnDisplay(DEFAULT_DISPLAY)
+     }
+@@ -367,7 +454,8 @@
+         pw.println(
+             "FORCE_DESKTOP_FIRST_ON_DEFAULT_DISPLAY=" + FORCE_DESKTOP_FIRST_ON_DEFAULT_DISPLAY
+         )
+-        pw.println("hasAnyTouchpadDevice=" + hasAnyTouchpadDevice())
++        pw.println("isTabletMode=" + isTabletMode)
++        pw.println("hasAnyTouchpadOrMouseDevice=" + hasAnyTouchpadDevice())
+         pw.println("hasAnyPhysicalKeyboardDevice=" + hasAnyPhysicalKeyboardDevice())
+         if (Flags.enableDesktopFirstLaptopStateBugfix()) {
+             pw.println("isDesktopFirstDeviceState=" + isDesktopFirstDeviceState)
+@@ -383,5 +471,8 @@
+ 
+     companion object {
+         private const val TAG = "DesktopDisplayModeController"
++        private const val CHUWI_TAG = "ChuwiFinestre"
++        // Attesa prima di tornare a tutto schermo (ms): copre la riconnessione di una periferica Bluetooth.
++        private const val CHUWI_FULLSCREEN_DELAY_MS = 1500L
+     }
+ }
