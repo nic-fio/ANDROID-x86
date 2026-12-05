@@ -676,6 +676,8 @@ Dati: esito C del gate in M6 qui sopra (uscita audio aperta dal sito durante la 
 - Chiavetta: `script/prepara-tablet.sh tablet-20` → `PREPARA TABLET: SI` (`log/prepara-tablet-2026-12-05-1730.log` sul server; `LIVE`, `LIVE SCHERMO`, `SOFTDEP`, `BLUETOOTH` a SI), sha256 `live.img` `f1cba451ed3b509f4689bb511adfdd490ebf65d59e86588bdde66af05fe1a68f` (`lavoro/tablet-20/live.img.sha256`). NON scritta sulla chiavetta; nessuno script ha agganciato il tablet.
 - Per la sessione sul tablet: la pagina con uscita si lancia con `pagina-microfono-tablet.sh --varianti tutto,tutto-sil,tutto-bas,tutto-vis,ovr,ovr-sil,ovr-vis` (oltre alle varianti di sempre); il registro stampa le righe "Large audio delay" e i flussi d'uscita aperti.
 
+Revisione della sessione principale (2026-12-05): patch 0003 e prove controllate, approvato. `tablet-20` scritta sulla chiavetta (`CHIAVETTA: SI`, 17:50). **Gate in attesa**: Online Voice Recorder con `tablet-20`, prove a mano dell'utente prima di qualunque script.
+
 ### Cuffie Bluetooth con microfono, binario H (2026-12-05) — in sospeso per decisione dell'utente, si riprende quando arrivano le cuffie (lavoro fermato prima di toccare file)
 
 Decisione dell'utente (2026-12-05), dopo lo studio `analisi/h-audio-instradamento.md`: per ora la via semplice. **Con cuffie Bluetooth collegate tutto va su di loro, ascolto e microfono, sul canale voce (HFP/SCO, mono)**, anche la musica; la qualità stereo A2DP con le cuffie non si usa finché non si farà la gestione più sofisticata (servizio di regole, app "Gestione audio": fase successiva, da proporre). Senza cuffie: altoparlanti e microfono del tablet come oggi; cuffie col filo come oggi.
