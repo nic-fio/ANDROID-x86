@@ -197,16 +197,18 @@ usb_togli() { # kbd|mouse
     esac
 }
 
-# Stato del display dal dump del controllo delle finestre: stampa "finestre", "tutto-schermo" o "?"
-DUMP_CTRL=
+# Stato del display dal dump del controllo delle finestre: stampa "finestre", "tutto-schermo" o "?"; il dump
+# (sezione DesktopDisplayModeController) resta in $D/dump-ctrl.txt (mostra_dump lo stampa). Non usa variabili:
+# si chiama quasi sempre dentro $( ).
 stato_display() {
-    DUMP_CTRL=$(A shell "dumpsys activity service SystemUIService dump WMShell" 2>/dev/null | tr -d '\r' | sed -n '/DesktopDisplayModeController/,/Current Desktop Display Modes/p;/Display#0 isDesktopFirst/p')
-    case $(printf '%s\n' "$DUMP_CTRL" | sed -n 's/.*Display#0 isDesktopFirst=\(true\|false\).*/\1/p' | head -n 1) in
+    A shell "dumpsys activity service SystemUIService dump WMShell" 2>/dev/null | tr -d '\r' | sed -n '/DesktopDisplayModeController/,/Display#0 isDesktopFirst/p' >"$D/dump-ctrl.txt"
+    case $(sed -n 's/.*Display#0 isDesktopFirst=\(true\|false\).*/\1/p' "$D/dump-ctrl.txt" | head -n 1) in
         true) echo finestre ;;
         false) echo tutto-schermo ;;
         *) echo '?' ;;
     esac
 }
+mostra_dump() { sed 's/^ */   /' "$D/dump-ctrl.txt"; }
 
 # attendi_stato <finestre|tutto-schermo> <secondi>: 0 se il display arriva a quello stato
 attendi_stato() {
@@ -228,30 +230,31 @@ passaggi() {
 righe_ctrl() { A shell "logcat -d -s ChuwiFinestre:I" 2>/dev/null | tr -d '\r' | grep 'display#0 ->' || true; }
 
 # Stato di un task (dumpsys activity activities): info_task <parte del nome del pacchetto> -> "mode=<m> bounds=<l,t,r,b|->"
+# Le finestre freeform sono figlie del task "Desk" (riga piu' rientrata): si cerca la riga "* Task{" di qualunque
+# livello con type=standard e il pacchetto; le bounds sono la prima "mBounds=Rect(" del suo blocco (per una finestra
+# freeform sono le bounds della finestra; per un task a tutto schermo quelle dello schermo, conta "mode").
 info_task() {
-    A shell "dumpsys activity activities" 2>/dev/null | tr -d '\r' | python3 -I -c '
+    A shell "dumpsys activity activities" 2>/dev/null | tr -d '\r' >"$D/ultimo-activities.txt"
+    python3 -I -c '
 import re, sys
 pat = sys.argv[1]
-righe = sys.stdin.read().splitlines()
-trovato = False
+righe = open(sys.argv[2], errors="replace").read().splitlines()
 for i, r in enumerate(righe):
-    if re.match(r"^  \* Task\{", r) and pat in r and "type=standard" in r:
+    if re.match(r"^\s*\* Task\{", r) and pat in r and "type=standard" in r:
         m = re.search(r"mode=([a-z-]+)", r)
         modo = m.group(1) if m else "?"
         b = "-"
-        for s in righe[i + 1:i + 40]:
-            if re.match(r"^  \* Task\{", s):
+        for s in righe[i + 1:i + 60]:
+            if re.match(r"^\s*\* Task\{", s):
                 break
-            mb = re.match(r"^\s+mBounds=Rect\((\d+), (\d+) - (\d+), (\d+)\)", s)
+            mb = re.search(r"mBounds=Rect\((\d+), (\d+) - (\d+), (\d+)\)", s)
             if mb:
                 b = ",".join(mb.groups())
                 break
         print("mode=%s bounds=%s" % (modo, b))
-        trovato = True
-        break
-if not trovato:
-    print("mode=assente bounds=-")
-' "$1"
+        sys.exit(0)
+print("mode=assente bounds=-")
+' "$1" "$D/ultimo-activities.txt"
 }
 
 # Dopo l'avvio: sblocca, torna alla home, azzera il registro. (QEMU_SVEGLIO tiene gia' sveglio il guest)
@@ -342,7 +345,7 @@ caso_a() {
     echo "-- (a) solo tocco"
     s=$(stato_display)
     echo "stato del display: $s"
-    printf '%s\n' "$DUMP_CTRL" | sed 's/^/   /'
+    mostra_dump
     [ "$s" = tutto-schermo ] || problema "a: con il solo tocco il display non e' a tutto schermo (stato $s)"
     r=$(apri_impostazioni)
     echo "Impostazioni: $r"
@@ -362,7 +365,7 @@ caso_a() {
     else
         problema "b: aggiungendo tastiera e mouse il display non e' passato a finestre (stato $(stato_display))"
     fi
-    printf '%s\n' "$DUMP_CTRL" | sed 's/^/   /'
+    mostra_dump
     sh "cat /proc/bus/input/devices" >"$D/$n/input-devices-b.txt" 2>&1 || true
     grep '^N: ' "$D/$n/input-devices-b.txt" | sed 's/^/   /' || true
     righe_ctrl
@@ -471,7 +474,7 @@ caso_c() {
     echo "-- (c) avviato con tastiera e mouse"
     s=$(stato_display)
     echo "stato del display: $s"
-    printf '%s\n' "$DUMP_CTRL" | sed 's/^/   /'
+    mostra_dump
     grep '^N: ' "$D/$n/input-devices.txt" | grep -qi 'keyboard' || problema "c: la tastiera USB non c'e' nell'elenco dei dispositivi"
     [ "$s" = finestre ] || problema "c: avviato con tastiera e mouse il display non e' a finestre (stato $s)"
     righe_ctrl
@@ -496,7 +499,7 @@ caso_f() {
     [ "$v" = true ] || problema "f: la proprieta' di forzatura e' '$v' (atteso true)"
     s=$(stato_display)
     echo "stato del display (senza tastiera ne' mouse): $s"
-    printf '%s\n' "$DUMP_CTRL" | sed 's/^/   /'
+    mostra_dump
     [ "$s" = finestre ] || problema "f: con il parametro il display non e' a finestre (stato $s)"
     righe_ctrl
     r=$(apri_impostazioni)
@@ -535,7 +538,7 @@ caso_g() {
     # 0. stato di partenza: tastiera i8042 completa + mouse USB = finestre
     s=$(stato_display)
     echo "all'avvio: stato $s, vendor.chuwi.tastiera.tablet=$(sh getprop vendor.chuwi.tastiera.tablet) rivoltata=$(sh getprop vendor.chuwi.tastiera.rivoltata)"
-    printf '%s\n' "$DUMP_CTRL" | sed 's/^/   /'
+    mostra_dump
     [ "$s" = finestre ] || problema "g: convertibile con tastiera interna e mouse: il display non parte a finestre (stato $s)"
     schermata g-0-portatile-avvio
 
@@ -549,7 +552,7 @@ caso_g() {
     echo "SW_TABLET_MODE acceso"
     attendi_stato tutto-schermo 25 || problema "g: con SW_TABLET_MODE acceso il display non e' a tutto schermo (stato $(stato_display))"
     sleep 3
-    printf '%s\n' "$DUMP_CTRL" | sed 's/^/   /'
+    mostra_dump
     righe_ctrl
     sh "cat /proc/bus/input/devices" >"$D/$n/input-devices-tablet.txt" 2>&1 || true
     grep '^N: ' "$D/$n/input-devices-tablet.txt" | sed 's/^/   /' || true
@@ -626,9 +629,16 @@ caso_g() {
     sh "logcat -c" >/dev/null || true
     sh "setsid nohup $GUEST_TMP/dispositivo-prova tastiera $GUEST_TMP/kb.fifo > $GUEST_TMP/kb.out 2>&1 < /dev/null &" >/dev/null || true
     sleep 6
-    sh "dumpsys input" 2>/dev/null | grep -A2 'Prova tastiera interna' | head -n 4 | sed 's/^/   /' || true
+    sh "dumpsys input" >"$D/$n/dumpsys-input-g2.txt" 2>/dev/null || true
+    # la tastiera finta deve esistere per Android, alfabetica e INTERNA (senza EXTERNAL): altrimenti il controllo non prova nulla
+    v=$(grep -A3 -m1 '^ *[0-9]*: Prova tastiera interna' "$D/$n/dumpsys-input-g2.txt" | grep -m1 'Classes:' || true)
+    echo "tastiera finta per Android: ${v:-assente}"
+    case $v in
+        *ALPHAKEY*) case $v in *EXTERNAL*) problema "g2: la tastiera finta e' EXTERNAL per Android (il controllo non prova nulla)" ;; esac ;;
+        *) problema "g2: la tastiera finta non e' una tastiera alfabetica per Android (${v:-assente})" ;;
+    esac
     s=$(stato_display)
-    printf '%s\n' "$DUMP_CTRL" | sed 's/^/   /'
+    mostra_dump
     echo "con la tastiera finta interna e il modo tablet acceso: stato $s"
     [ "$s" = tutto-schermo ] || problema "g2: una tastiera interna (I2C) in modo tablet fa passare a finestre (stato $s)"
     schermata g2-tastiera-interna-ignorata
