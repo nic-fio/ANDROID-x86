@@ -1,0 +1,93 @@
+Patch 0002 (audio) - hardware/interfaces/audio/aidl/default: buffer d'ingresso dell'HAL a circa 20 ms
+=====================================================================================================
+File toccati (sotto hardware/interfaces/audio/aidl/default): ModulePrimary.cpp (getNominalLatencyMs) e
+alsa/StreamAlsaBase.cpp (costruttore). Va applicata dopo la 0001 e non tocca nessuna riga di quella (restano
+entrambe riconoscibili da applica-patch.sh).
+Si applica con patch-aosp/applica-patch.sh (--componente audio); per toglierla: --componente audio --togli.
+
+Problema (binario M6, misure del 2026-12-05 con tablet-18, registrazione da Chromium): la voce ha micro-interruzioni.
+AAudio (via "legacy") consegna a Chromium blocchi da 4096 frame (85 ms) mentre Chromium ne chiede 960 (20 ms): la
+voce arriva a raffiche e la catena di elaborazione di WebRTC (che lavora a passi di 10 ms) e il MediaRecorder la
+ricevono a scatti.
+
+Causa (verificata sui sorgenti e sul logcat: "minimumStreamBufferSizeFrames: 4096, latenciesMs: [85]", "openInputStream:
+buffer size 4096 frames", AAudio "burst = 4096"): la policy audio (device/primary_audio_policy_configuration.xml) non
+fissa nessuna dimensione. La dimensione del buffer di ogni flusso la calcola il modulo: ModulePrimary::getNominalLatencyMs
+risponde 85 ms ("valore scelto per 4096 frame a 48 kHz, che fa passare la CTS al dispositivo virtuale; le implementazioni
+hardware dovrebbero avere latenza molto minore"), Module::calculateBufferSizeFramesForPcm lo porta a 4080 frame e poi alla
+potenza di 2 piu' vicina, 4096. Quel numero e' il buffer minimo della patch (Hal2AidlMapper: frameCount = minimo), quindi
+il buffer del flusso, la dimensione di ogni lettura di AudioFlinger (RecordThread) e il "burst" di AAudio.
+
+Soluzione (generica: il valore in frame lo ricava il codice di AOSP dalla frequenza di campionamento; nessun valore
+legato al modello):
+ 1. ModulePrimary.cpp: per le porte d'INGRESSO senza flag MMAP il modulo "primary" dichiara 20 ms invece di 85: 1024
+    frame a 44,1 e 48 kHz (la funzione arrotonda a 16 e poi alla potenza di 2), 320 a 16 kHz. Uscita, porte MMAP e tutto
+    cio' che non e' ingresso restano com'erano. Con la proprieta' dell'emulatore ro.boot.audio.tinyalsa.simulate_input
+    (ingressi simulati) resta l'85 ms di AOSP: la via dell'emulatore non cambia.
+ 2. StreamAlsaBase.cpp: la geometria del buffer ALSA d'ingresso su scheda vera NON cambia: il buffer ALSA dell'ingresso
+    veniva da "buffer del flusso / 4" come periodo (1024 frame a 48 kHz) e 8 periodi (patch 0001); con il buffer del
+    flusso a 1024 diventerebbe un periodo di 256 frame, mai provato (Debian usa periodi di 1024; in QEMU con il plugin
+    "file" la lettura da 256 falliva subito, MICROFONO: NO, "read failed: -1"). Per l'ingresso 'mBufferSizeFrames' (usato
+    solo per aprire il dispositivo) vale 4 volte il buffer del flusso: stessi periodi da 1024, stessi 8 periodi (8192
+    frame, circa 170 ms di margine se il lettore ritarda). Uscita e dispositivi esterni (USB) non cambiano.
+Resta com'e' il filtro del colpo d'apertura (0001).
+
+--- a/hardware/interfaces/audio/aidl/default/ModulePrimary.cpp
++++ b/hardware/interfaces/audio/aidl/default/ModulePrimary.cpp
+@@ -19,6 +19,7 @@
+ #define LOG_TAG "AHAL_ModulePrimary"
+ #include <Log.h>
+ #include <Utils.h>
++#include <android-base/properties.h>
+ 
+ #include "core-impl/Configuration.h"
+ #include "core-impl/ModulePrimary.h"
+@@ -42,6 +43,7 @@
+ using aidl::android::media::audio::common::AudioPortExt;
+ using aidl::android::media::audio::common::FlushFromFrameSupport;
+ using aidl::android::media::audio::common::MicrophoneInfo;
++using android::base::GetBoolProperty;
+ 
+ namespace aidl::android::hardware::audio::core {
+ 
+@@ -155,7 +157,22 @@
+     // the virtual Android device implementation to pass CTS. Hardware implementations
+     // should have significantly lower latency.
+     static constexpr int32_t kStandardLatencyMs = 85;
+-    return hasMmapFlag(portConfig.flags.value()) ? kLowLatencyMs : kStandardLatencyMs;
++    // Ingresso su hardware vero: con 85 ms il buffer (e quindi i blocchi consegnati ad AudioFlinger, AAudio e
++    // Chromium) e' di 4096 frame a 48 kHz: la voce arriva a raffiche di 85 ms e l'elaborazione del browser non
++    // regge. Si usa una durata da audio interattivo, circa 20 ms (la dimensione in frame la ricava il chiamante dalla
++    // frequenza di campionamento: 1024 frame a 48 kHz, 1024 a 44,1 kHz, 320 a 16 kHz). Con l'ingresso simulato
++    // (proprieta' dell'emulatore) resta il valore di AOSP.
++    static constexpr int32_t kInputLatencyMs = 20;
++    static const bool kSimulateInput =
++            GetBoolProperty("ro.boot.audio.tinyalsa.simulate_input", false);
++    const auto& flags = portConfig.flags.value();
++    if (hasMmapFlag(flags)) {
++        return kLowLatencyMs;
++    }
++    if (flags.getTag() == AudioIoFlags::Tag::input && !kSimulateInput) {
++        return kInputLatencyMs;
++    }
++    return kStandardLatencyMs;
+ }
+ 
+ ndk::ScopedAStatus ModulePrimary::getFlushFromFrameSupport(const AudioPortConfig& in_config,
+--- a/hardware/interfaces/audio/aidl/default/alsa/StreamAlsaBase.cpp
++++ b/hardware/interfaces/audio/aidl/default/alsa/StreamAlsaBase.cpp
+@@ -32,7 +32,13 @@
+ StreamAlsaBase::StreamAlsaBase(StreamContext* context, const Metadata& metadata,
+                                int readWriteRetries)
+     : StreamCommonImpl(context, metadata),
+-      mBufferSizeFrames(getContext().getBufferSizeInFrames()),
++      // Ingresso: il buffer del flusso (circa 20 ms, ModulePrimary::getNominalLatencyMs) e' la dimensione dei
++      // blocchi consegnati ad AudioFlinger; il buffer ALSA vero e proprio ne ha una geometria piu' larga: 'mBufferSizeFrames'
++      // serve ad aprire il dispositivo (periodo = un quarto) e per l'ingresso su scheda vera non e' usata altrove. Con
++      // 4 volte il blocco i periodi restano da circa 20 ms (1024 frame a 48 kHz: quelli provati sul tablet e usati da
++      // Debian) e, con i periodi doppi della patch 0001, il buffer ALSA e' di circa 170 ms: nessun overrun se il lettore
++      // ritarda.
++      mBufferSizeFrames(getContext().getBufferSizeInFrames() * (isInput(metadata) ? 4 : 1)),
+       mFrameSizeBytes(getContext().getFrameSize()),
+       mSampleRate(getContext().getSampleRate()),
+       mIsInput(isInput(metadata)),

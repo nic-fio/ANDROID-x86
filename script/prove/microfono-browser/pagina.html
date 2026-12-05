@@ -21,6 +21,15 @@ Parametri nell'URL (tutti facoltativi):
                dall'uscita audio; predefinito se c'e'), ctx = Web Audio (AudioWorklet; la sua uscita audio fa da
                orologio: in QEMU lo scorrere piu' lento dell'uscita fa perdere campioni all'ingresso)
   id=nome      etichetta della serie (prefisso dei file)
+  guida=1      uso a mano sul tablet (binario M6, pagina-microfono-tablet.sh): istruzioni in italiano in grande, conto alla
+               rovescia, messaggio finale ben visibile "FINITO, puoi spegnere" (verde, solo a file tutti salvati sul
+               server) oppure rosso se qualcosa non e' andato; il permesso del microfono si chiede una volta sola, con
+               la prima registrazione (poi non si richiede). Usare modo=seq: con modo=par le varianti con trattamento diverso
+               non si aprono insieme su un solo microfono (in QEMU le tracce nulla/aec/ns/agc sono nate vuote) e la pagina
+               lo segnala in rosso
+  Variante ovr = come Online Voice Recorder: getUserMedia({audio:true}) + MediaRecorder (formato predefinito del browser,
+               di solito webm/opus); si salva sia il file del MediaRecorder (<id>-ovr-rec.<estensione>) sia i campioni
+               grezzi della stessa traccia (<id>-ovr.wav), cosi' si vede se il difetto nasce prima o dopo la codifica.
   server=URL   dove rimandare i file (predefinito: la stessa origine della pagina)
 Il server (server.py) salva ogni file con POST /salva?nome=..., riceve il registro con POST /log e i
 metadati (impostazioni effettive della traccia) con POST /salva?nome=...json. Se il rimando fallisce (per
@@ -32,10 +41,29 @@ senza server=) non prova nemmeno il rimando: i link compaiono alla fine della se
  button { font-size: 28px; padding: 18px 34px; }
  pre { white-space: pre-wrap; background: #eee; padding: 8px; min-height: 8em; }
  a { display: block; margin: 6px 0; font-size: 20px; }
+ #guida { display: none; font-size: 24px; line-height: 1.35; }
+ #guida ol { padding-left: 1.2em; }
+ #guida .testo { font-size: 22px; background: #fff8d6; padding: 10px; border-radius: 8px; }
+ #conto { font-size: 64px; font-weight: bold; text-align: center; margin: 8px 0; min-height: 1.2em; }
+ #esito { display: none; font-size: 34px; font-weight: bold; text-align: center; padding: 22px 10px; margin: 14px 0; border-radius: 12px; color: #fff; }
+ #esito.ok { background: #1b8a2e; }
+ #esito.ko { background: #b3261e; }
+ #esito.corso { background: #1a5fb4; }
 </style>
 </head>
 <body>
 <h3>Prova microfono nel browser</h3>
+<div id="guida">
+ <ol>
+  <li>Tocca <b>Registra</b> qui sotto.</li>
+  <li>Se compare la richiesta del microfono, tocca <b>Consenti</b> (&laquo;Mentre usi il sito&raquo;).</li>
+  <li><b>Parla subito</b>, di continuo e con voce normale, <b>per circa <span id="durata">15</span> secondi</b>, fino a quando il contatore arriva a zero. Leggi questo testo e, quando finisce, ricomincia da capo senza fermarti:</li>
+ </ol>
+ <p class="testo">Oggi provo il microfono del tablet. Uno, due, tre, quattro, cinque, sei, sette, otto, nove, dieci. Parlo con calma e senza fermarmi, cos&igrave; ogni parola si pu&ograve; capire bene. Il gatto dorme sul divano e fuori comincia a piovere.</p>
+ <p>Non toccare altro e non spegnere finch&eacute; non vedi il riquadro <b>verde</b> &laquo;FINITO&raquo;.</p>
+</div>
+<div id="conto"></div>
+<div id="esito"></div>
 <p><button id="parti">Registra</button></p>
 <pre id="log"></pre>
 <div id="link"></div>
@@ -48,6 +76,7 @@ const SEC = parseFloat(P.get("sec") || "12");
 const MODO = P.get("modo") || "seq";
 const ID = P.get("id") || ("serie-" + new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14));
 const VIA = P.get("via") || (typeof MediaStreamTrackProcessor !== "undefined" ? "mstp" : "ctx");
+const GUIDA = P.get("guida") === "1";
 const SERVER = (P.get("server") || "").replace(/\/$/, "");
 // aperta da file (file:///...) e senza server=: niente rimando, i file si scaricano dai link in fondo alla pagina
 const SENZA_SERVER = location.protocol === "file:" && !P.get("server");
@@ -60,7 +89,30 @@ const VINCOLI = {
   aec: { audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } },
   ns: { audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false } },
   agc: { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } },
+  ovr: { audio: true },  // come Online Voice Recorder: valori predefiniti + MediaRecorder
 };
+const PROBLEMI = []; // cose andate storte (permesso negato, rimando fallito...): decidono il messaggio finale
+
+function esito(classe, testo) {
+  const e = document.getElementById("esito");
+  e.className = classe;
+  e.style.display = "block";
+  e.textContent = testo;
+}
+function conto(t) { document.getElementById("conto").textContent = t; }
+// conto alla rovescia (solo guida=1): parte quando il microfono e' aperto davvero (dopo l'eventuale richiesta di permesso),
+// cosi' dura quanto la parte registrata; in seq copre tutte le varianti una dopo l'altra
+let contoId = null;
+function avviaConto() {
+  if (!GUIDA || contoId) return;
+  const totale = MODO === "par" ? SEC : VARIANTI.length * (SEC + 1);
+  const fine = performance.now() + totale * 1000;
+  contoId = setInterval(() => {
+    const r = Math.max(0, Math.ceil((fine - performance.now()) / 1000));
+    conto(r > 0 ? "Parla ancora: " + r + " s" : "Un attimo...");
+  }, 250);
+  esito("corso", "Parla subito, senza fermarti...");
+}
 
 function log(m) {
   const riga = new Date().toISOString().slice(11, 23) + " " + m;
@@ -105,28 +157,33 @@ const risultati = []; // {nome, blob}
 
 async function salva(nome, blob) {
   risultati.push({ nome, blob });
-  if (SENZA_SERVER) { log("file pronto (si scarica dal link in fondo): " + nome + " (" + blob.size + " byte)"); return; }
+  if (SENZA_SERVER) { log("file pronto (si scarica dal link in fondo): " + nome + " (" + blob.size + " byte)"); PROBLEMI.push("nessun server: file da scaricare a mano"); return; }
   try {
     const r = await fetch(SERVER + "/salva?nome=" + encodeURIComponent(nome), { method: "POST", body: blob });
     if (!r.ok) throw new Error("HTTP " + r.status);
     log("salvato sul server: " + nome + " (" + blob.size + " byte)");
   } catch (e) {
     log("RIMANDO FALLITO per " + nome + ": " + e);
+    PROBLEMI.push("rimando fallito per " + nome);
   }
 }
 
 // registra una variante: ritorna dopo SEC secondi con il file salvato
-async function registra(nomeVar, ctx, conIndice) {
+async function registra(nomeVar, ctx, conIndice, flussoAperto) {
   const vincoli = VINCOLI[nomeVar];
   if (!vincoli) { log("variante sconosciuta: " + nomeVar); return; }
   log("INIZIO " + nomeVar + " vincoli=" + JSON.stringify(vincoli));
-  let flusso;
-  try {
-    flusso = await navigator.mediaDevices.getUserMedia(vincoli);
-  } catch (e) {
-    log("ERRORE getUserMedia " + nomeVar + ": " + e);
-    return;
+  let flusso = flussoAperto;
+  if (!flusso) {
+    try {
+      flusso = await navigator.mediaDevices.getUserMedia(vincoli);
+    } catch (e) {
+      log("ERRORE getUserMedia " + nomeVar + ": " + e);
+      PROBLEMI.push("getUserMedia " + nomeVar + ": " + e);
+      return;
+    }
   }
+  avviaConto();
   const traccia = flusso.getAudioTracks()[0];
   const meta = { variante: nomeVar, vincoli, impostazioni: traccia.getSettings(), etichetta: traccia.label,
                  freqContesto: ctx ? ctx.sampleRate : null, secondi: SEC, modo: MODO, agente: navigator.userAgent };
@@ -134,19 +191,47 @@ async function registra(nomeVar, ctx, conIndice) {
   const pezzi = [];
   let freq = ctx ? ctx.sampleRate : 0;
   const t0 = performance.now();
+  // variante ovr: come Online Voice Recorder, la stessa traccia va anche a un MediaRecorder (formato predefinito)
+  let mr = null, pezziMr = [], mrFine = null;
+  if (nomeVar === "ovr" && typeof MediaRecorder !== "undefined") {
+    mr = new MediaRecorder(flusso);
+    mr.ondataavailable = e => { if (e.data && e.data.size) pezziMr.push(e.data); };
+    mrFine = new Promise(r => { mr.onstop = r; });
+    mr.start(1000);
+    meta.mediaRecorder = mr.mimeType;
+    log("MediaRecorder avviato: " + mr.mimeType);
+  }
   if (VIA === "mstp") {
     // campioni della traccia, uno per uno, senza Web Audio
     const lettore = new MediaStreamTrackProcessor({ track: traccia }).readable.getReader();
+    // oltre ai campioni: dimensione dei blocchi, ritardo del primo blocco e "salti" dell'orario di cattura (microsecondi) piu'
+    // grandi di 30 ms e di due blocchi: pezzi di audio mancanti (il WAV li ricuce senza lasciare silenzio). Con blocchi
+    // piccoli e a raffiche l'orario di cattura e' irregolare (in QEMU: +10 ms ogni blocco): soglie piu' basse darebbero rumore
+    const blocchi = {}, salti = [];
+    let tPrec = null, nSalti = 0, msSalti = 0;
     while (performance.now() - t0 < SEC * 1000) {
       const { value, done } = await lettore.read();
       if (done) break;
       freq = value.sampleRate;
+      if (!pezzi.length) { meta.primoBloccoMs = Math.round(performance.now() - t0); meta.primoOrarioCattura = value.timestamp; }
+      blocchi[value.numberOfFrames] = (blocchi[value.numberOfFrames] || 0) + 1;
+      const durataMs = value.numberOfFrames * 1000 / value.sampleRate;
+      if (tPrec !== null && value.timestamp > 0 && tPrec.t > 0) {
+        const salto = (value.timestamp - tPrec.t) / 1000 - tPrec.d;
+        if (salto > Math.max(30, tPrec.d * 2) && salto < 5000) {
+          nSalti++; msSalti += salto;
+          if (salti.length < 50) salti.push([Math.round(performance.now() - t0), Math.round(salto)]);
+        }
+      }
+      tPrec = { t: value.timestamp, d: durataMs };
       const b = new Float32Array(value.numberOfFrames);
       value.copyTo(b, { planeIndex: 0, format: "f32-planar" });
       pezzi.push(b);
       value.close();
     }
     await lettore.cancel().catch(() => {});
+    meta.blocchi = blocchi;
+    meta.saltiOrario = { n: nSalti, ms: Math.round(msSalti), primi: salti };
   } else {
     const sorgente = ctx.createMediaStreamSource(flusso);
     const nodo = new AudioWorkletNode(ctx, "registratore", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
@@ -161,12 +246,22 @@ async function registra(nomeVar, ctx, conIndice) {
     nodo.disconnect();
     muto.disconnect();
   }
+  if (mr) {
+    mr.stop();
+    await mrFine;
+    const tipo = mr.mimeType || "audio/webm";
+    const est = /ogg/.test(tipo) ? "ogg" : /mp4|aac/.test(tipo) ? "m4a" : /wav/.test(tipo) ? "wav" : "webm";
+    const bl = new Blob(pezziMr, { type: tipo });
+    meta.mediaRecorderByte = bl.size;
+    await salva(ID + "-" + (conIndice ? MODO + "-" : "") + "ovr-rec." + est, bl);
+  }
   traccia.stop();
   meta.freqCampioni = freq;
   meta.via = VIA;
   const campioni = pezzi.reduce((a, p) => a + p.length, 0);
   meta.campioni = campioni;
   meta.muroSecondi = (performance.now() - t0) / 1000;
+  if (campioni === 0) PROBLEMI.push(nomeVar + ": nessun campione (la traccia e' terminata subito: due registrazioni insieme sullo stesso microfono non reggono, provare modo=seq)");
   log("FINE " + nomeVar + ": " + campioni + " campioni a " + freq + " Hz (" + (campioni / freq).toFixed(2) + " s di audio in " + meta.muroSecondi.toFixed(2) + " s di orologio)");
   const base = ID + "-" + (conIndice ? MODO + "-" : "") + nomeVar;
   await salva(base + ".wav", creaWav(pezzi, freq));
@@ -175,6 +270,7 @@ async function registra(nomeVar, ctx, conIndice) {
 
 async function tutto() {
   document.getElementById("parti").disabled = true;
+  if (GUIDA) esito("corso", "Se il tablet chiede il microfono, tocca Consenti. Poi parla subito.");
   log("serie " + ID + " modo=" + MODO + " varianti=" + VARIANTI.join(",") + " sec=" + SEC);
   log("contesto sicuro: " + window.isSecureContext + "; origine " + location.origin);
   log("via di prelievo: " + VIA);
@@ -187,7 +283,18 @@ async function tutto() {
     log("AudioContext " + ctx.state + " a " + ctx.sampleRate + " Hz");
   }
   if (MODO === "par") {
-    await Promise.all(VARIANTI.map(v => registra(v, ctx, true)));
+    // il permesso del microfono si chiede una volta sola, con la prima variante; le altre partono quando e' concesso
+    let primo = null, nomePrimo = null;
+    if (VARIANTI.includes("tutto")) nomePrimo = "tutto"; else nomePrimo = VARIANTI[0];
+    try {
+      primo = await navigator.mediaDevices.getUserMedia(VINCOLI[nomePrimo]);
+    } catch (e) {
+      log("ERRORE getUserMedia " + nomePrimo + " (permesso?): " + e);
+      PROBLEMI.push("microfono non concesso: " + e);
+    }
+    if (primo) {
+      await Promise.all(VARIANTI.map(v => registra(v, ctx, true, v === nomePrimo ? primo : null)));
+    }
   } else {
     for (const v of VARIANTI) {
       await registra(v, ctx, false);
@@ -195,6 +302,7 @@ async function tutto() {
     }
   }
   if (ctx) await ctx.close();
+  if (contoId) { clearInterval(contoId); contoId = null; }
   const d = document.getElementById("link");
   for (const r of risultati) {
     const a = document.createElement("a");
@@ -203,10 +311,23 @@ async function tutto() {
     a.textContent = "scarica " + r.nome;
     d.appendChild(a);
   }
-  log("FINE SERIE " + ID);
+  if (GUIDA) {
+    conto("");
+    if (PROBLEMI.length === 0) {
+      esito("ok", "FINITO. Puoi spegnere il tablet.");
+    } else {
+      esito("ko", "NON FINITO BENE: " + PROBLEMI.join("; ") + ". Non spegnere: avvisa chi sta lavorando, oppure tocca Registra per riprovare.");
+    }
+  }
+  log("FINE SERIE " + ID + (PROBLEMI.length ? " (PROBLEMI: " + PROBLEMI.join("; ") + ")" : ""));
   document.getElementById("parti").disabled = false;
+  PROBLEMI.length = 0;
 }
 
+if (GUIDA) {
+  document.getElementById("guida").style.display = "block";
+  document.getElementById("durata").textContent = String(Math.round(MODO === "par" ? SEC : VARIANTI.length * (SEC + 1)));
+}
 document.getElementById("parti").onclick = () => { tutto().catch(e => log("ERRORE: " + e)); };
 if (AUTO) { tutto().catch(e => log("ERRORE: " + e)); }
 </script>

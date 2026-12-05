@@ -27,6 +27,17 @@
 # si stampa soltanto (riga "fondo abbassato di ... dB: informativo"), insieme ai suoi effetti per via. Lo stesso confronto
 # vale per aec, ns, agc (si stampa quali superano le soglie: e' l'effetto che rovina la voce).
 # Ultima riga: "VERDETTO: SI" oppure "VERDETTO: NO (motivi)"; prima, una riga "RIGA|..." per file (leggibile da script).
+#
+# Secondo modo, SENZA originale (binario M6, pagina-microfono-tablet.sh: voce vera detta dall'utente, nessun riferimento):
+#   confronta.py --senza-originale <cartella> <prefisso> [--modo par|seq]
+#   cerca <prefisso>-<variante>.wav (+ .json) per tutto, nulla, aec, ns, agc, ovr e <prefisso>-ovr-rec.* (il file del
+#   MediaRecorder, decodificato con ffmpeg: mostra se il difetto nasce dopo la codifica). Misure assolute per file, in
+#   finestre da 10 ms: primo parlato (s), zeri digitali (silenzio inserito), salti dell'orario di cattura e dimensione
+#   dei blocchi (dal .json), rapporto audio/orologio, "cali" = buchi di 10-120 ms quasi muti con voce su entrambi i lati
+#   (anche le pause naturali fra sillabe ne danno: conta il confronto con "nulla"). Con --modo par le varianti hanno
+#   registrato insieme la stessa voce: i file si allineano sull'inviluppo e per ogni variante si contano i "cali propri",
+#   cioe' buchi dove "nulla" ha voce (nascono nel trattamento). Righe "RIGA2|..." per file, poi "SINTESI: ..." (dove
+#   nascono i cali) e "VERDETTO: SI" (misura riuscita) oppure "VERDETTO: NO (motivo)".
 import array
 import math
 import os
@@ -298,4 +309,261 @@ def main():
     print("VERDETTO: SI" if not motivi_tutto else "VERDETTO: NO (%s)" % "; ".join(motivi_tutto))
 
 
-main()
+# ---------------------------------------------------------------- modo senza originale
+VARIANTI_SO = ["nulla", "tutto", "aec", "ns", "agc", "ovr", "ovr-rec"]
+
+
+def percentile(v, p):
+    o = sorted(v)
+    return o[min(len(o) - 1, int(len(o) * p))]
+
+
+def zeri_digitali(c, freq, min_ms=1.0):
+    """Corse di campioni esattamente zero lunghe almeno min_ms: [(inizio_ms, durata_ms)]."""
+    minimo = max(2, int(freq * min_ms / 1000))
+    corse, i, n = [], 0, len(c)
+    while i < n:
+        if c[i] == 0:
+            j = i
+            while j < n and c[j] == 0:
+                j += 1
+            if j - i >= minimo:
+                corse.append((i * 1000.0 / freq, (j - i) * 1000.0 / freq))
+            i = j
+        else:
+            i += 1
+    return corse
+
+
+def trova_cali(env, soglia):
+    """Cali: corse di 1-12 finestre (10-120 ms) sotto il 12% del livello di contorno, con voce vera (sopra 1,5 volte la
+    soglia) nelle 3 finestre prima e nelle 3 dopo. Ritorna [(finestra_inizio, finestre)]."""
+    cali, n, i = [], len(env), 3
+    while i < n - 3:
+        prima = sum(env[i - 3:i]) / 3
+        if prima >= 1.5 * soglia and env[i] < 0.12 * prima:
+            j = i
+            while j < n and j - i <= 12 and env[j] < 0.12 * prima:
+                j += 1
+            if 0 < j - i <= 12 and j + 3 <= n:
+                dopo = sum(env[j:j + 3]) / 3
+                if dopo >= 1.5 * soglia and env[i] < 0.12 * min(prima, dopo):
+                    cali.append((i, j - i))
+                    i = j + 3
+                    continue
+        i += 1
+    return cali
+
+
+def misura_so(c, freq, meta):
+    env = inviluppo(c, freq)
+    if len(env) < 50:
+        return None
+    p95, p10 = percentile(env, 0.95), percentile(env, 0.10)
+    soglia = max(0.12 * p95, 3 * p10, 1.0)
+    voce = [e for e in env if e > soglia]
+    primo = next((k for k in range(len(env) - 2) if min(env[k:k + 3]) > soglia), None)
+    zeri = zeri_digitali(c, freq)
+    cali = trova_cali(env, soglia)
+    r = {
+        "env": env, "soglia": soglia, "cali": cali, "zeri": zeri,
+        "secondi": len(c) / freq,
+        "primo_s": None if primo is None else primo * FRAME_MS / 1000.0,
+        "voce_s": len(voce) * FRAME_MS / 1000.0,
+        "voce_db": db((sum(e * e for e in voce) / max(1, len(voce))) ** 0.5),
+        "fondo_db": db(p10),
+        "zero_iniziale_ms": zeri[0][1] if zeri and zeri[0][0] < 1.0 else 0.0,
+        "zeri_n": len([z for z in zeri if not (z[0] < 1.0)]),
+        "zeri_ms": sum(z[1] for z in zeri if not (z[0] < 1.0)),
+    }
+    m = meta or {}
+    r["rapporto"] = (len(c) / freq / m["muroSecondi"]) if m.get("muroSecondi") else None
+    so = m.get("saltiOrario") or {}
+    r["salti_n"], r["salti_ms"] = so.get("n"), so.get("ms")
+    r["primo_blocco_ms"] = m.get("primoBloccoMs")
+    r["blocchi"] = m.get("blocchi")
+    return r
+
+
+def allinea(a, b, massimo=300):
+    """Ritardo (finestre) di b rispetto ad a con la migliore correlazione degli inviluppi (log) e la correlazione:
+    a[i] corrisponde a b[i + lag]."""
+    la = [math.log(max(x, 1.0)) for x in a]
+    lb = [math.log(max(x, 1.0)) for x in b]
+    migliore = (0, -1.0)
+    # dai ritardi piccoli ai grandi, e si cambia solo per un miglioramento chiaro (voce periodica = piu' picchi quasi uguali)
+    for lag in sorted(range(-massimo, massimo + 1, 2), key=abs):
+        i0, i1 = max(0, -lag), min(len(la), len(lb) - lag)
+        if i1 - i0 < 200:
+            continue
+        r = pearson(la[i0:i1:2], lb[i0 + lag:i1 + lag:2])
+        if r > migliore[1] + 0.01:
+            migliore = (lag, r)
+    # affinamento a passo 1
+    lag0 = migliore[0]
+    for lag in range(lag0 - 1, lag0 + 2):
+        i0, i1 = max(0, -lag), min(len(la), len(lb) - lag)
+        if i1 - i0 < 200:
+            continue
+        r = pearson(la[i0:i1], lb[i0 + lag:i1 + lag])
+        if r > migliore[1]:
+            migliore = (lag, r)
+    return migliore
+
+
+def cali_propri(rif, r, lag):
+    """Cali di r (inviluppo env) dove il riferimento ha voce vera: [(finestra, finestre)]."""
+    e_ref = rif["env"]
+    soglia = rif["soglia"]
+    propri = []
+    for (i, n) in r["cali"]:
+        j = i + lag
+        if j < 3 or j + n + 3 > len(e_ref):
+            continue
+        livello = sum(e_ref[j - 3:j]) / 3
+        if livello >= 1.5 * soglia and sum(e_ref[j:j + n]) / n >= 0.3 * livello:
+            propri.append((i, n))
+    return propri
+
+
+def carica_so(cartella, pre, variante):
+    """(campioni, freq, meta) o None. Per ovr-rec decodifica il file del MediaRecorder con ffmpeg."""
+    meta = None
+    if variante == "ovr-rec":
+        import glob
+        import tempfile
+        trovati = [f for f in glob.glob(os.path.join(cartella, pre + "-ovr-rec.*"))]
+        if not trovati:
+            return None
+        tmp = os.path.join(tempfile.mkdtemp(prefix="confronta-"), "dec.wav")
+        rr = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", trovati[0], "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", tmp],
+                            capture_output=True, text=True)
+        if rr.returncode != 0 or not os.path.isfile(tmp):
+            print("%-8s (ffmpeg non decodifica %s: %s)" % (variante, os.path.basename(trovati[0]), rr.stderr.strip()[-100:]))
+            return None
+        c, f = leggi_wav(tmp)
+        os.remove(tmp)
+        os.rmdir(os.path.dirname(tmp))
+        return c, f, None
+    wav = os.path.join(cartella, "%s-%s.wav" % (pre, variante))
+    if not os.path.isfile(wav) or os.path.getsize(wav) < 1000:
+        return None
+    try:
+        import json
+        meta = json.load(open(os.path.join(cartella, "%s-%s.json" % (pre, variante))))
+    except (OSError, ValueError):
+        meta = None
+    c, f = leggi_wav(wav)
+    return c, f, meta
+
+
+def main_senza_originale(a):
+    modo = "seq"
+    pos, i = [], 0
+    while i < len(a):
+        if a[i] == "--modo":
+            modo = a[i + 1]; i += 2
+        else:
+            pos.append(a[i]); i += 1
+    if len(pos) != 2:
+        sys.exit("uso: confronta.py --senza-originale <cartella> <prefisso> [--modo par|seq]")
+    cartella, pre = pos
+    ris = {}
+    print("%-8s %6s %7s %6s %7s %6s %7s %7s %-9s %s" % ("via", "durata", "primo_s", "voce_s", "voce/fondo", "cali", "zeri", "salti", "aud/orol", "blocchi"))
+    for v in VARIANTI_SO:
+        d = carica_so(cartella, pre, v)
+        if d is None:
+            if v != "ovr-rec" and v != "ovr":
+                print("%-8s (manca il file %s-%s.wav)" % (v, pre, v))
+            continue
+        r = misura_so(d[0], d[1], d[2])
+        if r is None:
+            print("%-8s (audio troppo corto: %d campioni)" % (v, len(d[0])))
+            continue
+        ris[v] = r
+        bl = r["blocchi"] or {}
+        bl_txt = ",".join("%sx%s" % (k, n) for k, n in sorted(bl.items(), key=lambda kv: -kv[1])[:3]) or "-"
+        print("%-8s %6.1f %7s %6.1f %10.1f %6d %3d/%3.0fms %4s/%4sms %-9s %s" % (
+            v, r["secondi"], "-" if r["primo_s"] is None else "%.2f" % r["primo_s"], r["voce_s"], r["voce_db"] - r["fondo_db"], len(r["cali"]),
+            r["zeri_n"], r["zeri_ms"], "-" if r["salti_n"] is None else r["salti_n"], "-" if r["salti_ms"] is None else r["salti_ms"],
+            "-" if r["rapporto"] is None else "%.3f" % r["rapporto"], bl_txt))
+        print("RIGA2|%s|%.1f|%s|%.1f|%d|%d|%.0f|%s|%s|%s|%.1f" % (
+            v, r["secondi"], "-" if r["primo_s"] is None else "%.2f" % r["primo_s"], r["voce_s"], len(r["cali"]), r["zeri_n"], r["zeri_ms"],
+            "-" if r["salti_n"] is None else r["salti_n"], "-" if r["salti_ms"] is None else r["salti_ms"],
+            "-" if r["primo_blocco_ms"] is None else r["primo_blocco_ms"], r["voce_db"] - r["fondo_db"]))
+        if r["zero_iniziale_ms"] > 5:
+            print("         %s: %.0f ms di zeri digitali all'inizio (silenzio inserito prima dei primi dati)" % (v, r["zero_iniziale_ms"]))
+        if r["cali"]:
+            print("         %s: primi cali a (s): %s" % (v, " ".join("%.2f" % (i * FRAME_MS / 1000.0) for i, _ in r["cali"][:12])))
+    rif = ris.get("nulla")
+    if not rif:
+        print("VERDETTO: NO (manca la registrazione 'nulla' di riferimento o e' troppo corta)")
+        return
+    # allineamento (solo registrazioni insieme) e cali propri
+    propri = {}
+    if modo == "par":
+        for v, r in ris.items():
+            if v == "nulla" or v == "ovr-rec":
+                continue
+            lag, corr = allinea(rif["env"], r["env"])
+            if corr < 0.5:
+                print("%-8s non si allinea a 'nulla' (correlazione %.2f): cali propri non valutabili" % (v, corr))
+                continue
+            propri[v] = cali_propri(rif, r, -lag)  # r[i] corrisponde a nulla[i - lag]
+            print("%-8s allineata a 'nulla' (ritardo %+d ms, correlazione %.2f): %d cali di cui %d propri (dove 'nulla' ha voce)" % (
+                v, lag * FRAME_MS, corr, len(r["cali"]), len(propri[v])))
+        if "ovr-rec" in ris and "ovr" in ris:
+            lag, corr = allinea(ris["ovr"]["env"], ris["ovr-rec"]["env"])
+            propri["ovr-rec"] = cali_propri(ris["ovr"], ris["ovr-rec"], -lag) if corr >= 0.5 else None
+            if propri["ovr-rec"] is not None:
+                print("ovr-rec  rispetto a 'ovr' (stessa traccia, prima della codifica): %d cali propri (ritardo %+d ms, corr %.2f)" % (len(propri["ovr-rec"]), lag * FRAME_MS, corr))
+    # sintesi
+    righe = []
+    comuni = []
+    if rif["zeri_n"] > 0:
+        comuni.append("%d tratti di zeri digitali (%.0f ms) gia' in 'nulla'" % (rif["zeri_n"], rif["zeri_ms"]))
+    if rif["salti_n"]:
+        comuni.append("%d salti dell'orario di cattura (%d ms) in 'nulla'" % (rif["salti_n"], rif["salti_ms"]))
+    if rif["rapporto"] is not None and rif["rapporto"] < 0.97:
+        comuni.append("in 'nulla' l'audio e' solo il %.0f%% dell'orologio (campioni mancanti)" % (100 * rif["rapporto"]))
+    if rif["zero_iniziale_ms"] > 100:
+        comuni.append("%.0f ms di zeri all'inizio di 'nulla'" % rif["zero_iniziale_ms"])
+    if rif["primo_s"] is not None and rif["primo_s"] > 2.0:
+        comuni.append("il primo parlato in 'nulla' arriva a %.1f s (vuoto iniziale, o voce partita tardi)" % rif["primo_s"])
+    nascono = []
+    for v, r in ris.items():
+        if v == "nulla":
+            continue
+        if v in propri and propri[v] is not None:
+            peggio = len(propri[v]) >= 3
+        else:
+            peggio = len(r["cali"]) > len(rif["cali"]) + 3
+        extra = []
+        if r["salti_n"] and r["salti_n"] > (rif["salti_n"] or 0) + 2:
+            extra.append("salti dell'orario %d" % r["salti_n"])
+        if r["zeri_n"] > rif["zeri_n"] + 2:
+            extra.append("zeri digitali %d" % r["zeri_n"])
+        if peggio or extra:
+            nascono.append(v + (" (" + ", ".join(extra) + ")" if extra else ""))
+    cali_nulla = len(rif["cali"])
+    per10 = cali_nulla * 10.0 / max(1.0, rif["voce_s"])
+    righe.append("'nulla' (nessun trattamento): %d cali in %.0f s di voce (%.1f ogni 10 s), %d tratti di zeri digitali, %s salti dell'orario" % (
+        cali_nulla, rif["voce_s"], per10, rif["zeri_n"], "?" if rif["salti_n"] is None else rif["salti_n"]))
+    if comuni:
+        righe.append("PRIMA DI OGNI TRATTAMENTO: " + "; ".join(comuni))
+    if nascono:
+        righe.append("CALI IN PIU' RISPETTO A 'nulla' IN: " + ", ".join(nascono))
+    elif len(ris) > 1:
+        righe.append("nessuna variante con cali in piu' di 'nulla'" + (": se la voce si sente a pezzi, il difetto e' gia' in 'nulla' (HAL, AAudio o microfono)" if per10 >= 1 or comuni else ""))
+    if "ovr" in ris and "ovr-rec" in ris:
+        d = len(ris["ovr-rec"]["cali"]) - len(ris["ovr"]["cali"])
+        righe.append("MediaRecorder (webm/opus) contro i campioni grezzi della stessa traccia: %+d cali" % d)
+    for rg in righe:
+        print("SINTESI: " + rg)
+    print("VERDETTO: SI")
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "--senza-originale":
+    main_senza_originale(sys.argv[2:])
+else:
+    main()
