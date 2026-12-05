@@ -358,7 +358,7 @@ lavoratore() {
     python3 -I "$PAGINA_DIR/analizza.py" "$CART" "${PID_CHROMIUM:-0}" >"$CART/tabella.txt" 2>&1
     set -e
     cat "$CART/tabella.txt"
-    motivo=$(grep '^VERDETTO: NO' "$CART/tabella.txt" | sed 's/^VERDETTO: NO (\(.*\))$/\1/' | tail -n 1)
+    motivo=$(grep '^VERDETTO: NO' "$CART/tabella.txt" | sed 's/^VERDETTO: NO (\(.*\))$/\1/' | tail -n 1 || true)
     [ -n "$motivo" ] || motivo="errore imprevisto"
     grep -q '^VERDETTO: SI' "$CART/tabella.txt" || exit 1
     finale=1
