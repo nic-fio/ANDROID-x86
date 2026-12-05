@@ -47,6 +47,14 @@
 #   per secondo (90-esimo percentile dell'inviluppo, dB) e due numeri sull'attenuazione nel tempo: "att.3s" = mediana del livello dei primi
 #   3 s meno la mediana del resto (negativo = l'inizio e' piu' basso) e "deriva" = mediana dell'ultimo terzo meno quella del
 #   primo (negativo = la voce cala nel tempo). La SINTESI confronta ogni variante con uscita con la sua base senza uscita.
+#   Binario M8: varianti che prelevano come i siti (<base>-sp, <base>-ctx, <base>-sp-carico, <base>-ctx-carico: ScriptProcessorNode da 4096
+#   o AudioWorklet in un AudioContext, senza o con carico sul filo principale). Per OGNI file (serve numpy; senza, la misura si salta) si
+#   cerca la firma dell'mp3 di Online Voice Recorder: "copie a +4096" = finestre da 512 campioni (passo 256, sopra -60 dBFS circa) uguali
+#   all'audio di 4096 campioni prima (correlazione > 0,995; come copie-ovr.py), con la loro percentuale, la lunghezza delle corse e il
+#   periodo fra l'inizio di una corsa e la successiva (nell'mp3: 8192 campioni); come controllo le stesse a +3072 e +6144 (devono dare ~0).
+#   Per le varianti nuove si stampano anche le misure della pagina (meta.prelievo): orologio di AudioContext contro orologio vero,
+#   campioni ricevuti contro attesi, callback, ritardi del filo principale; la SINTESI chiude con una LETTURA (dedotta, non misurata)
+#   sui due sospetti: orologi diversi oppure filo principale in ritardo.
 import array
 import math
 import os
@@ -323,8 +331,9 @@ def main():
 
 # ---------------------------------------------------------------- modo senza originale
 BASI_SO = ["nulla", "tutto", "aec", "ns", "agc", "ovr"]
+PRELIEVI_SO = ("-sp", "-ctx", "-sp-carico", "-ctx-carico")   # binario M8
 VARIANTI_SO = ["nulla", "tutto", "aec", "ns", "agc", "ovr", "ovr-rec"] + [
-    b + u + s for u in ("-sil", "-bas", "-vis") for b in BASI_SO for s in (("", "-rec") if b == "ovr" else ("",))]
+    b + u + s for u in ("-sil", "-bas", "-vis") + PRELIEVI_SO for b in BASI_SO for s in (("", "-rec") if b == "ovr" else ("",))]
 
 
 def percentile(v, p):
@@ -347,6 +356,46 @@ def zeri_digitali(c, freq, min_ms=1.0):
         else:
             i += 1
     return corse
+
+
+def copie_a(c, lag, finestra=512, passo=256, rms_min=30.0, soglia=0.995):
+    """Rilevatore di copie (come copie-ovr.py, ma a finestre scorrevoli): quota delle finestre con audio uguale a quello di lag
+    campioni prima. Ritorna None senza numpy o con audio troppo corto, altrimenti un dizionario:
+    pct (copie / finestre valide), valide, corse (numero di corse di finestre consecutive uguali), corsa (lunghezza mediana, campioni),
+    periodo (campioni, mediana della distanza fra gli inizi di corse successive; None con meno di 3 corse)."""
+    try:
+        import numpy as np
+    except ImportError:
+        return None
+    x = np.asarray(c, dtype=np.float64)
+    if len(x) < lag + 8 * finestra:
+        return None
+    a, b, d = x[lag:] * x[:-lag], x[lag:] ** 2, x[:-lag] ** 2
+    ca, cb, cd = (np.concatenate(([0.0], np.cumsum(v))) for v in (a, b, d))
+    j = np.arange(0, len(a) - finestra + 1, passo)
+    num, e1, e2 = ca[j + finestra] - ca[j], cb[j + finestra] - cb[j], cd[j + finestra] - cd[j]
+    valida = (e1 >= rms_min ** 2 * finestra) & (e2 >= rms_min ** 2 * finestra)
+    r = num / np.sqrt(np.maximum(e1 * e2, 1e-9))
+    copia = valida & (r > soglia)
+    n_val = int(valida.sum())
+    # corse di finestre consecutive: inizio in campioni (posizione della finestra, non della sua origine)
+    inizi, lung, i = [], [], 0
+    while i < len(copia):
+        if copia[i]:
+            k = i
+            while k < len(copia) and copia[k]:
+                k += 1
+            inizi.append(int(j[i]) + lag)
+            lung.append((k - i) * passo + (finestra - passo))
+            i = k
+        else:
+            i += 1
+    periodo = None
+    if len(inizi) >= 3:
+        dist = sorted(q - p for p, q in zip(inizi, inizi[1:]))
+        periodo = dist[len(dist) // 2]
+    return {"pct": 100.0 * int(copia.sum()) / max(1, n_val), "valide": n_val, "corse": len(inizi),
+            "corsa": None if not lung else sorted(lung)[len(lung) // 2], "periodo": periodo}
 
 
 def trova_cali(env, soglia):
@@ -412,6 +461,11 @@ def misura_so(c, freq, meta):
     r["salti_n"], r["salti_ms"] = so.get("n"), so.get("ms")
     r["primo_blocco_ms"] = m.get("primoBloccoMs")
     r["blocchi"] = m.get("blocchi")
+    r["freq"] = freq
+    r["prel"] = m.get("prelievo")
+    # firma dell'mp3 di Online Voice Recorder (binario M8): copie a +4096 campioni e, di controllo, a +3072 e +6144
+    r["copie"] = copie_a(c, 4096)
+    r["copie_ctl"] = [copie_a(c, 3072), copie_a(c, 6144)]
     return r
 
 
@@ -487,6 +541,97 @@ def carica_so(cartella, pre, variante):
     return c, f, meta
 
 
+def descrivi_copie(r):
+    c = r["copie"]
+    ctl = ["-" if x is None else "%.1f%%" % x["pct"] for x in r["copie_ctl"]]
+    per = "-" if c["periodo"] is None else "%d campioni (%.0f ms)" % (c["periodo"], c["periodo"] * 1000.0 / r["freq"])
+    lun = "-" if c["corsa"] is None else "%.0f ms" % (c["corsa"] * 1000.0 / r["freq"])
+    return "copie a +4096: %.1f%% di %d finestre valide, %d corse (lunghezza mediana %s), periodo %s; controllo a +3072 %s, a +6144 %s" % (
+        c["pct"], c["valide"], c["corse"], lun, per, ctl[0], ctl[1])
+
+
+def descrivi_prelievo(r):
+    p = r["prel"]
+    f = lambda x, fmt="%s": "-" if x is None else fmt % x
+    it, fp = p.get("intervalliMs") or {}, p.get("filoPrincipale") or {}
+    righe = [
+        "prelievo %s%s a %s Hz (traccia %s Hz), baseLatency %s s, outputLatency %s s (inizio) %s s (fine)" % (
+            p.get("tipo"), " con carico %sx%s ms" % (p["carico"]["ms"], p["carico"]["ogni"]) if p.get("carico") else "", f(p.get("freq")),
+            f(p.get("freqTraccia")), f(p.get("latenzaBase"), "%.4f"), f(p.get("latenzaUscitaInizio"), "%.4f"), f(p.get("latenzaUscitaFine"), "%.4f")),
+        "orologio AudioContext / orologio vero: %s (pendenza ai minimi quadrati %s; letto alla fine %s)" % (
+            f(p.get("orologioCtxSuReale"), "%.5f"), f(p.get("pendenzaOrologio"), "%.5f"), f(p.get("orologioCtxSuRealeFinale"), "%.5f")),
+        "campioni ricevuti %s, attesi %s sull'orologio vero (rapporto %s) e %s su quello di AudioContext (rapporto %s)" % (
+            f(p.get("campioniRicevuti")), f(p.get("campioniAttesiReale")), f(p.get("ricevutiSuAttesiReale"), "%.4f"),
+            f(p.get("campioniAttesiCtx")), f(p.get("ricevutiSuAttesiCtx"), "%.4f")),
+        "callback %s (%s al secondo, blocco %s campioni = %s ms): intervallo mediano %s, p95 %s, max %s ms; %s ravvicinate (< meta' blocco), %s in ritardo (> 1,5 blocchi)" % (
+            f(p.get("callback")), f(p.get("callbackAlSecondo")), f(p.get("blocco")), f(p.get("intervalliNominaleMs")),
+            f(it.get("mediana")), f(it.get("p95")), f(it.get("max")), f(p.get("raffiche")), f(p.get("intervalliLunghi"))),
+        "filo principale (sonda a 20 ms): ritardo mediano %s, p95 %s, max %s ms; %s ritardi oltre 50 ms, %s oltre 100 ms" % (
+            f(fp.get("mediana")), f(fp.get("p95")), f(fp.get("max")), f(fp.get("oltre50")), f(fp.get("oltre100"))),
+    ]
+    return righe
+
+
+def lettura_m8(ris):
+    """Righe di SINTESI del binario M8 per le varianti con prelievo come i siti. La lettura sui due sospetti e' una DEDUZIONE dai numeri,
+    non una misura diretta: dice quale spiegazione i numeri sostengono, o che la firma non compare."""
+    nuove = {v: r for v, r in ris.items() if r["prel"] is not None}
+    righe = []
+    sempre = [(v, r) for v, r in ris.items() if r["prel"] is None and not v.endswith("-rec") and r["copie"] is not None]
+    if sempre:
+        righe.append("COPIE A +4096 nelle varianti di sempre (%s): massimo %.2f%% (firma assente se vicino a 0)" % (
+            ", ".join(v for v, _ in sempre), max(r["copie"]["pct"] for _, r in sempre)))
+    if not nuove:
+        return righe
+    presenti = []
+    for v, r in nuove.items():
+        p = r["prel"]
+        c = r["copie"]
+        fp = p.get("filoPrincipale") or {}
+        righe.append("PRELIEVO %s: orologio AudioContext/reale %s (ricevuti/attesi %s sull'orologio vero, %s su quello di AudioContext); campioni %s/%s; "
+                     "copie a +4096 %s (periodo %s); zeri iniziali %.0f ms; buchi %d (zeri interni %d); ritardo del filo principale p95 %s ms, max %s ms" % (
+                         v, "-" if p.get("orologioCtxSuReale") is None else "%.5f" % p["orologioCtxSuReale"],
+                         "-" if p.get("ricevutiSuAttesiReale") is None else "%.4f" % p["ricevutiSuAttesiReale"],
+                         "-" if p.get("ricevutiSuAttesiCtx") is None else "%.4f" % p["ricevutiSuAttesiCtx"],
+                         p.get("campioniRicevuti"), p.get("campioniAttesiReale"),
+                         "non misurabili" if c is None else "%.1f%%" % c["pct"],
+                         "-" if c is None or c["periodo"] is None else "%d campioni" % c["periodo"],
+                         r["zero_iniziale_ms"], len(r["cali"]), r["zeri_n"], fp.get("p95", "-"), fp.get("max", "-")))
+        if c is not None and c["pct"] >= 5.0 and c["corse"] >= 3:
+            presenti.append(v)
+    # orologio del contesto contro quello vero (misurato): sotto 1 il contesto "legge" meno in fretta di quanto il microfono riempie
+    # (l'ingresso eccede: campioni persi, non duplicati), sopra 1 legge piu' in fretta (nel buffer manca audio nuovo: letture ripetute,
+    # cioe' copie); la direzione e' una deduzione dal meccanismo, il rapporto e' misurato
+    diversi = [(v, r["prel"].get("orologioCtxSuReale")) for v, r in nuove.items()
+               if r["prel"].get("orologioCtxSuReale") is not None and abs(r["prel"]["orologioCtxSuReale"] - 1.0) > 0.005]
+    if diversi:
+        rapporti = [x for _, x in diversi]
+        righe.append("OROLOGI (misurato): AudioContext diverso dall'orologio vero oltre lo 0,5%% in %d varianti su %d, rapporto da %.3f a %.3f; "
+                     "ricevuti/attesi sull'orologio di AudioContext da %.3f a %.3f (i campioni seguono l'orologio del contesto, non quello vero)" % (
+                         len(diversi), len(nuove), min(rapporti), max(rapporti),
+                         min(r["prel"].get("ricevutiSuAttesiCtx") or 0 for r in nuove.values()),
+                         max(r["prel"].get("ricevutiSuAttesiCtx") or 0 for r in nuove.values())))
+        if max(rapporti) < 1.0:
+            righe.append("OROLOGI (dedotto): contesto PIU' LENTO del vero (ingresso in eccesso): il difetto atteso e' la perdita di campioni, non le copie; "
+                         "le copie a +4096 (lettura piu' rapida del riempimento) richiederebbero un rapporto sopra 1")
+    if not presenti:
+        righe.append("LETTURA (dedotta): firma di Online Voice Recorder ASSENTE in tutte le varianti con prelievo come i siti (copie a +4096 sotto il 5%): "
+                     "in questa prova la firma (copie a +4096) non si riproduce, ne' con ScriptProcessor ne' con AudioWorklet, ne' con il carico sul filo principale"
+                     + ("; i sospetti restano aperti: l'orologio di AudioContext e' diverso dal vero (vedi OROLOGI) ma nel verso che perde campioni" if diversi else ""))
+        return righe
+    ritardo = [v for v in presenti if ((nuove[v]["prel"].get("filoPrincipale") or {}).get("oltre100") or 0) > 0
+               or (nuove[v]["prel"].get("intervalliLunghi") or 0) > 0]
+    clock = [v for v in presenti if v in dict(diversi)]
+    coppie = []
+    for v in presenti:
+        if v.endswith("-carico") and v[:-7] in nuove and nuove[v[:-7]]["copie"] is not None:
+            coppie.append("%s %.1f%% contro %s %.1f%%" % (v, nuove[v]["copie"]["pct"], v[:-7], nuove[v[:-7]]["copie"]["pct"]))
+    righe.append("LETTURA (dedotta): firma PRESENTE in %s. Orologio di AudioContext diverso dal vero oltre lo 0,5%% in: %s. "
+                 "Filo principale in ritardo (callback in ritardo di oltre 1,5 blocchi o sonda oltre 100 ms) in: %s. Con e senza carico: %s" % (
+                     ", ".join(presenti), ", ".join(clock) or "nessuna", ", ".join(ritardo) or "nessuna", "; ".join(coppie) or "n/d"))
+    return righe
+
+
 def main_senza_originale(a):
     modo = "seq"
     pos, i = [], 0
@@ -528,6 +673,12 @@ def main_senza_originale(a):
             "-" if r["deriva"] is None else "%+.1f" % r["deriva"], " ".join("%.0f" % x for x in r["livelli"][:40])))
         if r["zero_iniziale_ms"] > 5:
             print("         %s: %.0f ms di zeri digitali all'inizio (silenzio inserito prima dei primi dati)" % (v, r["zero_iniziale_ms"]))
+        nuova = r["prel"] is not None
+        if r["copie"] is not None and (nuova or r["copie"]["pct"] >= 1.0):
+            print("         %s: %s" % (v, descrivi_copie(r)))
+        if nuova:
+            for riga in descrivi_prelievo(r):
+                print("         %s: %s" % (v, riga))
         if r["cali"]:
             print("         %s: primi cali a (s): %s" % (v, " ".join("%.2f" % (i * FRAME_MS / 1000.0) for i, _ in r["cali"][:12])))
     rif = ris.get("nulla")
@@ -616,6 +767,7 @@ def main_senza_originale(a):
                 f(r["arrivo_s"], "%.2f"), f(b["arrivo_s"], "%.2f"), r["voce_db"] - b["voce_db"],
                 f(r["att3"], "%+.1f"), f(b["att3"], "%+.1f"), f(r["deriva"], "%+.1f"), f(b["deriva"], "%+.1f"),
                 "DIFETTO: " + ", ".join(difetti) if difetti else "nessun difetto evidente"))
+    righe.extend(lettura_m8(ris))   # binario M8
     for rg in righe:
         print("SINTESI: " + rg)
     print("VERDETTO: SI")

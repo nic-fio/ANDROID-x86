@@ -38,6 +38,17 @@ Parametri nell'URL (tutti facoltativi):
                (createMediaStreamSource -> AnalyserNode non collegato all'uscita, letto 20 volte al secondo): il modo tipico
                in cui un registratore online disegna l'onda sonora. Con <base> = ovr c'e' anche il MediaRecorder (file <id>-<variante>-rec.<estensione>).
                Nel .json: meta.uscita (sil|bas|vis) e meta.uscitaCtx (stato, frequenza, latenze, istante d'apertura).
+  Varianti che prelevano come i siti (binario M8): <base>-sp, <base>-ctx, <base>-sp-carico, <base>-ctx-carico, con <base> = tutto, nulla
+               (anche aec, ns, agc, ovr). Indipendenti da via=: ogni variante apre un suo AudioContext, con il microfono dentro
+               (createMediaStreamSource) e collegato all'uscita. -sp = ScriptProcessorNode da 4096 campioni (onaudioprocess: il PCM
+               si copia e si accumula in JavaScript, come fa un codificatore mp3 nella pagina); -ctx = AudioWorklet (messaggi da 128
+               campioni al filo principale); -carico = in piu' un carico artificiale sul filo principale (un'attesa attiva di
+               caricoms ms ogni caricoogni ms, predefiniti 120 e 300) che ritarda le callback. Misure nel .json, meta.prelievo:
+               frequenza, baseLatency/outputLatency, orologio di AudioContext (currentTime) contro l'orologio vero (performance.now:
+               rapporto fra i due, pendenza ai minimi quadrati), campioni ricevuti contro attesi (sia sull'orologio vero sia su
+               quello di AudioContext), callback al secondo, intervalli fra callback, ritardi del filo principale (sonda a 20 ms).
+               Le copie a +4096, gli zeri iniziali e i buchi li misura confronta.py dal .wav.
+  caricoms=N, caricoogni=N  durata e periodo del carico delle varianti -carico (ms)
   server=URL   dove rimandare i file (predefinito: la stessa origine della pagina)
 Il server (server.py) salva ogni file con POST /salva?nome=..., riceve il registro con POST /log e i
 metadati (impostazioni effettive della traccia) con POST /salva?nome=...json. Se il rimando fallisce (per
@@ -85,6 +96,8 @@ const MODO = P.get("modo") || "seq";
 const ID = P.get("id") || ("serie-" + new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14));
 const VIA = P.get("via") || (typeof MediaStreamTrackProcessor !== "undefined" ? "mstp" : "ctx");
 const GUIDA = P.get("guida") === "1";
+const CARICO_MS = parseFloat(P.get("caricoms") || "120");
+const CARICO_OGNI = parseFloat(P.get("caricoogni") || "300");
 const SERVER = (P.get("server") || "").replace(/\/$/, "");
 // aperta da file (file:///...) e senza server=: niente rimando, i file si scaricano dai link in fondo alla pagina
 const SENZA_SERVER = location.protocol === "file:" && !P.get("server");
@@ -194,6 +207,134 @@ async function apriUscita(tipo, flusso) {
   } };
 }
 
+// worklet del binario M8: come "registratore", ma ogni blocco porta anche il numero di frame e l'orario del contesto
+const CODICE_WORKLET_T = `
+class RegT extends AudioWorkletProcessor {
+  process(ingressi) {
+    const c = ingressi[0] && ingressi[0][0];
+    if (c) this.port.postMessage({ d: c.slice(0), f: currentFrame, t: currentTime });
+    return true;
+  }
+}
+registerProcessor("registratore-t", RegT);`;
+
+function stat(v) { // mediana, 95-esimo percentile, massimo di una lista di numeri
+  if (!v.length) return null;
+  const o = v.slice().sort((a, b) => a - b);
+  const r = x => Math.round(x * 10) / 10;
+  return { n: o.length, mediana: r(o[Math.floor(o.length / 2)]), p95: r(o[Math.min(o.length - 1, Math.floor(o.length * 0.95))]), max: r(o[o.length - 1]) };
+}
+
+// sonda del filo principale: ogni 20 ms misura di quanto e' in ritardo il timer (a filo principale libero: ~0-2 ms)
+function avviaSonda() {
+  const ritardi = [];
+  let prec = performance.now();
+  const id = setInterval(() => { const t = performance.now(); ritardi.push(t - prec - 20); prec = t; }, 20);
+  return () => {
+    clearInterval(id);
+    const r = ritardi.map(x => Math.max(0, x));
+    return { ...stat(r), oltre50: r.filter(x => x > 50).length, oltre100: r.filter(x => x > 100).length };
+  };
+}
+
+// carico artificiale sul filo principale: un'attesa attiva di ms ogni ogni ms (come la codifica mp3 e il disegno dell'onda in
+// una pagina che registra); la durata e' piu' lunga di un blocco di ScriptProcessor (85 ms a 48 kHz), quindi le callback si accodano
+function avviaCarico(ms, ogni) {
+  const id = setInterval(() => {
+    const fine = performance.now() + ms;
+    let x = 0;
+    while (performance.now() < fine) x += Math.sqrt(x + 1);
+  }, ogni);
+  return () => clearInterval(id);
+}
+
+// prelievo come i siti (binario M8): AudioContext + microfono + ScriptProcessorNode (tipo "sp") o AudioWorklet (tipo "ctx"),
+// collegati all'uscita. Ritorna i pezzi di PCM, la frequenza e le misure (orologio di AudioContext contro quello vero ecc.)
+async function prelievoWebAudio(tipo, flusso, traccia, carico, secondi) {
+  const t00 = performance.now();
+  const c = new AudioContext();
+  await c.resume();
+  const pezzi = [], punti = []; // punti: [performance.now(), c.currentTime, campioni cumulati]
+  let tot = 0;
+  const sorgente = c.createMediaStreamSource(flusso);
+  let nodo, muto = null;
+  const info = { tipo, stato: c.state, freq: c.sampleRate, freqTraccia: traccia.getSettings().sampleRate || null, latenzaBase: c.baseLatency,
+                 latenzaUscitaInizio: c.outputLatency || null, aperturaMs: Math.round(performance.now() - t00) };
+  if (tipo === "sp") {
+    nodo = c.createScriptProcessor(4096, 1, 1);
+    nodo.onaudioprocess = e => {
+      const b = new Float32Array(e.inputBuffer.getChannelData(0)); // copia: il buffer del nodo si riusa
+      pezzi.push(b);
+      tot += b.length;
+      punti.push([performance.now(), c.currentTime, tot]);
+    };
+    sorgente.connect(nodo);
+    nodo.connect(c.destination);
+  } else {
+    const url = URL.createObjectURL(new Blob([CODICE_WORKLET_T], { type: "application/javascript" }));
+    await c.audioWorklet.addModule(url);
+    nodo = new AudioWorkletNode(c, "registratore-t", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+    nodo.port.onmessage = e => {
+      pezzi.push(e.data.d);
+      tot += e.data.d.length;
+      punti.push([performance.now(), c.currentTime, tot]);
+    };
+    muto = c.createGain();
+    muto.gain.value = 0;
+    sorgente.connect(nodo);
+    nodo.connect(muto);
+    muto.connect(c.destination);
+  }
+  const fermaSonda = avviaSonda();
+  const fermaCarico = carico ? avviaCarico(CARICO_MS, CARICO_OGNI) : null;
+  const t0 = performance.now();
+  while (performance.now() - t0 < secondi * 1000) await attesa(100);
+  // letture finali PRIMA di smontare: orologio vero e orologio del contesto
+  const tFine = performance.now(), ctxFine = c.currentTime;
+  info.latenzaUscitaFine = c.outputLatency || null;
+  if (fermaCarico) fermaCarico();
+  info.filoPrincipale = fermaSonda();
+  if (tipo === "sp") nodo.onaudioprocess = null; else nodo.port.onmessage = null;
+  sorgente.disconnect();
+  nodo.disconnect();
+  if (muto) muto.disconnect();
+  await c.close();
+  info.carico = carico ? { ms: CARICO_MS, ogni: CARICO_OGNI } : null;
+  info.callback = punti.length;
+  if (punti.length >= 3) {
+    const [tF, cF, nF] = punti[0], [tL, cL, nL] = punti[punti.length - 1];
+    const primo = pezzi[0].length, durataReale = (tL - tF) / 1000, durataCtx = cL - cF;
+    const f = c.sampleRate;
+    info.callbackAlSecondo = Math.round(punti.length / durataReale * 100) / 100;
+    // orologio di AudioContext contro orologio vero: rapporto sull'intera durata e pendenza ai minimi quadrati (1 = stessa velocita')
+    info.orologioCtxSuReale = Math.round((cL - cF) / durataReale * 1e5) / 1e5;
+    info.orologioCtxSuRealeFinale = Math.round((ctxFine - cF) / ((tFine - tF) / 1000) * 1e5) / 1e5;
+    let mx = 0, my = 0;
+    for (const p of punti) { mx += p[0]; my += p[1]; }
+    mx /= punti.length; my /= punti.length;
+    let sxy = 0, sxx = 0;
+    for (const p of punti) { sxy += (p[0] - mx) * (p[1] - my); sxx += (p[0] - mx) * (p[0] - mx); }
+    info.pendenzaOrologio = Math.round(sxy / sxx * 1000 * 1e5) / 1e5;
+    // campioni ricevuti contro attesi: dopo il primo pezzo, in base all'orologio vero e in base a quello del contesto
+    info.campioniRicevuti = tot;
+    info.campioniAttesiReale = Math.round(f * durataReale) + primo;
+    info.campioniAttesiCtx = Math.round(f * durataCtx) + primo;
+    info.ricevutiSuAttesiReale = Math.round((nL - primo) / (f * durataReale) * 1e4) / 1e4;
+    info.ricevutiSuAttesiCtx = Math.round((nL - primo) / (f * durataCtx) * 1e4) / 1e4;
+    const nominale = pezzi[pezzi.length - 1].length * 1000 / f; // durata di un blocco (ms)
+    const intervalli = [];
+    for (let i = 1; i < punti.length; i++) intervalli.push(punti[i][0] - punti[i - 1][0]);
+    info.blocco = pezzi[pezzi.length - 1].length;
+    info.intervalliMs = stat(intervalli);
+    info.intervalliNominaleMs = Math.round(nominale * 100) / 100;
+    info.raffiche = intervalli.filter(x => x < nominale * 0.5).length;   // callback ravvicinate (dopo un ritardo)
+    info.intervalliLunghi = intervalli.filter(x => x > nominale * 1.5).length; // callback in ritardo di mezzo blocco o piu'
+    info.primoOrologioCtx = cF;
+    info.primoBloccoMs = Math.round(tF - t00); // dall'avvio della variante al primo blocco
+  }
+  return { pezzi, freq: c.sampleRate, info };
+}
+
 const risultati = []; // {nome, blob}
 
 async function salva(nome, blob) {
@@ -211,10 +352,15 @@ async function salva(nome, blob) {
 
 // registra una variante: ritorna dopo SEC secondi con il file salvato
 async function registra(nomeVar, ctx, conIndice, flussoAperto) {
-  // "tutto-sil" = base "tutto" con un'uscita audio aperta in silenzio; "-bas" = con suono basso (binario M7)
-  const [base, uscita] = nomeVar.split("-");
+  // "tutto-sil" = base "tutto" con un'uscita audio aperta in silenzio; "-bas" = con suono basso (binario M7).
+  // "tutto-sp" / "tutto-ctx" = prelievo come i siti (ScriptProcessor / AudioWorklet), "-carico" = con carico sul filo principale (binario M8)
+  const [base, ...suffissi] = nomeVar.split("-");
   const vincoli = VINCOLI[base];
-  if (!vincoli || (uscita && uscita !== "sil" && uscita !== "bas" && uscita !== "vis")) { log("variante sconosciuta: " + nomeVar); return; }
+  const uscita = suffissi.find(x => x === "sil" || x === "bas" || x === "vis") || null;
+  const prelievo = suffissi.find(x => x === "sp" || x === "ctx") || null;
+  const carico = suffissi.includes("carico");
+  const sconosciuti = suffissi.filter(x => !["sil", "bas", "vis", "sp", "ctx", "carico"].includes(x));
+  if (!vincoli || sconosciuti.length || (carico && !prelievo) || (uscita && prelievo)) { log("variante sconosciuta: " + nomeVar); return; }
   log("INIZIO " + nomeVar + " vincoli=" + JSON.stringify(vincoli));
   let flusso = flussoAperto;
   if (!flusso) {
@@ -255,7 +401,15 @@ async function registra(nomeVar, ctx, conIndice, flussoAperto) {
     meta.mediaRecorder = mr.mimeType;
     log("MediaRecorder avviato: " + mr.mimeType);
   }
-  if (VIA === "mstp") {
+  if (prelievo) {
+    // binario M8: prelievo come i siti (AudioContext + ScriptProcessorNode o AudioWorklet), con o senza carico sul filo principale
+    const r = await prelievoWebAudio(prelievo, flusso, traccia, carico, SEC);
+    for (const b of r.pezzi) pezzi.push(b);
+    freq = r.freq;
+    meta.prelievo = r.info;
+    if (r.info.primoBloccoMs !== undefined) meta.primoBloccoMs = r.info.primoBloccoMs;
+    log("prelievo " + nomeVar + ": " + JSON.stringify(r.info));
+  } else if (VIA === "mstp") {
     // campioni della traccia, uno per uno, senza Web Audio
     const lettore = new MediaStreamTrackProcessor({ track: traccia }).readable.getReader();
     // oltre ai campioni: dimensione dei blocchi, ritardo del primo blocco e "salti" dell'orario di cattura (microsecondi) piu'

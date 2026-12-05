@@ -10,6 +10,10 @@
 # variante nascono cali e interruzioni (confronta.py --senza-originale).
 # Binario M7: varianti con un'uscita audio aperta durante la registrazione (-sil, -bas, -vis), come Online Voice Recorder; il registro
 # dice anche quante righe "Large audio delay" e quanti flussi AAudio d'uscita ci sono nel logcat.
+# Binario M8: varianti che prelevano come i siti (-sp = ScriptProcessorNode da 4096, -ctx = AudioWorklet, entrambe con AudioContext;
+# -sp-carico e -ctx-carico = con un carico artificiale sul filo principale): il registro (misure.txt e SINTESI) dice la velocita'
+# dell'orologio di AudioContext contro quello vero, i campioni ricevuti contro attesi, le copie a +4096 campioni (firma dell'mp3 di
+# Online Voice Recorder), gli zeri iniziali e i buchi, e una lettura dedotta sui due sospetti (orologi diversi / filo principale in ritardo).
 #
 # Metodo:
 #  1. Attesa del tablet: scansiona la sottorete del server (logica di raccogli-wifi.sh: porta adb 5555 aperta, "adb
@@ -95,6 +99,10 @@ Opzioni (durate: 20 = minuti, oppure 90s, 20m, 1h):
   --varianti LISTA        fra nulla, tutto, aec, ns, agc, ovr (predefinito: nulla,tutto,aec,ns,agc,ovr); ognuna anche con
                           un'uscita audio aperta durante la registrazione (come Online Voice Recorder), in silenzio (-sil)
                           o con suono basso (-bas), o con il microfono dentro un AudioContext (-vis): tutto-sil, nulla-bas, ovr-vis, ...
+                          Binario M8, prelievo come i siti: <base>-sp (ScriptProcessorNode), <base>-ctx (AudioWorklet), <base>-sp-carico,
+                          <base>-ctx-carico (con carico sul filo principale), base = nulla o tutto (anche le altre): es.
+                          nulla,tutto-sp,nulla-sp,tutto-ctx,nulla-ctx,tutto-sp-carico,nulla-sp-carico,tutto-ctx-carico,nulla-ctx-carico
+                          (con "nulla" fra le varianti, perche' il confronto ha bisogno della sua riga di riferimento)
   --browser PACCHETTO     pacchetto del browser (predefinito org.chromium.chrome.stable)
   --automatico            prova senza persona (QEMU): la pagina parte da sola e il permesso del microfono si concede da
                           solo (userdebug: chrome-command-line con --use-fake-ui-for-media-stream, tolto alla fine)
@@ -151,6 +159,8 @@ leggi_opzioni() {
     local v b
     for v in ${VARIANTI//,/ }; do
         b=${v%-sil}; b=${b%-bas}; b=${b%-vis}   # variante base, senza il suffisso dell'uscita audio aperta
+        b=${b%-carico}; b=${b%-sp}; b=${b%-ctx}   # ... e senza quello del prelievo come i siti (binario M8)
+        [[ $v != *-carico || $v == *-sp-carico || $v == *-ctx-carico ]] || errore_uso "variante sconosciuta: $v (-carico vuole -sp o -ctx)"
         case $b in nulla | tutto | aec | ns | agc | ovr) ;; *) errore_uso "variante sconosciuta: $v" ;; esac
     done
     [ -n "$VARIANTI" ] || errore_uso "--varianti vuota"

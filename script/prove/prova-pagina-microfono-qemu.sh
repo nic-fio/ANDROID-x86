@@ -24,7 +24,8 @@ uso: prova-pagina-microfono-qemu.sh [--prodotti <cartella>] [--sec N] [--modo pa
      prova-pagina-microfono-qemu.sh --stato | --help
 Avvia una VM (scheda HDA virtuale con voce dalla scheda ALSA Loopback) e lancia pagina-microfono-tablet.sh --primo-piano
 --automatico --seriale 127.0.0.1:5593. Cartella dei dati: log/pagina-microfono-tablet-<data>/.
-Varianti (--varianti): quelle di pagina-microfono-tablet.sh, anche con uscita audio aperta (tutto-sil, tutto-bas, nulla-sil, ...).
+Varianti (--varianti): quelle di pagina-microfono-tablet.sh, anche con uscita audio aperta (tutto-sil, tutto-bas, nulla-sil, ...) e,
+binario M8, con prelievo come i siti (tutto-sp, nulla-ctx, tutto-sp-carico, ...: misure e copie a +4096 nel registro, riga LETTURA).
 --senza-ritardo-anomalo (binario M7): l'esito e' NO se il logcat della VM ha un "Large audio delay" con ritardo di cattura oltre
 10 s (orario di cattura zero del primo blocco); il numero di righe si legge comunque nell'uscita, riga "logcat:".
 EOS
