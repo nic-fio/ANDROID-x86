@@ -577,6 +577,20 @@ Esito riferito dall'utente con `tablet-15`: tasti del volume a posto; tastiera a
 
 **Esito** (commit 186fa16, patch `patch-aosp/audio/0001-hal-audio-ingresso-alsa-lettura-diretta.patch`, rivista e approvata dalla sessione principale): ingresso letto in modo bloccante dalla scheda, buffer ALSA d'ingresso 8×1024 invece di 4×1024, uscita e stub invariati. Prova nuova PRIMA con `tablet-15`: `MICROFONO: NO` (11 buchi da 85 ms, 12 "inserting … silence", `log/prova-microfono-m3-prima.out`); DOPO: `MICROFONO: SI` (0 buchi, 0 messaggi, tono 880 Hz, 50/50 finestre, `log/prova-microfono-m3-dopo.out`); `AUDIO: SI` (`log/prova-audio-m3.out`); nessun nuovo rifiuto SELinux; build `log/compila-2026-12-05-0627.log`. Chiavetta `tablet-16`: `PREPARA TABLET: SI` (`LIVE`, `LIVE SCHERMO`, `SOFTDEP`, `BLUETOOTH` a SI, `log/prepara-tablet-2026-12-05-0633.log`), sha256 `d90d5003…39c7`, scritta (`CHIAVETTA: SI`, 06:54). Nota: `coda-build.sh` vuole il percorso assoluto dello script.
 
+### Cuffie Bluetooth con microfono, binario H (2026-12-05) — in corso
+
+Decisione dell'utente (2026-12-05), dopo lo studio `analisi/h-audio-instradamento.md`: per ora la via semplice. **Con cuffie Bluetooth collegate tutto va su di loro, ascolto e microfono, sul canale voce (HFP/SCO, mono)**, anche la musica; la qualità stereo A2DP con le cuffie non si usa finché non si farà la gestione più sofisticata (servizio di regole, app "Gestione audio": fase successiva, da proporre). Senza cuffie: altoparlanti e microfono del tablet come oggi; cuffie col filo come oggi.
+
+**Passi** (fonti e righe nello studio):
+1. Proprietà del Bluetooth: `bluetooth.profile.hfp.ag.enabled=true`, `bluetooth.hfp.software_datapath.enabled=true`, `bluetooth.sco.managed_by_audio=true` (verificare sui sorgenti nomi e flag di rilascio effettivi del nostro bersaglio).
+2. HAL audio: porte e rotte SCO (ingresso e uscita) nel modulo Bluetooth (patch in `patch-aosp/audio/`, dopo la 0001), così il modulo restituisce l'interfaccia HFP; porte e rotte SCO nella policy (`device/audio_policy_configuration.xml` o file nostro accanto a quello di AOSP).
+3. Regola "tutto sulle cuffie": un componente nostro, generico e piccolo, che quando un dispositivo HFP si collega porta ascolto (tutte le strategie) e microfono (tutti i preset di cattura) sul dispositivo SCO e apre il canale voce; quando si scollega toglie le preferenze e torna tutto come prima. Il modo (servizio di sistema firmato con `MODIFY_AUDIO_ROUTING`, o `setCommunicationDevice` più preferenze) lo sceglie il programmatore motivandolo; nessun valore legato al modello.
+4. Prove: `prova-bluetooth.sh` controlla anche che il servizio HFP parta senza telefonia; `AUDIO: SI` e `MICROFONO: SI` invariati (nessuna regressione senza cuffie); la logica della regola provata in QEMU con quanto si riesce a simulare (almeno: senza dispositivo HFP nessuna preferenza impostata, nessun rifiuto SELinux nuovo, nessun crash); dichiarato ciò che si prova solo con cuffie vere.
+
+**Rischi**: comportamento di `HeadsetPhoneState` senza telefonia non verificato a runtime; flag di rilascio del bersaglio; qualità reale dell'SCO via USB (AX201); app che impongono la propria scelta del dispositivo.
+
+**Completamento**: prove in QEMU a SI, build, chiavetta; gate (con la 3.2) quando arrivano le cuffie: abbinamento, musica e video in cuffia, microfono delle cuffie in una registrazione e in una videochiamata dal browser, scollegamento → tutto torna su altoparlanti e microfono del tablet, Wi-Fi in uso insieme.
+
 ### 2.1 Immagine live
 
 - **Cosa si fa**: l'immagine del capitolo 1 diventa avviabile da chiavetta: il sistema viene caricato in RAM se la memoria basta, altrimenti letto dalla chiavetta; i dati dell'utente stanno in RAM; un menu di avvio precede la partenza (senza scelta di modalità: vedi fase 4.5). I dischi interni non vengono montati.
