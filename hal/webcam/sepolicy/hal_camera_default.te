@@ -2,3 +2,8 @@
 # al binario ...-V1-external-service da system/sepolicy/vendor/file_contexts:42). Il resto (nodi
 # /dev/video*, binder, dmabuf) e' in system/sepolicy/private/hal_camera.te. Qui solo cio' che le
 # prove mostrano mancare; nessuna regola "permetti tutto".
+
+# Il provider alloca i buffer con il gralloc di sistema (minigbm, mapper nel processo): senza poter
+# cercare e chiamare l'allocatore IAllocator il mapper non si carica e il provider termina
+# ("gralloc-mapper is missing", SIGABRT) alla prima richiesta di buffer.
+hal_client_domain(hal_camera_default, hal_graphics_allocator)
