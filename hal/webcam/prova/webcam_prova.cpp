@@ -102,6 +102,8 @@ bool salvaPpm(AImage* img, const char* percorso, double* media, double* dev, lon
 }  // namespace
 
 int main(int argc, char** argv) {
+    // Con l'uscita su file stdout e' a blocchi: lo script di prova deve vedere subito le righe.
+    setvbuf(stdout, nullptr, _IOLBF, 0);
     std::string id, uscita;
     int larghezza = 640, altezza = 480, salta = 8, attesa = 20, resta = 0;
     bool elenco = false;
