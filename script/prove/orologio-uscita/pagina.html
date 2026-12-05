@@ -1,0 +1,50 @@
+<!doctype html><meta charset=utf-8><title>Orologio uscita</title><body style="font:20px sans-serif"><pre id=o>Orologio uscita: in corso...</pre><script>
+// Pagina di sola uscita di orologio-uscita-qemu.sh (binario M10): niente microfono. Per ogni variante apre un AudioContext
+// con un oscillatore appena udibile e confronta l'orologio del contesto (currentTime) con quello vero (performance.now)
+// su una finestra misurata. Riporta al server con GET /r?<testo>; "INIZIO <nome>" segna l'inizio della finestra (lo script
+// prende in quel momento le fotografie di dumpsys media.audio_flinger), "<nome> {json}" il risultato, "FINE" la fine.
+// Parametri: ?sec=<secondi della finestra della prima variante> (predefinito 10).
+const o = document.getElementById('o');
+function rep(k, v) {
+  const s = v === undefined ? k : k + ' ' + JSON.stringify(v);
+  o.textContent += '\n' + s;
+  return fetch('/r?' + encodeURIComponent(s)).catch(() => {});
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const sec = +(new URLSearchParams(location.search).get('sec') || 10);
+async function misura(nome, opt, sp, finestra) {
+  const ctx = new AudioContext(opt);
+  await ctx.resume();
+  const g = ctx.createGain(); g.gain.value = 0.002; g.connect(ctx.destination);
+  const osc = ctx.createOscillator(); osc.connect(g); osc.start();
+  const cb = [];
+  if (sp) {
+    const node = ctx.createScriptProcessor(4096, 1, 1);
+    node.onaudioprocess = () => cb.push(Math.round(performance.now()));
+    osc.connect(node); node.connect(g);
+  }
+  await sleep(1500);
+  await rep('INIZIO ' + nome);
+  const t0 = performance.now(), c0 = ctx.currentTime, ts0 = ctx.getOutputTimestamp();
+  await sleep(finestra * 1000);
+  const t1 = performance.now(), c1 = ctx.currentTime, ts1 = ctx.getOutputTimestamp();
+  const d = []; for (let i = 1; i < cb.length; i++) d.push(cb[i] - cb[i - 1]);
+  await rep(nome, {
+    rate: ctx.sampleRate, base: ctx.baseLatency, outLat: ctx.outputLatency,
+    rapporto: +((c1 - c0) / ((t1 - t0) / 1000)).toFixed(3),
+    rapportoTs: +((ts1.contextTime - ts0.contextTime) / ((ts1.performanceTime - ts0.performanceTime) / 1000)).toFixed(3),
+    ncb: cb.length, intervalli: d.slice(0, 40)});
+  await ctx.close();
+  await sleep(800);
+}
+(async () => {
+  try {
+    await rep('ua ' + navigator.userAgent);
+    await misura('1-interactive', {}, false, sec);
+    await misura('2-interactive-44100', {sampleRate: 44100}, false, 8);
+    await misura('3-playback', {latencyHint: 'playback'}, false, 8);
+    await misura('4-interactive-sp', {}, true, 8);
+    await rep('FINE');
+  } catch (e) { rep('ERRORE ' + String(e)); }
+})();
+</script>
