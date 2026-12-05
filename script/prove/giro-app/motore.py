@@ -123,10 +123,13 @@ class Dev:
         self.sh("input tap %d %d" % (x, y))
 
     def scorri_su(self):
-        self.sh("input swipe %d %d %d %d 350" % (self.w // 2, int(self.h * 0.72), self.w // 2, int(self.h * 0.25)))
+        # swipe lento (nessun "lancio"): la lista si ferma dove si lascia il dito e le posizioni lette restano valide
+        self.sh("input swipe %d %d %d %d 1300" % (self.w // 2, int(self.h * 0.72), self.w // 2, int(self.h * 0.25)))
+        time.sleep(0.7)
 
     def scorri_giu(self):
-        self.sh("input swipe %d %d %d %d 350" % (self.w // 2, int(self.h * 0.25), self.w // 2, int(self.h * 0.78)))
+        self.sh("input swipe %d %d %d %d 900" % (self.w // 2, int(self.h * 0.25), self.w // 2, int(self.h * 0.78)))
+        time.sleep(0.4)
 
     def ui(self):
         """Gerarchia uiautomator come albero di dict; lista vuota se non si riesce a leggerla."""
