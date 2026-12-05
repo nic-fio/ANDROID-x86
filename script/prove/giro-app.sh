@@ -153,6 +153,9 @@ if [ "$INTERNO" -eq 0 ]; then
 fi
 
 # ------------------------------------------------------------------ lavoratore
+# Tutto il lavoratore sta in un unico blocco: bash lo legge per intero prima di eseguirlo, cosi' modificare
+# questo file mentre un giro e' in corso non lo rovina.
+{
 exec 8>>"$LUCCHETTO"
 flock -n 8 || { echo "un altro giro e' in corso"; exit 1; }
 unset QEMU_SELINUX QEMU_CMDLINE QEMU_VGA QEMU_DISCO_TIPO
@@ -354,3 +357,5 @@ fi
 
 echo "-- 7. riepilogo"
 riepilogo_e_fine
+}
+exit $?
