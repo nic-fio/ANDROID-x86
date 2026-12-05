@@ -653,6 +653,20 @@ Esito con `tablet-18` (scatola nera `log/scatola-nera-20261205-1315/`, due regis
   L'utente conferma anche il vuoto iniziale fra il tocco su "rec" e l'arrivo della voce. Tempi dai registri: tocco 15:53:48,709, microfono avviato 48,780, voce vera da ~49,40 (dopo i 618 ms del filtro d'apertura): Android consegna in ~0,7 s, quindi i secondi mancanti si perdono dopo, in Chromium. Ipotesi principale: con un'uscita aperta la cancellazione dell'eco di WebRTC lavora davvero e, con il ritardo di cattura assurdo dei primi blocchi ("Large audio delay" 121 s), stima male l'eco e sopprime la voce, prima del tutto e poi a tratti.
 
 
+### Dopo la sedicesima sessione (2026-12-05): microfono nel browser, binario M7 — approvato (2026-12-05, "si"), in corso
+
+Dati: esito C del gate in M6 qui sopra (uscita audio aperta dal sito durante la registrazione; Android consegna la voce in ~0,7 s, il vuoto nasce in Chromium).
+
+**Passi**
+1. Pagina di prova (`script/prove/microfono-browser/`, `prova-pagina-microfono-qemu.sh`, `pagina-microfono-tablet.sh`): nuove varianti con un'uscita audio aperta durante la registrazione, come Online Voice Recorder (Web Audio verso l'altoparlante: silenzio e suono basso), con e senza cancellazione dell'eco; misure in più: istante d'arrivo della voce rispetto all'avvio, cali, attenuazione nel tempo. Prova in QEMU prima di ogni correzione: deve dire se il difetto si riproduce.
+2. Primo orario di cattura: oggi i primi blocchi di ogni registrazione arrivano a Chromium con orario zero (AAudio legacy, `getTimestamp` in errore finché lo stato è STARTING) → "Large audio delay" di 100+ s. Correzione generica (patch AOSP motivata dal programmatore, nel punto più basso possibile) perché l'orario sia valido dal primo blocco; prova: nessun "Large audio delay" in QEMU.
+3. Se al passo 1 il difetto si riproduce, verificare che la correzione 2 lo tolga; se non basta, cercarne la causa sui dati della pagina e fermarsi a riferire prima di altre correzioni.
+4. Build, prove `MICROFONO`, `MICROFONO VOCE`, `MICROFONO BROWSER`, `AUDIO`, `PAGINA MICROFONO QEMU`, chiavetta `tablet-20`.
+
+**Rischi**: in QEMU il difetto potrebbe non comparire (l'uscita è virtuale); allora decide la pagina sul tablet, lanciata solo dopo le prove a mano dell'utente e al suo via. La patch ad AAudio tocca il framework audio: prove di uscita (`AUDIO`) obbligatorie.
+
+**Completamento**: prove a SI, nessun "Large audio delay" in QEMU; gate dell'utente con `tablet-20`: registrazione da Online Voice Recorder senza interruzioni e senza vuoto iniziale.
+
 ### Cuffie Bluetooth con microfono, binario H (2026-12-05) — in sospeso per decisione dell'utente, si riprende quando arrivano le cuffie (lavoro fermato prima di toccare file)
 
 Decisione dell'utente (2026-12-05), dopo lo studio `analisi/h-audio-instradamento.md`: per ora la via semplice. **Con cuffie Bluetooth collegate tutto va su di loro, ascolto e microfono, sul canale voce (HFP/SCO, mono)**, anche la musica; la qualità stereo A2DP con le cuffie non si usa finché non si farà la gestione più sofisticata (servizio di regole, app "Gestione audio": fase successiva, da proporre). Senza cuffie: altoparlanti e microfono del tablet come oggi; cuffie col filo come oggi.
