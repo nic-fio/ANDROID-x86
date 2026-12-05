@@ -1,0 +1,14 @@
+# Servizio di preparazione della sospensione
+/vendor/bin/chuwi-sospensione                                   u:object_r:chuwi_sospensione_exec:s0
+
+# Le due cose che il servizio scrive in sysfs: il modo di sospensione e l'abilitazione del risveglio di
+# ogni dispositivo. Etichetta propria e stretta, invece di una regola di scrittura su tutto sysfs.
+# (ueventd fa restorecon su ogni dispositivo che compare e ricorsivamente su /sys all'avvio.)
+/sys/power/mem_sleep                                            u:object_r:sysfs_chuwi_sospensione:s0
+/sys/devices/.*/power/wakeup                                    u:object_r:sysfs_chuwi_sospensione:s0
+
+# Statistiche delle sorgenti di risveglio che legge system_suspend (dumpsys suspend_control_internal).
+# /sys/class/wakeup e' etichettato da AOSP (genfscon), ma system_suspend le apre attraverso il collegamento,
+# cioe' al percorso vero sotto il dispositivo (ACPI, PNP, PCI...), che restava "sysfs" generico: rifiuto
+# SELinux a ogni lettura (prima nascosto da un dontaudit) e statistiche vuote.
+/sys/devices/.*/wakeup/wakeup[0-9]+(/.*)?                       u:object_r:sysfs_wakeup:s0

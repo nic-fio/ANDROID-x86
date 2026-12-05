@@ -1,0 +1,15 @@
+// Servizio di preparazione della sospensione (modo s2idle/deep, sorgenti di risveglio, Bluetooth senza
+// adattatore): vedi sospensione.c e LEGGIMI.md. Dipende solo da libc e liblog.
+
+cc_binary {
+    name: "chuwi-sospensione",
+    vendor: true,
+    srcs: ["sospensione.c"],
+    shared_libs: ["liblog"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    init_rc: ["chuwi-sospensione.rc"],
+}

@@ -15,3 +15,9 @@ dontaudit installd chuwi_nera_file:filesystem quotaget;
 userdebug_or_eng(`
     allow su chuwi_nera_file:filesystem { mount unmount remount relabelfrom relabelto getattr };
 ')
+
+# Allo spegnimento e al riavvio init smonta tutti i file system (system/core/init/reboot.cc, UmountStat). Senza questa
+# regola la partizione dei registri resta montata ("init: Cannot umount .../chuwi-nera/log: Permission denied", ripetuto ogni
+# 100 ms per 6 s, avc "denied { unmount } ... scontext=u:r:init:s0 tcontext=u:object_r:chuwi_nera_file:s0 tclass=filesystem"):
+# la partizione viene lasciata montata e sporca. Trovato dalla prova cicli-sospensione.sh (binario 3-F).
+allow init chuwi_nera_file:filesystem unmount;

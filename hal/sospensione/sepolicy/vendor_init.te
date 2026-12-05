@@ -1,0 +1,3 @@
+# Le regole rc del componente (chuwi-sospensione.rc) girano nel dominio vendor_init: leggono
+# vendor.chuwi.sospensione.bt (richiesta di spegnere o riaccendere il Bluetooth scritta dal servizio).
+get_prop(vendor_init, vendor_chuwi_sospensione_prop)

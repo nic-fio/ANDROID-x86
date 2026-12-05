@@ -1,0 +1,20 @@
+# Servizio di preparazione della sospensione (chuwi-sospensione). Parte da init a boot_completed
+# (chuwi-sospensione.rc). Come root (proprietario dei file di sysfs) ma senza alcuna capability particolare.
+type chuwi_sospensione, domain;
+type chuwi_sospensione_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(chuwi_sospensione)
+
+# Etichetta dei soli file che il servizio scrive: /sys/power/mem_sleep e power/wakeup dei dispositivi.
+type sysfs_chuwi_sospensione, fs_type, sysfs_type;
+allow chuwi_sospensione sysfs_chuwi_sospensione:file rw_file_perms;
+
+# Lettura dei dispositivi di input e degli adattatori Bluetooth in sysfs (class/input/*/capabilities,
+# class/bluetooth) e del file di cpuidle che dice se la macchina ha S0ix. Solo lettura.
+r_dir_file(chuwi_sospensione, sysfs)
+allow chuwi_sospensione sysfs:lnk_file r_file_perms;
+r_dir_file(chuwi_sospensione, sysfs_devices_system_cpu)
+
+# chuwi.sospensione=... dalla riga di comando del kernel (non e' androidboot.*, init non la esporta)
+allow chuwi_sospensione proc_cmdline:file r_file_perms;
+
+set_prop(chuwi_sospensione, vendor_chuwi_sospensione_prop)

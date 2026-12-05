@@ -1,0 +1,5 @@
+# Proprieta' della sospensione. Vedi property_contexts.
+# vendor.chuwi.sospensione.*: scritte dal servizio (modo scelto, motivo, sorgenti di risveglio, richiesta di
+# spegnere o riaccendere il Bluetooth), lette da init e, sulle build debuggable, dalla shell di adb (prove,
+# diagnosi): non c'e' nulla di riservato.
+vendor_public_prop(vendor_chuwi_sospensione_prop)
