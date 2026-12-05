@@ -1418,13 +1418,31 @@ def analizza(cart, f):
     ref_u = num(meta, "ref_uptime")
     dm_ok = ref_e is not None and ref_u is not None and scarto is not None
     r["dm_ok"] = dm_ok
+    # Il collettore dmesg ricomincia dall'inizio del buffer ogni volta che manca il file di riferimento (fase nuova,
+    # tablet riavviato): il file di una fase puo' quindi contenere righe di fasi precedenti. Gli eventi si attribuiscono
+    # alla fase dal loro ORARIO: tra l'inizio della fase e la sua fine (meta.txt; se manca, l'ultimo dato raccolto,
+    # istantanea o logcat: fase interrotta, ad es. tablet spento prima del segnaposto di fine). Senza orari convertiti
+    # (riferimenti mancanti) non si puo' filtrare e si conta tutto, come prima.
+    fine_fase = r["fine"] if r["fine"] else None
+    if not fine_fase:
+        ultimi = [o for o in ore if o is not None]
+        if conv_ok and ultimo_t is not None:
+            ultimi.append(ultimo_t)
+        fine_fase = max(ultimi) if ultimi else None
+    filtra = dm_ok and r["inizio"] is not None and fine_fase is not None
     tempi = []
+    fuori = 0
     for riga in leggi_righe(os.path.join(d, "dmesg.txt")):
         m = re.match(r"^\[ *(\d+\.\d+)\]", riga)
         if not m or not re.search(r"missed[ _]beacons", riga, re.I):
             continue
         x = float(m.group(1))
-        tempi.append(x + (ref_e - ref_u) - scarto if dm_ok else x)
+        t = x + (ref_e - ref_u) - scarto if dm_ok else x
+        if filtra and not (r["inizio"] <= t <= fine_fase + RAFFICA_S):
+            fuori += 1
+            continue
+        tempi.append(t)
+    r["beacon_fuori"] = fuori
     raffiche = []
     for t in sorted(tempi):
         if raffiche and t - raffiche[-1]["fine"] <= RAFFICA_S:
@@ -1477,6 +1495,8 @@ def sezione(r):
           "" if r["dm_ok"] else "; orari non convertiti (riferimenti mancanti)"))
     else:
         p("  missed beacons (dmesg): %d raffiche (%d righe); orari NON convertiti (riferimenti mancanti)" % (len(r["raffiche"]), r["righe_beacon"]))
+    if r.get("beacon_fuori"):
+        p("    (escluse %d righe di missed beacons con orario fuori dalla fase: sono di fasi precedenti o successive)" % r["beacon_fuori"])
     for b in r["raffiche"][:12]:
         if r["dm_ok"]:
             p("    %s  %d righe in %.1f s" % (hms(b["inizio"]), b["righe"], b["fine"] - b["inizio"]))
