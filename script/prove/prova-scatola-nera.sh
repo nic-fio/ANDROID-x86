@@ -10,8 +10,8 @@
 # scheda audio e' una HDA virtuale il cui ingresso e' un file con un tono di 882 Hz (libasound, solo per QEMU).
 #   A  scatola nera accesa (predefinita nella build di sviluppo), tetto 60 MiB: si aspettano due fotografie periodiche,
 #      si tocca il riquadro Segnalibro (cmd statusbar click-tile), si spegne, si legge la partizione:
-#      kmsg, logcat, fotografie con data, potatura dell'avvio piu' vecchio, segnalibro-1 con i due WAV (tono
-#      riconosciuto) e la fotografia completa, contatore di avvio, disco esca intatto, nessun nuovo rifiuto avc.
+#      kmsg, logcat, fotografie con data, potatura dell'avvio piu' vecchio, segnalibro-1 con i tre WAV (tono
+#      riconosciuto in app-hal e diretto; app-comunicazione valido) e la fotografia completa, contatore di avvio, disco esca intatto, nessun nuovo rifiuto avc.
 #   B  con chuwi.scatola_nera=0 sulla riga di comando: nulla parte, la partizione non cambia (rifiuti avc di
 #      riferimento per il confronto con A).
 set -Eeuo pipefail
@@ -342,8 +342,8 @@ if [ -z "$SOLO" ] || [ "$SOLO" = A ]; then
     else
         echo "segnalibro avviato dal riquadro con: $metodo"
     fi
-    # fase 1 (10 s) + fase 2 (10 s) + fotografia completa e copie
-    for _ in $(seq 1 30); do
+    # app MIC (10 s) + app comunicazione (10 s) + tinycap (10 s) + fotografia completa e copie
+    for _ in $(seq 1 45); do
         if sh "cat /dev/chuwi-nera/nera.txt" | grep -q 'segnalibro 1: finito'; then break; fi
         sleep 3
     done
@@ -394,6 +394,18 @@ if [ -z "$SOLO" ] || [ "$SOLO" = A ]; then
             grep -q 'FASE2' "$SG/marcatori.txt" 2>/dev/null || problema "A: marcatori.txt senza FASE2"
             grep -q ' STAT ' "$SG/marcatori.txt" 2>/dev/null && grep ' STAT ' "$SG/marcatori.txt" | sed 's/^/    /' || problema "A: marcatori.txt senza la riga STAT dell'app"
             grep -q '=== FOTOGRAFIA (completa)' "$SG/fotografia.txt" 2>/dev/null || problema "A: fotografia.txt non e' una fotografia completa"
+            # app-comunicazione.wav (sorgente VOICE_COMMUNICATION): deve esserci ed essere un WAV valido; il tono invece e'
+            # solo informativo, perche' un soppressore di rumore (se l'immagine lo ha) puo' trattare un tono puro come rumore.
+            if [ ! -s "$SG/app-comunicazione.wav" ]; then
+                problema "A: manca app-comunicazione.wav ($(cat "$SG/nota.txt" 2>/dev/null | tr '\n' ' '))"
+            elif m=$(misura_wav "$SG/app-comunicazione.wav" "$SG/app-comunicazione.wav.misura.txt" 2>&1); then
+                echo "app-comunicazione.wav: $m"
+            elif echo "$m" | tail -n 1 | grep -qE "WAV|formato"; then
+                problema "A: app-comunicazione.wav non valido: $(echo "$m" | tail -n 1)"
+            else
+                echo "app-comunicazione.wav: WAV valido, tono non riconosciuto (solo informativo): $(echo "$m" | tail -n 1)"
+            fi
+            grep -q ' STATCOM ' "$SG/marcatori.txt" 2>/dev/null && grep ' STATCOM ' "$SG/marcatori.txt" | sed 's/^/    /' || problema "A: marcatori.txt senza la riga STATCOM dell'app"
             for w in app-hal.wav diretto.wav; do
                 if [ ! -s "$SG/$w" ]; then
                     problema "A: manca $w ($(cat "$SG/nota.txt" 2>/dev/null | tr '\n' ' '))"

@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.AudioFormat;
 import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.os.Bundle;
@@ -27,11 +28,16 @@ import java.io.RandomAccessFile;
  * Segnalibro della scatola nera (binario S). Al tocco del riquadro:
  * 1. scrive nel logcat "SEGNALIBRO n INIZIO" (etichetta ChuwiSegnalibro): il servizio della scatola nera
  *    (vendor, chuwi-scatola-nera.sh) lo legge e crea la cartella segnalibro-n sulla partizione chuwi-log;
- * 2. avviso "Segnalibro n: parla ora (1/2)" e 10 s di AudioRecord (sorgente MIC, 48 kHz, stereo se l'HAL lo
+ * 2. avviso "Segnalibro n: parla ora (1/3)" e 10 s di AudioRecord (sorgente MIC, 48 kHz, stereo se l'HAL lo
  *    accetta, altrimenti mono: si registra quello che si e' aperto) in un WAV nella cartella dell'app;
- * 3. scrive "SEGNALIBRO n FASE2 file=<WAV>": il servizio registra 10 s direttamente dal dispositivo (tinycap),
- *    copia il WAV dell'app e fa una fotografia completa. Intanto l'app avvisa "parla ora (2/2)".
- * Con lo stesso numero n nessuna delle due righe fa effetto due volte (il servizio le ricorda).
+ * 3. avviso "parla ora (2/3)" e altri 10 s come fanno i browser nelle chiamate: AudioManager in
+ *    MODE_IN_COMMUNICATION (ripristinato dopo) e sorgente VOICE_COMMUNICATION, che fa agganciare da Android
+ *    gli effetti di elaborazione della voce (se l'immagine li ha); secondo WAV;
+ * 4. scrive "SEGNALIBRO n FASE2 file=<WAV> comunicazione=<WAV>": il servizio registra 10 s direttamente dal
+ *    dispositivo (tinycap), copia i WAV dell'app e fa una fotografia completa. Intanto l'app avvisa
+ *    "parla ora (3/3)".
+ * Con lo stesso numero n e lo stesso tipo di riga nessuna riga fa effetto due volte (il servizio le ricorda):
+ * per questo le righe della seconda registrazione dell'app hanno tipi propri (APPCOM, MODOCOM, STATCOM, ERRORECOM).
  */
 public class SegnalibroActivity extends Activity {
     static final String TAG = "ChuwiSegnalibro";
@@ -112,18 +118,26 @@ public class SegnalibroActivity extends Activity {
     }
 
     private void lavoro(int n, boolean conMicrofono) {
-        mostra("Segnalibro " + n + ": parla ora (1/2)", true);
+        mostra("Segnalibro " + n + ": parla ora (1/3)", true);
         String file = null;
+        String fileCom = null;
         if (conMicrofono) {
             try {
-                file = registra(n);
+                file = registra(n, MediaRecorder.AudioSource.MIC, "app", "", false);
             } catch (Throwable t) {
                 Log.i(TAG, "SEGNALIBRO " + n + " ERRORE registrazione: " + t);
             }
+            mostra("Segnalibro " + n + ": parla ora (2/3)", true);
+            try {
+                fileCom = registra(n, MediaRecorder.AudioSource.VOICE_COMMUNICATION, "comunicazione", "COM", true);
+            } catch (Throwable t) {
+                Log.i(TAG, "SEGNALIBRO " + n + " ERRORECOM registrazione: " + t);
+            }
         }
-        // La riga FASE2 parte appena il WAV e' chiuso: il servizio comincia subito la sua registrazione.
-        Log.i(TAG, "SEGNALIBRO " + n + " FASE2" + (file != null ? " file=" + file : ""));
-        mostra("Segnalibro " + n + ": parla ora (2/2)", true);
+        // La riga FASE2 parte appena i WAV sono chiusi: il servizio comincia subito la sua registrazione.
+        Log.i(TAG, "SEGNALIBRO " + n + " FASE2" + (file != null ? " file=" + file : "")
+                + (fileCom != null ? " comunicazione=" + fileCom : ""));
+        mostra("Segnalibro " + n + ": parla ora (3/3)", true);
         try {
             Thread.sleep((SECONDI + 2) * 1000L);
         } catch (InterruptedException e) {
@@ -140,8 +154,31 @@ public class SegnalibroActivity extends Activity {
         ui.post(this::finish);
     }
 
-    /** Registra SECONDI secondi dall'HAL; ritorna il percorso del WAV (o null se non si e' registrato nulla). */
-    private String registra(int n) throws IOException {
+    /**
+     * Registra SECONDI secondi dall'HAL con la sorgente data; ritorna il percorso del WAV (o null se non si e'
+     * registrato nulla). "suffisso" dà il nome del WAV (segnalibro-n-suffisso.wav), "com" il prefisso dei tipi di riga
+     * del registro (vedi sopra). Con "comunicazione" l'AudioManager passa a MODE_IN_COMMUNICATION per la durata della
+     * registrazione e poi torna al modo di prima (come fanno i browser).
+     */
+    private String registra(int n, int sorgente, String suffisso, String com, boolean comunicazione) throws IOException {
+        AudioManager am = getSystemService(AudioManager.class);
+        int modoPrima = am.getMode();
+        if (comunicazione) {
+            try {
+                am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            } catch (Throwable t) {
+                Log.i(TAG, "SEGNALIBRO " + n + " MODOCOM setMode non riuscito: " + t);
+            }
+            Log.i(TAG, "SEGNALIBRO " + n + " MODOCOM modo audio=" + am.getMode() + " (prima " + modoPrima + ")");
+        }
+        try {
+            return registraSorgente(n, sorgente, suffisso, com);
+        } finally {
+            if (comunicazione) am.setMode(modoPrima);
+        }
+    }
+
+    private String registraSorgente(int n, int sorgente, String suffisso, String com) throws IOException {
         int[] canaliProve = {AudioFormat.CHANNEL_IN_STEREO, AudioFormat.CHANNEL_IN_MONO};
         AudioRecord rec = null;
         int canali = 0;
@@ -149,13 +186,13 @@ public class SegnalibroActivity extends Activity {
             int min = AudioRecord.getMinBufferSize(RATE, mask, AudioFormat.ENCODING_PCM_16BIT);
             int ch = mask == AudioFormat.CHANNEL_IN_STEREO ? 2 : 1;
             if (min <= 0) {
-                Log.i(TAG, "SEGNALIBRO " + n + " APP formato non accettato: " + ch + " canali, " + RATE + " Hz (min=" + min + ")");
+                Log.i(TAG, "SEGNALIBRO " + n + " APP" + com + " formato non accettato: " + ch + " canali, " + RATE + " Hz (min=" + min + ")");
                 continue;
             }
             AudioRecord r = null;
             try {
                 r = new AudioRecord.Builder()
-                        .setAudioSource(MediaRecorder.AudioSource.MIC)
+                        .setAudioSource(sorgente)
                         .setAudioFormat(new AudioFormat.Builder()
                                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                                 .setSampleRate(RATE)
@@ -164,7 +201,7 @@ public class SegnalibroActivity extends Activity {
                         .setBufferSizeInBytes(Math.max(min * 4, RATE * ch * 2 / 5))
                         .build();
             } catch (Throwable t) {
-                Log.i(TAG, "SEGNALIBRO " + n + " APP AudioRecord non creato con " + ch + " canali: " + t);
+                Log.i(TAG, "SEGNALIBRO " + n + " APP" + com + " AudioRecord non creato con " + ch + " canali: " + t);
             }
             if (r != null && r.getState() == AudioRecord.STATE_INITIALIZED) {
                 rec = r;
@@ -174,18 +211,18 @@ public class SegnalibroActivity extends Activity {
             if (r != null) r.release();
         }
         if (rec == null) {
-            Log.i(TAG, "SEGNALIBRO " + n + " ERRORE nessun AudioRecord inizializzato (stereo e mono a " + RATE + " Hz)");
+            Log.i(TAG, "SEGNALIBRO " + n + " ERRORE" + com + " nessun AudioRecord inizializzato (stereo e mono a " + RATE + " Hz)");
             return null;
         }
         File dir = getFilesDir();
-        // puliamo i WAV vecchi
+        // puliamo i WAV vecchi (segnalibro-<k>-app.wav e segnalibro-<k>-comunicazione.wav)
         File[] vecchi = dir.listFiles();
         if (vecchi != null) {
             for (File f : vecchi) {
                 String nome = f.getName();
-                if (nome.startsWith("segnalibro-") && nome.endsWith("-app.wav")) {
+                if (nome.startsWith("segnalibro-") && nome.endsWith(".wav") && nome.indexOf('-', 11) > 0) {
                     try {
-                        int k = Integer.parseInt(nome.substring(11, nome.length() - 8));
+                        int k = Integer.parseInt(nome.substring(11, nome.indexOf('-', 11)));
                         if (k <= n - TENUTI) f.delete();
                     } catch (NumberFormatException e) {
                         // niente
@@ -193,7 +230,7 @@ public class SegnalibroActivity extends Activity {
                 }
             }
         }
-        File wav = new File(dir, "segnalibro-" + n + "-app.wav");
+        File wav = new File(dir, "segnalibro-" + n + "-" + suffisso + ".wav");
         long campioniAttesi = (long) RATE * SECONDI * canali;
         long campioni = 0;
         long picco = 0;
@@ -208,12 +245,12 @@ public class SegnalibroActivity extends Activity {
         long t0 = System.nanoTime();
         rec.startRecording();
         if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
-            Log.i(TAG, "SEGNALIBRO " + n + " ERRORE startRecording non ha avviato la registrazione");
+            Log.i(TAG, "SEGNALIBRO " + n + " ERRORE" + com + " startRecording non ha avviato la registrazione");
             rec.release();
             return null;
         }
         AudioDeviceInfo disp = rec.getRoutedDevice();
-        Log.i(TAG, "SEGNALIBRO " + n + " APP aperto: " + canali + " canali, " + rec.getSampleRate() + " Hz, dispositivo tipo="
+        Log.i(TAG, "SEGNALIBRO " + n + " APP" + com + " aperto: sorgente=" + sorgente + " " + canali + " canali, " + rec.getSampleRate() + " Hz, dispositivo tipo="
                 + (disp != null ? disp.getType() : -1) + " buffer=" + rec.getBufferSizeInFrames() + " frame");
         try (FileOutputStream out = new FileOutputStream(wav)) {
             out.write(new byte[44]); // intestazione, riscritta alla fine
@@ -257,7 +294,7 @@ public class SegnalibroActivity extends Activity {
         scriviIntestazione(wav, campioni, canali, RATE);
         long ms = (System.nanoTime() - t0) / 1_000_000L;
         double rms = campioni > 0 ? Math.sqrt(somma / campioni) : 0;
-        Log.i(TAG, "SEGNALIBRO " + n + " STAT rate=" + RATE + " canali=" + canali + " campioni=" + campioni
+        Log.i(TAG, "SEGNALIBRO " + n + " STAT" + com + " sorgente=" + sorgente + " rate=" + RATE + " canali=" + canali + " campioni=" + campioni
                 + " durata_ms=" + ms + " picco=" + picco + " rms=" + (long) rms + " saturati=" + saturati
                 + " salti=" + salti + " blocchi_vuoti=" + blocchiVuoti + "/" + blocchi + " errori_lettura=" + errori);
         return wav.getAbsolutePath();

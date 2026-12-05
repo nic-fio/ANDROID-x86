@@ -4,9 +4,11 @@
 
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
 
-    <!-- Registra 10 s dal microfono (sorgente MIC) quando si tocca il riquadro; concesso per predefinito
+    <!-- Registra 10 s dal microfono (sorgente MIC) e altri 10 s con sorgente VOICE_COMMUNICATION quando si tocca il riquadro; concesso per predefinito
          (default-permissions-org.chuwiandroid.scatolanera.xml). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- Per la registrazione "comunicazione": AudioManager.setMode(MODE_IN_COMMUNICATION), come i browser. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
 
     <application
         android:label="@string/app_name"

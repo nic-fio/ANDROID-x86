@@ -52,15 +52,22 @@ L'app compare anche fra le app come "Segnalibro" (ripiego). Al tocco si apre `Se
 un servizio in secondo piano riceverebbe dal microfono solo silenzio):
 1. scrive nel logcat `SEGNALIBRO <N> INIZIO` (etichetta `ChuwiSegnalibro`; N progressivo): la scatola nera lo vede, scrive
    un marcatore anche in `kmsg` e crea `segnalibro-N/`;
-2. avviso "Segnalibro N: parla ora (1/2)" e 10 s con `AudioRecord` (sorgente MIC, 48 kHz, stereo se l'HAL lo accetta,
+2. avviso "Segnalibro N: parla ora (1/3)" e 10 s con `AudioRecord` (sorgente MIC, 48 kHz, stereo se l'HAL lo accetta,
    altrimenti mono: si registra quello che si e' aperto) in un WAV; l'app scrive `SEGNALIBRO N STAT ...` con picco, RMS,
    campioni saturati, salti bruschi (crepitii), blocchi vuoti;
-3. `SEGNALIBRO N FASE2 file=<WAV>`: avviso "parla ora (2/2)"; il servizio registra 10 s direttamente dal dispositivo con
-   `tinycap` (primo dispositivo di ingresso ALSA, di solito scheda 0 dispositivo 0; 48000 Hz, 2 canali, 16 bit, come la prova
-   fatta da Debian), copia il WAV dell'app e fa una fotografia completa.
-In `segnalibro-N/`: `app-hal.wav` (via HAL), `diretto.wav` (diretto, `tinycap`), `fotografia.txt` (come la periodica ma
+3. avviso "parla ora (2/3)" e altri 10 s come fanno i browser nelle chiamate: `AudioManager` in `MODE_IN_COMMUNICATION`
+   (ripristinato dopo) e sorgente `VOICE_COMMUNICATION`, che fa agganciare da Android gli effetti di elaborazione della
+   voce che l'immagine eventualmente ha; secondo WAV, righe `MODOCOM`, `APPCOM`, `STATCOM` (stessi contenuti di `STAT`, piu'
+   la sorgente). Serve a distinguere un guasto dell'HAL da uno dell'elaborazione della voce: se `app-hal.wav` e' pulito e
+   `app-comunicazione.wav` no, il difetto e' nella catena degli effetti;
+4. `SEGNALIBRO N FASE2 file=<WAV> comunicazione=<WAV>`: avviso "parla ora (3/3)"; il servizio registra 10 s direttamente dal
+   dispositivo con `tinycap` (primo dispositivo di ingresso ALSA, di solito scheda 0 dispositivo 0; 48000 Hz, 2 canali, 16 bit,
+   come la prova fatta da Debian), copia i WAV dell'app e fa una fotografia completa.
+In `segnalibro-N/`: `app-hal.wav` (via HAL, sorgente MIC), `app-comunicazione.wav` (via HAL, sorgente comunicazione vocale),
+`diretto.wav` (diretto, `tinycap`), `fotografia.txt` (come la periodica ma
 completa: `dumpsys wifi`, `audio_flinger`, `audio_policy` interi, scansioni Wi-Fi in memoria), `dmesg-recente.txt`,
-`logcat-audio-recente.txt`, `durante-app.txt` (stato dei flussi ALSA a 5 s dall'inizio: formato e frequenza aperti dall'HAL),
+`logcat-audio-recente.txt`, `durante-app.txt` (stato dei flussi ALSA a 5 s e a 16 s dall'inizio, cioe' durante le due
+registrazioni dell'app: formato e frequenza aperti dall'HAL),
 `marcatori.txt` (le righe dell'app), `nota.txt` e `tinycap.txt` (tentativi e errori: se il dispositivo e' occupato si riprova
 fino a 4 volte e si annota, senza bloccarsi).
 
@@ -74,7 +81,7 @@ risponde, in `/media/CHUWI-ANDROID/log/scatola-nera-<data>/`, smonta e stampa un
 `kmsg-datato.log` (righe del kernel con data e ora). Ultima riga `SCATOLA NERA: SI/NO`.
 
 ## Prova
-`script/prove/prova-scatola-nera.sh` (server, in background, circa 10 minuti, ultima riga `PROVA SCATOLA NERA: SI/NO`): QEMU con la chiavetta virtuale e il tono iniettato; A = accesa (fotografie, riquadro, due WAV con il tono, potatura, nessun nuovo rifiuto SELinux rispetto a B), B = spenta da riga di comando. Il riquadro si tocca con `input tap` a pannello aperto: `cmd statusbar click-tile` non arriva al servizio (SystemUI scarta i tocchi senza gesto). In QEMU `tinycap` registra piu' di 10 s di audio perche' l'ingresso virtuale scorre piu' in fretta del tempo reale: sul tablet sono 10 s.
+`script/prove/prova-scatola-nera.sh` (server, in background, circa 10 minuti, ultima riga `PROVA SCATOLA NERA: SI/NO`): QEMU con la chiavetta virtuale e il tono iniettato; A = accesa (fotografie, riquadro, tre WAV: il tono nei due `app-hal` e `diretto`, `app-comunicazione` presente e valido, potatura, nessun nuovo rifiuto SELinux rispetto a B), B = spenta da riga di comando. Il riquadro si tocca con `input tap` a pannello aperto: `cmd statusbar click-tile` non arriva al servizio (SystemUI scarta i tocchi senza gesto). In QEMU `tinycap` registra piu' di 10 s di audio perche' l'ingresso virtuale scorre piu' in fretta del tempo reale: sul tablet sono 10 s.
 
 ## Limiti
 - Solo build di sviluppo (dominio `su`).

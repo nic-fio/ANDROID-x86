@@ -422,7 +422,8 @@ potatura() {
 
 # --- segnalibro --------------------------------------------------------------------------------------------
 # L'app (riquadro nelle impostazioni rapide, SegnalibroActivity) scrive nel logcat righe con l'etichetta
-# ChuwiSegnalibro: "SEGNALIBRO <N> INIZIO", poi "SEGNALIBRO <N> FASE2 file=<WAV dell'app>" (dopo i suoi 10 s dall'HAL),
+# ChuwiSegnalibro: "SEGNALIBRO <N> INIZIO", poi "SEGNALIBRO <N> FASE2 file=<WAV dell'app> comunicazione=<WAV>" (dopo le sue due
+# registrazioni da 10 s dall'HAL: sorgente MIC e sorgente VOICE_COMMUNICATION in MODE_IN_COMMUNICATION),
 # oppure "... ERRORE ...". Il servizio le legge qui (nessuna regola SELinux in piu': e' un semplice logcat).
 scegli_ingresso() { # primo dispositivo di registrazione ALSA: SC_CARD, SC_DEV
     SC_CARD=0
@@ -448,7 +449,7 @@ cartella_segnalibro() { # $1 = N: stampa (e crea) la cartella
     echo "$cs_d" >$cs_f
     echo "$cs_d"
 }
-fase2() { # $1 = N, $2 = file dell'app
+fase2() { # $1 = N, $2 = WAV dell'app (sorgente MIC), $3 = WAV dell'app (comunicazione vocale)
     f2_d=$(cartella_segnalibro $1)
     ev "segnalibro $1: fase 2, registro dal dispositivo"
     echo "chuwi-nera: SEGNALIBRO $1 FASE2 (registrazione diretta dal dispositivo)" >/dev/kmsg 2>/dev/null
@@ -468,11 +469,16 @@ fase2() { # $1 = N, $2 = file dell'app
         sleep 1
     done
     [ $f2_ok = 1 ] || ev "segnalibro $1: tinycap non e' riuscito (vedere nota.txt e tinycap.txt)"
-    # WAV dell'app (registrato dall'HAL). L'app lo ha chiuso prima di scrivere FASE2.
+    # WAV dell'app (registrati dall'HAL). L'app li ha chiusi prima di scrivere FASE2.
     if [ -n "$2" ] && [ -s "$2" ]; then
         cp "$2" "$f2_d/app-hal.wav"
     else
         echo "WAV dell'app non trovato: '$2'" >>"$f2_d/nota.txt"
+    fi
+    if [ -n "$3" ] && [ -s "$3" ]; then
+        cp "$3" "$f2_d/app-comunicazione.wav"
+    else
+        echo "WAV dell'app (comunicazione) non trovato: '$3'" >>"$f2_d/nota.txt"
     fi
     fotografia completa >"$f2_d/fotografia.txt" 2>&1
     dmesg 2>&1 | tail -n 400 >"$f2_d/dmesg-recente.txt"
@@ -496,31 +502,40 @@ gestisci_marcatore() { # una riga di "logcat -v brief"
         INIZIO)
             ev "segnalibro $gm_n: inizio ($gm_d)"
             echo "chuwi-nera: SEGNALIBRO $gm_n INIZIO $(date '+%F %T')" >/dev/kmsg 2>/dev/null
-            # a meta' della registrazione dell'app: cosa ha aperto l'HAL (formato, frequenza, stato dei flussi)
+            # a meta' di ognuna delle due registrazioni dell'app (5 s e 16 s dall'inizio): cosa ha aperto l'HAL
+            # (formato, frequenza, stato dei flussi)
             (
-                sleep 5
-                {
-                    echo "=== durante la registrazione dell'app $(date '+%F %T') ==="
-                    for gm_p in /proc/asound/card[0-9]*/pcm*/sub*; do
-                        [ -d "$gm_p" ] || continue
-                        echo "--- $gm_p/status"
-                        cat $gm_p/status 2>&1
-                        echo "--- $gm_p/hw_params"
-                        cat $gm_p/hw_params 2>&1
-                    done
-                    echo "--- processi audio"
-                    ps -A 2>/dev/null | grep -iE "audio|tinycap" | head -n 10
-                } >>"$gm_d/durante-app.txt" 2>&1
+                gm_prima=0
+                for gm_dopo in 5 16; do
+                    sleep $((gm_dopo - gm_prima))
+                    gm_prima=$gm_dopo
+                    {
+                        echo "=== durante la registrazione dell'app ($gm_dopo s) $(date '+%F %T') ==="
+                        for gm_p in /proc/asound/card[0-9]*/pcm*/sub*; do
+                            [ -d "$gm_p" ] || continue
+                            echo "--- $gm_p/status"
+                            cat $gm_p/status 2>&1
+                            echo "--- $gm_p/hw_params"
+                            cat $gm_p/hw_params 2>&1
+                        done
+                        echo "--- processi audio"
+                        ps -A 2>/dev/null | grep -iE "audio|tinycap" | head -n 10
+                    } >>"$gm_d/durante-app.txt" 2>&1
+                done
             ) &
             ;;
         FASE2)
             gm_file=
+            gm_com=
             for gm_w in $gm_m; do
-                case "$gm_w" in file=*) gm_file=${gm_w#file=} ;; esac
+                case "$gm_w" in
+                    file=*) gm_file=${gm_w#file=} ;;
+                    comunicazione=*) gm_com=${gm_w#comunicazione=} ;;
+                esac
             done
-            fase2 $gm_n "$gm_file" &
+            fase2 $gm_n "$gm_file" "$gm_com" &
             ;;
-        ERRORE) ev "segnalibro $gm_n: errore dell'app: $gm_m" ;;
+        ERRORE*) ev "segnalibro $gm_n: errore dell'app: $gm_m" ;;
     esac
 }
 (

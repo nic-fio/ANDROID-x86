@@ -17,12 +17,16 @@
 
 PRODUCT_PACKAGES += com.android.hardware.audio
 
-$(call inherit-product, hardware/interfaces/audio/aidl/default/audio_effects.mk)
+# Effetti audio: NON si eredita audio_effects.mk di AOSP (che installerebbe audio_effects_config.xml cosi' com'e', con la
+# cancellazione d'eco e la soppressione del rumore software agganciate alla sorgente VOICE_COMMUNICATION): si installa la
+# nostra copia senza quei due effetti (binario M4, vedi l'intestazione di audio_effects_config.xml). Il modulo AOSP
+# audio_effects_config.xml resta disabilitato (la variabile soong use_default_audio_effects_config non e' impostata).
 
 CHUWI_AUDIO_AOSP := frameworks/av/services/audiopolicy/config
 PRODUCT_COPY_FILES += \
     $(CHUWI_DEVICE_DIR)/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
     $(CHUWI_DEVICE_DIR)/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
+    $(CHUWI_DEVICE_DIR)/audio_effects_config.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_effects_config.xml \
     $(CHUWI_AUDIO_AOSP)/r_submix_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/r_submix_audio_policy_configuration.xml \
     $(CHUWI_AUDIO_AOSP)/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
     $(CHUWI_AUDIO_AOSP)/bluetooth_with_le_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_with_le_audio_policy_configuration_7_0.xml \

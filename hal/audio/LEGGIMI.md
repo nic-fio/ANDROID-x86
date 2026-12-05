@@ -122,6 +122,17 @@ la prova controlla scheda e `Capture Switch` nel dump del codec, esito del servi
 policy, dispositivo scelto, assenza di rifiuti SELinux e che il file contenga il tono (non silenzio, frequenza
 corretta, segnale su almeno il 60% delle finestre). Ultima riga `MICROFONO: SI/NO (motivo)`.
 
+Prova con voce vera (binario M4): `script/prove/prova-microfono-voce.sh` (`--help`, `--stato`; ultima riga
+`MICROFONO VOCE: SI/NO (motivo)`). Una frase parlata (sintetizzata con il filtro `flite` di ffmpeg, piu' rumore di fondo) viene
+suonata in tempo reale da ffmpeg sulla scheda ALSA virtuale `Loopback` del server (modulo `snd-aloop`, lo script lo carica con
+sudo se manca) e QEMU la registra da li': il tempo reale e' indispensabile, con un file letto a tutta velocita'
+(`prova-microfono.sh`) il mixer di QEMU scarta pezzi e la voce esce a brandelli anche con `tinycap`, quindi per un tono va
+bene e per il parlato no. Dentro Android `ProvaMicrofono` registra 10 s con sorgente MIC e con sorgente VOICE_COMMUNICATION in
+`MODE_IN_COMMUNICATION` (parametri dell'`am start` descritti nella sua intestazione), piu' un controllo diretto con `tinycap`.
+`script/prove/misura-voce.py` confronta l'inviluppo di ogni registrazione con l'originale (correlazione, finestre di parlato
+perse, cali) e la prova stampa anche gli effetti agganciati alla sessione (dump di audio_policy). Gli effetti software di AOSP
+(cancellazione d'eco, soppressione del rumore) sono tolti dall'immagine da `device/audio_effects_config.xml`.
+
 ## File
 
 | File | Che cosa |
@@ -131,4 +142,6 @@ corretta, segnale su almeno il 60% delle finestre). Ultima riga `MICROFONO: SI/N
 | `frammento-prodotto.mk` | eredita l'audio di partenza, aggiunge il servizio |
 | `prova-audio.sh`, `prova/app/` | prova in QEMU e app che suona il tono |
 | `prova/microfono/`, `../../script/prove/prova-microfono.sh` | app che registra 5 s e prova in QEMU del microfono |
+| `../../script/prove/prova-microfono-voce.sh`, `../../script/prove/misura-voce.py` | prova in QEMU del microfono con voce vera e misura dell'inviluppo |
+| `../../device/audio_effects_config.xml` | effetti audio di AOSP senza cancellazione d'eco ne' soppressione del rumore |
 | `../../device/primary_audio_policy_configuration.xml` | modulo `primary` della policy con ingressi solo stereo |
