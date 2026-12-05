@@ -240,13 +240,16 @@ qemu_vivo() {
 
 # Attende che adb risponda a un comando; stampa i secondi impiegati; codice 1 se scade.
 attendi_adb() { # <secondi massimi>
+    # La connessione TCP di adb, rimasta senza risposta durante la sospensione, ritrasmette sempre piu' di rado:
+    # si riparte da una connessione nuova (solo di questa porta; il server adb e' condiviso e non si ferma).
     local t0=$SECONDS max=$1
     while [ $((SECONDS - t0)) -lt "$max" ]; do
+        timeout 5 "$ADB" disconnect "$SERIALE_ADB" >/dev/null 2>&1 || true
+        timeout 5 "$ADB" connect "$SERIALE_ADB" >/dev/null 2>&1 || true
         if timeout 4 "$ADB" -s "$SERIALE_ADB" shell 'echo OK' 2>/dev/null | grep -q OK; then
             echo $((SECONDS - t0))
             return 0
         fi
-        timeout 3 "$ADB" connect "$SERIALE_ADB" >/dev/null 2>&1 || true
         sleep 1
     done
     return 1
@@ -268,6 +271,15 @@ avvia_vm() { # <nome del giro>: avvia la VM dal disco e aspetta l'avvio completa
 SERVIZI="system_server surfaceflinger audioserver android.system.suspend-service logd servicemanager zygote64 zygote android.hardware.bluetooth-service.chuwi"
 pid_servizi() {
     sh_breve 20 "ps -A -o PID,NAME" | awk -v elenco="$SERVIZI" 'BEGIN{n=split(elenco,a," "); for(i=1;i<=n;i++) v[a[i]]=1} ($2 in v){print $2"="$1}' | sort | tr '\n' ' '
+}
+
+pid_cambiati() { # <elenco prima> <elenco dopo>: i nomi con pid diverso o assenti, "nome prima->dopo"
+    local x n p q
+    for x in $1; do
+        n=${x%%=*}; p=${x#*=}
+        q=$(tr ' ' '\n' <<<"$2" | sed -n "s/^$n=//p")
+        [ "$p" = "$q" ] || printf '%s %s->%s ' "$n" "$p" "${q:-assente}"
+    done
 }
 
 # Analisi di un'immagine: "<larghezza>x<altezza> non_neri=<%> colori=<n>" da uno screencap grezzo o da un file PPM
@@ -327,6 +339,8 @@ else
     nota "VM gia' avviata: audio registrato, riavvio e spegnimento non provati"
     [ -S "$MON" ] || { finale "NO (nessun monitor di QEMU in $MON: la VM non e' partita da avvio-qemu.sh sulla porta $PORTA)"; exit 1; }
 fi
+case "$(stato_vm)" in *suspended*) echo "la VM era sospesa: la sveglio"; mon "system_wakeup" >/dev/null; sleep 0.5; mon "sendkey a" >/dev/null ;; esac
+attendi_adb 90 >/dev/null || { finale "NO (adb non risponde dopo l'avvio)"; exit 1; }
 timeout 40 "$ADB" -s "$SERIALE_ADB" root >/dev/null 2>&1 || true
 attendi_adb 60 >/dev/null || { finale "NO (adb non risponde dopo adb root)"; exit 1; }
 
@@ -459,7 +473,7 @@ for i in $(seq 1 "$N"); do
     bc=$(sh_breve 20 "getprop sys.boot_completed" | tail -n 1)
     [ "$bc" = 1 ] || problema "ciclo $i: sys.boot_completed='$bc'"
     pidi=$(pid_servizi)
-    [ "$pidi" = "$RIF_PID" ] || problema "ciclo $i: pid dei servizi cambiati (prima: $RIF_PID; ora: $pidi)"
+    [ "$pidi" = "$RIF_PID" ] || problema "ciclo $i: servizi ricreati o scomparsi: $(pid_cambiati "$RIF_PID" "$pidi")"
     crash=$(sh_breve 20 "logcat -b crash -d" | grep -c . || true)
     anr=$(sh_breve 30 "logcat -b all -d" | grep -c "ANR in" || true)
     [ "$crash" = "$RIF_CRASH" ] || problema "ciclo $i: nuovi crash nel registro crash ($RIF_CRASH -> $crash)"
