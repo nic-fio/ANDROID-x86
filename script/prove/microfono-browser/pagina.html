@@ -37,7 +37,7 @@ Parametri nell'URL (tutti facoltativi):
                aperta per tutta la variante. -vis = come -sil (silenzio) ma in piu' il microfono entra nello stesso AudioContext
                (createMediaStreamSource -> AnalyserNode non collegato all'uscita, letto 20 volte al secondo): il modo tipico
                in cui un registratore online disegna l'onda sonora. Con <base> = ovr c'e' anche il MediaRecorder (file <id>-<variante>-rec.<estensione>).
-               Nel .json: meta.uscita (sil|bas) e meta.uscitaCtx (stato, frequenza, latenze, istante d'apertura).
+               Nel .json: meta.uscita (sil|bas|vis) e meta.uscitaCtx (stato, frequenza, latenze, istante d'apertura).
   server=URL   dove rimandare i file (predefinito: la stessa origine della pagina)
 Il server (server.py) salva ogni file con POST /salva?nome=..., riceve il registro con POST /log e i
 metadati (impostazioni effettive della traccia) con POST /salva?nome=...json. Se il rimando fallisce (per
