@@ -760,7 +760,7 @@ def cmd_riepilogo(dev, a):
         for r in menu:
             if r[1] in ("CRASH", "ANR"):
                 problemi.append("menu %s: %s %s" % (r[0], r[1], r[2][:80]))
-            elif r[1] in ("VICOLO-CIECO", "NON-APRE", "NON-TROVATA", "VUOTA"):
+            elif r[1] in ("VICOLO-CIECO", "NON-APRE", "NON-TROVATA", "VUOTA", "NON-VERIFICATO"):
                 if r[0] in vicoli_noti:
                     L.append("   (noto, accettato: %s -> %s)" % (r[0], vicoli_noti[r[0]]))
                 else:

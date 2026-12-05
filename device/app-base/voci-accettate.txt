@@ -1,0 +1,30 @@
+# Voci del giro-app giudicate non rilevanti, con il motivo. Formato: voce<TAB>motivo.
+# La voce e' quella che il giro scrive nel RIEPILOGO (menu: 'Livello1 > Livello2'; attivita': 'pacchetto/classe';
+# azione: 'android.settings.NOME'). Una voce accettata resta elencata ma non fa dire NO al giro.
+# Qui NON vanno le voci che si possono correggere: quelle si correggono (overlay, sysconfig).
+Connected devices > See all	elenco dei dispositivi collegati: vuoto perche' non ce n'e' nessuno (in QEMU nessun Bluetooth/USB collegato); da riguardare sul tablet con un dispositivo
+Display > Colors	pagina di campioni di colore senza testo (solo immagini): non e' una pagina vuota
+Battery > Battery usage	senza batteria (QEMU: 0%) non ci sono dati d'uso; da riguardare sul tablet
+About tablet > (secondo livello)	su questa pagina uiautomator restituisce la finestra precedente (visto in tre giri): il secondo livello non e' percorribile dal giro; la schermata e' stata controllata a mano, sono informazioni statiche
+Passwords & passkeys > None selected	selettore del servizio di password: non c'e' nessun servizio installato (niente Google), quindi non ha niente da aprire. Difetto noto, da decidere se nascondere la voce
+com.android.settings/com.android.settings.bluetooth.BluetoothSettings	alias di vecchi collegamenti che punta a un altro alias (Settings$BluetoothSettingsActivity): InstantiationException, errore di AOSP; il menu usa un altro percorso e funziona
+com.android.settings/com.android.settings.LanguageAndRegionSettings	NullPointerException se l'intent non ha azione (LanguageAndRegionSettings.java:154): errore di AOSP; dal menu (System > Languages) funziona
+com.android.settings/com.android.settings.inputmethod.UserDictionaryAddWordActivity	avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
+com.android.settings/com.android.settings.datausage.AppDataUsageActivity	avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
+com.android.settings/com.android.settings.slices.SliceDeepLinkSpringBoard	avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
+com.android.settings/com.android.settings.applications.InstalledAppDetailsTop	avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
+com.android.settings/com.android.settings.applications.InstalledAppDetails	avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
+com.android.settings/com.android.settings.notification.RedactionSettingsStandalone	avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
+com.android.settings/com.android.settings.biometrics.fingerprint.FingerprintEnroll	manca il sensore di impronte: la procedura esce subito senza chiamare onCreate; la voce di menu compare solo con il sensore
+com.android.settings/com.android.settings.biometrics.fingerprint.FingerprintEnroll$SetupActivity	manca il sensore di impronte (vedi FingerprintEnroll)
+com.android.settings/com.android.settings.biometrics.fingerprint.FingerprintEnrollSuggestionActivity	manca il sensore di impronte (vedi FingerprintEnroll)
+com.android.settings/com.android.settings.bluetooth.RequestPermissionActivity	avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
+com.android.settings/com.android.settings.bluetooth.BluetoothPermissionActivity	avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
+com.android.settings/com.android.settings.notification.app.ChannelPanelActivity	avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
+com.android.settings/com.android.settings.wifi.RequestToggleWiFiActivity	avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
+com.android.settings/com.android.settings.panel.SettingsPanelActivity	avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
+com.android.settings/com.android.settings.ScreenAutomationAppListIntent	destinazione di navigazione ComputerControlPermissionPage assente nel grafo (funzione nuova di AOSP non finita), non collegata al menu
+android.settings.FINGERPRINT_ENROLL	manca il sensore di impronte (vedi FingerprintEnroll)
+android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS	richiede il pacchetto come extra (NotificationBackend$AppRow.pkg nullo): avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
+android.settings.CHANNEL_NOTIFICATION_SETTINGS	richiede pacchetto e canale come extra: avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
+android.settings.ACTION_APP_NOTIFICATION_REDACTION	richiede il pacchetto come extra: avviata senza i dati che il chiamante deve passare (extra dell'intent): errore di AOSP, non raggiungibile dal menu
