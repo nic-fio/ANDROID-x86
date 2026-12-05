@@ -263,7 +263,8 @@ avvia_vm() { # <nome del giro>: avvia la VM dal disco e aspetta l'avvio completa
     QEMU_EXTRA="$extra" timeout $((ATTESA_AVVIO + 120)) "$BANCO" --disco "$DISCO" --uefi "$ATTESA_AVVIO" >"$D/avvio-$1.log" 2>&1
     ris=$(grep -v '^[[:space:]]*$' "$D/avvio-$1.log" | tail -n 1)
     echo "avvio ($1): $ris"
-    SERIALE_LOG=$(ls -1t "$LOG"/avvio-qemu-*.seriale.log 2>/dev/null | head -n 1) # il file del giro appena avviato
+    # il file della console di QUESTA VM, dalla riga di comando di QEMU (altri agenti avviano altre VM con lo stesso banco)
+    SERIALE_LOG=$(tr '\0' ' ' <"/proc/$(cat "$QEMU_PIDFILE" 2>/dev/null)/cmdline" 2>/dev/null | sed -n 's/.*-serial file:\([^ ]*\).*/\1/p')
     [ "$ris" = "AVVIO: SI" ]
 }
 

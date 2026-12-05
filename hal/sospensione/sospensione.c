@@ -311,7 +311,7 @@ static int scansiona_input(int *cambiati_tot) {
         snprintf(path, sizeof path, "%s/%s/name", classe, e->d_name);
         leggi(path, nome, sizeof nome);
         riconosciuti++;
-        LOGI("sorgente di risveglio: %s \"%s\" (%s%s%s)", e->d_name, nome, pulsante ? "tasto" : "", coperchio ? "coperchio" : "",
+        LOGI("sorgente di risveglio: %s \"%s\" (%s%s%s)", e->d_name, nome, pulsante ? "tasto " : "", coperchio ? "coperchio " : "",
              tastiera ? "tastiera" : "");
         *cambiati_tot += abilita_catena(reale, NULL);
     }

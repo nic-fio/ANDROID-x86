@@ -15,15 +15,16 @@ on property:sys.boot_completed=1
     start chuwi_sospensione
 
 # Il servizio non puo' parlare con il framework (e' un dominio vendor): chiede a init, con una proprieta',
-# di eseguire "cmd bluetooth_manager disable|enable" come la shell (lo stesso comando che si da' da adb).
-service chuwi_bt_spegni /system/bin/cmd bluetooth_manager disable
+# di eseguire "cmd bluetooth_manager disable|enable" come la shell (lo stesso comando che si da' da adb). Si passa da
+# "sh -c": il dominio shell puo' avere come punto d'ingresso solo la shell (avc entrypoint su /system/bin/cmd, exit 127).
+service chuwi_bt_spegni /system/bin/sh -c "cmd bluetooth_manager disable"
     user shell
     group shell
     seclabel u:r:shell:s0
     oneshot
     disabled
 
-service chuwi_bt_accendi /system/bin/cmd bluetooth_manager enable
+service chuwi_bt_accendi /system/bin/sh -c "cmd bluetooth_manager enable"
     user shell
     group shell
     seclabel u:r:shell:s0
