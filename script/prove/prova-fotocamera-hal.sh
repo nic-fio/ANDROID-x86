@@ -170,6 +170,9 @@ sh "grep -rl 'ICameraProvider/libcamera/0' /vendor/etc/vintf" >"$D/vintf.txt" ||
 [ -s "$D/vintf.txt" ] || problema "la dichiarazione VINTF di ICameraProvider/libcamera/0 non e' in /vendor/etc/vintf"
 sh "pm list features" >"$D/funzioni.txt"
 echo "funzioni di fotocamera dichiarate: $(grep -i camera "$D/funzioni.txt" | tr '\n' ' ')"
+for f in android.hardware.camera.any android.hardware.camera.front; do
+    grep -q "$f" "$D/funzioni.txt" || problema "manca la funzione $f (CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=true, predefinito)"
+done
 
 cs_prov() { sh "pidof $BINARIO" | tr -d ' '; }
 cs_ext() { sh "pidof $PROVIDER_ESTERNO" | tr -d ' '; }

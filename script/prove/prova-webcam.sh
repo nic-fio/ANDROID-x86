@@ -16,8 +16,9 @@
 # stranezze di una webcam di marca, alimentazione/hub, velocita' USB 3, frequenze e dimensioni vere, qualita'.
 #
 # Fasi:
-#  1. avvio senza webcam: provider e cameraserver vivi, zero fotocamere (dumpsys media.camera e API camera2),
-#     nessuna funzione camera.any dichiarata, nessun rifiuto SELinux del nostro componente;
+#  1. avvio senza webcam: provider e cameraserver vivi, zero dispositivi esterni (dumpsys media.camera) e, in QEMU senza vimc
+#     ne' fotocamere integrate, zero fotocamere anche per l'API camera2; funzione camera.external dichiarata (camera.any/.front
+#     dipendono dalla HAL delle fotocamere integrate, hal/fotocamera: solo riportate); nessun rifiuto SELinux del nostro componente;
 #  2. webcam collegata a caldo: compare (dumpsys + API camera2, livello EXTERNAL), i processi restano gli stessi;
 #  3. anteprima attraverso cameraserver (client NDK): un fotogramma salvato in <cartella>/ come PPM e PNG,
 #     non nero, non piatto e con la luminanza di quello trasmesso; a due dimensioni;
@@ -189,13 +190,21 @@ grep -q 'ICameraProvider/external/0' "$D/service-list.txt" \
     || problema "il servizio ICameraProvider/external/0 non e' registrato (service list)"
 N0=$(grep -m1 -i 'Number of camera devices' "$D/dumpsys-senza.txt" | grep -o '[0-9]*$' || true)
 echo "dumpsys media.camera: dispositivi '$N0'"
-[ "$N0" = 0 ] || problema "senza webcam dumpsys media.camera non dichiara zero dispositivi (letto '$N0')"
+# Senza webcam nessun dispositivo "external" (il provider delle fotocamere integrate, hal/fotocamera, e' un altro: libcamera/N).
+grep -o 'device@[0-9.]*/external/[0-9]*' "$D/dumpsys-senza.txt" | sort -u >"$D/dispositivi-esterni-senza.txt" || true
+[ ! -s "$D/dispositivi-esterni-senza.txt" ] || problema "senza webcam dumpsys media.camera elenca dispositivi esterni ($(tr '\n' ' ' <"$D/dispositivi-esterni-senza.txt"))"
+# In QEMU senza vimc non ci sono nemmeno fotocamere integrate: il totale deve essere zero (i controlli successivi contano il totale).
+[ "$N0" = 0 ] || problema "senza webcam ne' fotocamere integrate dumpsys media.camera non dichiara zero dispositivi (letto '$N0')"
 sh "chuwi-webcam-prova --elenco" >"$D/elenco-senza.txt"
 grep -q 'PROVA: ELENCO 0$' "$D/elenco-senza.txt" || problema "senza webcam l'API camera2 non elenca zero fotocamere ($(head -n 1 "$D/elenco-senza.txt"))"
 sh "pm list features" >"$D/funzioni.txt"
 grep -q 'android.hardware.camera.external' "$D/funzioni.txt" || problema "manca la funzione android.hardware.camera.external"
-if grep -q 'android.hardware.camera.any\|android.hardware.camera$\|android.hardware.camera.front\|android.hardware.camera.autofocus' "$D/funzioni.txt"; then
-    problema "senza webcam Android dichiara funzioni di fotocamera integrata (vedere funzioni.txt)"
+# camera.any/camera/.front: dichiarate (di serie) dal componente hal/fotocamera se c'e'; qui solo informativo. Non e' un difetto di 5-D.
+if grep -q 'android.hardware.camera.any\|android.hardware.camera$\|android.hardware.camera.front' "$D/funzioni.txt"; then
+    echo "nota: funzioni di fotocamera integrata dichiarate dal componente hal/fotocamera: $(grep -i 'android.hardware.camera' "$D/funzioni.txt" | tr '\n' ' ')"
+fi
+if grep -q 'android.hardware.camera.autofocus' "$D/funzioni.txt"; then
+    problema "Android dichiara l'autofocus, che nessun componente fornisce (vedere funzioni.txt)"
 fi
 sh "logcat -d -b all" >"$D/logcat-senza.txt"
 sh "dmesg" >"$D/dmesg-senza.txt"

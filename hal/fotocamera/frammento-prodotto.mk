@@ -10,18 +10,15 @@
 # insieme.
 #
 # PACCHETTI NUOVI: un servizio hal: (android.hardware.camera.provider-V1-libcamera-service, in bin/hw), piu' librerie e dati
-# sotto /vendor. PROPOSTA in device/pacchetti/elenco-approvato.txt, da approvare.
+# sotto /vendor. APPROVATI dall'utente il 2026-12-06 (device/pacchetti/elenco-approvato.txt).
 
 FOTOCAMERA_PATH := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 
-# Interruttore (DECISIONE DA CONFERMARE): dichiarare o no le funzioni android.hardware.camera (posteriore), .any e .front. Le
-# funzioni sono statiche, le fotocamere no: la distribuzione e' generica (avvio da chiavetta su qualunque PC) e di serie non deve
-# dichiarare fotocamere che potrebbe non avere, come ha deciso il 5-D per le webcam (solo "external"; script/prove/prova-webcam.sh
-# controlla anzi che senza webcam non ci sia camera.any). Senza queste funzioni le fotocamere integrate funzionano lo stesso
-# (CameraManager, camera2, getUserMedia di Chromium non guardano le funzioni), ma le app che dichiarano "uses-feature
-# camera.front" obbligatoria non si installano. Per il tablet (ha le due fotocamere) si puo' costruire con
-# CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=true.
-CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI ?= false
+# Interruttore: dichiarare o no le funzioni android.hardware.camera (posteriore), .any e .front. Sono statiche: DICHIARATE di serie
+# (decisione dell'utente, 2026-12-06: il dispositivo di riferimento, il Chuwi Hi10 X1, ha le due fotocamere e le app che dichiarano
+# "uses-feature camera.front" devono potersi installare). Per un prodotto senza fotocamere integrate (solo webcam USB, funzione
+# "external" di hal/webcam) si costruisce con CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=false.
+CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI ?= true
 
 ifneq ($(wildcard $(FOTOCAMERA_PATH)/../libcamera/prebuilt/src/android/hal/provider/service.cpp),)
 PRODUCT_PACKAGES += \

@@ -12,12 +12,12 @@ La cartella viene copiata sul server in `aosp/vendor/chuwiandroid/webcam/`; il p
 | File | Che cosa fa |
 |---|---|
 | `frammento-prodotto.mk` | installa il provider, il frammento VINTF, la configurazione, `ueventd.rc` e la funzione `android.hardware.camera.external`; negli userdebug/eng anche gli strumenti di prova |
-| `webcam-esterna.xml` + `Android.bp` (`chuwi-webcam-vintf`) | dichiarazione VINTF dell'istanza `external/0` (AIDL, versione 1): frammento proprio, cosi' l'istanza delle fotocamere integrate (`libcamera/0`, binario 5-C) si aggiunge con un altro frammento senza toccare questo |
+| `webcam-esterna.xml` + `Android.bp` (`chuwi-webcam-vintf`) | dichiarazione VINTF dell'istanza `external/0` (AIDL, versione 1): frammento proprio, cosi' l'istanza delle fotocamere integrate (`libcamera/0`, binario 5-C, `chuwi-fotocamera-vintf`) si aggiunge con un altro frammento senza toccare questo |
 | `external_camera_config.xml` | `/vendor/etc/external_camera_config.xml`: offset degli id (100), elenco dei nodi da ignorare (oggi vuoto, configurabile), limiti di fps per dimensione, orientamento |
 | `ueventd.rc` | `/dev/video*  0660 system camera`, installato come `/odm/etc/ueventd.rc` (importato dal ueventd.rc di sistema; `/vendor/etc/ueventd.rc` e' del componente "moduli") |
 | `sepolicy/service_contexts` | `external/0` etichettato `hal_camera_service` (AOSP etichetta solo `internal/0` e `virtual/0`) |
 | `sepolicy/hal_camera_default.te` | regole in piu' per il provider, solo quelle mostrate necessarie dalle prove (domini standard `hal_camera_default`/`cameraserver`, nessun permissive) |
-| `android.hardware.camera.external.xml` | la sola funzione `android.hardware.camera.external` (il file di AOSP dichiara anche `camera.any`) |
+| `android.hardware.camera.external.xml` | la sola funzione `android.hardware.camera.external` (il file di AOSP dichiara anche `camera.any`; `.any`/`.front`/`camera` sono dichiarate da `hal/fotocamera`) |
 | `prova/modulo/` | `chuwi_webcam_finta.c`: modulo del kernel che finge una webcam MJPEG (solo prove, non entra nell'immagine), `compila.sh` per compilarlo fuori albero |
 | `prova/webcam_prova.cpp` | `chuwi-webcam-prova`: client camera2 (NDK) che elenca le fotocamere e salva un fotogramma dell'anteprima |
 | `../../script/prove/prova-webcam.sh` | la prova in QEMU, `WEBCAM: SI/NO` (aiuto: `--help`), con `script/prove/webcam/` |
@@ -37,20 +37,21 @@ La cartella viene copiata sul server in `aosp/vendor/chuwiandroid/webcam/`; il p
   e non legge la sezione `<Device>`; per questo il file ha `<ignore/>` vuoto.
 - Nodi dei dispositivi: ueventd li crea `root:root 0600`, e il provider (utente `cameraserver`, gruppo `camera`) non
   potrebbe aprirli: da qui `ueventd.rc`. L'etichetta SELinux `video_device` la da gia' `system/sepolicy/private/file_contexts`.
-- Funzioni: si dichiara solo `android.hardware.camera.external` ("si possono collegare fotocamere esterne"), non
-  `camera.any`/`.front`/`.back`: senza webcam Android dichiara zero fotocamere. Decisione da confermare.
+- Funzioni: questo componente dichiara solo `android.hardware.camera.external` ("si possono collegare fotocamere esterne"), non
+  `camera.any`/`.front`/`.back`. Quelle delle fotocamere integrate le dichiara, di serie, il componente `hal/fotocamera` (5-C; decisione
+  dell'utente, 2026-12-06); un prodotto con solo webcam USB le spegne con `CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=false`.
 
-## Convivenza con le fotocamere integrate (binario 5-C, non ancora scritto)
+## Convivenza con le fotocamere integrate (binario 5-C, `hal/fotocamera`)
 
-- Istanze diverse: questo binario usa `external/0`; il 5-C deve usare `libcamera/0` (o simili) e **non** `internal/0`
-  se non vuole sovrapporre l'etichetta SELinux di AOSP. cameraserver legge tutte le istanze dichiarate
-  (`CameraProviderManager.cpp`, `getDeclaredInstances`).
-- Id: le webcam partono da 100 (`CameraIdOffset`), cosi' 0..99 restano alle camere integrate.
-- Se una camera integrata dovesse comparire come nodo MJPEG, il 5-C aggiunge `<id>N</id>` all'elenco `<ignore>`; i
-  numeri dei nodi pero' non sono stabili fra un avvio e l'altro (con IPU6 i nodi sono molti), quindi la regola
-  stabile andra' pensata nel 5-C (di norma le camere integrate producono Bayer/NV12 e il filtro dei formati le scarta gia').
-- File propri: `ueventd.rc` e' installato in `/odm/etc/ueventd.rc`; se il 5-C ha bisogno di regole proprie per i
-  suoi nodi (`/dev/media*`, `/dev/v4l-subdev*`, `/dev/dma_heap`) le aggiunga a quel file o usi `import`.
+- Istanze diverse: questo binario usa `external/0`, il 5-C `libcamera/0` (non `internal/0`, per non sovrapporre l'etichetta SELinux di AOSP).
+  cameraserver legge tutte le istanze dichiarate (`CameraProviderManager.cpp`, `getDeclaredInstances`). VINTF: due frammenti, uno per provider.
+- Id: le webcam partono da 100 (`CameraIdOffset`), le fotocamere integrate di libcamera da 0.
+- Nessuna sovrapposizione, senza regole sui numeri dei nodi (che non sono stabili): libcamera e' costruita con le sole pipeline `simple` e
+  `vimc` (niente `uvcvideo`), quindi non prende mai una webcam USB; questo provider scarta da solo i nodi senza MJPEG/Z16 (IPU6: Bayer
+  grezzo; vimc: RGB/Bayer). `<ignore>` resta vuoto. `script/prove/prova-fotocamera-hal.sh` controlla che con vimc ci sia un dispositivo
+  `libcamera/N` e nessuno `external/N`; `prova-webcam.sh` controlla che senza webcam non ci siano dispositivi esterni.
+- File propri: `ueventd.rc` e' installato in `/odm/etc/ueventd.rc` e contiene anche le regole dei nodi di libcamera (`/dev/media*`,
+  `/dev/v4l-subdev*`, decisione di 5-B); il 5-C non ne ha aggiunte.
 
 ## Prova (`script/prove/prova-webcam.sh`)
 

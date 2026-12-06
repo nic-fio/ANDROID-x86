@@ -85,5 +85,5 @@ rifiuti `avc: denied` di `libcamera_cam` e dei suoi tipi, si aggiungono una per 
 `prepara-libcamera.sh` ora prepara anche la HAL Android: `meson -Dandroid=enabled` (con finti file .pc di libexif, libjpeg, libyuv e libui,
 solo per la configurazione e per controllare gli elenchi di sorgenti), le patch `0002`-`0004` (HAL su Android 17, conversione RGB -> NV12,
 `camera_hal.yaml` facoltativo), la copia di `src/android` in `prebuilt/src/android/` e del provider e dispositivo AIDL di Raspberry Vanilla
-(commit fissato) in `prebuilt/src/android/hal/`. `prebuilt/Android.bp` e' `modello.bp` + `hal/fotocamera/modello-hal.bp`;
+(copia nel progetto, `hal/fotocamera/terzi/raspberry-vanilla`, niente rete) in `prebuilt/src/android/hal/`. `prebuilt/Android.bp` e' `modello.bp` + `hal/fotocamera/modello-hal.bp`;
 `controlla-android-bp.py` controlla anche il modulo `camera.libcamera` (bersaglio meson `libcamera-hal`).

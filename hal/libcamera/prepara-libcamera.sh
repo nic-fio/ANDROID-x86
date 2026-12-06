@@ -4,7 +4,7 @@
 # e dispone tutto in prebuilt/ accanto a questo script, dove lo legge Soong (prebuilt/Android.bp).
 # Da lanciare sul server come utente nicfio, dalla copia in uso (aosp/vendor/chuwiandroid/libcamera/).
 # Binario 5-C: prepara anche la HAL Android di libcamera (src/android, con le patch 0002-0004) e il provider AIDL di Raspberry
-# Vanilla (hal/provider e hal/device, commit fissato), il cui modello Soong e' hal/fotocamera/modello-hal.bp.
+# Vanilla (copia locale in hal/fotocamera/terzi/raspberry-vanilla, niente rete), il cui modello Soong e' hal/fotocamera/modello-hal.bp.
 # Si stacca in background e ritorna subito. NON compila libcamera (lo fa Soong, dalla coda di build): usa meson
 # solo per GENERARE codice (pochi secondi) e non passa da coda-build.sh.
 set -Eeuo pipefail
@@ -25,10 +25,9 @@ LIBCAMERA_URL="https://git.libcamera.org/libcamera/libcamera.git"
 MESON_TAG="1.12.1"  # (in "versioni": MESON_LIBCAMERA_TAG)
 MESON_COMMIT="70598bb7825f0f804fb31ec2795de5e79e7692a0"
 MESON_URL="https://github.com/mesonbuild/meson.git"
-# Provider AIDL e dispositivo della HAL (binario 5-C): Raspberry Vanilla, ramo android-17.0 (Apache-2.0). Si prendono solo
-# src/android/hal/provider e src/android/hal/device; il resto di quel ramo (fork di libcamera per Raspberry Pi) non si usa.
-# Stessi valori di RASPBERRY_VANILLA_* nel file "versioni".
-RV_URL="https://github.com/raspberry-vanilla/android_external_libcamera.git"
+# Provider AIDL e dispositivo della HAL (binario 5-C): Raspberry Vanilla, ramo android-17.0 (Apache-2.0). NON si scarica: i file
+# (solo provider e device, non modificati) sono copiati nel progetto, hal/fotocamera/terzi/raspberry-vanilla (con licenza e LEGGIMI di
+# provenienza). Qui resta solo il commit d'origine, per VERSIONE.txt; stesso valore di RASPBERRY_VANILLA_COMMIT in "versioni".
 RV_COMMIT="793e81e7733acb008e1e96ca67d95f1bcc7a6bf6"
 
 # Cartelle (tutte sovrascrivibili, per le prove):
@@ -49,8 +48,8 @@ Fasi, in ordine (ognuna ripetibile; senza --fase le fa tutte):
   strumenti   meson 1.12.1 (git clone del tag da GitHub, commit controllato) in <lavoro>/strumenti; meson e' puro
               Python: niente pip, niente installazioni di sistema, niente sudo. I moduli Python che servono ai
               generatori (jinja2, markupsafe, pyyaml, ply) e ninja sono quelli gia' dentro AOSP.
-  sorgenti    clone del tag da git.libcamera.org (--depth 1), commit controllato, copia senza .git in <lavoro>/src;
-              poi il commit fissato di Raspberry Vanilla (provider e dispositivo AIDL della HAL) in <lavoro>/rv
+  sorgenti    clone del tag da git.libcamera.org (--depth 1), commit controllato, copia senza .git in <lavoro>/src
+              (il provider AIDL di Raspberry Vanilla e' una copia nel progetto, non si scarica)
   patch       copia di <lavoro>/src in <lavoro>/lavoro e applicazione di patch/*.patch (patch -p1 -F0)
   genera      meson setup "da host" (solo configurazione) con le opzioni di libcamera per Android (pipeline simple e
               vimc, IPA softisp e vimc, strumento cam, HAL Android -Dandroid=enabled, niente GPU/EGL/udev/tracing) e
@@ -169,7 +168,7 @@ NINJA=$AOSP/prebuilts/build-tools/linux-x86/bin/ninja
 CONTROLLO=$DIR/controlla-android-bp.py
 MODELLO=$DIR/modello.bp
 MODELLO_HAL=$FOTO/modello-hal.bp                              # HAL di libcamera + provider AIDL (binario 5-C)
-RV=$LIB/rv                                                    # Raspberry Vanilla (solo provider e dispositivo)
+RV=$FOTO/terzi/raspberry-vanilla                              # Raspberry Vanilla: copia nel progetto (provider e device)
 SERVIZIO_RC=$FOTO/android.hardware.camera.provider-V1-libcamera-service.rc
 
 PY_AOSP=""
@@ -210,27 +209,6 @@ scarica_tag() { # <url> <tag> <commit> <destinazione> <etichetta>
     echo "Clono $et $tag da $url (--depth 1)"
     git clone -q --depth 1 -b "$tag" "$url" "$tmp/clone"
     passo="il tag $tag di $et non e' il commit atteso $commit"
-    [ "$(git -C "$tmp/clone" rev-parse HEAD)" = "$commit" ]
-    passo="copia di $et in $dest"
-    mkdir -p "$dest"
-    rsync -a --delete --exclude=/.git "$tmp/clone/" "$dest/"
-    echo "$commit" >"$dest/.chuwi-commit"
-    rm -rf "$tmp"
-    tmp=""
-}
-
-# Come scarica_tag ma per un commit preciso (di un ramo): git init + git fetch --depth 1 <commit> (GitHub lo consente).
-scarica_commit() { # <url> <commit> <destinazione> <etichetta>
-    local url=$1 commit=$2 dest=$3 et=$4
-    passo="cartella di lavoro $LIB non scrivibile"
-    mkdir -p "$LIB"
-    tmp=$(mktemp -d "$LIB/commit.XXXXXX")
-    passo="scarico di $et $commit da $url (rete?)"
-    echo "Scarico $et al commit $commit da $url (--depth 1)"
-    git -C "$tmp" init -q clone
-    git -C "$tmp/clone" fetch -q --depth 1 "$url" "$commit"
-    git -C "$tmp/clone" checkout -q FETCH_HEAD
-    passo="il commit scaricato di $et non e' quello atteso $commit"
     [ "$(git -C "$tmp/clone" rev-parse HEAD)" = "$commit" ]
     passo="copia di $et in $dest"
     mkdir -p "$dest"
@@ -285,14 +263,9 @@ fase_sorgenti() {
     else
         scarica_tag "$LIBCAMERA_URL" "$LIBCAMERA_TAG" "$LIBCAMERA_COMMIT" "$SRC" libcamera
     fi
-    echo "== sorgenti: provider e dispositivo AIDL (Raspberry Vanilla)"
-    if [ -f "$RV/.chuwi-commit" ] && [ "$(cat "$RV/.chuwi-commit")" = "$RV_COMMIT" ]; then
-        echo "$RV e' gia' il commit $RV_COMMIT: lo riuso (per ripartire da zero: toglierlo a mano)"
-    else
-        scarica_commit "$RV_URL" "$RV_COMMIT" "$RV" "Raspberry Vanilla"
-    fi
-    passo="mancano src/android/hal/provider e device in $RV (il commit non e' quello previsto?)"
-    [ -f "$RV/src/android/hal/provider/LibcameraProvider.cpp" ] && [ -f "$RV/src/android/hal/device/LibcameraDeviceSession.cpp" ]
+    echo "== sorgenti: provider e dispositivo AIDL (copia di Raspberry Vanilla in $RV)"
+    passo="mancano provider e device in $RV (copia di terzi nel progetto)"
+    [ -f "$RV/provider/LibcameraProvider.cpp" ] && [ -f "$RV/device/LibcameraDeviceSession.cpp" ]
 }
 
 fase_patch() {
@@ -385,7 +358,7 @@ fase_installa() {
     rsync -a --delete --exclude=/cros/ --exclude=/data/ --exclude=/metadata/ --exclude='cros_*' --exclude='encoder_jea*' \
         --exclude=libhardware_stub.c "$LAV/src/android/" "$DEST/src/android/"
     mkdir -p "$DEST/src/android/hal"
-    rsync -a --delete --include='*/' --include='*.cpp' --include='*.h' --exclude='*' "$RV/src/android/hal/" "$DEST/src/android/hal/"
+    rsync -a --delete --include='*/' --include='*.cpp' --include='*.h' --exclude='*' "$RV/" "$DEST/src/android/hal/"
     rsync -a --delete "$LAV/LICENSES/" "$DEST/LICENSES/"
     cp "$LAV/COPYING.rst" "$DEST/COPYING.rst"
     passo="copia dei file generati in $DEST/generato"
@@ -403,7 +376,7 @@ fase_installa() {
         echo "libcamera $LIBCAMERA_TAG ($LIBCAMERA_COMMIT)"
         echo "generato con meson $MESON_TAG ($MESON_COMMIT), $(date +%F)"
         echo "patch: $(cd "$DIR/patch" && ls -1 ./*.patch 2>/dev/null | tr '\n' ' ')"
-        echo "provider e dispositivo AIDL: Raspberry Vanilla ($RV_URL) commit $RV_COMMIT"
+        echo "provider e dispositivo AIDL: copia di Raspberry Vanilla, commit $RV_COMMIT (hal/fotocamera/terzi/raspberry-vanilla)"
     } >"$DEST/VERSIONE.txt"
     # Cartelle che non fanno parte dell'elenco previsto (da versioni precedenti): via.
     local d

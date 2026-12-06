@@ -8,7 +8,7 @@
 //  - camera.libcamera: la HAL "legacy" di libcamera (src/android, con le patch 0002-0004), un modulo camera3 di libhardware
 //    (hw_get_module("camera") lo trova come /vendor/lib64/hw/camera.libcamera.so con ro.hardware.camera=libcamera);
 //  - camera.device-libcamera-impl e android.hardware.camera.provider-V1-libcamera-impl: il provider AIDL (android.hardware.
-//    camera.provider V1) e il dispositivo AIDL che traducono la HAL legacy per cameraserver. Sorgenti di Raspberry Vanilla
+//    camera.provider V1) e il dispositivo AIDL che traducono la HAL legacy per cameraserver. Sorgenti di Raspberry Vanilla (copia in terzi/raspberry-vanilla)
 //    (android_external_libcamera, ramo android-17.0, Apache-2.0), che a sua volta li ha ricavati dal provider HIDL 2.4 "legacy"
 //    di AOSP; non li abbiamo modificati;
 //  - android.hardware.camera.provider-V1-libcamera-service: il servizio (istanza libcamera/0).

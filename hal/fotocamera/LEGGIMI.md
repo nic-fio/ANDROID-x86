@@ -1,11 +1,11 @@
 # hal/fotocamera/ - binario 5-C (fase 5.3): HAL fotocamera
 
 Collega libcamera (hal/libcamera, binario 5-B) al servizio fotocamera di Android (cameraserver), con la HAL di libcamera
-(`src/android`) e il provider AIDL di Raspberry Vanilla. Posizione (anteriore/posteriore) e rotazione si leggono dal firmware
+(`src/android`) e il provider AIDL di Raspberry Vanilla (copiato nel progetto, in `terzi/`). Posizione (anteriore/posteriore) e rotazione si leggono dal firmware
 tramite libcamera, senza valori fissi per il Chuwi. Niente componenti proprietari, niente Google.
 La cartella viene copiata sul server in `aosp/vendor/chuwiandroid/fotocamera/` da `script/sincronizza.sh`; il prodotto raccoglie da
 solo `frammento-prodotto.mk` e `sepolicy/`. I sorgenti della HAL e del provider NON stanno qui: `hal/libcamera/prepara-libcamera.sh`
-li mette in `hal/libcamera/prebuilt/` (non in git) e vi accoda `modello-hal.bp` di questa cartella.
+li mette in `hal/libcamera/prebuilt/` (non in git; il provider e il dispositivo AIDL li copia da `terzi/raspberry-vanilla/`) e vi accoda `modello-hal.bp` di questa cartella.
 
 ## Architettura (verificata sui sorgenti di AOSP android17-release)
 
@@ -25,8 +25,9 @@ Perche' cosi' (alternative scartate):
 - Il provider AIDL che avvolge la HAL legacy di libcamera esiste gia': Raspberry Vanilla (`android_external_libcamera`, ramo android-17.0),
   3500 righe Apache-2.0 derivate dal provider HIDL "legacy" di AOSP (`hardware/interfaces/camera/provider/2.4/default`). Verificato:
   implementa tutti i metodi di `ICameraProvider`, `ICameraDevice` e `ICameraDeviceSession` della versione 1 di AOSP. Scriverne uno
-  nostro direttamente sulle API di libcamera sarebbe molto piu' lavoro e piu' lontano da AOSP. Si prende il commit fissato in
-  `versioni` (RASPBERRY_VANILLA_*), non il ramo.
+  nostro direttamente sulle API di libcamera sarebbe molto piu' lavoro e piu' lontano da AOSP. I file (commit 793e81e7733a) sono
+  COPIATI nel progetto, in `terzi/raspberry-vanilla/` (con licenza Apache-2.0 e LEGGIMI di provenienza, decisione dell'utente
+  2026-12-06): non si scarica nulla da Raspberry Vanilla. Origine anche in `versioni` (RASPBERRY_VANILLA_*).
 - Niente APEX (Raspberry Vanilla ne ha uno vendor): tutto in /vendor come il provider delle webcam (5-D) e libcamera (5-B), senza
   chiavi di firma. IPA e dati sono gia' in /vendor (config.h di 5-B).
 - La HAL usa le intestazioni e `libcamera_metadata` di AOSP (non la copia di libcamera), `libui` per allocare i buffer (gralloc).
@@ -43,6 +44,7 @@ Perche' cosi' (alternative scartate):
 | `android.hardware.camera.provider-V1-libcamera-service.rc` | servizio `vendor.camera.provider-libcamera`: utente `cameraserver`, gruppo `camera`, classe `hal`, `LIBCAMERA_LOG_FILE=syslog` |
 | `camera_hal.yaml` | `/vendor/etc/libcamera/camera_hal.yaml` (vedi sotto) |
 | `frammento-prodotto.mk` | pacchetti, `ro.hardware.camera=libcamera`, funzioni (interruttore) |
+| `terzi/raspberry-vanilla/` | provider e dispositivo AIDL di Raspberry Vanilla, copia non modificata (Apache-2.0, LICENSE e LEGGIMI di provenienza) |
 | `sepolicy/` | dominio `hal_camera_libcamera`, etichette, `service_contexts` |
 | `../libcamera/patch/0002..0004` | patch alla HAL di libcamera (vedi sotto) |
 | `../../script/prove/prova-fotocamera-hal.sh` | la prova in QEMU, `FOTOCAMERA HAL: SI/NO` |
@@ -106,20 +108,18 @@ alla volta.
 ## Come si arriva alla prova (comandi)
 
 1. `script/sincronizza.sh` (progetto -> aosp/vendor/chuwiandroid/{libcamera,fotocamera}/).
-2. `aosp/vendor/chuwiandroid/libcamera/prepara-libcamera.sh` (in background, ultima riga `LIBCAMERA SORGENTI: SI`; scarica anche il commit di
-   Raspberry Vanilla; controlla che gli elenchi di sorgenti coincidano con meson `-Dandroid=enabled` e che ogni sorgente trovi le sue intestazioni).
+2. `aosp/vendor/chuwiandroid/libcamera/prepara-libcamera.sh` (in background, ultima riga `LIBCAMERA SORGENTI: SI`; copia il provider da `terzi/`; controlla che gli elenchi di sorgenti coincidano con meson `-Dandroid=enabled` e che ogni sorgente trovi le sue intestazioni).
 3. Solo i moduli, per vedere gli errori presto, dalla coda:
    `script/coda-build.sh fotocamera-moduli -- bash -c 'vendor/chuwiandroid/patch-aosp/applica-patch.sh && source build/envsetup.sh && lunch chuwiandroid_x86_64-aosp_current-userdebug && m -j8 camera.libcamera camera.device-libcamera-impl android.hardware.camera.provider-V1-libcamera-impl android.hardware.camera.provider-V1-libcamera-service'`
 4. L'immagine: `script/compila.sh chuwiandroid_x86_64-aosp_current-userdebug $(nproc)` (dalla coda). Kernel con vimc come per 5-B.
 5. `script/prove/prova-fotocamera-hal.sh [--modulo-vimc <vimc.ko>]` -> `FOTOCAMERA HAL: SI/NO` (in background, `--stato`, `--help`). Serve il client
    `chuwi-webcam-prova` di 5-D (build userdebug).
 
-## Funzioni dichiarate (decisione da confermare)
+## Funzioni dichiarate
 
-`android.hardware.camera` (posteriore), `.any` e `.front` NON sono dichiarate di serie (come ha deciso 5-D per le webcam: le funzioni sono
-statiche, la distribuzione e' generica e `prova-webcam.sh` controlla che senza webcam non ci sia `camera.any`). Le fotocamere funzionano
-lo stesso (camera2, getUserMedia), ma le app che dichiarano `uses-feature camera.front` obbligatoria non si installano. Per il tablet:
-`CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=true` (installa i file standard di AOSP).
+`android.hardware.camera` (posteriore), `.any` e `.front` sono DICHIARATE di serie (decisione dell'utente, 2026-12-06): i file standard di
+AOSP, installati se `CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=true` (predefinito). Per un prodotto senza fotocamere integrate (solo webcam USB)
+`=false`. `prova-webcam.sh` (5-D) non esige piu' l'assenza di `camera.any`: controlla zero dispositivi esterni senza webcam.
 
 ## Limiti e rischi (da sapere prima della prima compilazione)
 
