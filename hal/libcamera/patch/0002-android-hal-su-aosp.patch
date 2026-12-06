@@ -1,0 +1,310 @@
+CHUWI-ANDROID, hal/libcamera (binario 5-C): HAL di libcamera (src/android) su Android 17.
+Adattamenti presi da Raspberry Vanilla (raspberry-vanilla/android_external_libcamera, ramo android-17.0, LGPL-2.1+ come libcamera):
+ - buffer allocati con GraphicBufferAllocator di libui (gralloc di Android) invece del vecchio modulo libhardware;
+ - modulo camera dichiarato 2.5 (get_physical_camera_info, is_stream_combination_supported, notify_device_state_change);
+ - camere senza FrameDurationLimits (vimc) non scartate; ScalerCrop e FaceDetectMode solo se la camera li ha;
+ - gralloc da' un fd per piano: si usa il primo; almeno un buffer per flusso.
+Non sono prese le parti di Raspberry Vanilla per HAVE_LIBJPEG e per la prova di compilazione senza libui (qui libjpeg e libui ci sono sempre).
+
+diff -ruN v0/src/android/camera3_hal.cpp v1/src/android/camera3_hal.cpp
+--- v0/src/android/camera3_hal.cpp
++++ v1/src/android/camera3_hal.cpp
+@@ -65,6 +65,29 @@
+ 	return 0;
+ }
+ 
++/*
++ * CHUWI-ANDROID: il provider AIDL (Raspberry Vanilla, hal/provider) vuole un modulo
++ * CAMERA_MODULE_API_VERSION_2_5: le tre funzioni seguenti sono quelle della versione 2.5,
++ * senza camere fisiche logiche ne' combinazioni di flussi dichiarate in anticipo
++ * (la verifica vera la fa configure_streams()).
++ */
++static int hal_get_physical_camera_info([[maybe_unused]] int physical_camera_id,
++					[[maybe_unused]] camera_metadata_t **static_metadata)
++{
++	return 0;
++}
++
++static int hal_is_stream_combination_supported([[maybe_unused]] int camera_id,
++					       [[maybe_unused]] const camera_stream_combination_t *streams)
++{
++	return 0;
++}
++
++static void hal_notify_device_state_change([[maybe_unused]] uint64_t deviceState)
++{
++	return;
++}
++
+ /*------------------------------------------------------------------------------
+  * Android Camera Device
+  */
+@@ -95,7 +118,7 @@
+ camera_module_t HAL_MODULE_INFO_SYM = {
+ 	.common = {
+ 		.tag = HARDWARE_MODULE_TAG,
+-		.module_api_version = CAMERA_MODULE_API_VERSION_2_4,
++		.module_api_version = CAMERA_MODULE_API_VERSION_2_5,
+ 		.hal_api_version = HARDWARE_HAL_API_VERSION,
+ 		.id = CAMERA_HARDWARE_MODULE_ID,
+ 		.name = "libcamera camera HALv3 module",
+@@ -112,5 +135,8 @@
+ 	.open_legacy = hal_open_legacy,
+ 	.set_torch_mode = hal_set_torch_mode,
+ 	.init = hal_init,
++	.get_physical_camera_info = hal_get_physical_camera_info,
++	.is_stream_combination_supported = hal_is_stream_combination_supported,
++	.notify_device_state_change = hal_notify_device_state_change,
+ 	.reserved = {},
+ };
+diff -ruN v0/src/android/camera_capabilities.cpp v1/src/android/camera_capabilities.cpp
+--- v0/src/android/camera_capabilities.cpp
++++ v1/src/android/camera_capabilities.cpp
+@@ -658,18 +658,25 @@
+ 			if (ret)
+ 				return ret;
+ 
++			/*
++			 * CHUWI-ANDROID (da Raspberry Vanilla): le camere che non
++			 * dichiarano FrameDurationLimits (vimc, ...) non sono piu'
++			 * scartate, ma usano 30 fps minimo e 1 fps massimo.
++			 */
++			int64_t minFrameDuration = 1e9 / 30.0;
++			int64_t maxFrameDuration = 1e9 / 1.0;
++
+ 			const ControlInfoMap &controls = camera_->controls();
+ 			const auto frameDurations = controls.find(
+ 				&controls::FrameDurationLimits);
+ 			if (frameDurations == controls.end()) {
+-				LOG(HAL, Error)
++				LOG(HAL, Warning)
+ 					<< "Camera does not report frame durations";
+-				return -EINVAL;
++			} else {
++				minFrameDuration = frameDurations->second.min().get<int64_t>() * 1000;
++				maxFrameDuration = frameDurations->second.max().get<int64_t>() * 1000;
+ 			}
+ 
+-			int64_t minFrameDuration = frameDurations->second.min().get<int64_t>() * 1000;
+-			int64_t maxFrameDuration = frameDurations->second.max().get<int64_t>() * 1000;
+-
+ 			/*
+ 			 * Cap min frame duration to 30 FPS with 1% tolerance.
+ 			 *
+diff -ruN v0/src/android/camera_device.cpp v1/src/android/camera_device.cpp
+--- v0/src/android/camera_device.cpp
++++ v1/src/android/camera_device.cpp
+@@ -807,16 +807,24 @@
+ 	ControlList &controls = descriptor->request_->controls();
+ 	camera_metadata_ro_entry_t entry;
+ 	if (settings.getEntry(ANDROID_SCALER_CROP_REGION, &entry)) {
+-		const int32_t *data = entry.data.i32;
+-		Rectangle cropRegion{ data[0], data[1],
+-				      static_cast<unsigned int>(data[2]),
+-				      static_cast<unsigned int>(data[3]) };
+-		controls.set(controls::ScalerCrop, cropRegion);
++		/* Only set the control if the camera supports it */
++		auto iter = camera_->controls().find(controls::ScalerCrop.id());
++		if (iter != camera_->controls().end()) {
++			const int32_t *data = entry.data.i32;
++			Rectangle cropRegion{ data[0], data[1],
++					      static_cast<unsigned int>(data[2]),
++					      static_cast<unsigned int>(data[3]) };
++			controls.set(controls::ScalerCrop, cropRegion);
++		}
+ 	}
+ 
+ 	if (settings.getEntry(ANDROID_STATISTICS_FACE_DETECT_MODE, &entry)) {
+-		const uint8_t *data = entry.data.u8;
+-		controls.set(controls::draft::FaceDetectMode, data[0]);
++		/* Only set the control if the camera supports it */
++		auto iter = camera_->controls().find(controls::draft::FaceDetectMode.id());
++		if (iter != camera_->controls().end()) {
++			const uint8_t *data = entry.data.u8;
++			controls.set(controls::draft::FaceDetectMode, data[0]);
++		}
+ 	}
+ 
+ 	if (settings.getEntry(ANDROID_SENSOR_TEST_PATTERN_MODE, &entry)) {
+diff -ruN v0/src/android/camera_stream.cpp v1/src/android/camera_stream.cpp
+--- v0/src/android/camera_stream.cpp
++++ v1/src/android/camera_stream.cpp
+@@ -132,6 +132,9 @@
+ 	mutex_ = std::make_unique<Mutex>();
+ 
+ 	camera3Stream_->max_buffers = configuration().bufferCount;
++	/* CHUWI-ANDROID: Android vuole almeno un buffer (da Raspberry Vanilla). */
++	if (camera3Stream_->max_buffers == 0)
++		camera3Stream_->max_buffers = 1;
+ 
+ 	return 0;
+ }
+diff -ruN v0/src/android/mm/generic_camera_buffer.cpp v1/src/android/mm/generic_camera_buffer.cpp
+--- v0/src/android/mm/generic_camera_buffer.cpp
++++ v1/src/android/mm/generic_camera_buffer.cpp
+@@ -71,22 +71,10 @@
+ 	}
+ 
+ 	/*
+-	 * As Android doesn't offer an API to query buffer layouts, assume for
+-	 * now that the buffer is backed by a single dmabuf, with planes being
+-	 * stored contiguously.
++	 * CHUWI-ANDROID (da Raspberry Vanilla): gralloc di Android da' un fd per
++	 * piano (anche duplicati dello stesso dmabuf): si usa il primo.
+ 	 */
+-	for (int i = 0; i < camera3Buffer->numFds; i++) {
+-		if (camera3Buffer->data[i] == -1 || camera3Buffer->data[i] == fd_)
+-			continue;
+-
+-		if (fd_ != -1) {
+-			error_ = -EINVAL;
+-			LOG(HAL, Error) << "Discontiguous planes are not supported";
+-			return;
+-		}
+-
+-		fd_ = camera3Buffer->data[i];
+-	}
++	fd_ = camera3Buffer->data[0];
+ 
+ 	if (fd_ == -1) {
+ 		error_ = -EINVAL;
+diff -ruN v0/src/android/mm/generic_frame_buffer_allocator.cpp v1/src/android/mm/generic_frame_buffer_allocator.cpp
+--- v0/src/android/mm/generic_frame_buffer_allocator.cpp
++++ v1/src/android/mm/generic_frame_buffer_allocator.cpp
+@@ -16,8 +16,11 @@
+ #include "libcamera/internal/framebuffer.h"
+ 
+ #include <hardware/camera3.h>
+-#include <hardware/gralloc.h>
+-#include <hardware/hardware.h>
++#pragma GCC diagnostic push
++#pragma GCC diagnostic ignored "-Wextra-semi"
++#include <ui/GraphicBufferAllocator.h>
++#pragma GCC diagnostic pop
++#include <utils/Errors.h>
+ 
+ #include "../camera_device.h"
+ #include "../frame_buffer_allocator.h"
+@@ -33,35 +36,28 @@
+ 	LIBCAMERA_DECLARE_PUBLIC(FrameBuffer)
+ 
+ public:
+-	GenericFrameBufferData(struct alloc_device_t *allocDevice,
++	GenericFrameBufferData(android::GraphicBufferAllocator &allocDevice,
+ 			       buffer_handle_t handle,
+ 			       std::span<const FrameBuffer::Plane> planes)
+ 		: FrameBuffer::Private(planes), allocDevice_(allocDevice),
+ 		  handle_(handle)
+ 	{
+-		ASSERT(allocDevice_);
+ 		ASSERT(handle_);
+ 	}
+ 
+ 	~GenericFrameBufferData() override
+ 	{
+ 		/*
+-		 * allocDevice_ is used to destroy handle_. allocDevice_ is
+-		 * owned by PlatformFrameBufferAllocator::Private.
+-		 * GenericFrameBufferData must be destroyed before it is
+-		 * destroyed.
+-		 *
+-		 * \todo Consider managing alloc_device_t with std::shared_ptr
+-		 * if this is difficult to maintain.
+-		 *
+ 		 * \todo Thread safety against alloc_device_t is not documented.
+ 		 * Is it no problem to call alloc/free in parallel?
+ 		 */
+-		allocDevice_->free(allocDevice_, handle_);
++		android::status_t status = allocDevice_.free(handle_);
++		if (status != android::NO_ERROR)
++			LOG(HAL, Error) << "Error freeing framebuffer: " << status;
+ 	}
+ 
+ private:
+-	struct alloc_device_t *allocDevice_;
++	android::GraphicBufferAllocator &allocDevice_;
+ 	const buffer_handle_t handle_;
+ };
+ } /* namespace */
+@@ -73,50 +69,33 @@
+ public:
+ 	Private(CameraDevice *const cameraDevice)
+ 		: cameraDevice_(cameraDevice),
+-		  hardwareModule_(nullptr),
+-		  allocDevice_(nullptr)
++		  allocDevice_(android::GraphicBufferAllocator::get())
+ 	{
+-		hw_get_module(GRALLOC_HARDWARE_MODULE_ID, &hardwareModule_);
+-		ASSERT(hardwareModule_);
+ 	}
+ 
+-	~Private() override;
++	~Private() = default;
+ 
+ 	std::unique_ptr<HALFrameBuffer>
+ 	allocate(int halPixelFormat, const libcamera::Size &size, uint32_t usage);
+ 
+ private:
+ 	const CameraDevice *const cameraDevice_;
+-	const struct hw_module_t *hardwareModule_;
+-	struct alloc_device_t *allocDevice_;
++	android::GraphicBufferAllocator &allocDevice_;
+ };
+ 
+-PlatformFrameBufferAllocator::Private::~Private()
+-{
+-	if (allocDevice_)
+-		gralloc_close(allocDevice_);
+-	dlclose(hardwareModule_->dso);
+-}
+-
+ std::unique_ptr<HALFrameBuffer>
+ PlatformFrameBufferAllocator::Private::allocate(int halPixelFormat,
+ 						const libcamera::Size &size,
+ 						uint32_t usage)
+ {
+-	if (!allocDevice_) {
+-		int ret = gralloc_open(hardwareModule_, &allocDevice_);
+-		if (ret) {
+-			LOG(HAL, Fatal) << "gralloc_open() failed: " << ret;
+-			return nullptr;
+-		}
+-	}
+-
+-	int stride = 0;
++	uint32_t stride = 0;
+ 	buffer_handle_t handle = nullptr;
+-	int ret = allocDevice_->alloc(allocDevice_, size.width, size.height,
+-				      halPixelFormat, usage, &handle, &stride);
+-	if (ret) {
+-		LOG(HAL, Error) << "failed buffer allocation: " << ret;
++
++	android::status_t status = allocDevice_.allocate(size.width, size.height, halPixelFormat,
++							 1 /*layerCount*/, usage, &handle, &stride,
++							 "libcameraHAL");
++	if (status != android::NO_ERROR) {
++		LOG(HAL, Error) << "failed buffer allocation: " << status;
+ 		return nullptr;
+ 	}
+ 	if (!handle) {
+diff -ruN v0/src/android/mm/meson.build v1/src/android/mm/meson.build
+--- v0/src/android/mm/meson.build
++++ v1/src/android/mm/meson.build
+@@ -4,14 +4,10 @@
+ if platform == 'generic'
+     android_hal_sources += files(['generic_camera_buffer.cpp',
+                                   'generic_frame_buffer_allocator.cpp'])
+-    android_deps += [libdl]
+ 
+-    libhardware = dependency('libhardware', required : false)
+-    if libhardware.found()
+-        android_deps += [libhardware]
+-    else
+-        android_hal_sources += files(['libhardware_stub.c'])
+-    endif
++    # CHUWI-ANDROID: i buffer si allocano con GraphicBufferAllocator di libui
++    # (gralloc di Android), non piu' con il vecchio modulo libhardware.
++    android_deps += [dependency('libui')]
+ elif platform == 'cros'
+     android_hal_sources += files(['cros_camera_buffer.cpp',
+                                   'cros_frame_buffer_allocator.cpp'])

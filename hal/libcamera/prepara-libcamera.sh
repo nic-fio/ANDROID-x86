@@ -3,12 +3,14 @@
 # patch nostre, genera i file che libcamera produce con meson (intestazioni dei controlli, formati, proxy IPA ...)
 # e dispone tutto in prebuilt/ accanto a questo script, dove lo legge Soong (prebuilt/Android.bp).
 # Da lanciare sul server come utente nicfio, dalla copia in uso (aosp/vendor/chuwiandroid/libcamera/).
+# Binario 5-C: prepara anche la HAL Android di libcamera (src/android, con le patch 0002-0004) e il provider AIDL di Raspberry
+# Vanilla (copia locale in hal/fotocamera/terzi/raspberry-vanilla, niente rete), il cui modello Soong e' hal/fotocamera/modello-hal.bp.
 # Si stacca in background e ritorna subito. NON compila libcamera (lo fa Soong, dalla coda di build): usa meson
 # solo per GENERARE codice (pochi secondi) e non passa da coda-build.sh.
 set -Eeuo pipefail
 
 LAVORO_PROGETTO=/media/CHUWI-ANDROID
-LOG=$LAVORO_PROGETTO/log
+LOG=${CHUWI_LIBCAMERA_LOG:-$LAVORO_PROGETTO/log}              # registri e stato (sovrascrivibile, per le prove)
 NOME=prepara-libcamera
 STATO=$LOG/$NOME.stato
 LUCCHETTO=$LOG/$NOME.lock
@@ -23,11 +25,16 @@ LIBCAMERA_URL="https://git.libcamera.org/libcamera/libcamera.git"
 MESON_TAG="1.12.1"  # (in "versioni": MESON_LIBCAMERA_TAG)
 MESON_COMMIT="70598bb7825f0f804fb31ec2795de5e79e7692a0"
 MESON_URL="https://github.com/mesonbuild/meson.git"
+# Provider AIDL e dispositivo della HAL (binario 5-C): Raspberry Vanilla, ramo android-17.0 (Apache-2.0). NON si scarica: i file
+# (solo provider e device, non modificati) sono copiati nel progetto, hal/fotocamera/terzi/raspberry-vanilla (con licenza e LEGGIMI di
+# provenienza). Qui resta solo il commit d'origine, per VERSIONE.txt; stesso valore di RASPBERRY_VANILLA_COMMIT in "versioni".
+RV_COMMIT="793e81e7733acb008e1e96ca67d95f1bcc7a6bf6"
 
 # Cartelle (tutte sovrascrivibili, per le prove):
 LIB=${CHUWI_LIBCAMERA_LAVORO:-$LAVORO_PROGETTO/libcamera}   # sorgenti, strumenti e build "da host" (meson)
 AOSP=${CHUWI_AOSP:-$LAVORO_PROGETTO/aosp}                    # solo lettura: ninja, moduli python e libyaml di AOSP
 DEST=$DIR/prebuilt                                           # prodotto: Android.bp e sorgenti per Soong (non in git)
+FOTO=$DIR/../fotocamera                                      # componente 5-C: modello-hal.bp e file del servizio
 FASI="strumenti sorgenti patch genera controlla installa"
 
 usage() {
@@ -42,17 +49,21 @@ Fasi, in ordine (ognuna ripetibile; senza --fase le fa tutte):
               Python: niente pip, niente installazioni di sistema, niente sudo. I moduli Python che servono ai
               generatori (jinja2, markupsafe, pyyaml, ply) e ninja sono quelli gia' dentro AOSP.
   sorgenti    clone del tag da git.libcamera.org (--depth 1), commit controllato, copia senza .git in <lavoro>/src
+              (il provider AIDL di Raspberry Vanilla e' una copia nel progetto, non si scarica)
   patch       copia di <lavoro>/src in <lavoro>/lavoro e applicazione di patch/*.patch (patch -p1 -F0)
   genera      meson setup "da host" (solo configurazione) con le opzioni di libcamera per Android (pipeline simple e
-              vimc, IPA softisp e vimc, strumento cam, niente GPU/EGL/udev/tracing/HAL Android) e ninja dei soli
-              file generati (intestazioni dei controlli e dei formati, proxy e serializzatori IPA, versione):
-              pochi secondi, nessuna compilazione di C++
-  controlla   controlla-android-bp.py: le liste di sorgenti di modello.bp coincidono con i bersagli di meson
-              e ogni sorgente trova le sue intestazioni (preprocessore del compilatore dell'host)
+              vimc, IPA softisp e vimc, strumento cam, HAL Android -Dandroid=enabled, niente GPU/EGL/udev/tracing) e
+              ninja dei soli file generati (intestazioni dei controlli e dei formati, proxy e serializzatori IPA,
+              versione): pochi secondi, nessuna compilazione di C++
+  controlla   controlla-android-bp.py: le liste di sorgenti di modello.bp e di ../fotocamera/modello-hal.bp coincidono
+              con i bersagli di meson (la HAL e' il bersaglio libcamera-hal) e ogni sorgente trova le sue intestazioni
+              (preprocessore del compilatore dell'host)
   installa    dispone in <destinazione> (predefinita: prebuilt/ accanto a questo script): include/, src/libcamera,
-              src/ipa, src/apps, generato/, libyaml/ (copia di external/libyaml di AOSP, che da fuori
-              non e' visibile), LICENSES/, Android.bp (= modello.bp), config/libcamera_config.h,
-              libcamera-cam.rc, VERSIONE.txt. La cartella e' uno specchio: cio' che non serve piu' sparisce.
+              src/ipa, src/apps, src/android (HAL con le patch, provider e dispositivo AIDL in src/android/hal),
+              generato/, libyaml/ (copia di external/libyaml di AOSP, che da fuori non e' visibile), LICENSES/,
+              Android.bp (= modello.bp + ../fotocamera/modello-hal.bp), config/libcamera_config.h, libcamera-cam.rc,
+              android.hardware.camera.provider-V1-libcamera-service.rc, VERSIONE.txt. La cartella e' uno specchio:
+              cio' che non serve piu' sparisce.
 La rete serve solo la prima volta (meson e libcamera); poi tutto sta in <lavoro>.
 
   --fase NOME          esegue solo una fase (strumenti sorgenti patch genera controlla installa)
@@ -62,7 +73,7 @@ La rete serve solo la prima volta (meson e libcamera); poi tutto sta in <lavoro>
   --stato              stampa lo stato attuale e le ultime righe del registro
   -h, --help           mostra questo aiuto
 Variabili: CHUWI_LIBCAMERA_LAVORO (come --lavoro), CHUWI_AOSP (albero AOSP, sola lettura, predefinito
-/media/CHUWI-ANDROID/aosp).
+/media/CHUWI-ANDROID/aosp), CHUWI_LIBCAMERA_LOG (cartella di registro e stato, predefinita /media/CHUWI-ANDROID/log).
 
 Registro: /media/CHUWI-ANDROID/log/prepara-libcamera-<AAAA-MM-GG-HHMMSS>.log
 Stato (una riga): /media/CHUWI-ANDROID/log/prepara-libcamera.stato   IN CORSO | FINITO OK | FALLITO: <motivo>
@@ -156,6 +167,9 @@ PC=$STRUM/pc                      # finti file pkg-config: servono solo a meson 
 NINJA=$AOSP/prebuilts/build-tools/linux-x86/bin/ninja
 CONTROLLO=$DIR/controlla-android-bp.py
 MODELLO=$DIR/modello.bp
+MODELLO_HAL=$FOTO/modello-hal.bp                              # HAL di libcamera + provider AIDL (binario 5-C)
+RV=$FOTO/terzi/raspberry-vanilla                              # Raspberry Vanilla: copia nel progetto (provider e device)
+SERVIZIO_RC=$FOTO/android.hardware.camera.provider-V1-libcamera-service.rc
 
 PY_AOSP=""
 for d in external/python/jinja/src external/python/markupsafe/src external/python/pyyaml/lib external/ply/ply; do
@@ -180,6 +194,8 @@ controlla_prerequisiti() {
     done
     passo="manca $MODELLO o $CONTROLLO accanto allo script"
     [ -f "$MODELLO" ] && [ -f "$CONTROLLO" ]
+    passo="manca $MODELLO_HAL o $SERVIZIO_RC (cartella hal/fotocamera accanto a questa)"
+    [ -f "$MODELLO_HAL" ] && [ -f "$SERVIZIO_RC" ]
     mkdir -p "$LIB"
 }
 
@@ -228,6 +244,16 @@ fase_strumenti() {
         "$AOSP" >"$PC/yaml-0.1.pc"
     printf 'Name: libevent_pthreads\nDescription: libevent di AOSP (solo per la configurazione di meson)\nVersion: 2.1.12\nCflags: -I%s/external/libevent/include\n' \
         "$AOSP" >"$PC/libevent_pthreads.pc"
+    # HAL Android (-Dandroid=enabled, binario 5-C): meson cerca libexif, libjpeg, libyuv e libui; anche qui solo per la
+    # configurazione (la HAL la compila Soong con le librerie di AOSP), quindi finti file .pc con le intestazioni di AOSP.
+    printf 'Name: libexif\nDescription: libexif di AOSP (solo per la configurazione di meson)\nVersion: 0.6.24\nCflags: -I%s/external/libexif\n' \
+        "$AOSP" >"$PC/libexif.pc"
+    printf 'Name: libjpeg\nDescription: libjpeg-turbo di AOSP (solo per la configurazione di meson)\nVersion: 3.0.0\nCflags: -I%s/external/libjpeg-turbo\n' \
+        "$AOSP" >"$PC/libjpeg.pc"
+    printf 'Name: libyuv\nDescription: libyuv di AOSP (solo per la configurazione di meson)\nVersion: 1900\nCflags: -I%s/external/libyuv/include\n' \
+        "$AOSP" >"$PC/libyuv.pc"
+    printf 'Name: libui\nDescription: libui di AOSP (solo per la configurazione di meson)\nVersion: 1.0\nCflags: -I%s/frameworks/native/libs/ui/include\n' \
+        "$AOSP" >"$PC/libui.pc"
 }
 
 fase_sorgenti() {
@@ -237,6 +263,9 @@ fase_sorgenti() {
     else
         scarica_tag "$LIBCAMERA_URL" "$LIBCAMERA_TAG" "$LIBCAMERA_COMMIT" "$SRC" libcamera
     fi
+    echo "== sorgenti: provider e dispositivo AIDL (copia di Raspberry Vanilla in $RV)"
+    passo="mancano provider e device in $RV (copia di terzi nel progetto)"
+    [ -f "$RV/provider/LibcameraProvider.cpp" ] && [ -f "$RV/device/LibcameraDeviceSession.cpp" ]
 }
 
 fase_patch() {
@@ -276,7 +305,7 @@ fase_genera() {
     passo="meson setup fallito (vedere il registro)"
     python3 "$MESON" setup "${ric[@]}" "$BUILD" "$LAV" \
         -Dpipelines=simple,vimc -Dipas=softisp,vimc -Dcam=enabled \
-        -Dsoftisp-gpu=disabled -Dudev=disabled -Dtracing=disabled -Dandroid=disabled \
+        -Dsoftisp-gpu=disabled -Dudev=disabled -Dtracing=disabled -Dandroid=enabled -Dandroid_platform=generic \
         -Dgstreamer=disabled -Dqcam=disabled -Dlc-compliance=disabled -Dpycamera=disabled -Dv4l2=disabled \
         -Ddocumentation=disabled -Dtest=false -Dlibdw=disabled -Dlibunwind=disabled \
         -Dcam-output-kms=disabled -Dcam-output-sdl2=disabled -Dcam-jpeg=disabled -Dapps-output-dng=disabled
@@ -304,8 +333,8 @@ fase_controlla() {
     passo="manca $LIB/introspect.json (fase genera)"
     [ -f "$LIB/introspect.json" ]
     passo="controlla-android-bp.py: modello.bp non coincide con meson (vedere il registro)"
-    python3 -I "$CONTROLLO" --bp "$MODELLO" --introspect "$LIB/introspect.json" --sorgenti "$LAV" --build "$BUILD" \
-        --lavoro "$LIB" --aosp "$AOSP"
+    python3 -I "$CONTROLLO" --bp "$MODELLO" --bp "$MODELLO_HAL" --introspect "$LIB/introspect.json" --sorgenti "$LAV" \
+        --build "$BUILD" --lavoro "$LIB" --aosp "$AOSP"
 }
 
 fase_installa() {
@@ -323,6 +352,13 @@ fase_installa() {
     rsync -a --delete --exclude=/rpi/ --exclude=/ipu3/ --exclude=/rkisp1/ --exclude=/mali-c55/ "$LAV/src/ipa/" "$DEST/src/ipa/"
     mkdir -p "$DEST/src/apps"
     rsync -a --delete --include=/cam/ --include=/common/ --exclude='/*' "$LAV/src/apps/" "$DEST/src/apps/"
+    # HAL Android (binario 5-C): senza il codice per ChromeOS (cros/, encoder_jea, cros_*), senza la copia di camera_metadata
+    # (si usa libcamera_metadata di AOSP) e senza i file di esempio; poi provider e dispositivo AIDL di Raspberry Vanilla.
+    mkdir -p "$DEST/src/android"
+    rsync -a --delete --exclude=/cros/ --exclude=/data/ --exclude=/metadata/ --exclude='cros_*' --exclude='encoder_jea*' \
+        --exclude=libhardware_stub.c "$LAV/src/android/" "$DEST/src/android/"
+    mkdir -p "$DEST/src/android/hal"
+    rsync -a --delete --include='*/' --include='*.cpp' --include='*.h' --exclude='*' "$RV/" "$DEST/src/android/hal/"
     rsync -a --delete "$LAV/LICENSES/" "$DEST/LICENSES/"
     cp "$LAV/COPYING.rst" "$DEST/COPYING.rst"
     passo="copia dei file generati in $DEST/generato"
@@ -332,13 +368,15 @@ fase_installa() {
     rsync -a --delete "$AOSP/external/libyaml/include/" "$DEST/libyaml/include/"
     cp "$AOSP/external/libyaml/LICENSE" "$DEST/libyaml/LICENSE"
     passo="copia dei file di supporto da $DIR"
-    cp "$MODELLO" "$DEST/Android.bp"
+    { cat "$MODELLO"; echo; cat "$MODELLO_HAL"; } >"$DEST/Android.bp"
+    cp "$SERVIZIO_RC" "$DEST/android.hardware.camera.provider-V1-libcamera-service.rc"
     cp "$DIR/config/libcamera_config.h" "$DEST/config/libcamera_config.h"
     cp "$DIR/libcamera-cam.rc" "$DEST/libcamera-cam.rc"
     {
         echo "libcamera $LIBCAMERA_TAG ($LIBCAMERA_COMMIT)"
         echo "generato con meson $MESON_TAG ($MESON_COMMIT), $(date +%F)"
         echo "patch: $(cd "$DIR/patch" && ls -1 ./*.patch 2>/dev/null | tr '\n' ' ')"
+        echo "provider e dispositivo AIDL: copia di Raspberry Vanilla, commit $RV_COMMIT (hal/fotocamera/terzi/raspberry-vanilla)"
     } >"$DEST/VERSIONE.txt"
     # Cartelle che non fanno parte dell'elenco previsto (da versioni precedenti): via.
     local d

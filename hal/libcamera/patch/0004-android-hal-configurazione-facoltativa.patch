@@ -1,0 +1,102 @@
+CHUWI-ANDROID, hal/libcamera (binario 5-C): camera_hal.yaml facoltativo e che vince sul firmware.
+ - camera_hal_manager.cpp: il file di configurazione non e' piu' obbligatorio per le camere interne se libcamera conosce la
+   posizione (properties::Location, da firmware ACPI/DT); serve alle camere che non la dichiarano (vimc);
+ - camera_device.cpp: una voce del file vince su posizione e rotazione del firmware (con un avviso), cosi' un orientamento
+   sbagliato nel firmware (frequente nei tablet) si corregge con una riga di configurazione senza ricompilare;
+ - camera_hal_config.cpp: una camera senza voce non e' piu' un errore.
+diff -ruN v2/src/android/camera_device.cpp v3/src/android/camera_device.cpp
+--- v2/src/android/camera_device.cpp
++++ v3/src/android/camera_device.cpp
+@@ -305,6 +305,11 @@
+ 	 * the configuration file. If the configuration file is not available
+ 	 * the camera is external so its location and rotation can be safely
+ 	 * defaulted.
++	 *
++	 * CHUWI-ANDROID: una voce del file di configurazione vince sul
++	 * firmware (con un avviso), cosi' si puo' correggere un orientamento
++	 * sbagliato nel firmware senza ricompilare. Senza voce valgono le
++	 * proprieta' della camera, come prima.
+ 	 */
+ 	const ControlList &properties = camera_->properties();
+ 
+@@ -337,7 +342,9 @@
+ 		    facing_ != cameraConfigData->facing) {
+ 			LOG(HAL, Warning)
+ 				<< "Camera location does not match"
+-				<< " configuration file. Using " << facing_;
++				<< " configuration file. Using the configuration file ("
++				<< cameraConfigData->facing << ")";
++			facing_ = cameraConfigData->facing;
+ 		}
+ 	} else if (cameraConfigData) {
+ 		if (cameraConfigData->facing == -1) {
+@@ -365,7 +372,9 @@
+ 		    orientation_ != cameraConfigData->rotation) {
+ 			LOG(HAL, Warning)
+ 				<< "Camera orientation does not match"
+-				<< " configuration file. Using " << orientation_;
++				<< " configuration file. Using the configuration file ("
++				<< cameraConfigData->rotation << ")";
++			orientation_ = cameraConfigData->rotation;
+ 		}
+ 	} else if (cameraConfigData) {
+ 		if (cameraConfigData->rotation == -1) {
+diff -ruN v2/src/android/camera_hal_config.cpp v3/src/android/camera_hal_config.cpp
+--- v2/src/android/camera_hal_config.cpp
++++ v3/src/android/camera_hal_config.cpp
+@@ -198,7 +198,8 @@
+ {
+ 	const auto &it = cameras_.find(cameraId);
+ 	if (it == cameras_.end()) {
+-		LOG(HALConfig, Error)
++		/* CHUWI-ANDROID: non e' un errore, la voce e' facoltativa. */
++		LOG(HALConfig, Debug)
+ 			<< "Camera '" << cameraId
+ 			<< "' not described in the HAL configuration file";
+ 		return nullptr;
+diff -ruN v2/src/android/camera_hal_manager.cpp v3/src/android/camera_hal_manager.cpp
+--- v2/src/android/camera_hal_manager.cpp
++++ v3/src/android/camera_hal_manager.cpp
+@@ -134,18 +134,27 @@
+ 	}
+ 
+ 	/*
+-	 * The configuration file must be valid, and contain a corresponding
+-	 * entry for internal cameras. External cameras can be initialized
+-	 * without configuration file.
++	 * CHUWI-ANDROID: il file di configurazione non e' piu' obbligatorio per
++	 * le camere interne. Se libcamera conosce la posizione della camera
++	 * (properties::Location: firmware, ACPI o device tree) bastano le
++	 * proprieta' della camera; il file serve alle camere che non la
++	 * dichiarano (vimc) e a correggere un firmware sbagliato (una voce del
++	 * file vince sul firmware, vedi CameraDevice::initialize()).
++	 *
++	 * The configuration file, when it exists, must be valid. External
++	 * cameras can be initialized without configuration file.
+ 	 */
+-	if (!isCameraExternal && !halConfig_.exists()) {
++	const bool hasLocation = cam->properties().get(properties::Location).has_value();
++	if (!isCameraExternal && !halConfig_.exists() && !hasLocation) {
+ 		LOG(HAL, Error)
+-			<< "HAL configuration file is mandatory for internal cameras."
++			<< "HAL configuration file is mandatory for internal cameras"
++			<< " that do not report their location."
+ 			<< " Camera " << cam->id() << " failed to load";
+ 		return;
+ 	}
+ 
+-	const CameraConfigData *cameraConfigData = halConfig_.cameraConfigData(cam->id());
++	const CameraConfigData *cameraConfigData =
++		halConfig_.exists() ? halConfig_.cameraConfigData(cam->id()) : nullptr;
+ 
+ 	/*
+ 	 * Some cameras whose location is reported by libcamera as external may
+@@ -163,7 +172,7 @@
+ 		}
+ 	}
+ 
+-	if (!isCameraExternal && !cameraConfigData) {
++	if (!isCameraExternal && !cameraConfigData && !hasLocation) {
+ 		LOG(HAL, Error)
+ 			<< "HAL configuration entry for internal camera "
+ 			<< cam->id() << " is missing";

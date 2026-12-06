@@ -1,0 +1,4 @@
+# Etichette della HAL fotocamera di libcamera (binario 5-C). Vedi hal_camera_libcamera.te.
+# AOSP etichetta solo ...provider(@2.x|-V<n>)-service[-lazy] e -external-service[-lazy] come hal_camera_default_exec
+# (system/sepolicy/vendor/file_contexts): il nostro binario, ...-V1-libcamera-service, non corrisponde a quelle espressioni.
+/vendor/bin/hw/android\.hardware\.camera\.provider-V1-libcamera-service   u:object_r:hal_camera_libcamera_exec:s0

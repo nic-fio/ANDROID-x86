@@ -1,0 +1,4 @@
+# Istanza AIDL del provider delle fotocamere integrate (HAL di libcamera, binario 5-C). AOSP etichetta solo internal/0 e
+# virtual/0 (system/sepolicy/private/service_contexts:53-54): libcamera/0 va dichiarata dal vendor. Quella delle webcam USB
+# (external/0) la dichiara hal/webcam.
+android.hardware.camera.provider.ICameraProvider/libcamera/0    u:object_r:hal_camera_service:s0

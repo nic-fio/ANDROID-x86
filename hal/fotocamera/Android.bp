@@ -1,0 +1,19 @@
+// HAL fotocamera di libcamera (binario 5-C, fase 5.3). Vedi LEGGIMI.md.
+// Qui solo cio' che non dipende dai sorgenti di libcamera: la dichiarazione VINTF e il file di configurazione della HAL.
+// I moduli della HAL (camera.libcamera, il provider AIDL, il servizio) stanno nel modello modello-hal.bp, che
+// hal/libcamera/prepara-libcamera.sh accoda a prebuilt/Android.bp insieme ai sorgenti.
+
+vintf_fragment {
+    name: "chuwi-fotocamera-vintf",
+    src: "fotocamera-libcamera.xml",
+    vendor: true,
+}
+
+// /vendor/etc/libcamera/camera_hal.yaml (LIBCAMERA_SYSCONF_DIR/camera_hal.yaml, camera_hal_config.cpp).
+prebuilt_etc {
+    name: "chuwi-fotocamera-config",
+    src: "camera_hal.yaml",
+    filename: "camera_hal.yaml",
+    sub_dir: "libcamera",
+    vendor: true,
+}

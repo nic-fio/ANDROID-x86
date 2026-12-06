@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Controlla modello.bp (hal/libcamera, binario 5-B) senza compilare nulla.
+"""Controlla modello.bp (hal/libcamera, binario 5-B) e modello-hal.bp (hal/fotocamera, binario 5-C) senza compilare nulla.
 
 1. Le liste "srcs" di ogni modulo coincidono con i sorgenti dei bersagli di meson (meson introspect --targets).
    File generati: meson li produce nella cartella di build, nel modello stanno sotto generato/.
@@ -8,8 +8,9 @@
    cartelle di inclusione e la config.h del modello (config/libcamera_config.h). Non e' una compilazione: se una
    intestazione manca, e' un errore di percorso del modello, che Soong avrebbe scoperto solo in coda di build.
 
-Uso: controlla-android-bp.py --bp modello.bp --introspect introspect.json --sorgenti <src con patch>
+Uso: controlla-android-bp.py --bp modello.bp [--bp modello-hal.bp] --introspect introspect.json --sorgenti <src con patch>
         --build <cartella di build meson> --lavoro <cartella di lavoro> --aosp <albero AOSP>
+(--bp si ripete: i moduli dei file indicati si controllano insieme, come se fossero un file solo, come in prebuilt/Android.bp)
 Esce con 0 solo se tutto torna; stampa le differenze.
 """
 import argparse
@@ -27,6 +28,9 @@ MODULI = {
     "ipa_softisp": ["ipa_softisp"],
     "ipa_vimc": ["ipa_vimc"],
     "libcamera-cam": ["cam", "apps"],
+    # HAL Android di libcamera (src/android, -Dandroid=enabled): bersaglio meson "libcamera-hal" (binario 5-C). La copia di
+    # camera_metadata.c (bersaglio "camera_metadata") non si compila: la HAL usa libcamera_metadata di AOSP.
+    "camera.libcamera": ["libcamera-hal"],
 }
 # File di meson che in Android non servono (richiedono la chiave di firma dei moduli IPA, che qui non c'e')
 IGNORA = {"generato/src/libcamera/ipa_pub_key.cpp"}
@@ -35,6 +39,18 @@ INCLUDE_DIPENDENZE = {
     "chuwi_libcamera_libyaml": ["libyaml/include"],
     "libcamera": ["include", "generato/include"],
     "libevent": ["@AOSP/external/libevent/include"],
+    # Librerie di AOSP da cui dipende la HAL (binario 5-C): intestazioni esportate da Soong
+    "libhardware": ["@AOSP/hardware/libhardware/include"],
+    "libcamera_metadata": ["@AOSP/system/media/camera/include"],
+    "libcutils": ["@AOSP/system/core/libcutils/include"],
+    "libutils": ["@AOSP/system/core/libutils/include"],
+    "libsystem_headers": ["@AOSP/system/core/libsystem/include"],
+    "liblog": ["@AOSP/system/logging/liblog/include"],
+    "libui": ["@AOSP/frameworks/native/libs/ui/include", "@AOSP/frameworks/native/libs/nativewindow/include",
+              "@AOSP/frameworks/native/libs/ui/include_types"],
+    "libyuv": ["@AOSP/external/libyuv/include"],
+    "libexif": ["@AOSP/external/libexif"],
+    "libjpeg": ["@AOSP/external/libjpeg-turbo"],
 }
 
 
@@ -83,7 +99,7 @@ def percorso_reale(p, args, dir_bp):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bp", required=True)
+    ap.add_argument("--bp", required=True, action="append")
     ap.add_argument("--introspect", required=True)
     ap.add_argument("--sorgenti", required=True)
     ap.add_argument("--build", required=True)
@@ -92,8 +108,9 @@ def main():
     ap.add_argument("--senza-intestazioni", action="store_true")
     args = ap.parse_args()
 
-    dir_bp = os.path.dirname(os.path.abspath(args.bp))
-    moduli = leggi_moduli(open(args.bp).read())
+    # La cartella di riferimento per "config/" e' quella del primo modello (hal/libcamera).
+    dir_bp = os.path.dirname(os.path.abspath(args.bp[0]))
+    moduli = leggi_moduli("\n".join(open(b).read() for b in args.bp))
     intro = json.load(open(args.introspect))
     sorg = os.path.abspath(args.sorgenti)
     args.sorgenti = sorg
@@ -125,7 +142,8 @@ def main():
         if args.senza_intestazioni:
             continue
         inc = list(defaults_inc) + moduli[mod]["liste"].get("local_include_dirs", [])
-        for dip in moduli[mod]["liste"].get("static_libs", []) + moduli[mod]["liste"].get("shared_libs", []):
+        for dip in (moduli[mod]["liste"].get("static_libs", []) + moduli[mod]["liste"].get("shared_libs", [])
+                    + moduli[mod]["liste"].get("header_libs", [])):
             inc += INCLUDE_DIPENDENZE.get(dip, [])
         # Le cartelle "generato/..." possono stare anche sotto sorgenti (stesso nome, es. include/): si cercano tutte e due.
         flags = []
