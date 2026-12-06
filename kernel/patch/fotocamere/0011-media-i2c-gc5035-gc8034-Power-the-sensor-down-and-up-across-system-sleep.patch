@@ -1,0 +1,43 @@
+From: nicfio <nicfio@localhost>
+Subject: [PATCH] media: i2c: gc5035, gc8034: Power the sensor down and up across system sleep
+
+The sensors only had runtime PM callbacks. When the sensor is runtime
+active at system suspend it stays so in the driver's view, but the
+platform cuts its supplies in S3: on resume every register write fails
+with -EREMOTEIO and streaming never starts again until a reboot.
+
+On the CHUWI Hi10 X1 this happens to the GC8034 every time: the Android
+camera HAL (libcamera) keeps the DW9714 lens subdev open, and the device
+link that ipu-bridge creates between the VCM and the sensor keeps the
+GC8034 runtime active. After one S3 cycle:
+
+  gc8034 i2c-GCTI8034:00: Error writing reg 0x00f2: -121
+  intel_ipu6_isys.isys intel_ipu6.isys.40: stream on Intel IPU6 CSI2 1 failed with -121
+
+Use pm_runtime_force_suspend()/pm_runtime_force_resume() as system sleep
+callbacks, like other sensor drivers do, so that the sensor is powered off
+before S3 and powered on (with its reset sequence) on resume.
+
+CHUWI-ANDROID (binario 5-G, seconda parte): patch locale, scoperta con tablet-26 il 2026-12-06; da proporre
+insieme ai driver (serie dell'utente, chuwi-hi10x1-cameras).
+---
+--- a/drivers/media/i2c/gc5035.c
++++ b/drivers/media/i2c/gc5035.c
+@@ -1323,6 +1323,7 @@
+ }
+ 
+ static const struct dev_pm_ops gc5035_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	RUNTIME_PM_OPS(gc5035_power_off, gc5035_power_on, NULL)
+ };
+ 
+--- a/drivers/media/i2c/gc8034.c
++++ b/drivers/media/i2c/gc8034.c
+@@ -1147,6 +1147,7 @@
+ }
+ 
+ static const struct dev_pm_ops gc8034_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	RUNTIME_PM_OPS(gc8034_power_off, gc8034_power_on, NULL)
+ };
+ 

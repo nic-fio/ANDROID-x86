@@ -189,7 +189,8 @@ finale() { # $1 = SI | NO (motivo)
     echo "FOTOCAMERE SOSPENSIONE: NO ($esito)"
     exit 1
 }
-trap 'echo "interrotta"; finale "interrotta o errore dello script (riga $LINENO)"' ERR
+# con set -E la trappola vale anche nei sottoprocessi $(...): li ignora, altrimenti il sottoprocesso chiuderebbe la prova mentre il principale va avanti
+trap '[ "$BASHPID" != "$$" ] || { echo "interrotta"; finale "interrotta o errore dello script (riga $LINENO)"; }' ERR
 trap 'finale "interrotta (segnale)"' INT TERM
 
 collega() { # una volta: connessione e attesa che la shell risponda; 0 = ok
@@ -295,7 +296,7 @@ for i in $(seq 1 "$N"); do
     successo0=$(sh 'cat /sys/power/suspend_stats/success' | tail -n 1)
     fail0=$(sh 'cat /sys/power/suspend_stats/fail' | tail -n 1)
     [[ "$successo0" =~ ^[0-9]+$ ]] && [[ "$fail0" =~ ^[0-9]+$ ]] || { problema "ciclo $i: suspend_stats illeggibile ($successo0/$fail0)"; fallimenti=$((fallimenti + 1)); continue; }
-    uscite0=$(sh 'dmesg | grep -c "PM: suspend exit"' | tail -n 1)
+    uscite0=$(sh 'dmesg | grep -c "PM: suspend exit" || true' | tail -n 1)
     sh "echo '5G-MARK ciclo $i prima della sospensione' > /dev/kmsg" >/dev/null 2>&1 || true
     sh 'echo deep > /sys/power/mem_sleep' >/dev/null 2>&1 || true
     if [ "$SIMULA" = nessuna-sospensione ]; then
@@ -323,7 +324,7 @@ for i in $(seq 1 "$N"); do
     # d. la sospensione e' avvenuta davvero?
     successo1=$(sh 'cat /sys/power/suspend_stats/success' | tail -n 1)
     fail1=$(sh 'cat /sys/power/suspend_stats/fail' | tail -n 1)
-    uscite1=$(sh 'dmesg | grep -c "PM: suspend exit"' | tail -n 1)
+    uscite1=$(sh 'dmesg | grep -c "PM: suspend exit" || true' | tail -n 1)
     echo "  suspend_stats: success $successo0 -> $successo1, fail $fail0 -> $fail1; suspend exit nel dmesg $uscite0 -> $uscite1"
     if ! [[ "$successo1" =~ ^[0-9]+$ ]] || [ "$successo1" -le "$successo0" ]; then
         problema "ciclo $i: la sospensione non e' avvenuta (suspend_stats/success non e' cresciuto)"; ok_ciclo=0

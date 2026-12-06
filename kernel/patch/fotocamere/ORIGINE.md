@@ -74,3 +74,13 @@ cleanup e spegne i domini che il runtime PM dava per sospesi; non fa nulla se in
 Upstream: nessuna correzione trovata (ricerca 2026-12-06; stesso codice in ipu7; intel/ipu6-drivers#381; ramo Surface turbineBMW 0035 per
 l'ibernazione, stessa idea). Prova sul tablet: `script/prove/prova-fotocamere-sospensione.sh`. Compilata fuori albero contro `kernel/out`
 (`intel-ipu6.ko`, `intel-ipu6-isys.ko`): nessun avviso. Da fare dopo la prova: riga `Fixes:` e invio a linux-media.
+
+## 0011: sensori spenti e riaccesi attorno alla sospensione di sistema (binario 5-G, seconda parte)
+Patch LOCALE, da portare nella serie dei driver dell'utente (chuwi-hi10x1-cameras, `patches/wip/driver-v2/`: stesso blocco `dev_pm_ops`).
+Scoperta con tablet-26 (2026-12-06): con la 0010 il firmware si riautentica e la frontale funziona dopo la S3, la posteriore no
+("gc8034 ... Error writing reg 0x00f2: -121", "stream on Intel IPU6 CSI2 1 failed with -121") fino al riavvio. Causa: il provider HAL
+libcamera tiene aperto il subdev del dw9714; il device link di ipu-bridge (VCM consumer -> sensore supplier) tiene il gc8034 runtime
+active; i driver avevano solo RUNTIME_PM_OPS, quindi attraverso la S3 il sensore perde l'alimentazione senza che il driver lo sappia.
+Correzione: `SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)` in gc5035 e gc8034. Revisore: APPROVATO (caso limite
+noto: sospensione annullata da isys con stream aperto -> lo stream va riavviato dall'app). Consegna per la sessione dei driver:
+`/media/CHUWI-ANDROID/CONSEGNA-driver-sospensione.md`.
