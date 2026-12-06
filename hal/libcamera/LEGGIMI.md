@@ -30,6 +30,7 @@ raccolta.mk guardano solo `hal/<nome>/` (un livello); `hal/fotocamera/` e' il bi
 | `config/libcamera_config.h` | il `config.h` di libcamera scritto per Android (valori di bionic, percorsi in `/vendor`) |
 | `patch/0001-ipa-in-processo-senza-firma.patch` | modifica ai sorgenti del nucleo di libcamera (vedi sotto) |
 | `patch/0002..0004` | HAL Android (`src/android`), binario 5-C: vedi `hal/fotocamera/LEGGIMI.md` |
+| `patch/0007`, `patch/0008` | binario 5-C: flussi YUV/RGB mantenuti anche se il sensore e' sotto i 30 FPS; bufferCount predefinito nelle configurazioni della HAL (vedi `hal/fotocamera/LEGGIMI.md`) |
 | `patch/0005`, `patch/0006` | binario 5-F: `CameraSensorHelper` (guadagno esponenziale, black level) e voci di `camera_sensor_properties` (pixel 1,12 um, ritardi) per gc5035 e gc8034, scritte nello stile upstream (candidate a libcamera; i messaggi sono bozze, il testo upstream lo scrive l'utente) |
 | `libcamera-cam.rc` | cartella `/data/vendor/libcamera` e servizio di prova `chuwi-libcamera-scatto` (cam nel suo dominio SELinux) |
 | `sepolicy/` | dominio `libcamera_cam`, tipi per i nodi media e per la cartella di lavoro, etichette |

@@ -13,7 +13,7 @@ li mette in `hal/libcamera/prebuilt/` (non in git; il provider e il dispositivo 
 app (camera2) -> cameraserver -> provider AIDL  android.hardware.camera.provider V1, istanza libcamera/0
                                   (android.hardware.camera.provider-V1-libcamera-service, dominio SELinux hal_camera_libcamera)
                                     -> dispositivo AIDL (camera.device-libcamera-impl)       } sorgenti di Raspberry Vanilla
-                                    -> HAL "legacy" camera3 (camera.libcamera.so, /vendor/lib64/hw) <- src/android di libcamera + patch 0002-0004
+                                    -> HAL "legacy" camera3 (camera.libcamera.so, /vendor/lib64/hw) <- src/android di libcamera + patch 0002-0004, 0007 e 0008
                                        -> libcamera (5-B): pipeline simple (IPU6 + ISP software) e vimc
 cameraserver -> provider AIDL  android.hardware.camera.provider V1, istanza external/0  (webcam USB, hal/webcam, binario 5-D)
 ```
@@ -46,7 +46,7 @@ Perche' cosi' (alternative scartate):
 | `frammento-prodotto.mk` | pacchetti, `ro.hardware.camera=libcamera`, funzioni (interruttore) |
 | `terzi/raspberry-vanilla/` | provider e dispositivo AIDL di Raspberry Vanilla, copia non modificata (Apache-2.0, LICENSE e LEGGIMI di provenienza) |
 | `sepolicy/` | dominio `hal_camera_libcamera`, etichette, `service_contexts` |
-| `../libcamera/patch/0002..0004` | patch alla HAL di libcamera (vedi sotto) |
+| `../libcamera/patch/0002..0004`, `0007`, `0008` | patch alla HAL di libcamera (vedi sotto) |
 | `../../script/prove/prova-fotocamera-hal.sh` | la prova in QEMU, `FOTOCAMERA HAL: SI/NO` |
 
 ## Posizione e rotazione: generiche, dal firmware
@@ -83,6 +83,15 @@ sono scritti a parte e non nel codice.
   esso. Il buffer interno torna al pool solo a fine richiesta (il JPEG lento legge lo stesso buffer dell'anteprima, gia' convertita).
   Corretto anche il formato del buffer di destinazione (NV12 o MJPEG, non quello libcamera).
 - `0004-android-hal-configurazione-facoltativa.patch`: vedi sopra.
+- `0007-android-hal-flussi-yuv-sotto-30fps.patch`: `camera_capabilities.cpp` scartava i flussi non JPEG sotto i 30 FPS (filtro da CTS/IPU3). I
+  sensori gc5035/gc8034 con l'ISP software fanno 24 FPS (frontale) e 19 FPS (posteriore) alla massima risoluzione, quindi spariva
+  tutto tranne il BLOB e Chromium cadeva con `At least one stream configuration for IMPLEMENTATION_DEFINED must exist`
+  (trovato su tablet-26; il ripiego BGR888/RGB888 era valido, `cam -I` offre BGR888/RGB888). Ora il filtro vale solo se la camera ha
+  almeno un flusso YUV/RGB a 30 FPS o piu'; altrimenti restano tutti (frame rate annunciato: quello reale del sensore).
+- `0008-android-hal-numero-buffer-predefinito.patch`: le `StreamConfiguration` costruite dalla HAL (patch 0003) portano anche il
+  `bufferCount` predefinito della camera: a 0 la pipeline `simple` lo corregge e la configurazione risulta "Adjusted", quindi
+  `configureStreams` falliva (-EINVAL) e nessuna sessione di cattura si creava sul tablet (vimc non controlla bufferCount: in QEMU passava).
+  Provato sul tablet (tablet-26 con la HAL sostituita a mano): 0x22/0x23 presenti, fotogrammi da entrambe le camere a 640x480, 1280x720, 1920x1080.
 
 ## Webcam USB: come i due provider si escludono (da verificare con la prova)
 

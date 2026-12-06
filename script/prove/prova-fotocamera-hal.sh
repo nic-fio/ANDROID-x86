@@ -224,6 +224,13 @@ sh "ls -lZ /dev/media* /dev/v4l-subdev* /dev/video* 2>&1" >"$D/nodi.txt"
 grep -q '/dev/media0' "$D/nodi.txt" || { finale "NO (vimc caricato ma manca /dev/media0)"; exit 1; }
 grep -q 'system *camera' "$D/nodi.txt" || problema "i nodi non sono system:camera (hal/webcam/ueventd.rc in /odm/etc)"
 
+# Prova di una HAL piu' recente di quella dell'immagine, senza rifare l'immagine (CHUWI_HAL_SOSTITUTIVA=<camera.libcamera.so>):
+# montata sopra /vendor/lib64/hw/camera.libcamera.so con un bind mount (vale fino al riavvio della VM).
+if [ -n "${CHUWI_HAL_SOSTITUTIVA:-}" ]; then
+    A push "$CHUWI_HAL_SOSTITUTIVA" $GUEST/camera.libcamera.so >/dev/null
+    sh "chcon u:object_r:vendor_file:s0 $GUEST/camera.libcamera.so; mount --bind $GUEST/camera.libcamera.so /vendor/lib64/hw/camera.libcamera.so; echo mount=\$?" | grep -q 'mount=0' || problema "HAL sostitutiva: bind mount non riuscito"
+    echo "HAL sostitutiva montata: $CHUWI_HAL_SOSTITUTIVA"
+fi
 echo "riavvio del provider ($SERVIZIO)"
 sh "stop $SERVIZIO"
 sleep 2

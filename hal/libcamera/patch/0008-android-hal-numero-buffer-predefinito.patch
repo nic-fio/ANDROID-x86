@@ -1,0 +1,44 @@
+CHUWI-ANDROID, hal/libcamera (binario 5-C): numero di buffer predefinito nelle StreamConfiguration costruite dalla HAL.
+ - camera_device.cpp: come per i formati (patch 0003), anche bufferCount viene dalla configurazione predefinita della camera.
+   Lasciato a 0, la pipeline "simple" lo porta al suo valore (4) e dichiara la configurazione "Adjusted": la HAL rifiuta
+   configureStreams (-EINVAL, "Camera configuration adjusted") e Android non riesce a creare nessuna sessione di cattura.
+   vimc non controlla bufferCount, per questo in QEMU non si vedeva.
+
+--- v1/src/android/camera_device.cpp
++++ v2/src/android/camera_device.cpp
+@@ -571,13 +571,18 @@
+ 	 * costruita qui: pipeline come vimc controllano il formato richiesto
+ 	 * contro cfg.formats() e, se e' vuoto, correggono sempre il formato
+ 	 * (la configurazione risulta "Adjusted" e non si configura mai).
++	 * Vale anche per bufferCount: a 0 la pipeline "simple" lo porta al
++	 * suo valore predefinito e dichiara la configurazione "Adjusted".
+ 	 */
+ 	StreamFormats defaultFormats;
++	unsigned int defaultBufferCount = 0;
+ 	{
+ 		std::unique_ptr<CameraConfiguration> probe =
+ 			camera_->generateConfiguration({ StreamRole::Viewfinder });
+-		if (probe && !probe->empty())
++		if (probe && !probe->empty()) {
+ 			defaultFormats = probe->at(0).formats();
++			defaultBufferCount = probe->at(0).bufferCount;
++		}
+ 	}
+ 
+ 	std::vector<Camera3StreamConfig> streamConfigs;
+@@ -673,6 +678,7 @@
+ 
+ 		Camera3StreamConfig streamConfig;
+ 		streamConfig.config = StreamConfiguration(defaultFormats);
++		streamConfig.config.bufferCount = defaultBufferCount;
+ 		streamConfig.streams = { { stream, convert ? CameraStream::Type::Internal
+ 							   : CameraStream::Type::Direct } };
+ 		streamConfig.config.size = size;
+@@ -726,6 +732,7 @@
+ 			 */
+ 			Camera3StreamConfig streamConfig;
+ 			streamConfig.config = StreamConfiguration(defaultFormats);
++			streamConfig.config.bufferCount = defaultBufferCount;
+ 			streamConfig.config.size.width = jpegStream->width;
+ 			streamConfig.config.size.height = jpegStream->height;
+ 			/*
