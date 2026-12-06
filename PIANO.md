@@ -6,6 +6,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 
 ## Punto di ripresa
 
+- **Dove siamo (2026-12-06, 07:30)**: build integrata della notte riuscita (`7f2f766`); chiavetta `tablet-22` sul Chuwi, controllata via adb, esito sopra nel registro dei gate. Pacchetti approvati dall'utente (`cb133c8`). Tabellone aggiornato con i binari della notte. **Prossimo passo**: rilanciare in sequenza le prove in QEMU sull'immagine integrata (il primo tentativo delle 07:18 è stato fermato: lo script di sequenza non aspettava la fine di ogni prova e ne sono partite diverse insieme; nessun esito valido); poi le decisioni aperte dell'utente: terminale e patch "System updates" (4-C), cinque scelte delle finestre (4-E), sorgenti del kernel (6-B), proposte per i documenti (6-B); correzione dei rifiuti SELinux e del fuso orario.
 - **Dove siamo (2026-12-05, 23:30)**: sessione unica sul server (quella sul tablet è chiusa). Binario **M10** (mezzo orologio di Web Audio) corretto con `patch-aosp/audio/0004`, provato in QEMU e sul Chuwi con `tablet-21`; l'utente riferisce: risolto (dettagli in `RELAZIONE-2026-12-05.md` e nella sezione M10). Restano dal tablet: misura numerica dell'orologio (solo al via dell'utente), lettura della scatola nera di `tablet-21`. Binario H (cuffie Bluetooth) in sospeso finché non arrivano le cuffie. **Notte del 5-6 dicembre, in autonomia su richiesta dell'utente ("porta avanti per questa notte tutte le attività che non richiedono l'uso del tablet")**: ondata di cinque agenti in parallelo, ciascuno nel proprio worktree `lavoro/<binario>/progetto` e ramo `binario-<nome>`, porte adb 5591-5595: **3-F** sospensione (`hal/sospensione/`, `cicli-sospensione.sh`), **4-E** finestre automatiche con i convertibili 2-in-1 (`device/desktop/`, `patch-aosp/desktop/`, `prova-finestre.sh`), **5-D** webcam USB (`hal/webcam/`, `prova-webcam.sh`), **4-C** app di base (`device/app-base/`, `giro-app.sh`, confronto dei terminali: la scelta resta all'utente), **piccoli** (attesa sulla scheda Loopback nelle prove audio, `analizza-fase.py`). Le schede di lavoro non sono state mostrate prima all'utente (autorizzazione generale per la notte): revisione della sessione principale e integrazione in `main` dopo i rapporti; i gate di fase sul tablet restano da fare. `/quota-pacer:status` non disponibile in questa sessione: non controllato.
   - **Esiti della notte (aggiornato man mano)**: rivisti dalla sessione principale (APPROVATO) e uniti in `main`, ancora **senza build integrata** né prove sull'immagine integrata:
     - **piccoli** (`f154d52`): `loopback-comune.sh` (la prova rilascia la scheda prima della riga finale, chi parte aspetta fino a 60 s; stato mai più bloccato su `IN CORSO`), `analizza-fase.py` filtra il dmesg per orario (`PROVA ANALIZZA-FASE: SI`). Non eseguite: `prova-microfono-browser.sh` e `prova-sequenza-rete-qemu.sh` (stesse modifiche, solo `bash -n`). Difetto aperto: pagina-microfono e sequenza-rete aspettano che non ci sia NESSUNA VM accesa, inservibili con agenti in parallelo.
@@ -129,10 +130,10 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 |---|---|:-:|:-:|:-:|
 | 3.1 Wi-Fi | 3-A | ☑ | ☑ | ☐ (stabilità in corso: tablet-11) |
 | 3.2 Bluetooth | 3-B | ☑ | ☑ | ☐ (mancano le cuffie Bluetooth) |
-| 3.3 Audio | 3-C | ☐ (3.3-a altoparlanti ☑; microfono: binari M-M10 fatti, M10 risolto a orecchio su `tablet-21`; resto della 3.3 da fare) | ☐ (3.3-a ☑) | ☐ |
+| 3.3 Audio | 3-C | ☐ (3.3-a altoparlanti ☑; microfono: binari M-M10 fatti, confermato dall'utente su `tablet-22` il 2026-12-06; resto della 3.3 da fare) | ☐ (3.3-a ☑) | ☐ (per il gate mancano cuffie con filo e la prova in QEMU con una scheda diversa) |
 | 3.4 Sensori e rotazione | 3-D | ☑ | ☑ | ☐ (rotazione a posto; manca il confronto dell'elenco dei sensori) |
 | 3.5 Batteria, luminosità, tasti | 3-E | ☑ | ☑ | ☐ (mancano alimentatore e tasto di accensione) |
-| 3.6 Sospensione e spegnimento | 3-F | ☐ (in corso dal 2026-12-05 notte) | ☐ | ☐ (schermo spento e blocco già a posto sul tablet, 2026-12-04) |
+| 3.6 Sospensione e spegnimento | 3-F | ☑ | ☑ | ☐ (in QEMU 20/20; sul tablet mancano 20 cicli, consumo di una notte, spegnimento e riavvio dal menu) |
 | 3.7 Collegamenti esterni | 3-G | ☑ | ☑ | ☐ (manca la chiavetta USB sul tablet) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
@@ -143,9 +144,9 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 |---|---|:-:|:-:|:-:|
 | 4.1 Chromium | 4-A (anticipato) | ☑ | ☑ | ☐ (tastiera a schermo a posto dal 2026-12-05; manca la procedura di aggiornamento) |
 | 4.2 WebView di sistema | 4-B (anticipato) | ☑ | ☑ | ☐ |
-| 4.3 App di base | 4-C | ☐ (tastiera a schermo fatta, binario T; resto in corso dal 2026-12-05 notte) | ☐ | ☐ |
+| 4.3 App di base | 4-C | ☑ | ☐ (giro-app NO per "System updates"; decisioni aperte: terminale, patch System updates) | ☐ |
 | 4.4 Maschera di primo avvio | 4-D (anticipato) | ☑ | ☑ | ☐ (spenta nella live) |
-| 4.5 Finestre automatiche | 4-E | ☐ (in corso dal 2026-12-05 notte) | ☐ | ☐ |
+| 4.5 Finestre automatiche | 4-E | ☑ | ☑ | ☐ (manca la prova dell'utente sul Chuwi con tastiera e mouse Bluetooth; 5 scelte da confermare) |
 | 4.6 Altre app ad hoc | 4-F (anticipabili) | ☐ | ☐ | ☐ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
@@ -157,7 +158,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 5.1 Driver nel kernel | 5-A (anticipato) | ☑ | ☑ | ☐ |
 | 5.2 Acquisizione con libcamera | 5-B | ☐ | ☐ | ☐ |
 | 5.3 HAL fotocamera | 5-C | ☐ | ☐ | ☐ |
-| 5.4 Webcam USB | 5-D | ☐ (in corso dal 2026-12-05 notte, anticipato) | ☐ | ☐ |
+| 5.4 Webcam USB | 5-D | ☑ | ☑ (webcam finta in QEMU) | ☐ (manca una webcam USB vera) |
 | 5.5 Uso reale | 5-E | ☐ | ☐ | ☐ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
@@ -167,7 +168,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
 | 6.1 SELinux bloccante | 6-A | ☐ | ☐ | ☐ |
-| 6.2 Ricostruzione da zero | 6-B | ☐ | ☐ | ☐ |
+| 6.2 Ricostruzione da zero | 6-B | ☑ | ☑ | ☐ (a secco: 11 passi a memoria da scrivere nei documenti; sorgenti del kernel da decidere) |
 | 6.3 Prova su AMD | — | — | — | ☐ |
 | 6.4 Prova di genericità | — | — | — | ☐ |
 | 6.5 Collaudo generale | 6-C | ☐ | ☐ | ☐ |
@@ -1157,6 +1158,9 @@ Quattro binari insieme.
 | Gate di binario T (tastiera a schermo) | 2026-12-04 | SI | revisione della sessione principale: DA CORREGGERE (chassis 31 tolto: convertibili con tastiera i8042 vera; scrittura su tutto sysfs ristretta all'etichetta `sysfs_chuwi_serio_i8042`), poi APPROVATO (4af1833); percorso `/sys/devices/platform/i8042/serio0` verificato sul tablet; build `log/compila-2026-12-04-1913.log` OK; `prova-tastiera-schermo.sh` → `TASTIERA SCHERMO: SI` con chassis 30 (tastiera a schermo visibile), 10 e 31 (i8042 resta fisica), nessun avc (`log/prova-tastiera-schermo-2026-12-04-191647.log`) |
 | Gate di binario M (microfono incorporato) | 2026-12-04 | SI | revisione della sessione principale: APPROVATO (policy d'ingresso solo stereo 44100/48000, copia di cuttlefish con una sola differenza; servizio dei volumi accende Capture Switch, Capture Volume 75%, Mic Boost 66%, selettore d'ingresso se c'è; nessuna regola SELinux nuova); build `log/compila-2026-12-04-1913.log`; `prova-microfono.sh` → `MICROFONO: SI` (tono 882 Hz iniettato, misurati 890 Hz, 50/50 finestre con segnale, `log/M-prova2.log`), `AUDIO: SI` (`log/M-audio.log`). Non fatto, dichiarato: dispositivi cuffie nella policy (il microfono del jack lo commuta il kernel, auto-mic HDA), resto della 3.3 |
 | Prove sul tablet dei capitoli 3 e 4, parziali (non chiudono le fasi) | 2026-12-04 | in corso | sesta-ottava sessione, esito riferito dall'utente: Bluetooth tastiera e mouse, rotazione nei versi giusti, altoparlanti e volume, luminosità, percentuale della batteria, Chromium con video e audio, VLC a posto, spegnimento automatico dello schermo e schermata di blocco funzionanti (chiude la questione aperta (a), launcher a schermo spento e risveglio; la sospensione vera della 3.6 resta da provare); Wi-Fi instabile poi molto migliorato (misura A/B/C, punto di ripresa); difetti aperti: tastiera a schermo, microfono, fotocamere. Mancanti per i gate: elencati nel tabellone accanto a ogni fase |
+| Gate di binario 3-F, 4-E, 5-D, 6-B, piccoli (lavoro della notte) | 2026-12-06 | SI | revisione della sessione principale: APPROVATO per tutti; `CICLI SOSPENSIONE: SI` 20/20 (`log/cicli-sospensione-2026-12-06-003907.log`), `FINESTRE: SI` e `TASTIERA SCHERMO: SI` (`log/prova-finestre-2026-12-05-233643.log`), `WEBCAM: SI` con webcam finta (`log/prova-webcam-2026-12-06-010320.log`), 6-B: file `versioni` e `ricostruisci.sh` (a secco NO, 11 passi a memoria trovati, è l'esito atteso del binario); unioni `82b43e6`, `0be4e99`, `fcf9daa`, `36a2a69`, `f154d52` |
+| Gate di binario 4-C (app di base) | 2026-12-06 | NO | revisione APPROVATO e unione `12edfbb`, ma `giro-app.sh` dice NO: (1) 3 pacchetti nostri fuori elenco, risolto il 2026-12-06 con l'approvazione dell'utente (`cb133c8`, `PACCHETTI: SI`); (2) "System updates" non apre nulla, serve la patch proposta in `device/app-base/DA-INTEGRARE.md` §6 (decisione dell'utente) |
+| Prova sul tablet di `tablet-22` (build integrata della notte) | 2026-12-06 | parziale | chiavetta scritta dal server (`CHIAVETTA: SI`), `PREPARA TABLET` con LIVE, LIVE SCHERMO, SOFTDEP, BLUETOOTH a SI; sul Chuwi via adb: avvio completo, SELinux enforcing, Wi-Fi, Bluetooth, schermo, tocco, audio, scatola nera; 60 rifiuti SELinux minori (40 `system_suspend` su `sysfs_batteryinfo`, 8 `chuwi_sospensione` su `sysfs_chuwi_serio_i8042`); fuso orario non impostato (GMT). Utente: microfono a posto (il "tic" era di Online Voice Recorder: `log/pagina-microfono-tablet-2026-12-06-071158/` 0 cali, 0 salti), video YouTube 1440p e audio perfetti |
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-29 — apertura del capitolo 2, fasi e gate riletti e confermati dall'utente senza ritocchi; precisata la 2.2: canale di diagnosi = tethering USB del telefono, più registri sulla chiavetta.
