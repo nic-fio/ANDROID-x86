@@ -295,6 +295,7 @@ prebuilt_etc {
     name: "chuwi-libcamera-dati-softisp",
     vendor: true,
     src: "src/ipa/softisp/data/uncalibrated.yaml",
+    filename: "uncalibrated.yaml",
     sub_dir: "libcamera/ipa/softisp",
 }
 
@@ -302,6 +303,7 @@ prebuilt_etc {
     name: "chuwi-libcamera-dati-vimc",
     vendor: true,
     src: "src/ipa/vimc/data/vimc.conf",
+    filename: "vimc.conf",
     sub_dir: "libcamera/ipa/vimc",
 }
 
