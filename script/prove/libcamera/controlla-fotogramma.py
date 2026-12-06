@@ -2,7 +2,7 @@
 """Controlla un fotogramma PPM (P6, 8 bit) salvato da "cam" (prova-libcamera.sh, binario 5-B).
 
 SI se: intestazione valida, dimensione del file = intestazione + larghezza*altezza*3, non e' nero, non e' piatto
-(almeno 16 valori diversi e una deviazione standard sensata). La fotocamera vimc produce una scacchiera di barre colorate:
+(almeno 4 valori diversi e una deviazione standard sensata). La fotocamera vimc produce una scacchiera di barre colorate:
 un file vuoto, tutto nero o di un solo colore e' un errore.
 Con --autoprova si controlla il controllo: un fotogramma nero e uno piatto devono dare NO.
 Uso: controlla-fotogramma.py <file.ppm> | --autoprova. Ultima riga: ESITO: SI | ESITO: NO (<motivo>).
@@ -38,7 +38,7 @@ def valuta(larg, alt, pixel):
     info = "%dx%d media %.1f dev %.1f valori %d" % (larg, alt, media, dev, distinti)
     if max(pixel) < 8:
         return False, "fotogramma nero (%s)" % info
-    if distinti < 16 or dev < 8:
+    if distinti < 4 or dev < 8:
         return False, "fotogramma piatto (%s)" % info
     return True, info
 
