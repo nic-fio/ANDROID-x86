@@ -8,6 +8,7 @@ Scopo: distribuzione Android ultraminimale per x86_64, costruita da AOSP puro, s
 - `SERVER.md` — server di compilazione (192.168.0.2), stato accumulato e rischi di una ricostruzione
 - `versioni` — versioni e provenienza dei componenti esterni (fissati o che seguono un ramo)
 - `PIANO.md` — piano della fase in corso (quando c'è)
+- `analisi/difetti-di-terzi.md` — difetti trovati in AOSP e in altri progetti, con le nostre correzioni (segnalazione da valutare)
 
 ## Convenzioni
 - La sessione di Claude Code gira sul server, nella copia git `/media/CHUWI-ANDROID/progetto` (dentro tmux, sessione `claude`; raggiungibile anche con Remote Control da claude.ai): lì stanno sorgenti AOSP e ricerche al loro interno, compilazioni, QEMU, prove, registri. Il tablet è il dispositivo in prova e la sessione lo gestisce direttamente via adb in rete; il tablet con Debian resta un terminale/client con un clone (remote `server`) e non regge carichi di sviluppo. Vale per la sessione principale e per ogni agente. Claude Code sta sul disco in `/media/CHUWI-ANDROID/claude-code` e `dopo-riavvio.sh` ne rimette i collegamenti. La radice del server è in RAM: dopo ogni riavvio si lancia `sudo bash /media/CHUWI-ANDROID/dopo-riavvio.sh` (sorgente in `script/dopo-riavvio.sh`), che reinstalla il necessario; sul server sudo chiede la password di `nicfio` (dal 2026-12-05 la password vuota non è più accettata; si passa da stdin: `echo <password> | sudo -S …`), e la sessione di lavoro lo lancia da sé. Sorgenti e prodotti stanno sull'NVMe, in `/media/CHUWI-ANDROID`.
