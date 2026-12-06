@@ -174,3 +174,15 @@ eccezione SENZA-SORGENTE lib:libc++.so          # runtime C++ di LLVM, parte del
 eccezione SENZA-SORGENTE lib:libclang_rt.*.so   # runtime dei sanitizer di LLVM (build userdebug), toolchain di AOSP, sorgenti aperti
 eccezione SENZA-SORGENTE lib:libstd.dylib.so    # libreria standard di Rust, toolchain di AOSP (prebuilts/rust-toolchain), sorgenti aperti
 apk:chuwi_overlay_framework                        # overlay del framework nostro (device/overlay-sistema): barra di navigazione
+
+# ---------------------------------------------------------------- PROPOSTA 5-B (libcamera, 2026-12-06): NON ancora approvata, solo commenti
+# Nessuna voce nuova per il controllo (nessun apk, apex o servizio in bin/hw). I pacchetti nuovi di hal/libcamera sono librerie e
+# dati sotto /vendor, e uno strumento di sviluppo; il controllo ne verifica da solo la provenienza (codice nostro, sorgenti presenti,
+# licenze LGPL/GPL/MIT):
+#   libcamera, libcamera-base          librerie (/vendor/lib64), LGPL-2.1-or-later
+#   ipa_softisp, ipa_vimc              moduli IPA (/vendor/lib64/libcamera/ipa), caricati con dlopen
+#   chuwi-libcamera-dati-softisp,      dati degli IPA (/vendor/etc/libcamera/ipa/...)
+#   chuwi-libcamera-dati-vimc
+#   libcamera-cam                      /vendor/bin/cam, GPL-2.0-or-later, solo userdebug/eng (PRODUCT_PACKAGES_DEBUG)
+# Il binario 5-C (HAL fotocamera) aggiungera' un servizio hal: (da proporre allora). Decisione richiesta all'utente: approvare questi
+# cinque nomi di pacchetto (e libcamera/libcamera-base/IPA anche nelle build non di sviluppo) quando la fase 5.2 sara' validata.

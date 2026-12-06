@@ -172,6 +172,8 @@ done
 for k in VIDEO_GC5035 VIDEO_GC8034 VIDEO_INTEL_IPU6 IPU_BRIDGE INTEL_SKL_INT3472 PINCTRL_ALDERLAKE; do
     verifica "CONFIG_$k" m "fotocamere: modulo"
 done
+# Fotocamera virtuale vimc (android.config, sezione 23): modulo, serve alla prova di libcamera in QEMU.
+verifica CONFIG_VIDEO_VIMC m "libcamera: fotocamera virtuale vimc, modulo"
 # Banchi di prova di sensori e tocco (android.config, sezione 20): moduli.
 for k in IIO_SW_DEVICE IIO_SIMPLE_DUMMY TOUCHSCREEN_WACOM_I2C; do
     verifica "CONFIG_$k" m "sensori e tocco: modulo"

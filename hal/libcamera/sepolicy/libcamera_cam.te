@@ -1,0 +1,37 @@
+# Dominio proprio dello strumento cam di libcamera (binario 5-B), lanciato da init come servizio
+# (libcamera-cam.rc: chuwi-libcamera-scatto). Nessun permissive, nessuna regola "permetti tutto": solo quello che
+# libcamera fa davvero. Sono regole scritte dalla lettura dei sorgenti, NON ancora provate: la prova
+# (script/prove/prova-libcamera.sh) cerca i rifiuti ("avc: denied" di libcamera_cam) e li elenca; ogni regola
+# che manca si aggiunge qui con il suo motivo, nessuna in blocco.
+#
+# Cio' che libcamera fa (DeviceEnumeratorSysfs, MediaDevice, V4L2VideoDevice, SharedMemObject, File):
+#  - elenca /sys/class/media/devices e legge /sys/dev/char/<maj>:<min>/uevent e gli attributi dei sensori;
+#  - apre /dev/mediaN, /dev/video* e /dev/v4l-subdev* (ioctl V4L2 e media controller, mmap dei buffer);
+#  - alloca buffer con VIDIOC_EXPBUF, con /dev/dma_heap/system o con memfd (SharedMemObject, memoria condivisa IPA);
+#  - carica i moduli IPA con dlopen da /vendor/lib64/libcamera/ipa e legge i loro dati in /vendor/etc/libcamera;
+#  - scrive i fotogrammi e il registro in /data/vendor/libcamera.
+type libcamera_cam, domain;
+type libcamera_cam_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(libcamera_cam)
+
+# Nodi del media controller e dei sottodispositivi V4L2 (/dev/media*, /dev/v4l-subdev*): AOSP non li etichetta.
+type libcamera_media_device, dev_type;
+
+# File di lavoro dello strumento (fotogrammi, registro): /data/vendor/libcamera, creata da libcamera-cam.rc.
+type libcamera_data_file, file_type, data_file_type;
+
+# memfd_create (memoria condivisa fra libcamera e gli IPA).
+type libcamera_cam_tmpfs, file_type;
+tmpfs_domain(libcamera_cam)
+
+# Nodi V4L2 e media (la lettura di /dev e /dev/dma_heap e' gia' concessa a ogni dominio).
+allow libcamera_cam video_device:chr_file rw_file_perms;
+allow libcamera_cam libcamera_media_device:chr_file rw_file_perms;
+allow libcamera_cam dmabuf_system_heap_device:chr_file r_file_perms;
+
+# sysfs (come l'HAL dei sensori, hal/sensori): elenco dei dispositivi media, attributi, collegamenti.
+r_dir_file(libcamera_cam, sysfs)
+
+# Cartella di lavoro.
+allow libcamera_cam libcamera_data_file:dir create_dir_perms;
+allow libcamera_cam libcamera_data_file:file create_file_perms;
