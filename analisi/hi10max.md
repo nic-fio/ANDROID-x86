@@ -17,3 +17,15 @@ seriale, MAC, rete e indirizzi), più l'esito riferito della chiavetta `amici-1`
 | Audio | High Definition Audio | non provato |
 | Batteria | ACPI SNBL004 | non riferito |
 | Funzionano (riferito) | avvio, tocco, Bluetooth, luminosità | |
+
+## Registri della scatola nera (estratti dall'amico, 2026-12-06, due avvii)
+
+- **Wi-Fi**: `rtw89_8851be` carica il firmware `rtw8851b_fw-1.bin` (0.29.41.5) e crea `wlan0`; all'accensione
+  `wpa_supplicant` parte ma `addStaInterface` fallisce ("Unable to add iface wlan0") e Android spegne il Wi-Fi in
+  meno di 0,1 s. Sul Hi10 X1 la stessa sequenza crea anche `p2p-dev-wlan0`; rtw89 non dichiara
+  `NL80211_IFTYPE_P2P_DEVICE`. Ipotesi in verifica in QEMU con `mac80211_hwsim support_p2p_device=0` (binario W2).
+- **Rotazione**: DMI `svnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:pnHi10Max:pvrV1:...:rnCW132M:rvrV2`,
+  sensore `mxc4005`, voce hwdb `pnHi10Max` (systemd, aggiunta 2024 e corretta 2025 per l'Hi10 Max N100)
+  `0,-1,0;1,0,0`, pannello 0 (orizzontale di natura), matrice totale `[0,1,0;-1,0,0]`: risultato a 180°.
+  La revisione Core Ultra (CW132M V2) ha il sensore montato in modo diverso: voce nostra in un secondo file hwdb
+  (binario S2), da proporre a systemd dopo la conferma.
