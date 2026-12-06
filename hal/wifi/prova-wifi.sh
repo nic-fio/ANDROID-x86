@@ -41,6 +41,7 @@ PASSWORD=password-di-prova-3A
 usage() {
     cat <<'EOF'
 uso: prova-wifi.sh [--prodotti <cartella>] [--cartella <cartella di lavoro>] [--tieni] [--carica-ccm]
+                   [--senza-p2p-device]
      prova-wifi.sh --stato
      prova-wifi.sh --help
 
@@ -53,6 +54,9 @@ WPA3, DHCP, assenza di rifiuti SELinux, riaccensione. Vedere l'intestazione dell
                    <cartella>/risultati/
   --tieni          non spegnere la macchina virtuale alla fine (per guardare a mano: adb connect
                    127.0.0.1:5581)
+  --senza-p2p-device  carica mac80211_hwsim con support_p2p_device=0: le radio simulate non dichiarano
+                   l'interfaccia P2P_DEVICE, come molte schede vere (Realtek rtw89, MediaTek, Qualcomm). Il Wi-Fi
+                   normale deve funzionare lo stesso; il Wi-Fi Direct non e' disponibile e non si prova.
   --carica-ccm     SOLO DIAGNOSI: se cfg80211/ccm mancano li carica la prova a mano (e riavvia lo zygote) invece di
                    fallire; serve a
                    provare il resto su immagini senza la riga di avvio di chuwi-wifi.rc. Il gate si fa senza.
@@ -71,6 +75,7 @@ prodotti=$PRODOTTI_PREDEFINITI
 cartella=$CARTELLA_PREDEFINITA
 tieni=0
 carica_ccm=0
+senza_p2p=0
 while [ $# -gt 0 ]; do
     case "$1" in
         -h | --help) usage; exit 0 ;;
@@ -80,6 +85,7 @@ while [ $# -gt 0 ]; do
             ;;
         --tieni) tieni=1; shift ;;
         --carica-ccm) carica_ccm=1; shift ;;
+        --senza-p2p-device) senza_p2p=1; shift ;;
         --prodotti | --cartella)
             [ $# -ge 2 ] || errore_uso "manca il valore dopo $1"
             case "$1" in
@@ -186,9 +192,11 @@ say "   modulo ccm (ccm(aes)) presente"
 
 # ---------- 2. radio simulate, punti d'accesso, rete di servizio ----------
 motivo="caricamento di mac80211_hwsim fallito"
-g "modprobe -d /vendor/lib/modules mac80211_hwsim radios=3" >>"$REG" 2>&1 || exit 1
+parametri_hwsim="radios=3"
+[ "$senza_p2p" -eq 0 ] || parametri_hwsim="$parametri_hwsim support_p2p_device=0"
+g "modprobe -d /vendor/lib/modules mac80211_hwsim $parametri_hwsim" >>"$REG" 2>&1 || exit 1
 attendi 20 "interfacce wlan0, wlan1, wlan2" g "ip link show wlan0 && ip link show wlan1 && ip link show wlan2" || exit 1
-say "2. tre radio simulate: wlan0 (Android), wlan1 (WPA2), wlan2 (WPA3)"
+say "2. tre radio simulate ($parametri_hwsim): wlan0 (Android), wlan1 (WPA2), wlan2 (WPA3)"
 
 prep=$cartella/prova
 mkdir -p "$prep"
