@@ -6,6 +6,7 @@
 # Aggiornato il 2026-12-03 su decisione dell utente (Wi-Fi, Bluetooth, sensori per tutti i dispositivi): HAL Wi-Fi da opzionale a richiesto, HAL Bluetooth e sensori sostituiti dai nostri.
 # Aggiornato il 2026-12-04 su decisione dell'utente (prove audio/video sul tablet): VLC per Android come @opz, solo build di sviluppo.
 # Aggiornato il 2026-12-04 (binari 4-A/4-B anticipati, decisioni del 2026-11-27): Chromium e ChuwiWebView (com.android.webview, da Chromium 159) richiesti; il webview di AOSP resta @opz transitorio.
+# Aggiornato il 2026-12-06 su approvazione dell'utente: componenti nostri ScatolaNeraSegnalibro e overlay chuwi_overlay_desktop, chuwi_overlay_scatola_nera_qs, chuwi_overlay_wifi.
 #
 # Sintassi (una voce per riga, commenti con #):
 #   apk:<nome>    nome del file senza .apk (overlay compresi)
@@ -72,6 +73,10 @@ apk:AppSearchAiSealConfig           # base_system.mk:659
 apk:NavigationBarMode3ButtonOverlay    # navigazione a tre tasti (richiesta dalle Impostazioni)
 apk:NavigationBarModeGesturalOverlay   # navigazione a gesti
 apk:*__auto_generated_*      @opz   # overlay che la build genera da sola per il nostro prodotto
+apk:chuwi_overlay_desktop             # nostro: impostazioni delle finestre automatiche (fase 4.5)
+apk:chuwi_overlay_wifi                # nostro: impostazioni del Wi-Fi per l'hardware generico
+apk:ScatolaNeraSegnalibro       @opz   # nostro: riquadro Segnalibro della scatola nera (spenta con CHUWI_SCATOLA_NERA=0)
+apk:chuwi_overlay_scatola_nera_qs @opz # nostro: mette il riquadro Segnalibro nelle impostazioni rapide
 
 # ---------------------------------------------------------------- APK: telefonia che non si riesce a togliere con certezza
 # Seconda ondata (vedi ELENCO.md): si provano a togliere con CHUWI_SECONDA_ONDATA=true quando
