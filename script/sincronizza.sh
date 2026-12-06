@@ -145,7 +145,10 @@ copia() {
             file1) opzioni=(-a '--out-format=%i %n') ;;
         esac
         [ "$prova" -eq 0 ] || opzioni+=(-n)
-        [ "$verifica" -eq 0 ] || opzioni+=(-c)
+        # Si confrontano i CONTENUTI (-c) e un file copiato prende la data di ADESSO (--no-times): con le date del
+        # progetto (rsync -a) un file cambiato poteva arrivare con una data piu' vecchia dell'ultima build fatta con
+        # la versione di un'altra copia di lavoro, e ninja non lo ricompilava (successo ai binari 3-F e 5-D, 2026-12-06).
+        opzioni+=(-c --no-times)
         echo "== ${sorgente#"$progetto"/} -> ${destinazione#"$LAVORO"/}"
         passo="rsync di ${sorgente#"$progetto"/}"
         if [ "$prova" -eq 0 ] && [ "$modo" != file1 ]; then
