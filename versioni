@@ -1,0 +1,153 @@
+# Versioni dei componenti esterni di CHUWI-ANDROID (fase 6.2, binario 6-B).
+# Rilevate il 2026-12-06 dallo stato reale del server (repository, file, pacchetti), non dai documenti.
+#
+# Formato: righe CHIAVE="valore", leggibili da shell (". versioni"). Le righe che cominciano con # sono
+# spiegazioni. Per ogni componente: DA DOVE viene, come si VERIFICA (comando), e se oggi e' davvero
+# FISSATO (una versione esatta che nessuno cambia da solo) oppure SEGUE UN RAMO (cambia se si riscarica).
+# "script/ricostruisci.sh --a-secco" controlla che questo file coincida con lo stato del server e con i
+# valori scritti negli script del progetto; le chiavi marcate [script] hanno la stessa versione scritta
+# anche in uno script e i due valori devono restare uguali (se si cambia uno, si cambia l'altro).
+#
+# Riepilogo dello stato di fissaggio:
+#   FISSATO    kernel (tag), linux-firmware (versione + sha256), Chromium (tag + commit), Mesa (commit del
+#              manifest AOSP), meson e mako, VLC, spezzone Big Buck Bunny, patch nostre, manifest AOSP
+#              (solo dopo il passo "aosp-fissa" di ricostruisci.sh: scarica.sh da solo segue il ramo)
+#   SEGUE UN RAMO / NON FISSATO
+#              ramo AOSP android17-release (scarica.sh), depot_tools (clone del ramo principale), strumento
+#              repo (scaricato da storage.googleapis.com), pacchetti Debian (apt-get, versione corrente
+#              del repository), pacchetti Debian di LLVM 19 per Mesa (apt-get download, versione
+#              corrente), pip/get-pip/pyyaml/packaging di Mesa, sorgente del kernel (vedere nota)
+
+# --- Progetto -------------------------------------------------------------------------------------
+# Le patch nostre (AOSP in patch-aosp/, kernel in kernel/patch/), le configurazioni (kernel/base.config,
+# kernel/android.config), device/, hal/, app/, avvio/, grafica/ stanno nel repository git del progetto:
+# il commit usato per una ricostruzione lo registra ricostruisci.sh (log e VERSIONI-USATE.txt).
+# FISSATO dal commit. Verifica: git -C /media/CHUWI-ANDROID/progetto rev-parse HEAD
+PROGETTO_REMOTO="repository git del progetto (copia sul server: /media/CHUWI-ANDROID/progetto)"
+
+# --- AOSP -----------------------------------------------------------------------------------------
+# Da: https://android.googlesource.com/platform/manifest, ramo android17-release, scaricato in
+# /media/CHUWI-ANDROID/aosp con script/scarica.sh (profondita' 1, senza tag).
+# STATO: scarica.sh da solo SEGUE IL RAMO (ogni repo sync porta la punta corrente: non e' fissato).
+# FISSAGGIO: script/ricostruisci/manifest-aosp.xml e' il risultato di "repo manifest -r" sull'albero in uso
+# il 2026-12-06 (1084 progetti, tutti con revisione = sha1 completo). ricostruisci.sh, passo "aosp-fissa",
+# lo mette in .repo/manifests e rifa' repo init -m / repo sync, cosi' l'albero torna a quelle revisioni.
+# Verifica: cd /media/CHUWI-ANDROID/aosp && repo manifest -r | diff - <progetto>/script/ricostruisci/manifest-aosp.xml
+# Il repository del manifest e' "grafted" (storia tagliata): il suo commit di riferimento e' quello sotto.
+AOSP_RAMO="android17-release"
+AOSP_MANIFEST_URL="https://android.googlesource.com/platform/manifest"
+AOSP_MANIFEST_COMMIT="29ace668ae756c7b8917c57abb440f6518844b0c"
+AOSP_MANIFEST_FILE="script/ricostruisci/manifest-aosp.xml"
+AOSP_PROGETTI="1084"
+# Dentro il manifest (quindi fissati con lui): toolchain di compilazione di AOSP.
+AOSP_CLANG="clang-r584948"
+AOSP_RUST="1.93.1"
+# Verifica: sed -n 's/.*ClangDefaultVersion *= *"\(clang-r[0-9a-z]*\)".*/\1/p' aosp/build/soong/cc/config/global.go
+
+# --- Kernel ---------------------------------------------------------------------------------------
+# Da: Linux 7.3 di Linus Torvalds, tag v7.3, commit c03c1a14507dfaf8b856c2608f9ac216021fc222
+# (2026-10-18), https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git
+# Dove sta oggi: /media/CHUWI-KERNEL/linux-7.3 (clone git di un ALTRO progetto, fuori da questo; HEAD al tag)
+# da cui kernel/compila-kernel.sh copia (rsync, senza .git) la copia di lavoro /media/CHUWI-ANDROID/kernel/src
+# e vi applica le patch di kernel/patch/*/*.patch (12 patch: cgroup, drm, fotocamere x8, psi, schermo).
+# STATO: il TAG e' fissato, ma ATTENZIONE: il clone di origine ha 2 file MODIFICATI NON COMMITTATI
+# (drivers/gpu/drm/i915/display/intel_display_utils.h e intel_tc.c: 6 righe di log ridotto, macro
+# MISSING_CASE_ONCE) che sono finiti anche in kernel/src e quindi nel kernel in uso, ma non sono in
+# kernel/patch/. Un kernel ricostruito dal tag pulito differisce per quelle 6 righe (solo messaggi di
+# log). Da decidere: metterle in kernel/patch/ (proposta in script/ricostruisci/PROPOSTE-DOCUMENTI.md).
+# Verifica: git -C /media/CHUWI-KERNEL/linux-7.3 rev-parse HEAD ;
+#           git -C /media/CHUWI-KERNEL/linux-7.3 status --short ;
+#           head -4 /media/CHUWI-ANDROID/kernel/src/Makefile
+KERNEL_TAG="v7.3"
+KERNEL_COMMIT="c03c1a14507dfaf8b856c2608f9ac216021fc222"
+KERNEL_URL="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git"
+KERNEL_ORIGINE="/media/CHUWI-KERNEL/linux-7.3"
+KERNEL_RILASCIO="7.3.0-chuwi-android"
+KERNEL_MODIFICHE_NON_VERSIONATE="2"
+
+# --- Firmware -------------------------------------------------------------------------------------
+# linux-firmware, archivio ufficiale kernel.org, versione e sha256 fissate in kernel/prepara-per-aosp.sh [script]
+# (l'sha256 e' quello di sha256sums.asc, il file firmato accanto all'archivio). Cache e copia installata:
+# /media/CHUWI-ANDROID/kernel/esterni/linux-firmware. FISSATO (versione + impronta controllata allo scarico).
+# Verifica: sha256sum /media/CHUWI-ANDROID/kernel/esterni/linux-firmware/linux-firmware-20261124.tar.xz ;
+#           cat /media/CHUWI-ANDROID/aosp/device/chuwiandroid/x86_64/prebuilt/moduli/firmware.stamp
+# In piu': l'albero AOSP contiene external/linux-firmware (un sottoinsieme scelto da Google): e' dentro il
+# manifest, commit 3379b004bff7f1542480fe62fd426f82146b6fab.
+FIRMWARE_VERSIONE="20261124"
+FIRMWARE_SHA256="2cabe10253005f55bf4bbc0ebb25c0964d66f7c4121ffa47853ff1e70ea1aa54"
+FIRMWARE_URL="https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261124.tar.xz"
+FIRMWARE_AOSP_COMMIT="3379b004bff7f1542480fe62fd426f82146b6fab"
+
+# --- Mesa (driver Vulkan ANV, RADV, NVK) ----------------------------------------------------------
+# I sorgenti sono quelli di AOSP: external/mesa3d, versione "26.1.0-devel", commit
+# 875160ed32cc5bc32777fa04870a0a57ed38c987 (2026-03-24) -> FISSATO dal manifest AOSP.
+# Compilati da grafica/compila-mesa.sh in /media/CHUWI-ANDROID/lavoro/1-F (cartella fissa nello script) con
+# clang e rustc di AOSP (vedi sopra). Strumenti scaricati dallo script:
+#   meson 1.12.1 e mako 1.4.3: FISSATI nello script [script] (pip --target)
+#   get-pip.py (da bootstrap.pypa.io, senza versione), pip 26.3, pyyaml 6.0.4, packaging 26.4, markupsafe 3.0.4:
+#     NON FISSATI (pip prende l'ultima); versioni viste il 2026-12-06 in lavoro/1-F/tools/pylib
+#   pacchetti Debian estratti (apt-get download, SENZA versione = la corrente del repository, non fissati;
+#     i .deb scaricati restano in lavoro/1-F/dl/debs): llvm-19 e relativi 19.1.7-3, libllvmspirvlib 19.1.6-1,
+#     spirv-tools 2025.1~rc1-1, spirv-headers 1.6.1+1.4.309.0-1, glslang-tools 15.1.0+1.4.309.0-1,
+#     bindgen 0.71.1-6, cbindgen 0.27.0-1+b4, patchelf 0.18.0-1.4
+#   crates di Rust per NVK, expat, libdrm... : dalle .wrap di Mesa (versioni e hash scritti nel sorgente Mesa)
+# Verifica: git -C /media/CHUWI-ANDROID/aosp/external/mesa3d rev-parse HEAD ; cat .../external/mesa3d/VERSION ;
+#           ls /media/CHUWI-ANDROID/lavoro/1-F/dl/debs ; head -2 .../vendor/chuwiandroid/grafica/prebuilt/Android.bp
+MESA_VERSIONE="26.1.0-devel"
+MESA_COMMIT="875160ed32cc5bc32777fa04870a0a57ed38c987"
+MESON_VERSIONE="1.12.1"
+MAKO_VERSIONE="1.4.3"
+MESA_LLVM_DEB="19.1.7-3"
+
+# --- Chromium (browser e WebView) -----------------------------------------------------------------
+# Da: https://chromium.googlesource.com/chromium/src.git, tag 159.0.8154.33 (mai main), scaricato con
+# app/browser/scarica-chromium.sh (gclient sync senza storia) in /media/CHUWI-ANDROID/chromium/src.
+# La versione la scrive app/browser/VERSIONE [script]. Il tag e' stato confrontato con il server remoto
+# il 2026-12-06 (git ls-remote): punta a ab2e5d8a... = HEAD dei sorgenti in uso, albero pulito.
+# FISSATO (tag + DEPS del tag: SDK, NDK Android e compilatore di Chromium sono nelle DEPS, quindi fissati
+# dal tag). Configurazione di compilazione: app/browser/args.gn (nel progetto; uguale a out/CHUWI/args.gn).
+# NON FISSATO: depot_tools (git clone --depth=1 del ramo principale: oggi commit 2e69d2953ddf...).
+# Verifica: git -C /media/CHUWI-ANDROID/chromium/src rev-parse HEAD ; cat /media/CHUWI-ANDROID/chromium/src/chrome/VERSION ;
+#           cat <progetto>/app/browser/VERSIONE ;
+#           git -C /media/CHUWI-ANDROID/chromium/depot_tools rev-parse HEAD
+CHROMIUM_VERSIONE="159.0.8154.33"
+CHROMIUM_COMMIT="ab2e5d8ad16ca47ad4361c9517225f1ac884d255"
+CHROMIUM_URL="https://chromium.googlesource.com/chromium/src.git"
+DEPOT_TOOLS_COMMIT_VISTO="2e69d2953ddf4a4c671c701773991ff68475db00"
+
+# --- Applicazioni esterne preinstallate (build userdebug) ------------------------------------------
+# VLC per Android 3.7.1 x86_64 (VideoLAN) e spezzone di prova di Big Buck Bunny (Blender Foundation):
+# versione e sha256 FISSATI in app/vlc/scarica-vlc.sh [script]. Il ritaglio richiede ffmpeg (Debian 7.1.5-0+deb13u1).
+# Verifica: sha256sum /media/CHUWI-ANDROID/scaricati/vlc/VLC-Android-3.7.1-x86_64.apk
+VLC_VERSIONE="3.7.1"
+VLC_SHA256="4646633ede40c4784c5584087cffc5c60cc45b16966ae0b36cedd784d7c4a11e"
+BBB_ZIP_SHA256="e320fef389ec749117d0c1583945039266a40f25483881c2ff0d33207e62b362"
+
+# --- Repository esterni (fotocamere) --------------------------------------------------------------
+# https://github.com/nic-fio/chuwi-hi10x1-cameras, copia sul server in /media/CHUWI-ANDROID/kernel/esterni/
+# chuwi-hi10x1-cameras, commit 03d4646e7b6525b2345024ffc260c34aa3e5f8af (2026-11-15). NON e' un ingresso della
+# compilazione: le 8 patch usate sono gia' copiate in kernel/patch/fotocamere/ (origine in ORIGINE.md).
+# Serve solo come provenienza. FISSATO (il progetto usa le copie delle patch, non il repository).
+# Verifica: git -C /media/CHUWI-ANDROID/kernel/esterni/chuwi-hi10x1-cameras rev-parse HEAD
+CAMERE_REPO="https://github.com/nic-fio/chuwi-hi10x1-cameras"
+CAMERE_COMMIT="03d4646e7b6525b2345024ffc260c34aa3e5f8af"
+
+# --- Strumenti dell'host ----------------------------------------------------------------------------
+# Server: Debian 13 (trixie), kernel dell'host 7.3. Pacchetti installati da script/dopo-riavvio.sh con
+# apt-get (versione corrente del repository Debian: NON FISSATI); l'elenco con le versioni di oggi e'
+# in script/ricostruisci/pacchetti-host.txt. Quelli che contano per la riproducibilita':
+#   qemu-system-x86 1:10.0.13+ds-0+deb13u1 (QEMU 10.0.13), ovmf 2025.02-8+deb13u1, systemd-boot-efi 257.13-1~deb13u1,
+#   gcc 14.2.0-19, python3 3.13.5-1, git 1:2.47.3-0+deb13u1, e2fsprogs 1.47.2-3+b12 (mke2fs per l'immagine),
+#   mtools 4.0.48-1, dosfstools 4.2-1.2, ffmpeg 7:7.1.5-0+deb13u1 (INSTALLATO A MANO, non in dopo-riavvio.sh),
+#   python3-numpy (INSTALLATO A MANO, non in dopo-riavvio.sh; serve alle prove del microfono)
+# strumento repo: launcher 2.71, scaricato da https://storage.googleapis.com/git-repo-downloads/repo
+#   (NON FISSATO: sempre l'ultimo); il codice di repo vero sta in aosp/.repo/repo, preso allo scarico.
+# NDK: AOSP si costruisce con la propria toolchain (nessun NDK esterno); Chromium usa quello delle sue DEPS;
+#   per Mesa l'NDK e' quello di AOSP ("m ndk"). Nessun NDK scaricato a parte.
+# Strumento di prova facoltativo: scrcpy 5.0.1 (lavoro/scrcpy/scrcpy-linux-x86_64-v5.0.1), non entra nell'immagine.
+# Verifica: qemu-system-x86_64 --version ; dpkg-query -W qemu-system-x86 ovmf systemd-boot-efi gcc git e2fsprogs ffmpeg ;
+#           repo --version
+HOST_DEBIAN="13"
+QEMU_VERSIONE="10.0.13"
+HOST_PACCHETTI_FILE="script/ricostruisci/pacchetti-host.txt"
+REPO_LAUNCHER="2.71"
