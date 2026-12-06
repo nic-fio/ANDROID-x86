@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Componenti di app di sistema spenti perche' porterebbero a vicoli ciechi (binario 4-C, fase 4.3). Letto da
+  SystemConfig (<component-override>, frameworks/base/services/core/java/com/android/server/SystemConfig.java)
+  all'avvio e applicato da ScanPackageUtils.configurePackageComponents: nessun pacchetto in piu', nessuna
+  modifica ai sorgenti.
+-->
+<config>
+    <component-override package="com.android.settings">
+        <!-- Voce "Backup" di Impostazioni > Sistema: apre una pagina vuota (nessun servizio di backup nel sistema:
+             resta solo LocalTransport, che non ha una schermata). La voce nasce da questa attivita' (IA_SETTINGS,
+             categoria system): spenta, Impostazioni non la mostra. -->
+        <component class="com.android.settings.backup.UserBackupSettingsActivity" enabled="false" />
+
+        <!-- Funzioni che il sistema non ha. I loro intent standard (android.settings.APN_SETTINGS,
+             NETWORK_OPERATOR_SETTINGS, DATA_ROAMING_SETTINGS, MMS_MESSAGE_SETTING, NFC_PAYMENT_SETTINGS,
+             ACTION_PRINT_SETTINGS, HEARING_DEVICES_SETTINGS) facevano CRASH di Impostazioni quando un'app o un
+             collegamento li lanciava (giro-app.sh: "telephony service is null", CarrierConfigManager nullo,
+             classe com.android.settings.nfc.PaymentSettings assente, PrintManager nullo, risorsa 0x0 nella pagina degli
+             apparecchi acustici). Da spente l'intent non e' risolvibile: l'app che lo lancia riceve "nessuna app" invece
+             di far cadere Impostazioni. NB: se si riabilita la telefonia (capitolo 4, "telefonia da riguardare") le
+             prime quattro vanno tolte da qui. -->
+        <component class="com.android.settings.Settings$MobileNetworkActivity" enabled="false" />
+        <component class="com.android.settings.Settings$MobileNetworkListActivity" enabled="false" />
+        <component class="com.android.settings.Settings$ApnSettingsActivity" enabled="false" />
+        <component class="com.android.settings.Settings$ApnEditorActivity" enabled="false" />
+        <component class="com.android.settings.Settings$PaymentSettingsActivity" enabled="false" />
+        <component class="com.android.settings.Settings$PrintSettingsActivity" enabled="false" />
+        <component class="com.android.settings.Settings$PrintJobSettingsActivity" enabled="false" />
+        <component class="com.android.settings.Settings$HearingDevicesActivity" enabled="false" />
+    </component-override>
+</config>

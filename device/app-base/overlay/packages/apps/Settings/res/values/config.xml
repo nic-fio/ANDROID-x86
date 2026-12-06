@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Impostazioni (com.android.settings): voci di menu che nel nostro sistema porterebbero a un vicolo cieco perche'
+  il componente a cui puntano e' stato tolto con la scrematura della fase 1.6. Overlay statico di prodotto: la
+  build lo trasforma da sola in Settings__<prodotto>__auto_generated_rro_product.apk (PRODUCT_ENFORCE_RRO_TARGETS),
+  gia' ammesso dall'elenco approvato (voce apk:*__auto_generated_*): nessun pacchetto in piu'.
+  Trovati dal giro delle app (script/prove/giro-app.sh), ognuno con il suo motivo qui sotto.
+-->
+<resources>
+    <!-- "System > System updates": non c'e' nessun client di aggiornamento (l'aggiornamento dell'immagine e' la
+         chiavetta, quello dei moduli e del browser e' un'altra procedura): il tocco non apriva nulla. ATTENZIONE: il
+         flag da solo NON nasconde la voce (verificato in QEMU: il controller SystemUpdatePreferenceController non
+         viene creato, logcat "Cannot instantiate controller from reflection", e la riga resta). Resta qui perche' e'
+         il comportamento voluto; per togliere la riga serve una patch ad AOSP (DA-INTEGRARE.md, sezione 6). -->
+    <bool name="config_show_system_update_settings">false</bool>
+
+    <!-- "Safety & emergency" (livello 1) e il gesto SOS: portavano all'app com.android.emergency, non presente:
+         il tocco riportava alla schermata iniziale. -->
+    <bool name="config_show_emergency_settings">false</bool>
+    <bool name="config_show_emergency_gesture_settings">false</bool>
+    <bool name="config_show_emergency_info_in_device_info">false</bool>
+
+    <!-- "Wallpaper" (livello 1): la voce portava a "Choose wallpaper from", una pagina vuota, perche' non c'e'
+         nessun selettore di sfondi (WallpaperPicker non e' nell'elenco dei pacchetti). Pacchetto e classe vuoti:
+         Impostazioni dichiara la voce non supportata e non la mostra. Lo sfondo fisso e' fra le rifiniture rimandate. -->
+    <string name="config_wallpaper_picker_package" translatable="false"></string>
+    <string name="config_wallpaper_picker_class" translatable="false"></string>
+</resources>
