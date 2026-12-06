@@ -178,7 +178,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
-**Capitolo 6 — Chiusura della live** — validate 0 su 6
+**Capitolo 6 — Chiusura della live** — validate 0 su 7
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
@@ -188,6 +188,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 6.4 Prova di genericità | — | — | — | ☐ |
 | 6.5 Collaudo generale | 6-C | ☐ | ☐ | ☐ |
 | 6.6 Consegna | 6-D | ☐ | ☐ | ☐ |
+| 6.7 Procedura di aggiornamento | 6-E | ☐ | ☐ | ☐ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
@@ -1057,6 +1058,7 @@ Capitolo di verifica più che di scrittura: poco da parallelizzare.
 | 6-B Versioni e ricostruzione | 6.2 | `programmatore` | `versioni`, `script/ricostruisci.sh` | ogni componente esterno ha una versione fissata; lo script, provato a secco, elenca tutti i passi | apertura |
 | 6-C Collaudo generale | 6.5 | `programmatore` | `script/prove/collaudo.sh`, elenco delle prove manuali | il numero di prove elencate coincide con il numero di gate nel registro | apertura |
 | 6-D Pagina d'uso | 6.6 | `programmatore` | `USO.md` | il revisore esegue la pagina alla lettera in QEMU | apertura |
+| 6-E Procedura di aggiornamento | 6.7 | `programmatore` | `script/aggiorna.sh` | a secco: elenca le versioni nuove di ogni componente e i passi; con versioni finte fermate a metà, si ferma con il motivo | dopo 6-B e 6-C |
 
 Quattro binari insieme.
 
@@ -1099,6 +1101,14 @@ Quattro binari insieme.
 - **Cosa si fa**: l'immagine viene archiviata su `/srv` con la sua impronta e un numero di versione; si aggiornano i documenti e l'elenco dei limiti noti; si scrive una pagina d'uso (come scrivere la chiavetta, come avviare, che cosa aspettarsi).
 - **Gate**: l'immagine archiviata, riscritta su chiavetta seguendo la pagina d'uso, si avvia sul Chuwi; l'impronta coincide; i limiti noti in `FATTIBILITA.md` corrispondono a ciò che il collaudo ha mostrato.
 - **Obiettivo del gate**: assicurare che ciò che resta in archivio sia proprio ciò che è stato collaudato, e che fra sei mesi si sappia ancora usarlo.
+
+### 6.7 Procedura di aggiornamento
+
+Aggiunta il 2026-12-06 su proposta dell'utente ("una procedura da lanciare a mano che ricostruisce il tutto; il risultato è l'immagine da usare, ISO o altro si deciderà").
+
+- **Cosa si fa**: `script/aggiorna.sh`, lanciata a mano: cerca le versioni nuove dei componenti esterni dentro la stessa versione principale (patch di sicurezza di AOSP sul ramo, Chromium stabile, kernel 7.3.y, Mesa, firmware), mostra l'elenco "da → a" e aspetta l'OK; aggiorna `versioni`; ricostruisce da zero con `ricostruisci.sh`; lancia `collaudo.sh`; se il collaudo dà SI produce l'immagine da usare (formato da decidere: immagine disco, ISO o altro) con impronta e riepilogo dei cambiamenti; se qualcosa si rompe si ferma dicendo dove. I salti di versione principale (kernel 7.5, Android 18) restano fuori: sono lavori a sé.
+- **Gate**: un giro vero, la "mega-ricompilata" finale con Chromium aggiornato, produce un'immagine che supera il collaudo e si avvia sul Chuwi; la procedura di aggiornamento del browser della 4.1 risulta eseguita in quel giro.
+- **Obiettivo del gate**: che restare aggiornati sia un comando, non un lavoro di giorni, e che ogni aggiornamento passi dalle stesse prove.
 
 ### Check finale del capitolo 6
 
