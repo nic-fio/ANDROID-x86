@@ -1,0 +1,138 @@
+# CHUWI-ANDROID: come si usa
+
+Prima versione, scritta il 2026-12-06 (fase 6.6). Si legge in circa 10 minuti. Descrive il sistema così com'è oggi: dove una cosa non è ancora provata lo dice.
+
+## 1. Che cos'è e che cosa non è
+
+CHUWI-ANDROID è Android costruito da noi dai sorgenti AOSP (Android 17) per PC e tablet x86_64. Si avvia da una chiavetta USB, come una distribuzione Linux "live", senza toccare il disco del computer. Il dispositivo su cui è provato e rifinito è il **Chuwi Hi10 X1**.
+
+- **Niente Google**: nessun Play Store, nessun account Google nel sistema, nessuna app Google. Gmail, YouTube e simili si usano dal sito, nel browser.
+- **Browser**: Chromium, compilato da noi. Non sincronizza preferiti, password e cronologia (non c'è l'account Google).
+- **App presenti**: Chromium, Files (gestione dei file), installatore di APK, tastiera a schermo, Impostazioni, schermata iniziale. Nelle chiavette di oggi (build di sviluppo) c'è anche VLC (video e audio) e il riquadro "Segnalibro" (vedi sezione 6). Non ci sono telefono, rubrica, calendario, posta, fotocamera, calcolatrice, musica.
+- **Altre app**: si installano da file APK, a mano, dal file manager. Non c'è uno store e non si aggiornano da sole.
+- **Non è installabile su disco**: oggi esiste solo la versione live. Tutto ciò che fai (app installate, file, impostazioni) sta in memoria e **sparisce allo spegnimento**.
+- **Non esegue app solo per ARM.**
+
+## 2. Che cosa serve
+
+- Un PC o tablet **x86_64 con UEFI** e **Secure Boot spento** (si spegne nelle impostazioni del firmware).
+- **4 GB di RAM** come minimo. Con 6 GB o più il sistema si copia tutto in memoria; con meno resta sulla chiavetta (vedi sezione 4).
+- Una scheda grafica con driver Vulkan (Intel, AMD, Nvidia recente). Le schede più vecchie di circa dieci anni vanno con la grafica software, lenta.
+- Una **chiavetta USB da almeno 8 GB**. L'immagine pesa circa 4,4 GB. **La scrittura cancella tutto il contenuto della chiavetta.**
+- Il file dell'immagine (`live.img`) e la sua impronta (sha256). Chi ti consegna il sistema ti dà entrambi.
+- Una tastiera (anche USB) per scegliere dal menu di avvio: il menu non risponde al tocco.
+
+Provato davvero solo sul Chuwi Hi10 X1 (grafica Intel); la grafica AMD solo in una macchina virtuale. Su altri computer "dovrebbe" funzionare, ma non è stato verificato.
+
+## 3. Scrivere la chiavetta
+
+### Da Linux, con lo script del progetto (consigliato)
+
+Lo script è `script/scrivi-chiavetta.sh`. Rifiuta da solo tutto ciò che non è una chiavetta: dischi interni (`nvme`, `mmcblk`), partizioni, il disco su cui gira Linux. Dopo la scrittura rilegge la chiavetta e confronta l'impronta.
+
+1. **Prima di collegare** la chiavetta, annota l'elenco dei dischi: `lsblk`.
+2. Collega la chiavetta. Se Linux la apre da sola, lascia stare: lo script la smonta.
+3. Guarda quali dischi lo script considera possibili: `bash script/scrivi-chiavetta.sh --elenca`. Deve comparire **solo la tua chiavetta**, con modello e dimensione giusti. Se non la vedi, fermati.
+4. Scrivi (sostituisci `sdb` col nome visto al passo 3):
+   `bash script/scrivi-chiavetta.sh /percorso/di/live.img sdb`
+5. Lo script mostra modello e dimensione e chiede di **scrivere il nome del dispositivo** (`sdb`). Controlla che siano quelli della chiavetta, poi scrivilo. Chiede anche la tua password (serve amministratore solo per scrivere sul dispositivo).
+6. Aspetta qualche minuto (scrittura con barra di avanzamento, poi rilettura).
+7. L'ultima riga deve essere **`CHIAVETTA: SI`**. Con `CHIAVETTA: NO (motivo)` non usare la chiavetta. Quando compare "puoi estrarre la chiavetta", estraila normalmente.
+
+Altri comandi utili: `--stato` dice l'esito dell'ultima scrittura; `--help` spiega tutte le opzioni. Il registro (impronte comprese) resta in `~/chuwi-log/scrivi-chiavetta-<data>.log` (o nella cartella `log/` del progetto, se esiste e si può scrivere).
+
+Chi lavora sul server del progetto può prendere l'immagine direttamente da lì con `--dal-server PERCORSO` (vedi `--help`); non serve a chi ha già il file.
+
+### Il controllo dell'impronta
+
+È quello che fa lo script: calcola lo sha256 del file e quello degli stessi byte riletti dalla chiavetta, e le due impronte devono coincidere. Confronta anche l'impronta del file con quella che ti ha dato chi te lo ha consegnato: `sha256sum live.img`.
+
+Se vuoi ripeterlo a mano dopo aver scritto la chiavetta (`DIM` è la dimensione in byte del file, la dà `stat -c %s live.img`):
+`sudo head -c DIM /dev/sdb | sha256sum`
+Il risultato deve essere uguale a `sha256sum live.img`.
+
+Attenzione: se la chiavetta è più grande dell'immagine, lo script sposta, **dopo** il controllo, la tabella di partizioni di riserva in fondo alla chiavetta (con `sgdisk -e`, se è installato). Dopo questa correzione un secondo controllo dell'impronta non coincide più: è normale. Per saltare la correzione: `--non-correggi-gpt`.
+
+### Metodo generico con `dd` (senza lo script)
+
+Funziona, ma **nessun controllo ti protegge dagli errori**: se sbagli il nome del dispositivo cancelli un altro disco.
+
+1. Trova il nome della chiavetta con `lsblk` (disco intero, per esempio `/dev/sdb`, **non** una partizione come `/dev/sdb1`). Confronta dimensione e modello.
+2. Smonta le sue partizioni, se montate.
+3. `sudo dd if=live.img of=/dev/sdb bs=4M conv=fsync status=progress`, poi `sync`.
+4. Controlla l'impronta come sopra.
+
+Da Windows o macOS non abbiamo provato nulla: l'immagine è un disco intero con tabella GPT, da scrivere così com'è (non da copiare come file su una chiavetta già formattata).
+
+## 4. Avviare
+
+1. Spegni il computer, collega la chiavetta, accendi e apri il **menu di avvio del firmware** (sul Chuwi: tasto **F7**; su altri computer il tasto dipende dal produttore). Scegli la chiavetta.
+2. Compare per qualche secondo il **menu di CHUWI-ANDROID** (fondo nero):
+
+| Voce | Che cosa fa |
+|---|---|
+| **CHUWI-ANDROID** (predefinita) | Sceglie da sola. Va in RAM se la memoria basta (la dimensione del sistema più 2 GB di margine, circa 5 GB), altrimenti legge dalla chiavetta. |
+| **in RAM** | Copia tutto il sistema in memoria. Dopo si può staccare la chiavetta. Se la memoria non basta il sistema non parte e lo dice. |
+| **dalla chiavetta** | Il sistema resta sulla chiavetta e viene letto man mano: parte subito, ma la chiavetta **non si può togliere** finché è acceso. |
+| **con diagnosi** | Avvio normale più la raccolta di registri per capire un problema. Da usare solo quando ti viene chiesto. |
+
+3. **Come si sceglie**: non fare nulla e dopo circa 3 secondi parte la prima voce. Con la tastiera, freccia su/giù e **Invio**; un tasto qualsiasi ferma il conto alla rovescia. Se il menu non compare, tieni premuta la barra spaziatrice subito dopo il logo del firmware. Sotto le voci può esserci "Reboot Into Firmware Interface": riavvia nelle impostazioni del firmware.
+4. **Quanto dura**: con "dalla chiavetta" il sistema parte subito; con "in RAM" c'è in più la copia in memoria, che dipende dalla velocità della chiavetta. I tempi sul tablet non sono ancora stati misurati e scritti qui.
+5. **Primo avvio, che cosa aspettarsi**: il sistema parte **in inglese** e arriva alla schermata di blocco, che si sblocca scorrendo (nessun PIN). Non c'è ancora una maschera che chiede lingua e fuso orario (esiste ma nella live è spenta). L'orario può essere sbagliato (fuso orario non impostato).
+6. **Quando staccare la chiavetta**: solo se hai scelto "in RAM" (o se l'avvio normale ha scelto la RAM), e solo quando compare la schermata iniziale. Con "dalla chiavetta", mai. Il disco interno del computer non viene mai montato né scritto.
+
+## 5. Uso di tutti i giorni
+
+**Finestre automatiche.** Una sola immagine, nessuna scelta al menu. Android parte a tutto schermo, come un tablet. Passa **da solo a finestre** quando trova una tastiera fisica completa **insieme a** un mouse o un touchpad, oppure uno schermo esterno. Quando li spegni o li stacchi torna a tutto schermo dopo circa un secondo e mezzo; una tastiera o un mouse Bluetooth che si ricollegano in meno non provocano il passaggio. Una tastiera da sola, o un mouse da solo, non bastano. Il passaggio è provato in macchina virtuale; la prova sul Chuwi con tastiera e mouse Bluetooth non è ancora fatta.
+
+**Tastiera a schermo.** Compare quando tocchi un campo di testo, anche con la tastiera Bluetooth collegata. Sui portatili convertibili 2-in-1 con la tastiera rivoltata dietro lo schermo, la tastiera interna viene ignorata (modo tablet): provato solo in macchina virtuale.
+
+**Wi-Fi.** Si collega dalle Impostazioni, come su un tablet qualunque. Funziona e dopo le ultime correzioni è molto più stabile; la prova di stabilità lunga non è ancora conclusa.
+
+**Bluetooth.** Tastiera e mouse Bluetooth si abbinano e funzionano (provato sul Chuwi). Le cuffie Bluetooth non sono ancora provate.
+
+**Audio.** Altoparlanti con volume regolabile (anche con i tasti del volume), video con audio in Chromium e microfono incorporato funzionano sul Chuwi. Per usare il microfono in un sito, Chromium chiede il permesso: Consenti. Le cuffie con filo non sono ancora confermate.
+
+**Schermo e batteria.** Luminosità regolabile, percentuale della batteria visibile, rotazione automatica nei versi giusti, schermo che si spegne da solo e schermata di blocco. L'alimentatore e il tasto di accensione non sono ancora provati formalmente.
+
+**Sospensione.** Provata in macchina virtuale (20 cicli su 20). Sul tablet la sospensione vera non è ancora validata (mancano i 20 cicli di prova e il consumo di una notte): se qualcosa non si risveglia, segnalalo.
+
+**Installare un'app.** Copia l'APK nella cartella Download, aprilo da Files e conferma gli avvisi. Spariscono allo spegnimento.
+
+**Terminale.** Sul tablet non c'è nessuna app terminale. Si entra dal computer con adb (sezione 6). Termux, scaricato come APK, è facoltativo.
+
+## 6. Quando qualcosa non va
+
+### Scatola nera e segnalibro
+
+Le chiavette di oggi (build di sviluppo) hanno una **scatola nera**: registra di continuo, sulla partizione `chuwi-log` della chiavetta di avvio, i messaggi del kernel, il logcat e una fotografia ogni 60 secondi (Wi-Fi, rete, audio, batteria, memoria). Non scrive mai sul disco interno.
+
+**Segnalibro**: quando il difetto accade sotto i tuoi occhi (per esempio il microfono che gracchia), apri le impostazioni rapide (scorri dall'alto) e tocca il riquadro **Segnalibro**. Segui gli avvisi: parla quando lo dice (tre volte per circa 10 secondi). L'app salva il momento e le registrazioni accanto ai registri.
+
+### Leggerla da Linux
+
+Con la chiavetta collegata, sotto Linux (Debian sul tablet): `script/leggi-scatola-nera.sh` (`--help` per le opzioni). Trova da solo la partizione `chuwi-log` (solo su chiavette USB o dischi rimovibili), la monta in sola lettura, copia tutto in `log/scatola-nera-<data>/` e stampa un riassunto. L'ultima riga è `SCATOLA NERA: SI` oppure `SCATOLA NERA: NO (motivo)`. Con `--senza-server` non cerca di copiare sul server del progetto.
+
+Per spegnerla: aggiungi `chuwi.scatola_nera=0` alla riga di comando dal menu di avvio (tasto **e** sulla voce, poi Invio).
+
+### adb
+
+adb è attivo fin dall'avvio sulla porta 5555 (build di sviluppo). Dal computer, sulla stessa rete: `adb connect <indirizzo IP del tablet>:5555` (l'indirizzo si vede nelle impostazioni del Wi-Fi o sul router), poi `adb shell` per una shell o `adb logcat` per i messaggi di sistema. Attenzione: **chiunque sulla stessa rete può entrare nel tablet**.
+
+## 7. Limiti noti oggi
+
+Da `FATTIBILITA.md` (tabella dei limiti) e dal registro dei gate in `PIANO.md`.
+
+- **Fotocamere: non ancora.** Quelle integrate del Chuwi sono previste nel capitolo 5, non ancora fatte. Una webcam USB è provata solo con una finta in macchina virtuale; funziona solo se trasmette in MJPEG (la maggior parte).
+- **Fuso orario e ora**: all'avvio l'ora è in GMT; il fuso si cambia a mano. La lingua parte in inglese.
+- **Dati in RAM**: app, file e impostazioni spariscono allo spegnimento. Si risolverà con la versione installabile, non ancora sviluppata.
+- **Hardware non provato**: sicuro solo ciò che è provato (Chuwi Hi10 X1). Parti legate al modello (sospensione, sensori, audio con DSP, fotocamere) variano da un computer all'altro.
+- **Schede Nvidia**: solo con il driver libero, bene dalle serie recenti (indicativamente GTX 16 / RTX 20); supporto incluso ma non provato. Schede senza Vulkan: grafica software, lenta.
+- **App solo ARM**: non girano.
+- **Siti**: le notifiche push funzionano solo a sito aperto; le app web "installate" restano collegamenti a tutto schermo; i video protetti (Netflix e simili) non funzionano.
+- **Browser**: nessuna sincronizzazione.
+- **Aggiornamenti**: nessuno store; le app da APK si aggiornano a mano; browser e sistema solo con una nuova immagine.
+- **Accesso remoto aperto**: adb in rete è attivo in partenza, da rivedere prima di distribuire.
+- **Schermata di blocco** senza PIN: si sblocca scorrendo.
+- **Impostazioni**: la voce "System updates" non apre nulla. Altre voci di funzioni assenti sono state tolte.
+- **Ancora da provare sul tablet**: cuffie Bluetooth e con filo, alimentatore, sospensione vera, chiavetta USB di dati, finestre con tastiera e mouse Bluetooth.
