@@ -44,3 +44,8 @@ allow hal_camera_libcamera libcamera_media_device:chr_file rw_file_perms;
 r_dir_file(hal_camera_libcamera, sysfs)
 type hal_camera_libcamera_tmpfs, file_type;
 tmpfs_domain(hal_camera_libcamera)
+
+# Il dispositivo AIDL (Raspberry Vanilla, come il provider external di AOSP) cerca "ro.camera.req.fmq.size" e "ro.camera.res.fmq.size"
+# come ripiego di "ro.vendor.camera.*" (LibcameraDeviceSession.cpp): senza valore va avanti con il default. Le proprieta' "ro.camera.*"
+# non hanno etichetta (default_prop) e i domini vendor non le possono leggere: si tace il rifiuto, la ricerca e' innocua.
+dontaudit hal_camera_libcamera default_prop:file read;

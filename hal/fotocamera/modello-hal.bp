@@ -68,7 +68,7 @@ cc_library_shared {
 cc_defaults {
     name: "chuwi_libcamera_aidl_defaults",
     vendor: true,
-    applicable_licenses: ["chuwiandroid_libcamera_android_license"],
+    licenses: ["chuwiandroid_libcamera_android_license"],
     shared_libs: [
         "android.hardware.camera.common-V1-ndk",
         "android.hardware.camera.device-V1-ndk",
@@ -89,7 +89,7 @@ cc_library_shared {
     name: "camera.device-libcamera-impl",
     defaults: ["android.hardware.graphics.common-ndk_shared"],
     vendor: true,
-    applicable_licenses: ["chuwiandroid_libcamera_android_license"],
+    licenses: ["chuwiandroid_libcamera_android_license"],
     srcs: [
         "src/android/hal/device/LibcameraDevice.cpp",
         "src/android/hal/device/LibcameraDeviceSession.cpp",

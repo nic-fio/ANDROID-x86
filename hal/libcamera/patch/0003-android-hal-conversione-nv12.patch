@@ -3,7 +3,9 @@ La HAL di libcamera accetta come YUV_420_888 e IMPLEMENTATION_DEFINED solo camer
 "Failed to map mandatory Android format" e nessuna camera parte. Qui, se la camera non produce NV12/NV21, la HAL ripiega su
 RGB888/BGR888 e li converte in NV12 (libyuv, escursione piena):
  - camera_capabilities.cpp: RGB888/BGR888 come ripiego per YUV_420_888 e IMPLEMENTATION_DEFINED;
- - camera_device.cpp: il flusso con sorgente RGB e' di tipo Internal (buffer propri), gli altri della stessa dimensione Mapped;
+ - camera_device.cpp: le StreamConfiguration costruite dalla HAL portano i formati di una configurazione predefinita (vimc controlla il
+   formato contro cfg.formats() e, se vuoto, risulta sempre "Adjusted": senza non si configura mai);
+   il flusso con sorgente RGB e' di tipo Internal (buffer propri), gli altri della stessa dimensione Mapped;
    il buffer interno torna al CameraStream solo quando TUTTI i flussi della richiesta hanno finito (anteprima convertita subito,
    JPEG lento: leggono lo stesso buffer);
  - camera_stream.{h,cpp}: formato di destinazione Android (NV12, MJPEG) separato da quello libcamera; buffer interno lineare (BLOB);
@@ -17,30 +19,32 @@ vengono prodotte per sorgenti RGB (il Thumbnailer vuole NV12).
 diff -ruN v1/src/android/camera_capabilities.cpp v2/src/android/camera_capabilities.cpp
 --- v1/src/android/camera_capabilities.cpp
 +++ v2/src/android/camera_capabilities.cpp
-@@ -76,8 +76,15 @@
+@@ -76,8 +76,17 @@
  			"BLOB"
  		}
  	}, {
 +		/*
 +		 * CHUWI-ANDROID: se la camera non produce NV12/NV21 (l'ISP
-+		 * software e vimc danno solo RGB) si ripiega su RGB888/BGR888:
++		 * software e vimc danno solo RGB) si ripiega su BGR888/RGB888
++		 * (BGR888 per primo: vimc, nella configurazione del flusso
++		 * costruita dalla HAL senza elenco di formati, accetta solo quello):
 +		 * il flusso Android resta NV12, la conversione la fa la HAL
 +		 * (yuv/post_processor_rgb.cpp).
 +		 */
  		HAL_PIXEL_FORMAT_YCbCr_420_888, {
 -			{ formats::NV12, formats::NV21 },
 +			{ formats::NV12, formats::NV21,
-+			  formats::RGB888, formats::BGR888 },
++			  formats::BGR888, formats::RGB888 },
  			true,
  			"YCbCr_420_888"
  		}
-@@ -87,7 +94,8 @@
+@@ -87,7 +96,8 @@
  		 * usage flag. For now, copy the YCbCr_420 configuration.
  		 */
  		HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED, {
 -			{ formats::NV12, formats::NV21 },
 +			{ formats::NV12, formats::NV21,
-+			  formats::RGB888, formats::BGR888 },
++			  formats::BGR888, formats::RGB888 },
  			true,
  			"IMPLEMENTATION_DEFINED"
  		}
@@ -55,7 +59,29 @@ diff -ruN v1/src/android/camera_device.cpp v2/src/android/camera_device.cpp
  
  using namespace libcamera;
  
-@@ -634,8 +635,21 @@
+@@ -555,6 +556,21 @@
+ 	streams_.clear();
+ 	streams_.reserve(stream_list->num_streams);
+ 
++	/*
++	 * CHUWI-ANDROID: i formati supportati della camera, presi da una
++	 * configurazione predefinita, vanno messi in ogni StreamConfiguration
++	 * costruita qui: pipeline come vimc controllano il formato richiesto
++	 * contro cfg.formats() e, se e' vuoto, correggono sempre il formato
++	 * (la configurazione risulta "Adjusted" e non si configura mai).
++	 */
++	StreamFormats defaultFormats;
++	{
++		std::unique_ptr<CameraConfiguration> probe =
++			camera_->generateConfiguration({ StreamRole::Viewfinder });
++		if (probe && !probe->empty())
++			defaultFormats = probe->at(0).formats();
++	}
++
+ 	std::vector<Camera3StreamConfig> streamConfigs;
+ 	streamConfigs.reserve(stream_list->num_streams);
+ 
+@@ -634,8 +650,22 @@
  			continue;
  		}
  
@@ -73,13 +99,17 @@ diff -ruN v1/src/android/camera_device.cpp v2/src/android/camera_device.cpp
 +
  		Camera3StreamConfig streamConfig;
 -		streamConfig.streams = { { stream, CameraStream::Type::Direct } };
++		streamConfig.config = StreamConfiguration(defaultFormats);
 +		streamConfig.streams = { { stream, convert ? CameraStream::Type::Internal
 +							   : CameraStream::Type::Direct } };
  		streamConfig.config.size = size;
  		streamConfig.config.pixelFormat = format;
  		streamConfigs.push_back(std::move(streamConfig));
-@@ -688,7 +702,12 @@
+@@ -686,9 +716,15 @@
+ 			 * stream configuration reworks.
+ 			 */
  			Camera3StreamConfig streamConfig;
++			streamConfig.config = StreamConfiguration(defaultFormats);
  			streamConfig.config.size.width = jpegStream->width;
  			streamConfig.config.size.height = jpegStream->height;
 -			streamConfig.config.pixelFormat = formats::NV12;
@@ -92,7 +122,7 @@ diff -ruN v1/src/android/camera_device.cpp v2/src/android/camera_device.cpp
  			streamConfigs.push_back(std::move(streamConfig));
  
  			LOG(HAL, Info) << "Adding " << streamConfig.config.toString()
-@@ -721,9 +740,11 @@
+@@ -721,9 +757,11 @@
  			 * optional set of Mapped streams derived from the
  			 * Direct stream. Cache the Direct stream pointer, to
  			 * be used when constructing the subsequent mapped
@@ -106,7 +136,7 @@ diff -ruN v1/src/android/camera_device.cpp v2/src/android/camera_device.cpp
  				sourceStream = &streams_.back();
  		}
  	}
-@@ -1253,15 +1274,22 @@
+@@ -1253,15 +1291,22 @@
  			descriptor->pendingStreamsToProcess_.erase(stream);
  
  			/*
@@ -132,7 +162,7 @@ diff -ruN v1/src/android/camera_device.cpp v2/src/android/camera_device.cpp
  		locker.unlock();
  		completeDescriptor(descriptor);
  	}
-@@ -1376,21 +1404,29 @@
+@@ -1376,21 +1421,29 @@
  {
  	setBufferStatus(*streamBuffer, status);
  
