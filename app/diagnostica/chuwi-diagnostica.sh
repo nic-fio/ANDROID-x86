@@ -48,7 +48,12 @@ sanea() {
         -e 's/^(U: Uniq=).+/\1<nascosto>/' \
         -e 's/(serialno[=:] *)[^ ]+/\1<nascosto>/g' \
         -e 's/([0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2})[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}/\1:xx:xx:xx/g' \
-        -e 's/([Ff][Ee]80::)[0-9A-Fa-f:]+/\1xxxx/g'
+        -e 's/([Ff][Ee]80::)[0-9A-Fa-f:]+/\1xxxx/g' \
+        -e 's/(^|[^0-9.])(10|127|192\.168|172\.(1[6-9]|2[0-9]|3[01])|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))(\.[0-9]{1,3}){1,3}([^0-9.]|$)/\1<ip>\6/g' \
+        -e 's/(^|[^0-9A-Fa-f:])[23][0-9A-Fa-f]{3}:[0-9A-Fa-f:]{4,}/\1<ipv6>/g'
+# Indirizzi IP: si nascondono quelli di rete locale (10/8, 172.16/12, 192.168/16, 127/8) e 100.64/10 (Tailscale e
+# CGNAT), piu' gli IPv6 globali (2000::/3); non tutti gli IPv4, perche' le versioni a quattro numeri (firmware
+# 0.29.41.5, Chromium) devono restare leggibili.
 }
 
 scrivi_esito() { # $1 = file, resto = testo (il file esiste gia', creato dall'app: si scrive senza cambiarne il proprietario)
