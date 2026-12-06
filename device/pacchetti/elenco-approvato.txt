@@ -143,6 +143,7 @@ hal:android.hardware.wifi-service                            # Wi-Fi generico (h
 hal:wpa_supplicant
 hal:hostapd
 hal:android.hardware.bluetooth-service.chuwi                  # Bluetooth generico, derivato dall HAL di AOSP (hal/bluetooth, 2026-12-03)
+hal:android.hardware.camera.provider-V1-external-service       # webcam USB (hal/webcam, binario 5-D, 2026-12-06): aggiunta dalla sessione principale, DA CONFERMARE dall utente
 hal:android.hardware.health-service.example
 hal:android.hardware.health.storage-service.default    @opz   # stato di salute della memoria: non serve all'avvio, da riprendere con la memoria interna
 hal:android.hardware.drm-service-lazy.clearkey
