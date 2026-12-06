@@ -53,3 +53,15 @@ worktree non ha. Il 2026-12-06 alle 00:03 il passo di sincronizzazione della bui
 `/media/CHUWI-ANDROID/script/prove/` il file `cicli-sospensione.sh` (di un altro binario, presente solo nel suo
 worktree) e ha riportato ogni cartella sincronizzata allo stato di `main` + 4-C. Chi ne aveva bisogno deve ri-sincronizzare
 il proprio worktree prima della propria prova.
+
+## 6. Patch ad AOSP proposta (NON fatta): riga "System > System updates"
+Nel giro DOPO la riga "System updates" (System > Update device) e' ancora nel menu e il tocco non apre nulla: il flag
+`config_show_system_update_settings=false` e' nell'overlay (verificato con `cmd overlay dump`: mappato e a `false`) ma il
+controller `SystemUpdatePreferenceController` non viene istanziato (logcat `PrefCtrlListHelper: Cannot instantiate
+controller from reflection`), quindi nessuno nasconde la riga. Un overlay xml non e' una strada: l'overlay generato
+dalla build non vede le risorse di Impostazioni e non compila (provato: errori "resource ... not found").
+Due rimedi possibili, a scelta di chi integra:
+- (a) patch in `vendor/chuwiandroid/patch-aosp/` a `packages/apps/Settings/res/xml/system_dashboard_fragment.xml` e
+  `system_dashboard_fragment_desktop.xml`: togliere la categoria `software_update_category` (2 file, circa 20 righe);
+- (b) capire perche' il costruttore del controller non e' raggiungibile (R8/proguard o Kotlin) e correggere quello.
+Finche' non si fa, il giro lo elenca come vicolo cieco e dice NO.

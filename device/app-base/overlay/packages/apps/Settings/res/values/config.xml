@@ -8,9 +8,10 @@
 -->
 <resources>
     <!-- "System > System updates": non c'e' nessun client di aggiornamento (l'aggiornamento dell'immagine e' la
-         chiavetta, quello dei moduli e del browser e' un'altra procedura): il tocco non apriva nulla. Il flag da solo
-         NON basta (il controller della voce non si lascia istanziare, vedi res/xml/system_dashboard_fragment*.xml
-         di questo overlay, che toglie la voce); resta per le altre parti di Impostazioni che lo leggono. -->
+         chiavetta, quello dei moduli e del browser e' un'altra procedura): il tocco non apriva nulla. ATTENZIONE: il
+         flag da solo NON nasconde la voce (verificato in QEMU: il controller SystemUpdatePreferenceController non
+         viene creato, logcat "Cannot instantiate controller from reflection", e la riga resta). Resta qui perche' e'
+         il comportamento voluto; per togliere la riga serve una patch ad AOSP (DA-INTEGRARE.md, sezione 6). -->
     <bool name="config_show_system_update_settings">false</bool>
 
     <!-- "Safety & emergency" (livello 1) e il gesto SOS: portavano all'app com.android.emergency, non presente:
