@@ -1,0 +1,46 @@
+CHUWI-ANDROID, hal/libcamera (binario 5-C): intestazione del blob JPEG in fondo al buffer logico.
+ - mm/generic_camera_buffer.cpp: CameraBuffer::jpegBufferSize() usa la larghezza del buffer BLOB gralloc (GraphicBufferMapper::getWidth)
+   invece della lunghezza del dmabuf, arrotondata alla pagina: camera3_jpeg_blob finiva oltre la fine logica del buffer e il client
+   (ImageReader JPEG) riceveva l'intero buffer, JPEG piu' una lunga coda di zeri (1,6 MB per 1280x720), invece del solo JPEG.
+   Se la richiesta al mapper fallisce resta il calcolo di prima.
+
+diff -ruN s3/src/android/mm/generic_camera_buffer.cpp s4/src/android/mm/generic_camera_buffer.cpp
+--- v1/src/android/mm/generic_camera_buffer.cpp
++++ v2/src/android/mm/generic_camera_buffer.cpp
+@@ -72,6 +72,7 @@
+ 
+ 	void map();
+ 
++	buffer_handle_t handle_;
+ 	int fd_;
+ 	int flags_;
+ 	off_t bufferLength_;
+@@ -83,7 +84,8 @@
+ 			       buffer_handle_t camera3Buffer,
+ 			       PixelFormat pixelFormat,
+ 			       const Size &size, int flags)
+-	: fd_(-1), flags_(flags), bufferLength_(-1), mapped_(false)
++	: handle_(camera3Buffer), fd_(-1), flags_(flags), bufferLength_(-1),
++	  mapped_(false)
+ {
+ 	error_ = 0;
+ 
+@@ -227,6 +229,18 @@
+ {
+ 	ASSERT(bufferLength_ >= 0);
+ 
++	/*
++	 * CHUWI-ANDROID: l'intestazione del blob JPEG (camera3_jpeg_blob) va in
++	 * fondo al buffer BLOB logico, la cui dimensione e' la larghezza del
++	 * buffer gralloc; la lunghezza del dmabuf e' arrotondata alla pagina e
++	 * l'intestazione finiva oltre la fine logica (il client riceveva tutto
++	 * il buffer, con la coda a zero, invece del solo JPEG).
++	 */
++	uint64_t width = 0;
++	if (android::GraphicBufferMapper::get().getWidth(handle_, &width) == android::NO_ERROR &&
++	    width > 0 && width <= static_cast<uint64_t>(bufferLength_))
++		return width;
++
+ 	return std::min<unsigned int>(bufferLength_, maxJpegBufferSize);
+ }
+ 

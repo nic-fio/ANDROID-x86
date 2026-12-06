@@ -19,7 +19,7 @@ La cartella viene copiata sul server in `aosp/vendor/chuwiandroid/webcam/`; il p
 | `sepolicy/hal_camera_default.te` | regole in piu' per il provider, solo quelle mostrate necessarie dalle prove (domini standard `hal_camera_default`/`cameraserver`, nessun permissive) |
 | `android.hardware.camera.external.xml` | la sola funzione `android.hardware.camera.external` (il file di AOSP dichiara anche `camera.any`; `.any`/`.front`/`camera` sono dichiarate da `hal/fotocamera`) |
 | `prova/modulo/` | `chuwi_webcam_finta.c`: modulo del kernel che finge una webcam MJPEG (solo prove, non entra nell'immagine), `compila.sh` per compilarlo fuori albero |
-| `prova/webcam_prova.cpp` | `chuwi-webcam-prova`: client camera2 (NDK) che elenca le fotocamere e salva un fotogramma dell'anteprima |
+| `prova/webcam_prova.cpp` | `chuwi-webcam-prova`: client camera2 (NDK) che elenca le fotocamere e salva un fotogramma dell'anteprima; con `--jpeg f.jpg` fa anche uno scatto JPEG con l'anteprima in corso |
 | `../../script/prove/prova-webcam.sh` | la prova in QEMU, `WEBCAM: SI/NO` (aiuto: `--help`), con `script/prove/webcam/` |
 
 ## Come funziona (verificato sui sorgenti di AOSP, ramo android17-release)

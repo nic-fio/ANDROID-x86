@@ -459,6 +459,11 @@ ndk::ScopedAStatus LibcameraProvider::notifyDeviceStateChange(
         int64_t in_deviceState) {
     ALOGD("%s: New device state: 0x%" PRIx64, __FUNCTION__, in_deviceState);
     uint64_t state = static_cast<uint64_t>(in_deviceState);
+    // CHUWI-ANDROID: se il caricamento della HAL e' fallito mModule e' nullo (SIGSEGV 0x10 alla prima notifica di stato)
+    if (mModule == nullptr) {
+        ALOGW("%s: camera module not loaded, ignoring", __FUNCTION__);
+        return fromStatus(Status::OK);
+    }
     mModule->notifyDeviceStateChange(state);
     return fromStatus(Status::OK);
 }

@@ -231,6 +231,12 @@ if [ -n "${CHUWI_HAL_SOSTITUTIVA:-}" ]; then
     sh "chcon u:object_r:vendor_file:s0 $GUEST/camera.libcamera.so; mount --bind $GUEST/camera.libcamera.so /vendor/lib64/hw/camera.libcamera.so; echo mount=\$?" | grep -q 'mount=0' || problema "HAL sostitutiva: bind mount non riuscito"
     echo "HAL sostitutiva montata: $CHUWI_HAL_SOSTITUTIVA"
 fi
+# Altri file piu' recenti di quelli dell'immagine: CHUWI_FILE_SOSTITUTIVI="<file locale>=<percorso nella VM> ..." (stesso bind mount).
+for coppia in ${CHUWI_FILE_SOSTITUTIVI:-}; do
+    A push "${coppia%%=*}" "$GUEST/sostituto.tmp" >/dev/null
+    sh "F=$GUEST/s-\$(basename ${coppia#*=}); mv $GUEST/sostituto.tmp \$F; chmod 755 \$F; chcon \$(ls -Z ${coppia#*=} | cut -d' ' -f1) \$F; mount --bind \$F ${coppia#*=}; echo mount=\$?" | grep -q 'mount=0' || problema "file sostitutivo ${coppia#*=}: bind mount non riuscito"
+    echo "file sostitutivo montato: ${coppia#*=}"
+done
 echo "riavvio del provider ($SERVIZIO)"
 sh "stop $SERVIZIO"
 sleep 2
@@ -301,6 +307,20 @@ for i in 1 2 3; do
     sh "timeout 60 $CLIENT --id $ID --dimensione 640x480 --uscita $GUEST/giro-$i.ppm; echo CODICE=\$?" >"$D/client-giro-$i.txt"
     grep -q 'CODICE=0' "$D/client-giro-$i.txt" || problema "apertura numero $i di fila fallita ($(grep CODICE "$D/client-giro-$i.txt"))"
 done
+
+# Sequenza ripetuta apri/anteprima/chiudi e uno scatto JPEG con l'anteprima in corso (se il client lo sa fare: --jpeg).
+echo "sequenza ripetuta di aperture (15) e scatto JPEG"
+for i in $(seq 1 15); do
+    sh "timeout 60 $CLIENT --id $ID --dimensione 640x480 --salta 1 --uscita $GUEST/rip.ppm; echo CODICE=\$?" >"$D/client-rip-$i.txt"
+    grep -q 'CODICE=0' "$D/client-rip-$i.txt" || problema "apertura ripetuta numero $i fallita ($(grep CODICE "$D/client-rip-$i.txt"))"
+done
+if sh "$CLIENT --help 2>&1 | grep -q jpeg; echo \$?" | grep -q '^0'; then
+    sh "timeout 60 $CLIENT --id $ID --dimensione 640x480 --salta 2 --jpeg $GUEST/scatto.jpg --uscita $GUEST/scatto.ppm; echo CODICE=\$?" >"$D/client-jpeg.txt"
+    grep -q 'CODICE=0' "$D/client-jpeg.txt" && grep -q 'PROVA: JPEG [0-9]* byte, inizio ffd8' "$D/client-jpeg.txt" || problema "scatto JPEG non riuscito (client-jpeg.txt)"
+    echo "scatto JPEG: $(grep 'PROVA: JPEG' "$D/client-jpeg.txt" | head -n 1)"
+else
+    problema "il client $CLIENT non riconosce --jpeg: lo scatto JPEG non e' provato"
+fi
 
 # ---- 4. Convivenza, crash, SELinux -----------------------------------------------------------------------------------
 echo "== 4. Convivenza con 5-D, crash e SELinux"
