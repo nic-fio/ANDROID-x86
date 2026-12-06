@@ -1,0 +1,40 @@
+CHUWI-ANDROID, hal/libcamera (binario 5-C): flussi YUV/RGB anche per sensori sotto i 30 FPS.
+ - camera_capabilities.cpp: il filtro "i flussi non JPEG devono fare almeno 30 FPS" (da CTS/IPU3) si applica solo se la
+   camera ha almeno un flusso YUV/RGB che li raggiunge. I gc5035/gc8034 dietro l'ISP software fanno 24 FPS (frontale) e
+   19 FPS (posteriore): il filtro scartava tutti i flussi YUV_420_888 e IMPLEMENTATION_DEFINED (restava solo il BLOB) e
+   Chromium cadeva con "At least one stream configuration for IMPLEMENTATION_DEFINED must exist".
+
+--- v1/src/android/camera_capabilities.cpp
++++ v2/src/android/camera_capabilities.cpp
+@@ -1353,6 +1353,21 @@
+ 	availableStreamConfigurations.reserve(streamConfigurations_.size() * 4);
+ 	minFrameDurations.reserve(streamConfigurations_.size() * 4);
+ 
++	/*
++	 * CHUWI-ANDROID: il filtro dei 30 FPS vale solo se la camera ha
++	 * almeno un flusso YUV/RGB che li raggiunge. Un sensore piu' lento
++	 * (es. 24 o 19 FPS alla massima risoluzione, come i gc5035/gc8034
++	 * dietro l'ISP software) altrimenti perderebbe tutti i flussi non
++	 * JPEG: senza YUV_420_888 e IMPLEMENTATION_DEFINED il framework e
++	 * Chromium (StreamConfigurationMap) rifiutano la camera.
++	 */
++	bool hasFastStream = false;
++	for (const auto &entry : streamConfigurations_) {
++		if (entry.androidFormat != HAL_PIXEL_FORMAT_BLOB &&
++		    floor(1e9 / entry.minFrameDurationNsec) >= 30)
++			hasFastStream = true;
++	}
++
+ 	for (const auto &entry : streamConfigurations_) {
+ 		/*
+ 		 * Filter out YUV streams not capable of running at 30 FPS.
+@@ -1366,7 +1381,8 @@
+ 		unsigned int fps =
+ 			static_cast<unsigned int>(floor(1e9 / entry.minFrameDurationNsec));
+ 
+-		if (entry.androidFormat != HAL_PIXEL_FORMAT_BLOB && fps < 30)
++		if (hasFastStream && entry.androidFormat != HAL_PIXEL_FORMAT_BLOB &&
++		    fps < 30)
+ 			continue;
+ 
+ 		/*
