@@ -54,7 +54,7 @@ while [ -n "$da_fare" ]; do
         da_fare="$da_fare"$'\n'"$(LC_ALL=C readelf -d "$ALB/lib64/$lib" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p')"
     fi
 done
-cp "$SORGENTI/dati/60-sensor.hwdb" "$ALB/etc/chuwi-sensori/60-sensor.hwdb"
+cp "$SORGENTI"/dati/*.hwdb "$ALB/etc/chuwi-sensori/"
 cp "$SORGENTI/chuwi-sensori.xml" "$ALB/etc/vintf/manifest/chuwi-sensori.xml"
 # Unica differenza dal .rc di produzione: il dominio hal_sensors_default non e' agganciato al binario in
 # questa vendor (nessuna etichetta file_contexts nostra) e init rifiuta un servizio senza transizione di

@@ -26,7 +26,8 @@ using namespace chuwi::sensori;
 
 namespace {
 
-constexpr const char* kHwdb = "/vendor/etc/chuwi-sensori/60-sensor.hwdb";
+// Cartella dei file hwdb: si leggono tutti i `*.hwdb` in ordine di nome (60-sensor.hwdb di systemd, poi i nostri).
+constexpr const char* kHwdb = "/vendor/etc/chuwi-sensori";
 
 class ProprietaAndroid : public Proprieta {
   public:
@@ -81,7 +82,7 @@ int main(int argc, char** argv) {
     android::base::SetDefaultTag("chuwi-sensori");
     ProprietaAndroid prop;
     Hwdb hwdb;
-    if (!hwdb.caricaFile(kHwdb)) LOG(WARNING) << "tabella hwdb assente (" << kHwdb << "): si usano solo le matrici del kernel";
+    if (hwdb.caricaCartella(kHwdb) == 0) LOG(WARNING) << "tabella hwdb assente (" << kHwdb << "/*.hwdb): si usano solo le matrici del kernel";
 
     if (argc >= 2 && !strcmp(argv[1], "--diag")) {
         return diagnosi(prop, hwdb, argc >= 3 ? atoi(argv[2]) : 5);

@@ -1,6 +1,7 @@
 // Prova della logica dell'HAL sensori (hwdb, matrici, rilevamento IIO, rotazione dello schermo)
 // fuori da Android: costruisce finti /sys in una cartella temporanea. Si compila e si lancia con
-// prova/logica.sh. Argomento: percorso di 60-sensor.hwdb (quello installato nell'immagine).
+// prova/logica.sh. Argomento: cartella dei file hwdb (dati/: 60-sensor.hwdb di systemd e i nostri, come
+// installati nell'immagine in /vendor/etc/chuwi-sensori/).
 // I valori del Chuwi Hi10 X1 sono quelli letti sul tablet vero (Debian, 2026-12-03).
 #include <sys/stat.h>
 #include <unistd.h>
@@ -42,6 +43,20 @@ static const char* kDmiChuwi =
     "dmi:bvnAmericanMegatrendsInternational,LLC.:bvrSA10C.N1195.24071902.014:bd09/20/2024:br5.25:efr1.2:"
     "svnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:pnHi10X1:pvrDefaultstring:rvnDefaultstring:"
     "rnDefaultstring:rvrDefaultstring:cvnDefaultstring:ct30:cvrDefaultstring:skuDefaultstring:pfaDefaultstring:";
+// Chuwi Hi10 Max con Core Ultra 5, scheda CW132M V2 (registro dell'HAL sul tablet di un amico, 2026-12-06).
+static const char* kDmiMaxV2 =
+    "dmi:bvnAmericanMegatrendsInternational,LLC.:bvrCW132M.V01.13.:bd06/04/2026:br1.13:efr2.16:"
+    "svnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:pnHi10Max:pvrV1:rvnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:"
+    "rnCW132M:rvrV2:cvnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:ct31:cvrV0:skuV2112TBINL516GOBMSOPTCFCWP2:pfaCHUWITabletSerial:";
+// Hi10 Max con un'altra scheda o revisione (per esempio la prima, con N100): resta la voce di systemd.
+static const char* kDmiMaxAltraScheda =
+    "dmi:bvnAmericanMegatrendsInternational,LLC.:bvrXX.1:bd01/01/2025:br1.0:efr1.0:"
+    "svnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:pnHi10Max:pvrV1:rvnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:"
+    "rnCW132M:rvrV1:cvnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:ct31:cvrV0:skuX:pfaCHUWITabletSerial:";
+static const char* kDmiMaxSenzaScheda =
+    "dmi:bvnAmericanMegatrendsInternational,LLC.:bvrXX.1:bd01/01/2025:br1.0:efr1.0:"
+    "svnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:pnHi10Max:pvrV1:rvnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:"
+    "rnDefaultstring:rvrDefaultstring:cvnDefaultstring:ct31:cvrV0:skuX:pfaCHUWITabletSerial:";
 static const char* kDmiAltro =
     "dmi:bvnAcme:bvr1.0:bd01/01/2024:br1.0:svnAcmeCorp:pnTabletino:pvr1:rvnAcme:rnBoard:rvr1:cvnAcme:ct31:cvr1:";
 
@@ -94,9 +109,12 @@ static const SensoreDescr* trova(const std::vector<SensoreDescr>& v, Tipo t) {
 static std::function<int()> drm(int g) { return [g]() { return g; }; }
 
 int main(int argc, char** argv) {
-    if (argc < 2) { fprintf(stderr, "uso: %s <60-sensor.hwdb>\n", argv[0]); return 2; }
-    Hwdb hwdb;
-    if (!hwdb.caricaFile(argv[1])) { fprintf(stderr, "hwdb illeggibile: %s\n", argv[1]); return 2; }
+    if (argc < 2) { fprintf(stderr, "uso: %s <cartella dei file hwdb>\n", argv[0]); return 2; }
+    const std::string cartellaDati = argv[1];
+    Hwdb hwdb;  // come l'HAL: tutti i *.hwdb della cartella, in ordine di nome
+    if (hwdb.caricaCartella(cartellaDati) < 2) { fprintf(stderr, "hwdb illeggibili in: %s\n", argv[1]); return 2; }
+    Hwdb hwdbSystemd;  // solo la tabella di systemd, per confronto
+    if (!hwdbSystemd.caricaFile(cartellaDati + "/60-sensor.hwdb")) { fprintf(stderr, "manca 60-sensor.hwdb\n"); return 2; }
     ProprietaFinte prop;
     prop.m["ro.debuggable"] = "0";
 
@@ -426,6 +444,68 @@ int main(int argc, char** argv) {
             Matrice mf = matriceFinale(v[0], p, rotazioneSchermo(p, drm(0), &o), &o);
             Vec3 n = mf.applica({9.81, 0, 0});  // pannello: x. Schermo 90: x_nat = -y_pan, y_nat = x_pan
             CHECK(vicino(n.x, 0) && vicino(n.y, 9.81), "simulato con schermo 90: %g %g", n.x, n.y);
+        }
+    }
+
+    printf("[12] Chuwi Hi10 Max (mxc4005, ACPI MXC6655): scheda CW132M V2 ruotata di 180 gradi rispetto a systemd\n");
+    {
+        // Cartella dei dati: piu' file, in ordine di nome, i successivi vincono; si ignora cio' che non e' *.hwdb.
+        {
+            FintoSys t;
+            fs::path c = t.radice / "hwdb";
+            scrivi(c / "70-ultimo.hwdb", "sensor:modalias:x:*\n ACCEL_MOUNT_MATRIX=1, 0, 0; 0, 1, 0; 0, 0, 1\n");
+            scrivi(c / "10-primo.hwdb", "sensor:modalias:x:*\n ACCEL_MOUNT_MATRIX=-1, 0, 0; 0, -1, 0; 0, 0, 1\n ACCEL_LOCATION=base\n");
+            scrivi(c / "50-nota.txt", "sensor:modalias:x:*\n ACCEL_MOUNT_MATRIX=0, 1, 0; 1, 0, 0; 0, 0, 1\n");
+            Hwdb h;
+            CHECK(h.caricaCartella(c.string()) == 2, "due file .hwdb letti");
+            auto q = h.cerca("sensor:modalias:x:y");
+            CHECK(q["ACCEL_MOUNT_MATRIX"] == "1, 0, 0; 0, 1, 0; 0, 0, 1", "vince il nome piu' avanti: %s", q["ACCEL_MOUNT_MATRIX"].c_str());
+            CHECK(q["ACCEL_LOCATION"] == "base", "le proprieta' non ripetute restano");
+            Hwdb vuota;
+            CHECK(vuota.caricaCartella((t.radice / "non-esiste").string()) == 0, "cartella assente: 0 file");
+        }
+        const std::string modalias = "sensor:modalias:acpi:MXC6655:MXC6655::";
+        auto prova = [&](const char* dmi, const Hwdb& h, int rotPannello, std::string* mont, std::string* totale) {
+            FintoSys s;
+            s.dmi(dmi);
+            auto d = s.dispositivo(0, "pci0000:00/i2c-3/i2c-MXC6655:00", "i2c", "acpi:MXC6655:MXC6655:", "mxc4005");
+            accel3(d, 0, 4096, 0, "0.0023");
+            auto v = trovaSensori(s.radice, h, prop, nullptr);
+            if (v.size() != 1) return false;
+            std::string orig;
+            *mont = v[0].montaggio.testo();
+            *totale = matriceFinale(v[0], prop, rotPannello, &orig).testo();
+            return true;
+        };
+        std::string m, t;
+        // Hi10 Max V2: voce nostra (180 gradi rispetto a systemd). Totale = C * M con pannello 0.
+        CHECK(prova(kDmiMaxV2, hwdb, 0, &m, &t), "Hi10 Max V2: un sensore");
+        CHECK(m == "0, 1, 0; -1, 0, 0; 0, 0, 1", "Hi10 Max V2 montaggio: %s", m.c_str());
+        CHECK(t == "0, -1, 0; 1, 0, 0; 0, 0, 1", "Hi10 Max V2 totale con pannello 0: %s", t.c_str());
+        // Solo con la tabella di systemd si ha ancora la matrice vecchia (e il totale sbagliato osservato sul tablet).
+        CHECK(prova(kDmiMaxV2, hwdbSystemd, 0, &m, &t), "Hi10 Max V2 con solo systemd");
+        CHECK(m == "0, -1, 0; 1, 0, 0; 0, 0, 1" && t == "0, 1, 0; -1, 0, 0; 0, 0, 1", "solo systemd: %s -> %s", m.c_str(), t.c_str());
+        // Hi10 Max con un'altra scheda, un'altra revisione o senza dati di scheda: invariato (voce di systemd).
+        for (const char* dmi : {kDmiMaxAltraScheda, kDmiMaxSenzaScheda}) {
+            CHECK(prova(dmi, hwdb, 0, &m, &t), "Hi10 Max non V2: un sensore");
+            CHECK(m == "0, -1, 0; 1, 0, 0; 0, 0, 1", "Hi10 Max non V2 montaggio: %s", m.c_str());
+            CHECK(t == "0, 1, 0; -1, 0, 0; 0, 0, 1", "Hi10 Max non V2 totale con pannello 0: %s", t.c_str());
+        }
+        // La chiave e lo schema della voce nostra, a mano.
+        auto q = hwdb.cerca(modalias + kDmiMaxV2);
+        CHECK(q["ACCEL_MOUNT_MATRIX"] == "0, 1, 0; -1, 0, 0; 0, 0, 1", "chiave V2 diretta: %s", q["ACCEL_MOUNT_MATRIX"].c_str());
+        q = hwdb.cerca(modalias + kDmiMaxAltraScheda);
+        CHECK(q["ACCEL_MOUNT_MATRIX"] == "0, -1, 0; 1, 0, 0; 0, 0, 1", "chiave altra scheda diretta: %s", q["ACCEL_MOUNT_MATRIX"].c_str());
+        // Hi10 X1 (da217): invariato con i file in piu', anche con pannello 90 (totale diag(-1,-1,1)).
+        {
+            FintoSys s;
+            s.dmi(kDmiChuwi);
+            auto d = s.dispositivo(0, "pci0000:00/i2c-6/i2c-NSA2513:00", "i2c", "acpi:NSA2513:NSA2513:", "da217");
+            accel3(d, 0, -4000, 0, "0.002395019");
+            auto v = trovaSensori(s.radice, hwdb, prop, nullptr);
+            std::string o;
+            CHECK(v.size() == 1 && v[0].montaggio.testo() == "0, 1, 0; -1, 0, 0; 0, 0, 1", "Hi10 X1 montaggio invariato");
+            CHECK(v.size() == 1 && matriceFinale(v[0], prop, 90, &o).testo() == "-1, 0, 0; 0, -1, 0; 0, 0, 1", "Hi10 X1 totale invariato con pannello 90");
         }
     }
 

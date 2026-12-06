@@ -2,6 +2,8 @@
 
 #include <fnmatch.h>
 
+#include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -21,6 +23,21 @@ bool Hwdb::caricaFile(const std::string& percorso) {
     ss << f.rdbuf();
     caricaTesto(ss.str());
     return true;
+}
+
+int Hwdb::caricaCartella(const std::string& cartella) {
+    std::vector<std::string> nomi;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(cartella, ec)) {
+        std::string n = e.path().filename().string();
+        if (n.size() > 5 && n.compare(n.size() - 5, 5, ".hwdb") == 0 && e.is_regular_file(ec)) nomi.push_back(n);
+    }
+    std::sort(nomi.begin(), nomi.end());
+    int letti = 0;
+    for (const auto& n : nomi) {
+        if (caricaFile(cartella + "/" + n)) letti++;
+    }
+    return letti;
 }
 
 void Hwdb::caricaTesto(const std::string& testo) {
