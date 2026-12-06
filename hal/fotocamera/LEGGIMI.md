@@ -13,7 +13,7 @@ li mette in `hal/libcamera/prebuilt/` (non in git; il provider e il dispositivo 
 app (camera2) -> cameraserver -> provider AIDL  android.hardware.camera.provider V1, istanza libcamera/0
                                   (android.hardware.camera.provider-V1-libcamera-service, dominio SELinux hal_camera_libcamera)
                                     -> dispositivo AIDL (camera.device-libcamera-impl)       } sorgenti di Raspberry Vanilla
-                                    -> HAL "legacy" camera3 (camera.libcamera.so, /vendor/lib64/hw) <- src/android di libcamera + patch 0002-0004 e 0007-0009
+                                    -> HAL "legacy" camera3 (camera.libcamera.so, /vendor/lib64/hw) <- src/android di libcamera + patch 0002-0004 e 0007-0010
                                        -> libcamera (5-B): pipeline simple (IPU6 + ISP software) e vimc
 cameraserver -> provider AIDL  android.hardware.camera.provider V1, istanza external/0  (webcam USB, hal/webcam, binario 5-D)
 ```
@@ -44,9 +44,9 @@ Perche' cosi' (alternative scartate):
 | `android.hardware.camera.provider-V1-libcamera-service.rc` | servizio `vendor.camera.provider-libcamera`: utente `cameraserver`, gruppo `camera`, classe `hal`, `LIBCAMERA_LOG_FILE=syslog` |
 | `camera_hal.yaml` | `/vendor/etc/libcamera/camera_hal.yaml` (vedi sotto) |
 | `frammento-prodotto.mk` | pacchetti, `ro.hardware.camera=libcamera`, funzioni (interruttore) |
-| `terzi/raspberry-vanilla/` | provider e dispositivo AIDL di Raspberry Vanilla, copia non modificata (Apache-2.0, LICENSE e LEGGIMI di provenienza) |
+| `terzi/raspberry-vanilla/` | provider e dispositivo AIDL di Raspberry Vanilla, copia di provenienza con DUE correzioni nostre, marcate `CHUWI-ANDROID` (Apache-2.0, LICENSE e LEGGIMI di provenienza): `LibcameraDeviceSession::ResultBatcher::freeReleaseFences` liberava due volte l'handle del buffer di ingresso (Scudo `invalid chunk state when deallocating`, SIGABRT durante l'uso normale in Chromium; tombstone del 2026-12-06 16:29) e chiudeva i descrittori gia' dell'AIDL; `LibcameraProvider::notifyDeviceStateChange` non controllava `mModule` nullo (SIGSEGV 0x10 se la HAL non si e' caricata) |
 | `sepolicy/` | dominio `hal_camera_libcamera`, etichette, `service_contexts` |
-| `../libcamera/patch/0002..0004`, `0007`..`0009` | patch alla HAL di libcamera (vedi sotto) |
+| `../libcamera/patch/0002..0004`, `0007`..`0010` | patch alla HAL di libcamera (vedi sotto) |
 | `../../script/prove/prova-fotocamera-hal.sh` | la prova in QEMU, `FOTOCAMERA HAL: SI/NO` |
 
 ## Posizione e rotazione: generiche, dal firmware
@@ -97,6 +97,7 @@ sono scritti a parte e non nel codice.
   (`mm/generic_camera_buffer.cpp`) chiede stride e offset del piano dei colori al mapper (`GraphicBufferMapper::lockYCbCr`, solo per
   leggere il layout); i post processor `yuv`/`rgb` usano stride e lunghezze reali a ogni fotogramma. Se il layout non e' NV12
   (chroma_step 2, Cr = Cb + 1) o la richiesta fallisce, ripiego sul layout stretto con un avviso nel logcat.
+- `0010-android-hal-layout-gralloc-rifiniture.patch`: avviso di ripiego una sola volta, controllo stride >= larghezza, commento di `configure()` (osservazioni del revisore su 0009).
 
 ## Webcam USB: come i due provider si escludono (da verificare con la prova)
 

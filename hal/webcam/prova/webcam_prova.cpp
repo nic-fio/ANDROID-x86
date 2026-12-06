@@ -106,6 +106,7 @@ int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IOLBF, 0);
     std::string id, uscita;
     int larghezza = 640, altezza = 480, salta = 8, attesa = 20, resta = 0;
+    std::string jpeg;  // --jpeg f.jpg: oltre all'anteprima, uno scatto JPEG della stessa dimensione
     bool elenco = false;
     for (int a = 1; a < argc; a++) {
         std::string s = argv[a];
@@ -117,8 +118,9 @@ int main(int argc, char** argv) {
         else if (s == "--attesa" && ha) attesa = atoi(argv[++a]);
         else if (s == "--resta" && ha) resta = atoi(argv[++a]);
         else if (s == "--uscita" && ha) uscita = argv[++a];
+        else if (s == "--jpeg" && ha) jpeg = argv[++a];
         else {
-            fprintf(stderr, "uso: %s --elenco | [--id ID] [--dimensione LxA] [--salta N] [--attesa S] [--resta S] --uscita f.ppm\n", argv[0]);
+            fprintf(stderr, "uso: %s --elenco | [--id ID] [--dimensione LxA] [--salta N] [--attesa S] [--resta S] [--jpeg f.jpg] --uscita f.ppm\n", argv[0]);
             return 2;
         }
     }
@@ -199,6 +201,19 @@ int main(int argc, char** argv) {
     ACaptureSessionOutputContainer_create(&contenitore);
     ACaptureSessionOutput_create(finestra, &uscitaSessione);
     ACaptureSessionOutputContainer_add(contenitore, uscitaSessione);
+    AImageReader* lettoreJpeg = nullptr;
+    ANativeWindow* finestraJpeg = nullptr;
+    ACaptureSessionOutput* uscitaJpeg = nullptr;
+    ACameraOutputTarget* bersaglioJpeg = nullptr;
+    ACaptureRequest* richiestaJpeg = nullptr;
+    if (!jpeg.empty()) {
+        if (AImageReader_new(larghezza, altezza, AIMAGE_FORMAT_JPEG, 2, &lettoreJpeg) != AMEDIA_OK ||
+            AImageReader_getWindow(lettoreJpeg, &finestraJpeg) != AMEDIA_OK)
+            return 4;
+        ACaptureSessionOutput_create(finestraJpeg, &uscitaJpeg);
+        ACaptureSessionOutputContainer_add(contenitore, uscitaJpeg);
+        ACameraOutputTarget_create(finestraJpeg, &bersaglioJpeg);
+    }
     ACameraOutputTarget_create(finestra, &bersaglio);
     if (ACameraDevice_createCaptureRequest(dev, TEMPLATE_PREVIEW, &richiesta) != ACAMERA_OK) return 4;
     ACaptureRequest_addTarget(richiesta, bersaglio);
@@ -212,6 +227,7 @@ int main(int argc, char** argv) {
         return 4;
     }
 
+    bool jpegRichiesto = false, jpegSalvato = false;
     int ricevuti = 0, rc = 5;
     double inizio = adesso(), primo = 0, fineResta = 0;
     bool salvato = false;
@@ -219,7 +235,8 @@ int main(int argc, char** argv) {
         double t = adesso();
         if (gDisconnessa) break;
         if (!salvato && t - inizio > attesa) break;
-        if (salvato && t > fineResta) break;
+        if (lettoreJpeg && !jpegSalvato && t - inizio > attesa) { printf("PROVA: JPEG: nessuno scatto entro %d s\n", attesa); break; }
+        if (salvato && t > fineResta && (!lettoreJpeg || jpegSalvato || t - inizio > attesa)) break;
         AImage* img = nullptr;
         if (AImageReader_acquireNextImage(lettore, &img) != AMEDIA_OK || !img) {
             usleep(10000);
@@ -227,6 +244,30 @@ int main(int argc, char** argv) {
         }
         ricevuti++;
         if (ricevuti == 1) primo = t;
+        if (lettoreJpeg && !jpegRichiesto && ricevuti > salta) {
+            // scatto con l'anteprima in corso, come fa un'app
+            if (ACameraDevice_createCaptureRequest(dev, TEMPLATE_STILL_CAPTURE, &richiestaJpeg) == ACAMERA_OK) {
+                ACaptureRequest_addTarget(richiestaJpeg, bersaglioJpeg);
+                ACaptureRequest_addTarget(richiestaJpeg, bersaglio);
+                if (ACameraCaptureSession_capture(sessione, nullptr, 1, &richiestaJpeg, nullptr) != ACAMERA_OK)
+                    printf("PROVA: JPEG: scatto non accettato\n");
+            }
+            jpegRichiesto = true;
+        }
+        if (lettoreJpeg && jpegRichiesto && !jpegSalvato) {
+            AImage* j = nullptr;
+            if (AImageReader_acquireNextImage(lettoreJpeg, &j) == AMEDIA_OK && j) {
+                uint8_t* dati = nullptr;
+                int lung = 0;
+                if (AImage_getPlaneData(j, 0, &dati, &lung) == AMEDIA_OK && lung > 2) {
+                    FILE* f = fopen(jpeg.c_str(), "wb");
+                    if (f) { fwrite(dati, 1, lung, f); fclose(f); }
+                    printf("PROVA: JPEG %d byte, inizio %02x%02x\n", lung, dati[0], dati[1]);
+                    jpegSalvato = true;
+                }
+                AImage_delete(j);
+            }
+        }
         if (!salvato && ricevuti > salta) {
             double media, dv;
             long byte;
@@ -252,6 +293,7 @@ int main(int argc, char** argv) {
     ACaptureSessionOutput_free(uscitaSessione);
     ACameraDevice_close(dev);
     AImageReader_delete(lettore);
+    if (lettoreJpeg) AImageReader_delete(lettoreJpeg);
     ACameraManager_delete(mgr);
     if (gDisconnessa && rc == 5 && ricevuti) rc = 0;
     return rc;

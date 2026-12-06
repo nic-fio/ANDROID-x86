@@ -26,7 +26,7 @@ MESON_TAG="1.12.1"  # (in "versioni": MESON_LIBCAMERA_TAG)
 MESON_COMMIT="70598bb7825f0f804fb31ec2795de5e79e7692a0"
 MESON_URL="https://github.com/mesonbuild/meson.git"
 # Provider AIDL e dispositivo della HAL (binario 5-C): Raspberry Vanilla, ramo android-17.0 (Apache-2.0). NON si scarica: i file
-# (solo provider e device, non modificati) sono copiati nel progetto, hal/fotocamera/terzi/raspberry-vanilla (con licenza e LEGGIMI di
+# (solo provider e device, con due correzioni nostre marcate CHUWI-ANDROID) sono copiati nel progetto, hal/fotocamera/terzi/raspberry-vanilla (con licenza e LEGGIMI di
 # provenienza). Qui resta solo il commit d'origine, per VERSIONE.txt; stesso valore di RASPBERRY_VANILLA_COMMIT in "versioni".
 RV_COMMIT="793e81e7733acb008e1e96ca67d95f1bcc7a6bf6"
 
