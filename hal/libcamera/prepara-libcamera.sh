@@ -36,10 +36,13 @@ AOSP=${CHUWI_AOSP:-$LAVORO_PROGETTO/aosp}                    # solo lettura: nin
 DEST=$DIR/prebuilt                                           # prodotto: Android.bp e sorgenti per Soong (non in git)
 FOTO=$DIR/../fotocamera                                      # componente 5-C: modello-hal.bp e file del servizio
 FASI="strumenti sorgenti patch genera controlla installa"
+LAV_DA_ZERO=$LAVORO_PROGETTO/lavoro/libcamera-da-zero         # cartella di --da-zero: dedicata, cancellata e ricreata a ogni lancio
+MARCA_DA_ZERO=.prepara-libcamera-da-zero                      # dice "questa cartella la gestisce --da-zero, si puo' cancellare"
 
 usage() {
     cat <<'EOF'
 uso: prepara-libcamera.sh [--fase NOME] [--destinazione DIR] [--lavoro DIR] [--primo-piano]
+     prepara-libcamera.sh --da-zero [--destinazione DIR] [--primo-piano]
      prepara-libcamera.sh --stato
      prepara-libcamera.sh --help
 
@@ -69,6 +72,10 @@ La rete serve solo la prima volta (meson e libcamera); poi tutto sta in <lavoro>
   --fase NOME          esegue solo una fase (strumenti sorgenti patch genera controlla installa)
   --destinazione DIR   dove installare (predefinita: <questa cartella>/prebuilt)
   --lavoro DIR         cartella di lavoro (predefinita /media/CHUWI-ANDROID/libcamera)
+  --da-zero            ricostruzione da zero (usata da ricostruisci.sh): lavora in /media/CHUWI-ANDROID/lavoro/libcamera-da-zero,
+                       cancellata e ricreata a ogni lancio (la cancella solo se vuota o creata da --da-zero; la cartella
+                       /media/CHUWI-ANDROID/libcamera non si tocca), quindi riscarica meson e libcamera; svuota anche
+                       la destinazione. Non si combina con --fase ne' con --lavoro
   --primo-piano        non si stacca: scrive sul terminale
   --stato              stampa lo stato attuale e le ultime righe del registro
   -h, --help           mostra questo aiuto
@@ -114,6 +121,7 @@ mostra_stato() {
 FASE=""
 PRIMO_PIANO=0
 INTERNO=0
+DA_ZERO=0
 while [ $# -gt 0 ]; do
     case $1 in
         -h | --help) usage; exit 0 ;;
@@ -123,18 +131,29 @@ while [ $# -gt 0 ]; do
             case " $FASI " in *" $2 "*) ;; *) errore_uso "fase sconosciuta: $2 (ammesse: $FASI)" ;; esac
             FASE=$2; shift 2 ;;
         --destinazione) [ $# -ge 2 ] || errore_uso "manca il valore di --destinazione"; DEST=$2; shift 2 ;;
-        --lavoro) [ $# -ge 2 ] || errore_uso "manca il valore di --lavoro"; LIB=$2; shift 2 ;;
+        --lavoro) [ $# -ge 2 ] || errore_uso "manca il valore di --lavoro"; LIB=$2; LAVORO_DATO=1; shift 2 ;;
+        --da-zero) DA_ZERO=1; shift ;;
         --primo-piano) PRIMO_PIANO=1; shift ;;
         --interno) INTERNO=1; PRIMO_PIANO=1; shift ;;
         *) errore_uso "argomento sconosciuto: $1" ;;
     esac
 done
 
+if [ "$DA_ZERO" = 1 ]; then
+    [ -z "$FASE" ] || errore_uso "--da-zero rifa tutte le fasi: non si combina con --fase"
+    [ "${LAVORO_DATO:-0}" = 0 ] || errore_uso "--da-zero usa la sua cartella di lavoro: non si combina con --lavoro"
+    LIB=$LAV_DA_ZERO
+fi
+
 mkdir -p "$LOG"
 if [ "$PRIMO_PIANO" = 0 ]; then
     REG=$LOG/$NOME-$(date +%F-%H%M%S).log
     echo "IN CORSO" >"$STATO"
-    setsid nohup bash "$SELF" --interno ${FASE:+--fase "$FASE"} --destinazione "$DEST" --lavoro "$LIB" >"$REG" 2>&1 </dev/null &
+    # --da-zero passa da solo: la cartella di lavoro la sceglie il figlio (non si passa --lavoro)
+    LAVORO_ARG=(--lavoro "$LIB")
+    [ -z "$FASE" ] || LAVORO_ARG+=(--fase "$FASE")
+    [ "$DA_ZERO" = 0 ] || LAVORO_ARG=(--da-zero)
+    setsid nohup bash "$SELF" --interno "${LAVORO_ARG[@]}" --destinazione "$DEST" >"$REG" 2>&1 </dev/null &
     echo "Preparazione avviata in background (pid $!)."
     echo "Registro: $REG"
     echo "Controllo: $SELF --stato   (ultima riga del registro: LIBCAMERA SORGENTI: SI/NO)"
@@ -157,6 +176,18 @@ trap 'rc=$?
           echo "LIBCAMERA SORGENTI: NO ($passo)"
           echo "FALLITO: $passo" >"$STATO"
       fi' EXIT
+
+# --da-zero: svuota la cartella di lavoro e la destinazione, cosi' che nessuna cache sopravviva.
+# Cancella solo una cartella che non esiste, e' vuota o porta la marca di --da-zero.
+azzera_lavoro() {
+    passo="da-zero: $LIB non e' vuota e non e' stata creata da --da-zero (toglierla a mano)"
+    [ ! -e "$LIB" ] || [ -z "$(ls -A "$LIB" 2>/dev/null)" ] || [ -f "$LIB/$MARCA_DA_ZERO" ]
+    echo "da-zero: cancello $LIB e $DEST, riscarico meson e libcamera dalle versioni fissate"
+    passo="da-zero: cancellazione di $LIB e $DEST"
+    rm -rf "$LIB" "$DEST"
+    mkdir -p "$LIB"
+    : >"$LIB/$MARCA_DA_ZERO"
+}
 
 SRC=$LIB/src                      # sorgenti del tag, intatti
 LAV=$LIB/lavoro                   # sorgenti con le patch nostre (da qui si genera e si copia)
@@ -388,6 +419,7 @@ fase_installa() {
 }
 
 controlla_prerequisiti
+[ "$DA_ZERO" = 0 ] || azzera_lavoro
 echo "libcamera $LIBCAMERA_TAG, meson $MESON_TAG, lavoro $LIB, destinazione $DEST"
 fase_attiva strumenti && fase_strumenti
 fase_attiva sorgenti && fase_sorgenti
