@@ -11,4 +11,11 @@
 # /sys/class/wakeup e' etichettato da AOSP (genfscon), ma system_suspend le apre attraverso il collegamento,
 # cioe' al percorso vero sotto il dispositivo (ACPI, PNP, PCI...), che restava "sysfs" generico: rifiuto
 # SELinux a ogni lettura (prima nascosto da un dontaudit) e statistiche vuote.
-/sys/devices/.*/wakeup/wakeup[0-9]+(/.*)?                       u:object_r:sysfs_wakeup:s0
+# Il kernel mette la cartella wakeupN sotto <dispositivo>/wakeup/ solo se il dispositivo non ha una "class"; se il
+# genitore ha una class (power_supply: BAT0, AC, USB-C; rtc, ...) la mette direttamente sotto di lui:
+# .../power_supply/BAT0/wakeup5/. Quei file ricadevano nell'etichetta sysfs_batteryinfo di hal/alimentazione
+# (/sys/devices/.*/power_supply(/.*)?) e system_suspend non puo' leggerli (ne' deve: per AOSP la piattaforma non
+# legge sysfs_batteryinfo, c'e' un neverallow): 40 rifiuti "system_suspend read sysfs_batteryinfo file" sul Chuwi.
+# L'espressione copre entrambi i casi ed e' piu' lunga di quella di power_supply, che quindi non la scavalca
+# (fc_sort ordina per lunghezza: l'ultima che corrisponde vince).
+/sys/devices/.*/[^/]+/wakeup[0-9]+(/.*)?                        u:object_r:sysfs_wakeup:s0

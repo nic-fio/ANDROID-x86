@@ -34,8 +34,13 @@ qui c'è un piccolo servizio che colma i buchi dipendenti dalla macchina, le reg
    kernel è `sysfs` generico: rifiuto a ogni lettura (nascosto da un `dontaudit` in `device/sepolicy-system-ext`) ed errori
    `Error opening kernel wakelock stats` nel logcat, statistiche di risveglio vuote in `dumpsys suspend_control_internal`. Una
    regola `allow` non compila (neverallow di AOSP sui domini della piattaforma). Correzione: `sepolicy/file_contexts` etichetta
-   `/sys/devices/.*/wakeup/wakeup[0-9]+(/.*)?` come `sysfs_wakeup` (il tipo che AOSP già permette a `system_suspend`); ueventd
-   fa restorecon a ogni dispositivo. Il `dontaudit` è tolto (vedi `DA-INTEGRARE.md`).
+   `/sys/devices/.*/[^/]+/wakeup[0-9]+(/.*)?` come `sysfs_wakeup` (il tipo che AOSP già permette a `system_suspend`); ueventd
+   fa restorecon a ogni dispositivo. Il `dontaudit` è tolto (vedi `DA-INTEGRARE.md`). L'espressione è generale (2026-12-06):
+   se il genitore del dispositivo ha una *class* del kernel (power_supply: batteria, AC, USB-C; rtc) la cartella `wakeupN` sta
+   direttamente sotto di lui (`.../power_supply/BAT0/wakeup5/`, senza la cartella `wakeup/`) e prima ricadeva
+   nell'etichetta `sysfs_batteryinfo` di `hal/alimentazione`: sul Chuwi 40 rifiuti `system_suspend read sysfs_batteryinfo file`.
+   Il servizio `chuwi-sospensione` ha inoltre `r_dir_file` su `sysfs_chuwi_serio_i8042` (la i8042 è etichettata per intero da
+   `device/tastiera/sepolicy/genfs_contexts`): prima 8 rifiuti `search` sulla cartella `i8042`.
 4. **Spegnimento non pulito della partizione dei registri** (scatola nera, componente di altri): `init` non poteva smontarla
    (`avc denied { unmount } ... chuwi_nera_file`, `Cannot umount ... Permission denied` per 6 s, partizione lasciata montata e
    sporca). Regola proposta in `DA-INTEGRARE.md`.

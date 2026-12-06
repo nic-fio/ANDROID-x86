@@ -98,6 +98,14 @@ PRODUCT_VENDOR_PROPERTIES += \
 # da una regola .rc del vendor (vendor_init) il setprop è vietato in enforcing.
 PRODUCT_SYSTEM_PROPERTIES += sys.use_memfd=true
 
+# Fuso orario predefinito: Europe/Rome (distribuzione per l'Italia). persist.sys.timezone e' la proprieta' che il
+# sistema legge all'avvio (SystemTimeZone.initializeTimeZoneSettingsIfRequired: se vuota o non valida imposta "GMT");
+# scritta qui, nel build.prop di system, vale come valore di partenza. Non e' un blocco: quando l'utente cambia fuso
+# da Impostazioni > Sistema > Data e ora (o lo fa il rilevamento automatico), il sistema riscrive la proprieta' e il
+# valore resta in /data/property (persist.*), che all'avvio successivo prevale sul build.prop. Proprieta' di SISTEMA
+# (tipo timezone_prop): sta quindi qui con sys.use_memfd, non fra quelle del vendor.
+PRODUCT_SYSTEM_PROPERTIES += persist.sys.timezone=Europe/Rome
+
 # Funzioni software dichiarate; quelle hardware (tocco, sensori, Wi-Fi, ...) le dichiara ogni
 # componente col proprio frammento, perché dipendono da ciò che il componente porta.
 PRODUCT_COPY_FILES += \

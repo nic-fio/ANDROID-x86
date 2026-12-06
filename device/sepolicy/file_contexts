@@ -16,3 +16,13 @@
 # L'espressione e' volutamente generale (nessun percorso PCI); init.chuwiandroid.rc (on init) la
 # applica col solo restorecon del file, senza percorrere /sys.
 /sys/devices/.+/queue/discard_max_bytes   u:object_r:sysfs_devices_block:s0
+
+# Codice di paese dei dispositivi HID (tastiere, tocco i2c-hid...): lo legge system_server (InputReader). Percorso
+# generale, nessun bus o dispositivo in particolare: cartella del dispositivo HID = <bus>:<vendor>:<prodotto>.<indice>.
+/sys/devices/.*/[0-9a-fA-F]{4}:[0-9a-fA-F]{4}:[0-9a-fA-F]{4}\.[0-9a-fA-F]{4}/country   u:object_r:sysfs_chuwi_hid_country:s0
+
+# Statistiche del disco (/sys/block/<disco>/stat) che legge storaged (storaged_diskstats.h: solo mmcblk0 e sda, cioe'
+# eMMC e disco USB/SCSI della chiavetta). AOSP le lascia "sysfs" generico (rifiuto a ogni lettura): le si da l'etichetta
+# dei file dei dischi, sysfs_devices_block, che storaged legge con la regola di sepolicy-system-ext/private/storaged.te
+# (storaged e' un tipo privato di AOSP: la regola non puo' stare nella policy del vendor).
+/sys/devices/.*/block/(mmcblk0|sda)/stat   u:object_r:sysfs_devices_block:s0

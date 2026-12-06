@@ -11,7 +11,8 @@ terminale. La tastiera a schermo e' del binario T (`device/tastiera/`), qui non 
   trasforma in `Settings__<prodotto>__auto_generated_rro_product.apk`, gia' ammesso dall'elenco approvato con
   `apk:*__auto_generated_*`). Nasconde: "Safety & emergency" e il gesto SOS (manca `com.android.emergency`),
   "Wallpaper" (manca il selettore di sfondi). Il flag per "System updates" e' impostato ma **non basta**: la riga
-  resta e non apre nulla (difetto noto non risolto, vedi `DA-INTEGRARE.md` sezione 6).
+  la toglie la patch ad AOSP `patch-aosp/impostazioni/0001-settings-senza-system-updates.patch` (applicata da
+  `applica-patch.sh`; vedi `DA-INTEGRARE.md` sezione 6).
 - `sysconfig/chuwi-app-base.xml` (installato in `/product/etc/sysconfig/`): `<component-override>` che spegne
   attivita' di Impostazioni: la voce "Backup" (pagina vuota) e gli intent di funzioni assenti (rete mobile, APN,
   pagamenti NFC, stampa, apparecchi acustici), che facevano andare in crash Impostazioni. Se si riabilita la telefonia
