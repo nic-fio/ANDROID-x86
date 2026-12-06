@@ -151,7 +151,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 3.3 Audio | 3-C | ☐ (3.3-a altoparlanti ☑; microfono: binari M-M10 fatti, confermato dall'utente su `tablet-22` il 2026-12-06; resto della 3.3 da fare) | ☐ (3.3-a ☑) | ☐ (per il gate mancano cuffie con filo e la prova in QEMU con una scheda diversa) |
 | 3.4 Sensori e rotazione | 3-D | ☑ | ☑ | ☐ (rotazione a posto; manca il confronto dell'elenco dei sensori) |
 | 3.5 Batteria, luminosità, tasti | 3-E | ☑ | ☑ | ☐ (alimentatore a posto su `tablet-24` il 2026-12-06: AC powered, ADP1 Mains online, BAT0 Charging; manca il tasto di accensione) |
-| 3.6 Sospensione e spegnimento | 3-F | ☑ | ☑ | ☐ (in QEMU 20/20; sul tablet mancano 20 cicli, consumo di una notte, spegnimento e riavvio dal menu) |
+| 3.6 Sospensione e spegnimento | 3-F | ☑ | ☑ | ☐ (in QEMU 20/20; sul tablet 2026-12-06: 6 cicli S3 forzati con risveglio RTC, tutti OK (`prova-fotocamere-sospensione.sh`); mancano 20 cicli, consumo di una notte, spegnimento e riavvio dal menu) |
 | 3.7 Collegamenti esterni | 3-G | ☑ | ☑ | ☐ (manca la chiavetta USB sul tablet) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
@@ -162,22 +162,22 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 |---|---|:-:|:-:|:-:|
 | 4.1 Chromium | 4-A (anticipato) | ☑ | ☑ | ☐ (tastiera a schermo a posto dal 2026-12-05; manca la procedura di aggiornamento) |
 | 4.2 WebView di sistema | 4-B (anticipato) | ☑ | ☑ | ☐ |
-| 4.3 App di base | 4-C | ☑ | ☐ (giro-app NO per "System updates"; decisioni aperte: terminale, patch System updates) | ☐ |
+| 4.3 App di base | 4-C | ☑ | ☐ (decisioni prese il 2026-12-06: terminale = adb, Termux facoltativo; patch che toglie "System updates" unita (R2); giro-app da rifare su un'immagine nuova) | ☐ |
 | 4.4 Maschera di primo avvio | 4-D (anticipato) | ☑ | ☑ | ☐ (spenta nella live) |
-| 4.5 Finestre automatiche | 4-E | ☑ | ☑ | ☐ (manca la prova dell'utente sul Chuwi con tastiera e mouse Bluetooth; 5 scelte da confermare) |
+| 4.5 Finestre automatiche | 4-E | ☑ | ☑ | ☐ (5 scelte confermate dall'utente il 2026-12-06, fedeltà ad AOSP sul tasto indietro; manca la prova dell'utente sul Chuwi con tastiera e mouse Bluetooth) |
 | 4.6 Altre app ad hoc | 4-F (anticipabili) | — | — | ☑ (elenco vuoto per decisione dell'utente, 2026-12-06) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
-**Capitolo 5 — Fotocamere** — validate 0 su 5
+**Capitolo 5 — Fotocamere** — validate 2 su 5
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
-| 5.1 Driver nel kernel | 5-A (anticipato) | ☑ | ☑ | ☐ |
-| 5.2 Acquisizione con libcamera | 5-B | ☐ | ☐ | ☐ |
-| 5.3 HAL fotocamera | 5-C | ☑ | ☑ (QEMU vimc) | ☐ (tablet-30: frontale e posteriore in Chromium, foto scattate, nessun crash; manca il gate con l utente e un app Fotocamera vera) |
+| 5.1 Driver nel kernel | 5-A (anticipato) | ☑ | ☑ | ☑ (2026-12-06: gc5035, gc8034 e dw9714 agganciati, catena IPU6 completa; prove QEMU di `prepara-tablet` SI fino a `tablet-30`; patch kernel 0009-0011 in più) |
+| 5.2 Acquisizione con libcamera | 5-B | ☑ | ☑ (QEMU: LIBCAMERA SI) | ☑ (2026-12-06: `cam` salva fotogrammi dalle due fotocamere, dritti e ben esposti con helper e proprietà dei sensori; frontale anche a 2600x1964; visti dall'utente nella pagina "prima e dopo") |
+| 5.3 HAL fotocamera | 5-C | ☑ | ☑ (QEMU vimc) | ☐ (`tablet-30`: due fotocamere elencate (frontale/posteriore), anteprima e foto in Chromium confermate dall'utente, nessun crash; mancano la prova nelle quattro rotazioni e la scelta dell'app Fotocamera) |
 | 5.4 Webcam USB | 5-D | ☑ | ☑ (webcam finta in QEMU) | ☐ (manca una webcam USB vera) |
-| 5.5 Uso reale | 5-E | ☐ | ☐ | ☐ |
+| 5.5 Uso reale | 5-E | ☐ (ramo `binario-5-E` con la pagina di prova, non unito: mai provato in un browser vero) | ☐ | ☐ (sospensione: 5+1 cicli con le fotocamere OK su `tablet-29`/`tablet-30`, il gate ne chiede 20 con la fotocamera usata; mancano videochiamata di 10 minuti e giudizio dell'utente) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
@@ -186,11 +186,11 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
 | 6.1 SELinux bloccante | 6-A | ☐ | ☐ | ☐ |
-| 6.2 Ricostruzione da zero | 6-B | ☑ | ☑ | ☐ (a secco: 11 passi a memoria da scrivere nei documenti; sorgenti del kernel da decidere) |
+| 6.2 Ricostruzione da zero | 6-B | ☑ | ☑ | ☐ (R1: `ricostruisci.sh` da 11 a 1 passo a memoria, sorgenti del kernel scaricati da kernel.org; R3: `compila-mesa.sh --da-zero` RICOSTRUISCI A SECCO: SI; manca il passo libcamera in `ricostruisci.sh`; la ricostruzione vera è la "mega-ricompilata" finale) |
 | 6.3 Prova su AMD | — | — | — | ☐ |
 | 6.4 Prova di genericità | — | — | — | ☐ |
-| 6.5 Collaudo generale | 6-C | ☐ | ☐ | ☐ |
-| 6.6 Consegna | 6-D | ☐ | ☐ | ☐ |
+| 6.5 Collaudo generale | 6-C | ☐ (ramo `binario-6-C`: `collaudo.sh` e `collaudo-manuale.md`, non unito; da provare con un catalogo finto) | ☐ | ☐ |
+| 6.6 Consegna | 6-D | ☐ (`USO.md` in bozza unito, 14 punti dubbi da rivedere con l'utente; variante "immagine per amici" con adb chiuso, `CHUWI_IMMAGINE_AMICI=true`, 2026-12-06) | ☐ | ☐ |
 | 6.7 Procedura di aggiornamento | 6-E | ☐ | ☐ | ☐ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
@@ -1195,6 +1195,8 @@ Aggiunta il 2026-12-06 su proposta dell'utente ("una procedura da lanciare a man
 | Prove sul tablet di `tablet-26` | 2026-12-06 | parziale | Frontale 2600x1964: 10/10 fotogrammi buoni, nessun FIFO overflow (patch 0009). Sospensione: firmware riautenticato (0010), frontale OK, posteriore morta (gc8034 I2C -121) → patch 0011. Chromium: crash (solo BLOB) → 0007/0008, poi strisce → 0009 (provate con bind mount della HAL) |
 | Prove sul tablet di `tablet-29` | 2026-12-06 | SI | `prova-fotocamere-sospensione.sh` 1 ciclo e 5 cicli: FOTOCAMERE SOSPENSIONE: SI. Chromium (webcamtests.com): frontale e posteriore visibili, confermato dall'utente |
 | Prove sul tablet di `tablet-30` | 2026-12-06 | SI | main ac93c78 (crash del provider corretti, libcamera 0010-0011). Sospensione 1 ciclo: SI. Chromium (webcamtests.com): frontale e posteriore OK, foto scattate ("Take Photo"), confermato dall utente; provider sempre lo stesso processo, 0 tombstone, nessun crash. Agente (tablet-29 + HAL di prova): JPEG fino a 3272x2448, 20 aperture alternate senza crash |
+| Gate 5.1 Driver nel kernel | 2026-12-06 | SI | Sensori gc5035 (frontale, LNK1), gc8034 (posteriore, LNK0) e VCM dw9714 agganciati, catena IPU6 ISYS completa (`cam --list` le vede entrambe); prove QEMU 1.2/1.3 dentro `prepara-tablet` SI su tutte le immagini fino a `tablet-30` |
+| Gate 5.2 Acquisizione con libcamera | 2026-12-06 | SI | `cam` da terminale: fotogrammi da entrambe le fotocamere, dritti (la scritta "capovolta" era la scatola), esposizione e colori plausibili dopo helper/proprietà dei sensori (patch libcamera 0005-0006) e QoS 100 µs (kernel 0009); pagina "Fotocamere Chuwi, prima e dopo" vista dall'utente; frontale anche a 2600x1964 10/10 |
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-29 — apertura del capitolo 2, fasi e gate riletti e confermati dall'utente senza ritocchi; precisata la 2.2: canale di diagnosi = tethering USB del telefono, più registri sulla chiavetta.
