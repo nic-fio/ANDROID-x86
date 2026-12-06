@@ -91,10 +91,13 @@ for k in Generic Virtual; do
 done
 
 echo "== 2. Esc torna indietro"
-# Dal binario 4-E la VM di prova (tastiera e mouse PS/2 di QEMU) parte con le finestre automatiche: le
-# Impostazioni sono in una finestra freeform e le transizioni sono piu' lente. Quindi: stato pulito
-# (force-stop), attesa fino a 10 s del cambio di attivita', e se non arriva il controllo con il tasto
-# "indietro" vero (keyevent 4) nello stesso scenario: Esc deve fare quello che fa "indietro".
+# Dal binario 4-E la VM di prova (tastiera e mouse PS/2 di QEMU) parte con le finestre automatiche. In una
+# scrivania freeform la pagina DisplaySettings e' radice di un task proprio e "indietro" sulla radice di un
+# task della scrivania e' intercettato da WMShell (RootTaskDesksOrganizer.onBackOnTaskRoot,
+# flag enable_back_navigation_desktop_app_no_minimize): per le app con indietro predittivo non fa nulla. Vale
+# per Esc come per il tasto vero, non e' un difetto di Esc. Quindi le Impostazioni si aprono a tutto schermo
+# (am start --windowingMode 1), dove "indietro" ha un effetto visibile in qualunque modo del display; stato
+# pulito (force-stop), attesa fino a 10 s, e se non cambia nulla il controllo con il tasto "indietro" vero.
 modo_display() {
     A shell "dumpsys activity service SystemUIService dump WMShell" 2>/dev/null | tr -d '\r' \
         | sed -n 's/.*Display#0 isDesktopFirst=\(true\|false\).*/\1/p' | head -n 1
@@ -111,9 +114,9 @@ attendi_cambio() {
 apri_pagina_di_prova() {
     sh "input keyevent KEYCODE_HOME; am force-stop com.android.settings" >/dev/null || true
     sleep 1
-    sh "am start -W -a android.settings.SETTINGS" >/dev/null || true
+    sh "am start -W --windowingMode 1 -a android.settings.SETTINGS" >/dev/null || true
     sleep 2
-    sh "am start -W -a android.settings.DISPLAY_SETTINGS" >/dev/null || true
+    sh "am start -W --windowingMode 1 -a android.settings.DISPLAY_SETTINGS" >/dev/null || true
     sleep 2
 }
 sh "input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard" >/dev/null || true
