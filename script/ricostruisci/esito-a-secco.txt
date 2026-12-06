@@ -1,0 +1,192 @@
+=== ricostruisci.sh --a-secco: 2026-12-06 01:02:05, progetto /media/CHUWI-ANDROID/lavoro/6-B/progetto (commit 82b43e6) ===
+bersaglio chuwiandroid_x86_64-aosp_current-userdebug, uscita OUT_DIR=out-zero, lavoro lavoro/ricostruzione-20261206, lavori AOSP 20, lavori Chromium 16
+AVVISO: la copia del progetto e' /media/CHUWI-ANDROID/lavoro/6-B/progetto, non /media/CHUWI-ANDROID/progetto: --esegui lo rifiuterebbe
+
+[1/20] progetto - controlla la copia del progetto (commit registrato, nessuna modifica non committata)   [CONTROLLO]
+    comando: git -C /media/CHUWI-ANDROID/lavoro/6-B/progetto rev-parse HEAD; git -C /media/CHUWI-ANDROID/lavoro/6-B/progetto status --porcelain (deve essere vuoto)
+    controllo o registrazione interna: non e' un passo di build, nessuno script necessario
+
+[2/20] server - server pronto: /media montato, pacchetti, repo, KVM, swap   [SCRIPT]
+    comando: (se non e' gia' pronto) echo <password> | sudo -S bash /media/CHUWI-ANDROID/dopo-riavvio.sh   -> ultima riga SERVER PRONTO; prima, a mano: sudo mount UUID=53daf650-6732-4c2a-b7b6-ad0b868bf361 /media
+    prerequisiti di sistema: OK
+    script: script/dopo-riavvio.sh presente, sintassi OK, stampa 'SERVER PRONTO' (nessun --help: non lo prevede)
+    copia in uso: /media/CHUWI-ANDROID/dopo-riavvio.sh, uguale al progetto
+    CLAUDE.md: nomina dopo-riavvio.sh
+
+[3/20] aosp-scarica - sorgenti AOSP, ramo android17-release (repo init + repo sync)   [SCRIPT]
+    comando: /media/CHUWI-ANDROID/lavoro/6-B/progetto/script/scarica.sh android17-release
+    attesa: /media/CHUWI-ANDROID/log/scarica.stato fino a FINITO OK (lo script si stacca in background)
+    prerequisiti di sistema: OK
+    oggi: aosp/.repo presente
+    script: script/scarica.sh --help OK, argomenti usati presenti (--stato [ramo] repo sync)
+    copia in uso: /media/CHUWI-ANDROID/script/scarica.sh, uguale al progetto
+    CLAUDE.md: nomina scarica.sh
+
+[4/20] aosp-fissa - fissa AOSP alle revisioni di manifest-aosp.xml (repo init -m, repo sync) e verifica   [INLINE]
+    comando: cp /media/CHUWI-ANDROID/lavoro/6-B/progetto/script/ricostruisci/manifest-aosp.xml /media/CHUWI-ANDROID/aosp/.repo/manifests/chuwi-fissato.xml; (cd /media/CHUWI-ANDROID/aosp && repo init -m chuwi-fissato.xml && repo sync -c --no-tags --no-clone-bundle --force-sync --detach -j8 && repo manifest -r | diff - manifest-aosp.xml)
+    prerequisiti di sistema: OK
+    NESSUNO SCRIPT del progetto fa questo passo: oggi e' un comando scritto qui, non in CLAUDE.md
+
+[5/20] sincronizza - copia il progetto nelle posizioni in uso (sorgenti AOSP, script/, kernel/) e verifica   [SCRIPT]
+    comando: /media/CHUWI-ANDROID/lavoro/6-B/progetto/script/sincronizza.sh /media/CHUWI-ANDROID/lavoro/6-B/progetto && /media/CHUWI-ANDROID/lavoro/6-B/progetto/script/sincronizza.sh --verifica /media/CHUWI-ANDROID/lavoro/6-B/progetto
+    script: script/sincronizza.sh --help OK, argomenti usati presenti (--verifica --stato COPIE: [cartella-progetto])
+    copia in uso: /media/CHUWI-ANDROID/script/sincronizza.sh, uguale al progetto
+    CLAUDE.md: nomina sincronizza.sh
+
+[6/20] kernel-sorgenti - sorgenti del kernel al tag v7.3 (copia pulita in kernel/src)   [INLINE]
+    comando: se manca /media/CHUWI-ANDROID/kernel/src/Makefile: git clone --depth 1 -b v7.3 https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git <tmp>; controlla il commit c03c1a14507dfaf8b856c2608f9ac216021fc222; rsync -a --exclude=/.git <tmp>/ /media/CHUWI-ANDROID/kernel/src/; make -C /media/CHUWI-ANDROID/kernel/src mrproper
+    NESSUNO SCRIPT del progetto fa questo passo: oggi e' un comando scritto qui, non in CLAUDE.md
+
+[7/20] kernel-compila - compila il kernel (applica kernel/patch/*, configurazione, bzImage, moduli)   [SCRIPT]
+    comando: /media/CHUWI-ANDROID/kernel/compila-kernel.sh 6
+    attesa: /media/CHUWI-ANDROID/log/compila-kernel.stato fino a FINITO OK (lo script si stacca in background)
+    oggi: kernel/out/bzImage presente
+    script: kernel/compila-kernel.sh --help OK, argomenti usati presenti ([lavori] --stato kernel/out)
+    copia in uso: /media/CHUWI-ANDROID/kernel/compila-kernel.sh, uguale al progetto
+    CLAUDE.md: nomina compila-kernel.sh
+
+[8/20] kernel-prepara - dispone kernel, moduli e firmware linux-firmware 20261124 per AOSP   [SCRIPT]
+    comando: OUT_DIR=out-zero /media/CHUWI-ANDROID/kernel/prepara-per-aosp.sh
+    attesa: /media/CHUWI-ANDROID/log/prepara-per-aosp.stato fino a FINITO OK (lo script si stacca in background)
+    script: kernel/prepara-per-aosp.sh --help OK, argomenti usati presenti (--senza-firmware --stato OUT_DIR)
+    copia in uso: /media/CHUWI-ANDROID/kernel/prepara-per-aosp.sh, uguale al progetto
+    CLAUDE.md: nomina prepara-per-aosp.sh
+
+[9/20] patch-aosp - applica le patch nostre ai sorgenti AOSP   [SCRIPT]
+    comando: /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/patch-aosp/applica-patch.sh && /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/patch-aosp/applica-patch.sh --verifica
+    script: patch-aosp/applica-patch.sh --help OK, argomenti usati presenti (--verifica --aosp)
+    copia in uso: /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/patch-aosp/applica-patch.sh, uguale al progetto
+    CLAUDE.md: nomina applica-patch.sh
+
+[10/20] ndk - stub e intestazioni NDK di AOSP (m ndk) in out-zero: Mesa le richiede   [INLINE]
+    comando: OUT_DIR=out-zero /media/CHUWI-ANDROID/script/coda-build.sh ndk-zero -- bash -c 'source build/envsetup.sh && lunch chuwiandroid_x86_64-aosp_current-userdebug && m -j20 ndk'
+    prerequisiti di sistema: OK
+    oggi: out-zero non esiste
+    NESSUNO SCRIPT del progetto fa questo passo: oggi e' un comando scritto qui, non in CLAUDE.md
+
+[11/20] mesa - driver Vulkan di Mesa (ANV, RADV, NVK) con la toolchain di AOSP   [SCRIPT]
+    comando: OUT_DIR=out-zero /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/grafica/compila-mesa.sh --driver intel,amd,nouveau 8
+    attesa: /media/CHUWI-ANDROID/log/compila-mesa.stato fino a FINITO OK (lo script si stacca in background)
+    oggi: out-zero non esiste
+    script: grafica/compila-mesa.sh --help OK, argomenti usati presenti (--driver --stato OUT_DIR [lavori])
+    copia in uso: /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/grafica/compila-mesa.sh, uguale al progetto
+    CLAUDE.md: nomina compila-mesa.sh
+
+[12/20] chromium-scarica - sorgenti di Chromium 159.0.8154.33 (tag esatto, da app/browser/VERSIONE)   [SCRIPT]
+    comando: /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/browser/scarica-chromium.sh
+    attesa: /media/CHUWI-ANDROID/log/chromium-scarica.stato fino a FINITO OK (lo script si stacca in background)
+    oggi: chromium/src presente
+    script: app/browser/scarica-chromium.sh --help OK, argomenti usati presenti (--stato VERSIONE gclient)
+    copia in uso: /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/browser/scarica-chromium.sh, uguale al progetto
+    CLAUDE.md: NON nomina scarica-chromium.sh (il passo sta solo nell'aiuto dello script)
+
+[13/20] chromium-compila - compila Chromium (browser e WebView, 64 bit, con codec)   [SCRIPT]
+    comando: /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/browser/compila-chromium.sh 16
+    attesa: /media/CHUWI-ANDROID/log/chromium-compila.stato fino a FINITO OK (lo script si stacca in background)
+    script: app/browser/compila-chromium.sh --help OK, argomenti usati presenti ([lavori] --stato args.gn)
+    copia in uso: /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/browser/compila-chromium.sh, uguale al progetto
+    CLAUDE.md: NON nomina compila-chromium.sh (il passo sta solo nell'aiuto dello script)
+
+[14/20] browser-prepara - mette gli APK di Chromium in vendor/chuwiandroid/browser/prebuilt   [SCRIPT]
+    comando: /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/browser/prepara-browser.sh
+    script: app/browser/prepara-browser.sh --help OK, argomenti usati presenti (--stato BROWSER PREPARATO)
+    copia in uso: /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/browser/prepara-browser.sh, uguale al progetto
+    CLAUDE.md: NON nomina prepara-browser.sh (il passo sta solo nell'aiuto dello script)
+
+[15/20] vlc - VLC 3.7.1 e spezzone di prova (richiede ffmpeg solo senza cache)   [SCRIPT]
+    comando: /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/vlc/scarica-vlc.sh
+    prerequisiti di sistema: OK
+    script: app/vlc/scarica-vlc.sh --help OK, argomenti usati presenti (--stato VLC:)
+    copia in uso: /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/vlc/scarica-vlc.sh, uguale al progetto
+    CLAUDE.md: NON nomina scarica-vlc.sh (il passo sta solo nell'aiuto dello script)
+
+[16/20] immagine - compila l'immagine (chuwiandroid_x86_64-aosp_current-userdebug, OUT_DIR=out-zero, 20 lavori)   [SCRIPT]
+    comando: OUT_DIR=out-zero /media/CHUWI-ANDROID/script/compila.sh chuwiandroid_x86_64-aosp_current-userdebug 20
+    attesa: /media/CHUWI-ANDROID/log/compila.stato fino a FINITO OK (lo script si stacca in background)
+    prerequisiti di sistema: OK
+    oggi: out-zero non esiste
+    script: script/compila.sh --help OK, argomenti usati presenti (<bersaglio> [lavori] --stato OUT_DIR)
+    copia in uso: /media/CHUWI-ANDROID/script/compila.sh, uguale al progetto
+    CLAUDE.md: nomina compila.sh
+
+[17/20] immagine-live - immagine live (live.img, live-seriale.img) e prove di avvio: prepara-tablet.sh   [SCRIPT]
+    comando: OUT_DIR=out-zero /media/CHUWI-ANDROID/script/prepara-tablet.sh ricostruzione-20261206
+    attesa: /media/CHUWI-ANDROID/log/prepara-tablet.stato fino a FINITO OK (lo script si stacca in background)
+    esito: ultima riga del registro piu' recente = PREPARA TABLET: SI
+    script: script/prepara-tablet.sh --help OK, argomenti usati presenti (<nome> --stato PREPARA TABLET: OUT_DIR)
+    copia in uso: /media/CHUWI-ANDROID/script/prepara-tablet.sh, uguale al progetto
+    CLAUDE.md: nomina prepara-tablet.sh
+
+[18/20] prove-capitolo-1 - prove del capitolo 1 sui prodotti ricostruiti (circa 1 ora e mezza)   [SCRIPT]
+    comando: /media/CHUWI-ANDROID/script/prove/check-capitolo-1.sh /media/CHUWI-ANDROID/aosp/out-zero/target/product/chuwiandroid_x86_64
+    attesa: /media/CHUWI-ANDROID/log/check-capitolo-1.stato fino a FINITO OK (lo script si stacca in background)
+    esito: ultima riga del registro piu' recente = CHECK CAPITOLO 1: SI
+    script: script/prove/check-capitolo-1.sh --help OK, argomenti usati presenti (<cartella dei prodotti> --stato --stabilita)
+    copia in uso: /media/CHUWI-ANDROID/script/prove/check-capitolo-1.sh, uguale al progetto
+    CLAUDE.md: nomina check-capitolo-1.sh
+
+[19/20] prova-browser - prova del browser e del WebView nella VM (sulla copia dei prodotti in lavoro/<nome>)   [SCRIPT]
+    comando: /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/browser/prova-browser.sh --avvia /media/CHUWI-ANDROID/lavoro/ricostruzione-20261206/prodotti --senza-esterna
+    script: app/browser/prova-browser.sh --help OK, argomenti usati presenti (--avvia --porta)
+    copia in uso: /media/CHUWI-ANDROID/aosp/vendor/chuwiandroid/browser/prova-browser.sh, uguale al progetto
+    CLAUDE.md: NON nomina prova-browser.sh (il passo sta solo nell'aiuto dello script)
+
+[20/20] archivio-versioni - scrive lavoro/<nome>/VERSIONI-USATE.txt (versioni, commit del progetto, impronta di live.img)   [CONTROLLO]
+    comando: cp /media/CHUWI-ANDROID/lavoro/6-B/progetto/versioni + commit del progetto + sha256 di live.img in /media/CHUWI-ANDROID/lavoro/ricostruzione-20261206/VERSIONI-USATE.txt
+    controllo o registrazione interna: non e' un passo di build, nessuno script necessario
+
+=== Passi a memoria e dipendenze fuori dal progetto ===
+  - pacchetti apt
+    A MEMORIA: pacchetti installati a mano e non in dopo-riavvio.sh/pacchetti.txt: ffmpeg python3-numpy
+  - cartelle e stato fuori dal progetto che gli script usano
+    lavoro/1-F: compila-mesa.sh lavora in una cartella fissa con cache (strumenti pip, .deb, mesa-src): una ricostruzione vera dovrebbe cancellarla
+    sudo e montaggio di /media: passi manuali (password di nicfio, mount): non automatizzabili
+    ordine di prepara-per-aosp.sh e ndk con OUT_DIR=out-zero vuoto: non provato (da confermare alla prima esecuzione)
+    aosp-fissa: repo sync alle revisioni del manifest salvato non ancora provato (nessun repo sync fatto in questa preparazione)
+
+=== Versioni ===
+  - valori scritti negli script del progetto (devono coincidere con "versioni")
+    OK     firmware versione: 20261124
+    OK     firmware sha256: 2cabe10253005f55bf4bbc0ebb25c0964d66f7c4121ffa47853ff1e70ea1aa54
+    OK     meson: 1.12.1
+    OK     mako: 1.4.3
+    OK     VLC versione: 3.7.1
+    OK     VLC sha256: 4646633ede40c4784c5584087cffc5c60cc45b16966ae0b36cedd784d7c4a11e
+    OK     Big Buck Bunny sha256: e320fef389ec749117d0c1583945039266a40f25483881c2ff0d33207e62b362
+    OK     Chromium (app/browser/VERSIONE): 159.0.8154.33
+    OK     manifest AOSP: progetti: 1084
+    OK     manifest AOSP: progetti con sha1 completo: 1084
+    OK     manifest AOSP: Mesa: 875160ed32cc5bc32777fa04870a0a57ed38c987
+    OK     manifest AOSP: linux-firmware di AOSP: 3379b004bff7f1542480fe62fd426f82146b6fab
+  - stato reale del server
+    OK     AOSP: l'albero in uso coincide con manifest-aosp.xml (repo manifest -r)
+    OK     AOSP external/mesa3d (commit in uso): 875160ed32cc5bc32777fa04870a0a57ed38c987
+    OK     Mesa VERSION: 26.1.0-devel
+    OK     clang di AOSP: clang-r584948
+    OK     rust di AOSP: 1.93.1
+    OK     kernel (commit di /media/CHUWI-KERNEL/linux-7.3): c03c1a14507dfaf8b856c2608f9ac216021fc222
+    DIFF   kernel: 2 file MODIFICATI NON COMMITTATI in /media/CHUWI-KERNEL/linux-7.3 (finiscono in kernel/src, non sono in kernel/patch/)
+    OK     kernel/src (VERSION.PATCHLEVEL): 7.3
+    OK     firmware in uso (firmware.stamp): 20261124
+    OK     Chromium commit: ab2e5d8ad16ca47ad4361c9517225f1ac884d255
+    OK     Chromium chrome/VERSION: 159.0.8154.33
+    AVVISO depot_tools 2e69d2953ddf4a4c671c701773991ff68475db00: NON fissato (clone del ramo principale); coincide solo per ora
+    OK     repository fotocamere: 03d4646e7b6525b2345024ffc260c34aa3e5f8af
+    OK     QEMU: 10.0.13
+    OK     repo launcher: 2.71
+    INFO   pacchetti Debian: 0 pacchetti con versione diversa da pacchetti-host.txt (apt non li fissa)
+
+=== Riepilogo ===
+passi: 20; problemi (script, argomenti, prerequisiti, versioni): 0; passi mancanti o a memoria: 11
+  MANCANTE: aosp-fissa: passo senza script ne' riga in CLAUDE.md (fissa AOSP alle revisioni di manifest-aosp.xml (repo init -m, repo sync) e verifica)
+  MANCANTE: kernel-sorgenti: passo senza script ne' riga in CLAUDE.md (sorgenti del kernel al tag v7.3 (copia pulita in kernel/src))
+  MANCANTE: ndk: passo senza script ne' riga in CLAUDE.md (stub e intestazioni NDK di AOSP (m ndk) in out-zero: Mesa le richiede)
+  MANCANTE: chromium-scarica: scarica-chromium.sh non e' scritto in CLAUDE.md
+  MANCANTE: chromium-compila: compila-chromium.sh non e' scritto in CLAUDE.md
+  MANCANTE: browser-prepara: prepara-browser.sh non e' scritto in CLAUDE.md
+  MANCANTE: vlc: scarica-vlc.sh non e' scritto in CLAUDE.md
+  MANCANTE: prova-browser: prova-browser.sh non e' scritto in CLAUDE.md
+  MANCANTE: pacchetti installati a mano (non in dopo-riavvio.sh): ffmpeg python3-numpy
+  MANCANTE: mesa: compila-mesa.sh usa lavoro/1-F con cache non ricreata da zero (stato accumulato)
+  MANCANTE: kernel: 2 file modificati a mano (non versionati) nell'origine /media/CHUWI-KERNEL/linux-7.3, copiati in kernel/src
+RICOSTRUISCI A SECCO: NO (aosp-fissa: passo senza script ne' riga in CLAUDE.md (fissa AOSP alle revisioni di manifest-aosp.xml (repo init -m, repo sync) e verifica); kernel-sorgenti: passo senza script ne' riga in CLAUDE.md (sorgenti del kernel al tag v7.3 (copia pulita in kernel/src)); ndk: passo senza script ne' riga in CLAUDE.md (stub e intestazioni NDK di AOSP (m ndk) in out-zero: Mesa le richiede); chromium-scarica: scarica-chromium.sh non e' scritto in CLAUDE.md; chromium-compila: compila-chromium.sh non e' scritto in CLAUDE.md; browser-prepara: prepara-browser.sh non e' scritto in CLAUDE.md; vlc: scarica-vlc.sh non e' scritto in CLAUDE.md; prova-browser: prova-browser.sh non e' scritto in CLAUDE.md; pacchetti installati a mano (non in dopo-riavvio.sh): ffmpeg python3-numpy; mesa: compila-mesa.sh usa lavoro/1-F con cache non ricreata da zero (stato accumulato); kernel: 2 file modificati a mano (non versionati) nell'origine /media/CHUWI-KERNEL/linux-7.3, copiati in kernel/src)
