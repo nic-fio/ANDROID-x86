@@ -131,6 +131,7 @@ DEPOT_TOOLS_COMMIT_VISTO="2e69d2953ddf4a4c671c701773991ff68475db00"
 # la compilazione e' di Soong. libyaml (0.2.5) e' la copia di external/libyaml di AOSP (fissata dal manifest).
 # STATO: FISSATO (tag + commit; LIBCAMERA_TAG e LIBCAMERA_COMMIT, MESON_LIBCAMERA_TAG e MESON_LIBCAMERA_COMMIT sono scritti anche in
 # hal/libcamera/prepara-libcamera.sh [script]). NON fissati: i pacchetti dell'host (g++, rsync, patch, git, usati solo per i controlli).
+# Ricostruzione: passo "libcamera" di ricostruisci.sh = prepara-libcamera.sh --da-zero (cartella lavoro/libcamera-da-zero, riscarica tutto).
 # Verifica: git ls-remote https://git.libcamera.org/libcamera/libcamera.git 'refs/tags/v0.8.0^{}' ;
 #           cat /media/CHUWI-ANDROID/libcamera/src/.chuwi-commit ; cat aosp/vendor/chuwiandroid/libcamera/prebuilt/VERSIONE.txt
 LIBCAMERA_TAG="v0.8.0"
