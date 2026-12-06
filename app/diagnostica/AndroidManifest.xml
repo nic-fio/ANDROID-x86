@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+     package="org.chuwiandroid.diagnostica">
+
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="37"/>
+
+    <!-- Nessun permesso: il rapporto in Download passa da MediaStore (file creato dall'app stessa), "Salva altrove" dal
+         selettore di file, la raccolta dal raccoglitore di sistema (proprieta' sys.chuwi.diag.*). -->
+    <application
+        android:label="@string/app_name"
+        android:icon="@drawable/ic_diagnostica"
+        android:allowBackup="false">
+
+        <activity android:name=".DiagnosticaActivity"
+             android:exported="true"
+             android:label="@string/app_name"
+             android:launchMode="singleTask"
+             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

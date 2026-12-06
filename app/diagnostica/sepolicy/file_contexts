@@ -1,0 +1,2 @@
+# App Diagnostica (binario 4-G): punto di montaggio della partizione chuwi-rapporti.
+/dev/chuwi-rapporti(/.*)?           u:object_r:chuwi_rapporti_file:s0

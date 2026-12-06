@@ -1,0 +1,30 @@
+# CHUWI-ANDROID - app Diagnostica (binario 4-G): avvio su richiesta del raccoglitore. L'app scrive una proprieta' di
+# sistema (sys.chuwi.diag.*, tipo chuwi_diagnostica_prop: la puo' scrivere solo la sua sepolicy, device/sepolicy-system-ext/
+# private/diagnostica.te) e init avvia il servizio. Il servizio esiste solo nelle build che lo hanno acceso
+# (CHUWI_DIAGNOSTICA, frammento-prodotto.mk) e lo script esce subito con chuwi.diagnostica=0 sulla riga di comando.
+
+on init
+    # Punto di montaggio della partizione chuwi-rapporti (volume RAPPORTI) (solo per il tempo della scrittura; etichetta: sepolicy/file_contexts).
+    mkdir /dev/chuwi-rapporti 0700 root root
+
+on property:sys.chuwi.diag.raccogli=*
+    start chuwi_diag_raccogli
+
+on property:sys.chuwi.diag.chiavetta=*
+    start chuwi_diag_chiavetta
+
+# Tramite la shell di sistema: init non puo' eseguire direttamente un file vendor in un altro dominio.
+# Dominio "su": solo nelle build userdebug/eng (come la scatola nera); in una build "user" il servizio non c'e'.
+service chuwi_diag_raccogli /system/bin/sh /vendor/bin/chuwi-diagnostica.sh raccogli
+    user root
+    group root
+    seclabel u:r:su:s0
+    oneshot
+    disabled
+
+service chuwi_diag_chiavetta /system/bin/sh /vendor/bin/chuwi-diagnostica.sh chiavetta
+    user root
+    group root
+    seclabel u:r:su:s0
+    oneshot
+    disabled

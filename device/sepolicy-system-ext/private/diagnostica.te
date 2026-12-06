@@ -1,0 +1,9 @@
+# App Diagnostica (binario 4-G, app/diagnostica/). L'app (firmata con la chiave di piattaforma: dominio platform_app) chiede
+# la raccolta e la scrittura sulla chiavetta scrivendo due proprieta' di sistema; init le legge (trigger di
+# init.diagnostica.rc, che sta in /vendor: il trigger e' letto da vendor_init, per questo la proprieta' e' "restricted"
+# e non "internal": un trigger su una proprieta' non esportata e' rifiutato da init) e avvia il raccoglitore.
+# "restricted" = di sistema, leggibile dal vendor, scrivibile solo da domini di piattaforma (neverallow di AOSP): non si
+# potevano usare proprieta' vendor, che i domini di piattaforma non possono scrivere (property.te, neverallow coredomain).
+system_restricted_prop(chuwi_diagnostica_prop)
+get_prop(vendor_init, chuwi_diagnostica_prop)
+set_prop(platform_app_all, chuwi_diagnostica_prop)
