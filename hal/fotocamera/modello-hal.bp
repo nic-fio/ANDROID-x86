@@ -10,7 +10,7 @@
 //  - camera.device-libcamera-impl e android.hardware.camera.provider-V1-libcamera-impl: il provider AIDL (android.hardware.
 //    camera.provider V1) e il dispositivo AIDL che traducono la HAL legacy per cameraserver. Sorgenti di Raspberry Vanilla (copia in terzi/raspberry-vanilla)
 //    (android_external_libcamera, ramo android-17.0, Apache-2.0), che a sua volta li ha ricavati dal provider HIDL 2.4 "legacy"
-//    di AOSP; non li abbiamo modificati;
+//    di AOSP; con tre correzioni nostre marcate CHUWI-ANDROID (terzi/raspberry-vanilla/LEGGIMI.md);
 //  - android.hardware.camera.provider-V1-libcamera-service: il servizio (istanza libcamera/0).
 // A differenza di Raspberry Vanilla niente APEX: tutto in /vendor, come il provider delle webcam (hal/webcam) e libcamera (5-B).
 // La HAL usa le intestazioni e la libreria camera_metadata di AOSP (libcamera_metadata), non la copia di libcamera.

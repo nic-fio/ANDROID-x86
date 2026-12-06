@@ -293,6 +293,9 @@ int main(int argc, char** argv) {
     ACaptureSessionOutput_free(uscitaSessione);
     ACameraDevice_close(dev);
     AImageReader_delete(lettore);
+    if (richiestaJpeg) ACaptureRequest_free(richiestaJpeg);
+    if (bersaglioJpeg) ACameraOutputTarget_free(bersaglioJpeg);
+    if (uscitaJpeg) ACaptureSessionOutput_free(uscitaJpeg);
     if (lettoreJpeg) AImageReader_delete(lettoreJpeg);
     ACameraManager_delete(mgr);
     if (gDisconnessa && rc == 5 && ricevuti) rc = 0;

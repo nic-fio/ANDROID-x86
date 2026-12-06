@@ -318,6 +318,8 @@ if sh "$CLIENT --help 2>&1 | grep -q jpeg; echo \$?" | grep -q '^0'; then
     sh "timeout 60 $CLIENT --id $ID --dimensione 640x480 --salta 2 --jpeg $GUEST/scatto.jpg --uscita $GUEST/scatto.ppm; echo CODICE=\$?" >"$D/client-jpeg.txt"
     grep -q 'CODICE=0' "$D/client-jpeg.txt" && grep -q 'PROVA: JPEG [0-9]* byte, inizio ffd8' "$D/client-jpeg.txt" || problema "scatto JPEG non riuscito (client-jpeg.txt)"
     echo "scatto JPEG: $(grep 'PROVA: JPEG' "$D/client-jpeg.txt" | head -n 1)"
+else
+    problema "il client $CLIENT non riconosce --jpeg: lo scatto JPEG non e' provato"
 fi
 
 # ---- 4. Convivenza, crash, SELinux -----------------------------------------------------------------------------------

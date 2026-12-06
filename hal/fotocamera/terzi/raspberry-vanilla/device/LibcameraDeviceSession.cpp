@@ -1448,7 +1448,9 @@ status_t LibcameraDeviceSession::constructCaptureResult(CaptureResult& result,
         if (hal_result->input_buffer->release_fence != -1) {
             native_handle_t* handle = native_handle_create(/*numFds*/1, /*numInts*/0);
             handle->data[0] = hal_result->input_buffer->release_fence;
-            result.inputBuffer.releaseFence = android::dupToAidl(handle);
+            // CHUWI-ANDROID: la HAL libcamera cede la proprieta' dell'fd (buffer.fence.release()): makeToAidl() la passa
+            // allo ScopedFileDescriptor dell'AIDL (con dupToAidl l'fd originale non veniva mai chiuso).
+            result.inputBuffer.releaseFence = android::makeToAidl(handle);
             native_handle_delete(handle);
         } else {
             result.inputBuffer.releaseFence = NativeHandle();
@@ -1475,7 +1477,9 @@ status_t LibcameraDeviceSession::constructCaptureResult(CaptureResult& result,
         if (hal_result->output_buffers[i].release_fence != -1) {
             native_handle_t* handle = native_handle_create(/*numFds*/1, /*numInts*/0);
             handle->data[0] = hal_result->output_buffers[i].release_fence;
-            result.outputBuffers[i].releaseFence = android::dupToAidl(handle);
+            // CHUWI-ANDROID: la HAL libcamera cede la proprieta' dell'fd (buffer.fence.release()): makeToAidl() la passa
+            // allo ScopedFileDescriptor dell'AIDL (con dupToAidl l'fd originale non veniva mai chiuso).
+            result.outputBuffers[i].releaseFence = android::makeToAidl(handle);
             native_handle_delete(handle);
         } else {
             result.outputBuffers[i].releaseFence = NativeHandle();
