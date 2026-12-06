@@ -9,8 +9,11 @@ terminale. La tastiera a schermo e' del binario T (`device/tastiera/`), qui non 
 - `frammento-prodotto.mk`: aggancia al prodotto l'overlay e il file sysconfig. **Nessun pacchetto in piu' o in meno.**
 - `overlay/packages/apps/Settings/res/values/config.xml`: overlay di prodotto per Impostazioni (la build lo
   trasforma in `Settings__<prodotto>__auto_generated_rro_product.apk`, gia' ammesso dall'elenco approvato con
-  `apk:*__auto_generated_*`). Nasconde: "System updates" (nessun client di aggiornamento), "Safety & emergency" e il
-  gesto SOS (manca `com.android.emergency`), "Wallpaper" (manca il selettore di sfondi).
+  `apk:*__auto_generated_*`). Nasconde: "Safety & emergency" e il gesto SOS (manca `com.android.emergency`),
+  "Wallpaper" (manca il selettore di sfondi). "System updates" (nessun client di aggiornamento) si toglie con una
+  copia modificata di `res/xml/system_dashboard_fragment.xml` e `..._desktop.xml` nello stesso overlay: il flag
+  `config_show_system_update_settings` non basta, perche' il controller della voce non si lascia istanziare in questa
+  versione di AOSP. Se AOSP cambia quei due file la copia va rifatta.
 - `sysconfig/chuwi-app-base.xml` (installato in `/product/etc/sysconfig/`): `<component-override>` che spegne
   attivita' di Impostazioni: la voce "Backup" (pagina vuota) e gli intent di funzioni assenti (rete mobile, APN,
   pagamenti NFC, stampa, apparecchi acustici), che facevano andare in crash Impostazioni. Se si riabilita la telefonia

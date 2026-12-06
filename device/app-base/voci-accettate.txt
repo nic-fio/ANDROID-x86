@@ -4,6 +4,7 @@
 # Qui NON vanno le voci che si possono correggere: quelle si correggono (overlay, sysconfig).
 Connected devices > See all	elenco dei dispositivi collegati: vuoto perche' non ce n'e' nessuno (in QEMU nessun Bluetooth/USB collegato); da riguardare sul tablet con un dispositivo
 Display > Colors	pagina di campioni di colore senza testo (solo immagini): non e' una pagina vuota
+Storage > Trash	con il cestino vuoto Impostazioni mostra solo un avviso a comparsa (Toast, StorageItemPreferenceController.launchTrashIntent): non e' un vicolo cieco
 Battery > Battery usage	senza batteria (QEMU: 0%) non ci sono dati d'uso; da riguardare sul tablet
 About tablet > (secondo livello)	su questa pagina uiautomator restituisce la finestra precedente (visto in tre giri): il secondo livello non e' percorribile dal giro; la schermata e' stata controllata a mano, sono informazioni statiche
 Passwords & passkeys > None selected	selettore del servizio di password: non c'e' nessun servizio installato (niente Google), quindi non ha niente da aprire. Difetto noto, da decidere se nascondere la voce
