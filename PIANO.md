@@ -188,7 +188,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
 | 6.1 SELinux bloccante | 6-A | ☐ | ☐ | ☐ |
-| 6.2 Ricostruzione da zero | 6-B | ☑ | ☑ | ☐ (R1: `ricostruisci.sh` da 11 a 1 passo a memoria, sorgenti del kernel scaricati da kernel.org; R3: `compila-mesa.sh --da-zero` RICOSTRUISCI A SECCO: SI; passo libcamera in `ricostruisci.sh` unito (R4, 2026-12-06: `--da-zero` dà un prebuilt identico a quello in uso; a secco NO solo per `caddy` installato a mano alle 19:50, da decidere con l'utente); la ricostruzione vera è la "mega-ricompilata" finale) |
+| 6.2 Ricostruzione da zero | 6-B | ☑ | ☑ | ☐ (R1: `ricostruisci.sh` da 11 a 1 passo a memoria, sorgenti del kernel scaricati da kernel.org; R3: `compila-mesa.sh --da-zero` RICOSTRUISCI A SECCO: SI; passo libcamera in `ricostruisci.sh` unito (R4, 2026-12-06: `--da-zero` dà un prebuilt identico a quello in uso; caddy tolto su richiesta dell'utente, controllo dei pacchetti corretto per ignorare quelli rimossi: `RICOSTRUISCI A SECCO: SI`, `log/ricostruisci-a-secco-2026-12-06-2200.log`); la ricostruzione vera è la "mega-ricompilata" finale) |
 | 6.3 Prova su AMD | — | — | — | ☐ |
 | 6.4 Prova di genericità | — | — | — | ☐ (prima prova 2026-12-06 su Chuwi Hi10 Max, Core Ultra 5 125U, con `amici-1`: avvio, tocco, Bluetooth, luminosità a posto; rotazione invertita; Wi-Fi non si attiva; diagnosi a distanza con 4-G) |
 | 6.5 Collaudo generale | 6-C | ☐ (ramo `binario-6-C`: `collaudo.sh` e `collaudo-manuale.md`, non unito; da provare con un catalogo finto) | ☐ | ☐ |

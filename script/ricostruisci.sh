@@ -468,6 +468,8 @@ controlla_pacchetti_a_mano() {
     while read -r riga; do
         for pk in $riga; do
             case $pk in -*) continue ;; esac
+            # lo storico ricorda anche i pacchetti poi tolti: contano solo quelli ancora installati
+            dpkg-query -W -f='${Status}' "$pk" 2>/dev/null | grep -q 'install ok installed' || continue
             grep -qwF -- "$pk" <<<"$noti" || trovati+=("$pk")
         done
     done < <(sed -n 's/^Commandline: apt\(-get\)\{0,1\} install //p' "$hist")
