@@ -1,0 +1,138 @@
+From: nicfio <nicfio@localhost>
+Subject: [PATCH] media: intel/ipu6: Authenticate the firmware again on resume without child runtime PM
+
+On a system with IPU6 in secure mode (seen on the Intel N100 based CHUWI
+Hi10 X1, IPU6 8086:462e), the cameras stop working after the first S3
+suspend/resume cycle until the next reboot. At resume the log shows
+
+  intel-ipu6 0000:00:05.0: IPU6 in secure mode
+  intel_ipu6.psys.40: Failed to get runtime PM
+
+and every later capture fails with "isys port open ready failed" and
+"Device close failure: -16", because the CSE never authenticates the
+firmware again.
+
+ipu6_resume() re-authenticates the firmware with
+pm_runtime_resume_and_get() on the psys auxiliary device, and on failure
+only prints a message and returns 0. That cannot work in the system
+resume path:
+
+ - The psys device has no driver bound (the driver is not upstream) and
+   its PM domain has only runtime PM callbacks, so the PM core sees no
+   system sleep callbacks (power.no_pm_callbacks) and uses "direct
+   complete" for it while it is runtime suspended: runtime PM is disabled
+   in device_suspend() and enabled again only in the device_resume() of
+   the psys device itself, which runs after the resume callback of its
+   ancestor, the PCI device. Until then runtime PM calls on psys return
+   -EACCES, so no power is applied and the authentication is skipped.
+
+ - Even when the runtime resume succeeds, nothing initialises the psys MMU
+   (that is done by the psys driver or, in probe(), explicitly). The CSE
+   reads the firmware package directory through that MMU, whose
+   registers are lost over S3, so the authentication would time out.
+
+Do what probe() does without relying on runtime PM of the children: if the
+firmware is not authenticated, power the isys and psys domains through the
+buttress, initialise the psys MMU, authenticate, then clean up and power
+off the domains that runtime PM considers suspended. Nothing is done in
+non-secure mode or if the CSE kept the firmware across the suspend.
+
+---
+CHUWI-ANDROID (binario 5-G), nota per l'utente: patch LOCALE, non della serie
+inviata a linux-media (0001-0007 non toccate). La causa e' DEDOTTA dal codice
+del 7.3 (kernel/src/drivers/base/power/main.c: device_suspend() disabilita il
+runtime PM del figlio direct-complete, device_resume() lo riabilita dopo il
+resume del padre PCI), non provata con un tracciamento sul tablet: il log
+dice solo "Failed to get runtime PM" senza il codice di errore. La patch e'
+corretta anche se la causa fosse un'altra ragione per cui il runtime PM di
+psys fallisce, perche' non lo usa piu'. Non c'e' una correzione upstream
+(ricerca 2026-12-06 su lore/linux-media e git.kernel.org: nessuna patch; il
+problema e' noto come intel/ipu6-drivers#381, il codice identico c'e' anche in
+ipu7). Un sottoinsieme analogo e' nel ramo Surface turbineBMW (0035, per
+l'ibernazione). DA PROVARE sul tablet con
+script/prove/prova-fotocamere-sospensione.sh prima di proporla a linux-media
+(manca la riga Fixes: da aggiungere con git blame sul tree di media).
+diff --git a/drivers/media/pci/intel/ipu6/ipu6.c b/drivers/media/pci/intel/ipu6/ipu6.c
+--- a/drivers/media/pci/intel/ipu6/ipu6.c
++++ b/drivers/media/pci/intel/ipu6/ipu6.c
+@@ -750,6 +750,61 @@ static int ipu6_suspend(struct device *dev)
+ 	return 0;
+ }
+ 
++/*
++ * Authenticate the firmware again after the system resumed, as in probe().
++ *
++ * Runtime PM of the psys device cannot be used for this: psys has no driver
++ * and no system sleep callbacks, so the PM core takes the "direct complete"
++ * path for it, disabling its runtime PM in device_suspend() and enabling it
++ * again only in its own device_resume(), which runs after the one of this PCI
++ * device. pm_runtime_resume_and_get() would fail with -EACCES here, the
++ * authentication would be skipped and the input system firmware could not be
++ * started again. Even if it succeeded, it would not initialise the psys MMU,
++ * which the CSE needs to read the firmware package directory. Power the
++ * domains through the buttress and set up the MMU directly instead, and only
++ * leave on what runtime PM considers active.
++ */
++static void ipu6_resume_authenticate(struct ipu6_device *isp)
++{
++	struct device *isys_dev = &isp->isys->auxdev.dev;
++	struct device *psys_dev = &isp->psys->auxdev.dev;
++	bool isys_was_off = pm_runtime_status_suspended(isys_dev);
++	bool psys_was_off = pm_runtime_status_suspended(psys_dev);
++	int ret;
++
++	/* Nothing to do in non-secure mode or if the CSE kept the firmware */
++	if (ipu6_buttress_auth_done(isp))
++		return;
++
++	ret = ipu6_buttress_power(isys_dev, isp->isys->ctrl, true);
++	if (ret)
++		goto out_isys_off;
++
++	ret = ipu6_buttress_power(psys_dev, isp->psys->ctrl, true);
++	if (ret)
++		goto out_psys_off;
++
++	ret = ipu6_mmu_hw_init(isp->psys->mmu);
++	if (ret) {
++		dev_err(&isp->pdev->dev, "Failed to set MMU hardware(%d)\n",
++			ret);
++		goto out_psys_off;
++	}
++
++	ret = ipu6_buttress_authenticate(isp);
++	if (ret)
++		dev_err(&isp->pdev->dev, "FW authentication failed(%d)\n", ret);
++
++	ipu6_mmu_hw_cleanup(isp->psys->mmu);
++
++out_psys_off:
++	if (psys_was_off)
++		ipu6_buttress_power(psys_dev, isp->psys->ctrl, false);
++out_isys_off:
++	if (isys_was_off)
++		ipu6_buttress_power(isys_dev, isp->isys->ctrl, false);
++}
++
+ static int ipu6_resume(struct device *dev)
+ {
+ 	struct pci_dev *pdev = to_pci_dev(dev);
+@@ -770,17 +825,7 @@ static int ipu6_resume(struct device *dev)
+ 	if (ret)
+ 		dev_err(&isp->pdev->dev, "IPC reset protocol failed!\n");
+ 
+-	ret = pm_runtime_resume_and_get(&isp->psys->auxdev.dev);
+-	if (ret < 0) {
+-		dev_err(&isp->psys->auxdev.dev, "Failed to get runtime PM\n");
+-		return 0;
+-	}
+-
+-	ret = ipu6_buttress_authenticate(isp);
+-	if (ret)
+-		dev_err(&isp->pdev->dev, "FW authentication failed(%d)\n", ret);
+-
+-	pm_runtime_put(&isp->psys->auxdev.dev);
++	ipu6_resume_authenticate(isp);
+ 
+ 	return 0;
+ }

@@ -60,3 +60,17 @@ persi, su entrambe le camere (misure sul tablet con una richiesta utente su /dev
 fotogrammi buoni, 100 e 150 us 15/15). Non tocca nessuna patch della serie inviata (ipu6 isys non e' nostro). Da proporre a
 linux-media dopo la prova con il modulo ricompilato (finora provato solo l'equivalente da user space).
 
+
+## 0010: riautenticazione del firmware al risveglio senza runtime PM dei figli (binario 5-G)
+Patch LOCALE, non della serie inviata: `ipu6.c`, `ipu6_resume()`. Dopo ogni S3 le fotocamere erano morte ("Failed to get runtime PM", poi
+"isys port open ready failed 0" / "Device close failure -16"): `ipu6_resume()` chiamava `pm_runtime_resume_and_get()` sul figlio psys e, se
+falliva, tornava senza autenticare il firmware (secure mode). Causa DEDOTTA dal codice 7.3 (non provata con un tracciamento: il log non ha il
+codice d'errore): psys non ha driver ne' callback di sleep di sistema, quindi il PM core lo tratta in "direct complete" (`no_pm_callbacks`);
+`device_suspend()` ne disabilita il runtime PM (`drivers/base/power/main.c`, riga ~1985) e solo il suo `device_resume()` lo riabilita (riga
+~1140), dopo il `resume` del padre PCI (isys, suo genitore di dispositivo, ha callback e ci fa da sincronizzatore: `dpm_wait_for_superior`)
+=> -EACCES. In piu' il percorso originale non inizializza la MMU di psys, che il CSE usa per leggere la pkg dir (la probe lo fa).
+Correzione: `ipu6_resume_authenticate()` alimenta isys e psys con `ipu6_buttress_power()`, fa `ipu6_mmu_hw_init(psys->mmu)`, `ipu6_buttress_authenticate()`,
+cleanup e spegne i domini che il runtime PM dava per sospesi; non fa nulla se in non-secure mode o se il CSE ha tenuto il firmware (`auth_done`).
+Upstream: nessuna correzione trovata (ricerca 2026-12-06; stesso codice in ipu7; intel/ipu6-drivers#381; ramo Surface turbineBMW 0035 per
+l'ibernazione, stessa idea). Prova sul tablet: `script/prove/prova-fotocamere-sospensione.sh`. Compilata fuori albero contro `kernel/out`
+(`intel-ipu6.ko`, `intel-ipu6-isys.ko`): nessun avviso. Da fare dopo la prova: riga `Fixes:` e invio a linux-media.
