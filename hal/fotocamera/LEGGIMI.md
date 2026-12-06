@@ -13,7 +13,7 @@ li mette in `hal/libcamera/prebuilt/` (non in git; il provider e il dispositivo 
 app (camera2) -> cameraserver -> provider AIDL  android.hardware.camera.provider V1, istanza libcamera/0
                                   (android.hardware.camera.provider-V1-libcamera-service, dominio SELinux hal_camera_libcamera)
                                     -> dispositivo AIDL (camera.device-libcamera-impl)       } sorgenti di Raspberry Vanilla
-                                    -> HAL "legacy" camera3 (camera.libcamera.so, /vendor/lib64/hw) <- src/android di libcamera + patch 0002-0004, 0007 e 0008
+                                    -> HAL "legacy" camera3 (camera.libcamera.so, /vendor/lib64/hw) <- src/android di libcamera + patch 0002-0004 e 0007-0009
                                        -> libcamera (5-B): pipeline simple (IPU6 + ISP software) e vimc
 cameraserver -> provider AIDL  android.hardware.camera.provider V1, istanza external/0  (webcam USB, hal/webcam, binario 5-D)
 ```
@@ -46,7 +46,7 @@ Perche' cosi' (alternative scartate):
 | `frammento-prodotto.mk` | pacchetti, `ro.hardware.camera=libcamera`, funzioni (interruttore) |
 | `terzi/raspberry-vanilla/` | provider e dispositivo AIDL di Raspberry Vanilla, copia non modificata (Apache-2.0, LICENSE e LEGGIMI di provenienza) |
 | `sepolicy/` | dominio `hal_camera_libcamera`, etichette, `service_contexts` |
-| `../libcamera/patch/0002..0004`, `0007`, `0008` | patch alla HAL di libcamera (vedi sotto) |
+| `../libcamera/patch/0002..0004`, `0007`..`0009` | patch alla HAL di libcamera (vedi sotto) |
 | `../../script/prove/prova-fotocamera-hal.sh` | la prova in QEMU, `FOTOCAMERA HAL: SI/NO` |
 
 ## Posizione e rotazione: generiche, dal firmware
@@ -92,6 +92,11 @@ sono scritti a parte e non nel codice.
   `bufferCount` predefinito della camera: a 0 la pipeline `simple` lo corregge e la configurazione risulta "Adjusted", quindi
   `configureStreams` falliva (-EINVAL) e nessuna sessione di cattura si creava sul tablet (vimc non controlla bufferCount: in QEMU passava).
   Provato sul tablet (tablet-26 con la HAL sostituita a mano): 0x22/0x23 presenti, fotogrammi da entrambe le camere a 640x480, 1280x720, 1920x1080.
+- `0009-android-hal-layout-gralloc-nv12.patch`: i buffer YCbCr_420_888 di destinazione non sono stretti: il gralloc allinea lo stride, e
+  con larghezze non allineate (Chromium chiede 1300x982 e 2600x1964) l'anteprima usciva a strisce orizzontali. `CameraBuffer`
+  (`mm/generic_camera_buffer.cpp`) chiede stride e offset del piano dei colori al mapper (`GraphicBufferMapper::lockYCbCr`, solo per
+  leggere il layout); i post processor `yuv`/`rgb` usano stride e lunghezze reali a ogni fotogramma. Se il layout non e' NV12
+  (chroma_step 2, Cr = Cb + 1) o la richiesta fallisce, ripiego sul layout stretto con un avviso nel logcat.
 
 ## Webcam USB: come i due provider si escludono (da verificare con la prova)
 
