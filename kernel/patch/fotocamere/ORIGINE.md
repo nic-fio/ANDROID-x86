@@ -83,4 +83,4 @@ libcamera tiene aperto il subdev del dw9714; il device link di ipu-bridge (VCM c
 active; i driver avevano solo RUNTIME_PM_OPS, quindi attraverso la S3 il sensore perde l'alimentazione senza che il driver lo sappia.
 Correzione: `SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)` in gc5035 e gc8034. Revisore: APPROVATO (caso limite
 noto: sospensione annullata da isys con stream aperto -> lo stream va riavviato dall'app). Consegna per la sessione dei driver:
-`/media/CHUWI-ANDROID/CONSEGNA-driver-sospensione.md`.
+`/media/CONSEGNA-driver-sospensione.md`.
