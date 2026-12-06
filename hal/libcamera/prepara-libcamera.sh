@@ -131,7 +131,7 @@ while [ $# -gt 0 ]; do
             case " $FASI " in *" $2 "*) ;; *) errore_uso "fase sconosciuta: $2 (ammesse: $FASI)" ;; esac
             FASE=$2; shift 2 ;;
         --destinazione) [ $# -ge 2 ] || errore_uso "manca il valore di --destinazione"; DEST=$2; shift 2 ;;
-        --lavoro) [ $# -ge 2 ] || errore_uso "manca il valore di --lavoro"; LIB=$2; shift 2 ;;
+        --lavoro) [ $# -ge 2 ] || errore_uso "manca il valore di --lavoro"; LIB=$2; LAVORO_DATO=1; shift 2 ;;
         --da-zero) DA_ZERO=1; shift ;;
         --primo-piano) PRIMO_PIANO=1; shift ;;
         --interno) INTERNO=1; PRIMO_PIANO=1; shift ;;
@@ -141,7 +141,7 @@ done
 
 if [ "$DA_ZERO" = 1 ]; then
     [ -z "$FASE" ] || errore_uso "--da-zero rifa tutte le fasi: non si combina con --fase"
-    case " $* " in *" --lavoro "*) errore_uso "--da-zero usa la sua cartella di lavoro: non si combina con --lavoro" ;; esac
+    [ "${LAVORO_DATO:-0}" = 0 ] || errore_uso "--da-zero usa la sua cartella di lavoro: non si combina con --lavoro"
     LIB=$LAV_DA_ZERO
 fi
 
