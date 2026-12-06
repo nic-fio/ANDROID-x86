@@ -1,2 +1,0 @@
-# Cartella della i8042 in sysfs (porte serio, vedi genfs_contexts).
-type sysfs_chuwi_serio_i8042, fs_type, sysfs_type;

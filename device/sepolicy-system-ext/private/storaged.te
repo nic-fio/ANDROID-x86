@@ -1,0 +1,4 @@
+# storaged (tipo privato di AOSP) legge /sys/block/<disco>/stat per le statistiche di I/O (storaged_diskstats.h:
+# mmcblk0 e sda). I file hanno l'etichetta sysfs_devices_block da device/sepolicy/file_contexts (percorso vero sotto il
+# dispositivo, dietro il collegamento di /sys/block); AOSP non da a storaged nessuna regola per quel tipo.
+allow storaged sysfs_devices_block:file r_file_perms;
