@@ -31,18 +31,33 @@ nessun errore) e la dichiarazione VINTF e' fissa (`chuwi-sensori.xml`).
 
 ## Matrice di montaggio: ordine di scelta
 
-1. voce della tabella `60-sensor.hwdb` di systemd (`dati/60-sensor.hwdb`, installata in
-   `/vendor/etc/chuwi-sensori/`), proprieta' `ACCEL_MOUNT_MATRIX`. Chiave costruita come fa udev
+1. voce delle tabelle hwdb installate in `/vendor/etc/chuwi-sensori/`: `60-sensor.hwdb` di systemd
+   (`dati/60-sensor.hwdb`) e i nostri file in piu' (`dati/61-sensor-chuwiandroid.hwdb`), proprieta' `ACCEL_MOUNT_MATRIX`.
+   L'HAL legge **tutti i `*.hwdb` della cartella in ordine di nome** (come udev con `hwdb.d`): a parita' di
+   proprieta' vince il record del file con il nome piu' avanti, quindi `61-` batte `60-`. Chiave costruita come fa udev
    (`60-sensor.rules`): `sensor:[<label>:]modalias:<modalias dell'antenato usb|i2c|platform>:<dmi>`, dove `<dmi>` e'
    `/sys/class/dmi/id/modalias` (`dmi:bvn...:svn...:pn...:`). Esempio del Chuwi:
    `sensor:modalias:acpi:NSA2513:NSA2513::dmi:bvnAmerican...:svnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:pnHi10X1:...`
    corrisponde a `sensor:modalias:acpi:NSA2513:*:dmi:*:svnCHUWIInnovationAndTechnology*:pnHi10X1:*` e dice
    `0, 1, 0; -1, 0, 0; 0, 0, 1`. Il lettore e' nostro (non usa codice di systemd) e coincide con `systemd-hwdb query` su tutte le
-   300 voci del file (`prova/confronta-hwdb.sh`). Se piu' record corrispondono, per la stessa proprieta' vince quello piu' in basso nel file.
+   300 voci del file (`prova/confronta-hwdb.sh`). Se piu' record corrispondono, per la stessa proprieta' vince quello piu' in basso nel file (e, fra file, quello dell'ultimo file in ordine di nome).
 2. `mount_matrix` del kernel (`in_accel_mount_matrix`, `in_anglvel_mount_matrix` o `in_mount_matrix`);
 3. identita'.
 
-La tabella e' **dato di systemd (LGPL-2.1-or-later)**, copiata senza modifiche (systemd 257.13); licenza,
+**Voci nostre (`dati/61-sensor-chuwiandroid.hwdb`).** Dove la tabella di systemd sbaglia per un hardware che abbiamo
+verificato, non si modifica la sua copia: si aggiunge un record nel nostro file, che vince. Oggi c'e' una voce, il
+**Chuwi Hi10 Max con Core Ultra 5, scheda CW132M V2** (BIOS CW132M.V01.13, 2026; sensore mxc4005 = ACPI MXC6655):
+la voce di systemd `pnHi10Max` (`0, -1, 0; 1, 0, 0; 0, 0, 1`, scritta per la versione con N100) su quel tablet
+faceva girare la rotazione automatica al contrario (180 gradi nel piano; registro dell'HAL del tablet di un amico,
+2026-12-06: totale `[0, 1, 0; -1, 0, 0; 0, 0, 1]` con pannello 0), quindi la nostra voce
+(`sensor:modalias:acpi:MXC6655*:dmi:*:svnCHUWIInnovationAndTechnology*:pnHi10Max:*:rnCW132M:rvrV2:*`) dice
+`0, 1, 0; -1, 0, 0; 0, 0, 1` (la matrice di systemd ruotata di 180 gradi) e dà totale `[0, -1, 0; 1, 0, 0; 0, 0, 1]`
+con pannello 0. Vale solo con `rnCW132M:rvrV2`: un Hi10 Max con un'altra scheda o revisione resta alla voce di
+systemd (provato in `prova/logica.sh` e con `systemd-hwdb` vero in `prova/confronta-hwdb.sh`). **Da fare dopo la conferma sul
+tablet**: proporre la voce a systemd e, quando entra in una sua versione, toglierla da qui. Il file e' del progetto (non
+e' dato di systemd, non e' LGPL); i commenti in testa spiegano provenienza e motivazione.
+
+La tabella di systemd e' **dato di systemd (LGPL-2.1-or-later)**, copiata senza modifiche (systemd 257.13); licenza,
 origine e come aggiornarla in `dati/LICENZA-hwdb.txt`, testo in `dati/LGPL-2.1.txt`. E' un file a parte letto a
 tempo di esecuzione, non e' collegato al nostro codice. (`licenza SPDX-license-identifier-LGPL-2.1` nel modulo.)
 
@@ -111,7 +126,7 @@ nulla (il framework tiene il sensore acceso a lungo; la rotazione del pannello l
 | `persist.vendor.chuwi.sensori.schermo` | `0`, `90`, `180`, `270`, `auto` | rotazione di installazione del pannello al posto di quella rilevata |
 | `persist.vendor.chuwi.sensori.matrice` | `a, b, c; d, e, f; g, h, i` | al posto di hwdb e kernel (riferimento del pannello e convenzione Linux, come `ACCEL_MOUNT_MATRIX`; `C` si applica dopo) |
 | `persist.vendor.chuwi.sensori.matrice_finale` | idem | sostituisce tutta la catena (sensore -> naturale, convenzione Android, compresa `C`) |
-| `persist.vendor.chuwi.sensori.hwdb` | `0` | non usare la tabella di systemd |
+| `persist.vendor.chuwi.sensori.hwdb` | `0` | non usare le tabelle hwdb (di systemd e nostre) |
 
 Per provare senza sensori (solo build debuggable): `debug.chuwi.sensori.prova_attiva=1` e poi riavviare il servizio;
 `debug.chuwi.sensori.prova="x,y,z"` (m/s^2, riferimento del pannello, riletto a ogni campione).
@@ -149,12 +164,12 @@ si muove e il pannello Impostazioni la mostra gia' per `screen.portrait/landscap
 
 | File | Che cosa |
 |---|---|
-| `Android.bp` | servizio `android.hardware.sensors-service.chuwi`, libreria `libchuwisensorilogica`, dato `chuwi-sensori-hwdb`, licenza |
+| `Android.bp` | servizio `android.hardware.sensors-service.chuwi`, libreria `libchuwisensorilogica`, dati `chuwi-sensori-hwdb` e `chuwi-sensori-hwdb-chuwiandroid`, licenza |
 | `src/logica/` | logica pura (hwdb, matrici, rilevamento IIO, lettura sysfs): provata fuori da Android |
 | `src/SensoriHal.*`, `src/main.cpp` | servizio AIDL e `--diag`; `src/DrmPannello.*`: orientamento del pannello da DRM |
 | `chuwi-sensori.rc`, `chuwi-sensori.xml`, `frammento-prodotto.mk` | avvio, VINTF, pacchetti e funzioni |
 | `sepolicy/` | dominio standard `hal_sensors_default`: etichetta del binario, lettura di sysfs, DRM, proprieta' |
-| `dati/` | `60-sensor.hwdb` di systemd, licenza |
-| `prova/logica.sh` (+ `logica_test.cpp`) | test della logica con finti `/sys`: Chuwi, nessuna voce, `mount_matrix`, HID, 2-in-1, simulatore |
-| `prova/confronta-hwdb.sh` | confronto con `systemd-hwdb query` (su una macchina con systemd) |
+| `dati/` | `60-sensor.hwdb` di systemd (senza modifiche), `61-sensor-chuwiandroid.hwdb` (voci nostre, vincono), licenza |
+| `prova/logica.sh` (+ `logica_test.cpp`) | test della logica con finti `/sys`: Chuwi Hi10 X1, Hi10 Max (V2 e non V2), cartella di file hwdb, nessuna voce, `mount_matrix`, HID, 2-in-1, simulatore |
+| `prova/confronta-hwdb.sh` | confronto con `systemd-hwdb query` (su una macchina con systemd): la tabella di systemd e, compilata in una radice temporanea, la cartella `dati/` |
 | `prova-sensori.sh` | prova ripetibile: logica + QEMU con accelerometro simulato -> `SENSORI: SI/NO` |

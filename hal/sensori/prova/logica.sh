@@ -5,7 +5,7 @@
 # Ultima riga: "LOGICA SENSORI: SI" oppure "LOGICA SENSORI: NO (<motivo>)".
 set -Eeuo pipefail
 DIR=$(dirname "$(readlink -f "$0")")
-HWDB=$DIR/../dati/60-sensor.hwdb
+HWDB=$DIR/../dati   # cartella: 60-sensor.hwdb di systemd + i nostri *.hwdb
 LAVORO=${TMPDIR:-/tmp}/chuwi-sensori-logica-$$
 mkdir -p "$LAVORO"
 trap 'rm -rf "$LAVORO"' EXIT
