@@ -146,7 +146,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
-**Capitolo 4 — Browser e app** — validate 0 su 6
+**Capitolo 4 — Browser e app** — validate 1 su 6
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
@@ -155,7 +155,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 4.3 App di base | 4-C | ☑ | ☐ (giro-app NO per "System updates"; decisioni aperte: terminale, patch System updates) | ☐ |
 | 4.4 Maschera di primo avvio | 4-D (anticipato) | ☑ | ☑ | ☐ (spenta nella live) |
 | 4.5 Finestre automatiche | 4-E | ☑ | ☑ | ☐ (manca la prova dell'utente sul Chuwi con tastiera e mouse Bluetooth; 5 scelte da confermare) |
-| 4.6 Altre app ad hoc | 4-F (anticipabili) | ☐ | ☐ | ☐ |
+| 4.6 Altre app ad hoc | 4-F (anticipabili) | — | — | ☑ (elenco vuoto per decisione dell'utente, 2026-12-06) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
@@ -1169,6 +1169,7 @@ Quattro binari insieme.
 | Gate di binario 3-F, 4-E, 5-D, 6-B, piccoli (lavoro della notte) | 2026-12-06 | SI | revisione della sessione principale: APPROVATO per tutti; `CICLI SOSPENSIONE: SI` 20/20 (`log/cicli-sospensione-2026-12-06-003907.log`), `FINESTRE: SI` e `TASTIERA SCHERMO: SI` (`log/prova-finestre-2026-12-05-233643.log`), `WEBCAM: SI` con webcam finta (`log/prova-webcam-2026-12-06-010320.log`), 6-B: file `versioni` e `ricostruisci.sh` (a secco NO, 11 passi a memoria trovati, è l'esito atteso del binario); unioni `82b43e6`, `0be4e99`, `fcf9daa`, `36a2a69`, `f154d52` |
 | Gate di binario 4-C (app di base) | 2026-12-06 | NO | revisione APPROVATO e unione `12edfbb`, ma `giro-app.sh` dice NO: (1) 3 pacchetti nostri fuori elenco, risolto il 2026-12-06 con l'approvazione dell'utente (`cb133c8`, `PACCHETTI: SI`); (2) "System updates" non apre nulla, serve la patch proposta in `device/app-base/DA-INTEGRARE.md` §6 (decisione dell'utente) |
 | Prova sul tablet di `tablet-22` (build integrata della notte) | 2026-12-06 | parziale | chiavetta scritta dal server (`CHIAVETTA: SI`), `PREPARA TABLET` con LIVE, LIVE SCHERMO, SOFTDEP, BLUETOOTH a SI; sul Chuwi via adb: avvio completo, SELinux enforcing, Wi-Fi, Bluetooth, schermo, tocco, audio, scatola nera; 60 rifiuti SELinux minori (40 `system_suspend` su `sysfs_batteryinfo`, 8 `chuwi_sospensione` su `sysfs_chuwi_serio_i8042`); fuso orario non impostato (GMT). Utente: microfono a posto (il "tic" era di Online Voice Recorder: `log/pagina-microfono-tablet-2026-12-06-071158/` 0 cali, 0 salti), video YouTube 1440p e audio perfetti |
+| 4.6 Altre app ad hoc | 2026-12-06 | superato | decisione scritta dell'utente: nessuna app ad hoc; niente app di avvisi via VPS ("Se un sito manda una notifica l'utente la vedrà quando apre il browser"); il limite "notifiche push dei siti" resta in `FATTIBILITA.md` |
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-29 — apertura del capitolo 2, fasi e gate riletti e confermati dall'utente senza ritocchi; precisata la 2.2: canale di diagnosi = tethering USB del telefono, più registri sulla chiavetta.
