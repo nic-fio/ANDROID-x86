@@ -10,13 +10,13 @@
 #
 # Riepilogo dello stato di fissaggio:
 #   FISSATO    kernel (tag; scaricato da kernel/scarica-sorgenti.sh), linux-firmware (versione + sha256), Chromium (tag + commit), Mesa (commit del
-#              manifest AOSP), meson e mako, libcamera (tag + commit; meson per generare il codice: tag + commit), VLC, spezzone Big Buck Bunny, patch nostre, manifest AOSP
+#              manifest AOSP), meson, mako, pip, pyyaml, packaging e markupsafe di Mesa, libcamera (tag + commit; meson per generare il codice: tag + commit), VLC, spezzone Big Buck Bunny, patch nostre, manifest AOSP
 #              (solo dopo il passo "aosp-fissa" di ricostruisci.sh: scarica.sh da solo segue il ramo)
 #   SEGUE UN RAMO / NON FISSATO
 #              ramo AOSP android17-release (scarica.sh), depot_tools (clone del ramo principale), strumento
 #              repo (scaricato da storage.googleapis.com), pacchetti Debian (apt-get, versione corrente
 #              del repository), pacchetti Debian di LLVM 19 per Mesa (apt-get download, versione
-#              corrente), pip/get-pip/pyyaml/packaging di Mesa
+#              corrente), get-pip.py (solo il programma di avvio: installa pip alla versione fissata)
 
 # --- Progetto -------------------------------------------------------------------------------------
 # Le patch nostre (AOSP in patch-aosp/, kernel in kernel/patch/), le configurazioni (kernel/base.config,
@@ -81,11 +81,12 @@ FIRMWARE_AOSP_COMMIT="3379b004bff7f1542480fe62fd426f82146b6fab"
 # --- Mesa (driver Vulkan ANV, RADV, NVK) ----------------------------------------------------------
 # I sorgenti sono quelli di AOSP: external/mesa3d, versione "26.1.0-devel", commit
 # 875160ed32cc5bc32777fa04870a0a57ed38c987 (2026-03-24) -> FISSATO dal manifest AOSP.
-# Compilati da grafica/compila-mesa.sh in /media/CHUWI-ANDROID/lavoro/1-F (cartella fissa nello script) con
-# clang e rustc di AOSP (vedi sopra). Strumenti scaricati dallo script:
-#   meson 1.12.1 e mako 1.4.3: FISSATI nello script [script] (pip --target)
-#   get-pip.py (da bootstrap.pypa.io, senza versione), pip 26.3, pyyaml 6.0.4, packaging 26.4, markupsafe 3.0.4:
-#     NON FISSATI (pip prende l'ultima); versioni viste il 2026-12-06 in lavoro/1-F/tools/pylib
+# Compilati da grafica/compila-mesa.sh in /media/CHUWI-ANDROID/lavoro/1-F (cartella fissa nello script, con
+# cache; con --da-zero, usato da ricostruisci.sh, in lavoro/mesa-da-zero, cancellata e ricreata a ogni lancio)
+# con clang e rustc di AOSP (vedi sopra). Strumenti scaricati dallo script:
+#   meson, mako, pip, pyyaml, packaging, markupsafe: FISSATI nello script [script] (pip --target), alle versioni
+#     viste il 2026-12-06 in lavoro/1-F/tools/pylib
+#   get-pip.py (da bootstrap.pypa.io, senza versione): e' solo il programma di avvio, installa pip alla versione fissata
 #   pacchetti Debian estratti (apt-get download, SENZA versione = la corrente del repository, non fissati;
 #     i .deb scaricati restano in lavoro/1-F/dl/debs): llvm-19 e relativi 19.1.7-3, libllvmspirvlib 19.1.6-1,
 #     spirv-tools 2025.1~rc1-1, spirv-headers 1.6.1+1.4.309.0-1, glslang-tools 15.1.0+1.4.309.0-1,
@@ -97,6 +98,10 @@ MESA_VERSIONE="26.1.0-devel"
 MESA_COMMIT="875160ed32cc5bc32777fa04870a0a57ed38c987"
 MESON_VERSIONE="1.12.1"
 MAKO_VERSIONE="1.4.3"
+PIP_VERSIONE="26.3"
+PYYAML_VERSIONE="6.0.4"
+PACKAGING_VERSIONE="26.4"
+MARKUPSAFE_VERSIONE="3.0.4"
 MESA_LLVM_DEB="19.1.7-3"
 
 # --- Chromium (browser e WebView) -----------------------------------------------------------------

@@ -71,6 +71,8 @@ if getent group kvm >/dev/null; then
     usermod -aG kvm "$owner"
 fi
 [ -e /dev/vhost-net ] || modprobe vhost_net 2>/dev/null || echo "AVVISO: vhost_net non caricato (non fatale)" >&2
+# Scheda audio Loopback: la usano le prove del microfono (prova-microfono-voce, pagina-microfono-qemu).
+grep -q "Loopback" /proc/asound/cards 2>/dev/null || modprobe snd-aloop 2>/dev/null || echo "AVVISO: snd-aloop non caricato (servono le prove del microfono)" >&2
 for dev in /dev/kvm /dev/vhost-net; do
     if [ -e "$dev" ]; then
         if ! setfacl -m "u:$owner:rw" "$dev"; then

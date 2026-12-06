@@ -14,6 +14,9 @@ AOSP=$LAVORO_PROGETTO/aosp
 USCITA_AOSP=${OUT_DIR:-out}
 case $USCITA_AOSP in /*) ;; *) USCITA_AOSP=$AOSP/$USCITA_AOSP ;; esac
 LAV=$LAVORO_PROGETTO/lavoro/1-F
+# Cartella di lavoro di --da-zero: dedicata, si cancella e si ricrea a ogni lancio (lavoro/1-F non si tocca).
+LAV_DA_ZERO=$LAVORO_PROGETTO/lavoro/mesa-da-zero
+MARCA_DA_ZERO=.compila-mesa-da-zero # file che dice "questa cartella la gestisce --da-zero, si puo' cancellare"
 LOG=$LAVORO_PROGETTO/log
 NOME=compila-mesa
 STATO=$LOG/$NOME.stato
@@ -31,6 +34,11 @@ libclang-cpp19-dev libclang-common-19-dev libllvmspirvlib-19-dev libllvmspirvlib
 libclc-19-dev libclc-19 spirv-tools spirv-headers glslang-tools bindgen cbindgen patchelf"
 MESON_VERSIONE=1.12.1
 MAKO_VERSIONE=1.4.3
+# Altri pacchetti pip, fissati alle versioni gia' in uso (le stesse che pip sceglieva finora; vedi "versioni")
+PIP_VERSIONE=26.3
+PYYAML_VERSIONE=6.0.4
+PACKAGING_VERSIONE=26.4
+MARKUPSAFE_VERSIONE=3.0.4
 
 # I nomi dei driver Vulkan come li vuole il caricatore di Android: vulkan.<nome>.so
 nome_android() { # nome meson -> nome Android
@@ -53,6 +61,7 @@ libreria_meson() { # nome meson -> libreria prodotta da meson
 usage() {
     cat <<'EOF'
 uso: compila-mesa.sh [opzioni] [lavori]
+     compila-mesa.sh --da-zero [opzioni] [lavori]
      compila-mesa.sh --verifica [opzioni]
      compila-mesa.sh --stato
      compila-mesa.sh --help
@@ -77,7 +86,16 @@ NVK = vulkan.nouveau) con la toolchain gia' presente nell'albero AOSP, fuori dal
   [lavori]            lavori paralleli (predefinito 8, massimo 8)
   --driver LISTA      driver da compilare, fra intel,amd,nouveau (predefinito intel,amd,nouveau);
                       senza nouveau non serve Rust
-  --lavoro DIR        cartella di lavoro (predefinito /media/CHUWI-ANDROID/lavoro/1-F)
+  --lavoro DIR        cartella di lavoro (predefinito /media/CHUWI-ANDROID/lavoro/1-F; con --da-zero
+                      /media/CHUWI-ANDROID/lavoro/mesa-da-zero)
+  --da-zero           ricostruzione da zero, senza cache: usa una cartella di lavoro dedicata (vedi
+                      --lavoro), la cancella e la ricrea vuota all'inizio, toglie anche i vecchi
+                      <questa cartella>/prebuilt e non usa la cache di pip; poi esegue tutte le fasi,
+                      scaricando di nuovo meson/mako/pyyaml/packaging (versioni fissate nello script) e
+                      i pacchetti Debian, e copiando di nuovo i sorgenti da external/mesa3d. Rifiuta di
+                      cancellare una cartella non vuota che non sia stata creata da --da-zero (in
+                      particolare lavoro/1-F). Non si combina con --fase e --verifica. Senza questa
+                      opzione il comportamento e' quello di sempre (con cache)
   --aosp DIR          albero AOSP (predefinito /media/CHUWI-ANDROID/aosp), usato in sola lettura
   --fase NOME         esegue solo una fase: strumenti sysroot sorgenti nativo configura compila
                       installa verifica (le altre si ripetono solo se serve)
@@ -88,8 +106,8 @@ NVK = vulkan.nouveau) con la toolchain gia' presente nell'albero AOSP, fuori dal
                       uscita di AOSP da cui si prendono le stub dell'NDK (soong/) e l'elenco delle librerie
                       di Android (target/product/*); deve essere gia' costruita (m ndk)
 
-Servono la rete (pip, apt-get download, crates di Rust per NVK) solo la prima volta; le cartelle
-scaricate restano in <lavoro>. Ogni fase e' ripetibile.
+Servono la rete (pip, apt-get download, crates di Rust per NVK) solo la prima volta (con --da-zero ogni
+volta); le cartelle scaricate restano in <lavoro>. Ogni fase e' ripetibile.
 Registro: /media/CHUWI-ANDROID/log/compila-mesa-<AAAA-MM-GG-HHMM>.log
 Stato (una riga): /media/CHUWI-ANDROID/log/compila-mesa.stato
   IN CORSO | FINITO OK | FALLITO: <motivo>
@@ -184,9 +202,10 @@ fase_strumenti() {
     if ! PYTHONPATH=$PYLIB python3 -c 'import mesonbuild, mako, yaml, packaging' 2>/dev/null; then
         echo "strumenti: installo meson, mako, pyyaml in $PYLIB (ambiente Python locale)"
         curl -fsSL -o "$LAV/dl/get-pip.py" https://bootstrap.pypa.io/get-pip.py
-        python3 "$LAV/dl/get-pip.py" --target "$PYLIB" --no-warn-script-location -q
+        python3 "$LAV/dl/get-pip.py" --target "$PYLIB" --no-warn-script-location -q "pip==$PIP_VERSIONE"
         PYTHONPATH=$PYLIB python3 -m pip install --target "$PYLIB" --no-warn-script-location -q \
-            "meson==$MESON_VERSIONE" "mako==$MAKO_VERSIONE" pyyaml packaging
+            "meson==$MESON_VERSIONE" "mako==$MAKO_VERSIONE" "pyyaml==$PYYAML_VERSIONE" \
+            "packaging==$PACKAGING_VERSIONE" "markupsafe==$MARKUPSAFE_VERSIONE"
     fi
     if [ "$(cat "$HOST/.debs" 2>/dev/null || true)" != "$DEBS" ]; then
         echo "strumenti: scarico ed estraggo in $HOST i pacchetti Debian (nulla viene installato)"
@@ -478,6 +497,20 @@ fase_verifica() {
 
 FASI="strumenti sysroot sorgenti nativo configura compila installa verifica"
 
+# --da-zero: svuota la cartella di lavoro (e i vecchi prodotti) cosi' che nessuna cache sopravviva.
+# Cancella solo una cartella che non esiste, e' vuota o porta la marca di --da-zero.
+azzera_lavoro() {
+    if [ -e "$LAV" ] && [ -n "$(ls -A "$LAV" 2>/dev/null)" ] && [ ! -f "$LAV/$MARCA_DA_ZERO" ]; then
+        echo "da-zero: $LAV non e' vuota e non e' stata creata da --da-zero: non la cancello (indicare un'altra cartella con --lavoro o toglierla a mano)" >&2
+        return 1
+    fi
+    echo "da-zero: cancello $LAV e $DEST, ricreo tutto da sorgenti e versioni fissate"
+    rm -rf "$LAV" "$DEST"
+    mkdir -p "$LAV"
+    : >"$LAV/$MARCA_DA_ZERO"
+    export PIP_NO_CACHE_DIR=1 # niente cache di pip fuori da <lavoro>
+}
+
 # --- Lavoratore (parte staccato in background) ---
 lavoratore() {
     local inizio=$SECONDS f
@@ -492,10 +525,14 @@ lavoratore() {
               echo "[$(date +%T)] FALLITO: ${passo}${riga_err}"
           fi' EXIT
 
-    echo "=== compila-mesa.sh: driver $DRIVER, lavori $LAVORI, fase ${FASE:-tutte}, inizio $(date '+%F %T') ==="
+    echo "=== compila-mesa.sh: driver $DRIVER, lavori $LAVORI, fase ${FASE:-tutte}${DA_ZERO:+, DA ZERO}, inizio $(date '+%F %T') ==="
     passo="parametri dall'albero AOSP"
     parametri_aosp
     echo "clang $CLANG_VERSIONE (risorse $CLANG_RISORSE), rust $RUST_VERSIONE, API $API"
+    if [ -n "$DA_ZERO" ]; then
+        passo="da-zero: azzeramento della cartella di lavoro"
+        azzera_lavoro
+    fi
     mkdir -p "$LAV"
     ambiente
     for f in $FASI; do
@@ -519,6 +556,8 @@ lavoratore() {
 ARGOMENTI=("$@")
 DRIVER=$DRIVER_PREDEFINITI
 FASE=""
+DA_ZERO=""
+LAV_DATA=""
 SOLO_VERIFICA=0
 INTERNO=0
 LAVORI=""
@@ -528,9 +567,10 @@ while [ $# -gt 0 ]; do
         --stato) mostra_stato; exit 0 ;;
         --interno) INTERNO=1; shift ;; # uso riservato: lo passa lo script a se stesso
         --driver) [ $# -ge 2 ] || errore_uso "manca il valore di --driver"; DRIVER=$2; shift 2 ;;
-        --lavoro) [ $# -ge 2 ] || errore_uso "manca il valore di --lavoro"; LAV=$2; shift 2 ;;
+        --lavoro) [ $# -ge 2 ] || errore_uso "manca il valore di --lavoro"; LAV=$2; LAV_DATA=1; shift 2 ;;
         --aosp) [ $# -ge 2 ] || errore_uso "manca il valore di --aosp"; AOSP=$2; shift 2 ;;
         --fase) [ $# -ge 2 ] || errore_uso "manca il valore di --fase"; FASE=$2; shift 2 ;;
+        --da-zero) DA_ZERO=1; shift ;;
         --verifica) SOLO_VERIFICA=1; shift ;;
         -*) errore_uso "opzione sconosciuta: $1" ;;
         *) [ -z "$LAVORI" ] || errore_uso "troppi parametri"; LAVORI=$1; shift ;;
@@ -546,6 +586,13 @@ done
 [ -n "$DRIVER" ] || errore_uso "elenco dei driver vuoto"
 if [ -n "$FASE" ]; then
     case " $FASI " in *" $FASE "*) ;; *) errore_uso "fase sconosciuta: $FASE (valide: $FASI)" ;; esac
+fi
+
+if [ -n "$DA_ZERO" ]; then
+    [ -z "$FASE" ] || errore_uso "--da-zero esegue tutte le fasi: non si combina con --fase"
+    [ "$SOLO_VERIFICA" -eq 0 ] || errore_uso "--da-zero non si combina con --verifica"
+    [ -n "$LAV_DATA" ] || LAV=$LAV_DA_ZERO
+    case $LAV in "" | /) errore_uso "cartella di lavoro non valida con --da-zero" ;; esac
 fi
 
 if [ "$SOLO_VERIFICA" -eq 1 ]; then

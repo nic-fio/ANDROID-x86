@@ -181,8 +181,9 @@ definisci_passi() {
     passo_def $p "driver Vulkan di Mesa (ANV, RADV, NVK) con la toolchain di AOSP" SCRIPT
     SCR[$p]=grafica/compila-mesa.sh
     USO[$p]=$VENDOR/grafica/compila-mesa.sh
-    ATTESI[$p]="--driver --stato OUT_DIR [lavori]"
-    CMD[$p]="OUT_DIR=$USCITA $VENDOR/grafica/compila-mesa.sh --driver intel,amd,nouveau 8"
+    ATTESI[$p]="--driver --stato OUT_DIR [lavori] --da-zero"
+    # --da-zero: cartella di lavoro dedicata, azzerata e ricreata (niente cache di lavoro/1-F)
+    CMD[$p]="OUT_DIR=$USCITA $VENDOR/grafica/compila-mesa.sh --da-zero --driver intel,amd,nouveau 8"
     ATTESA[$p]=compila-mesa.stato
 
     p=chromium-scarica
@@ -475,6 +476,10 @@ verifica_versioni() {
     confronta "firmware sha256" "$FIRMWARE_SHA256" "$(valore "$PROGETTO/kernel/prepara-per-aosp.sh" FW_SHA256)"
     confronta "meson" "$MESON_VERSIONE" "$(valore "$PROGETTO/grafica/compila-mesa.sh" MESON_VERSIONE)"
     confronta "mako" "$MAKO_VERSIONE" "$(valore "$PROGETTO/grafica/compila-mesa.sh" MAKO_VERSIONE)"
+    confronta "pip (Mesa)" "$PIP_VERSIONE" "$(valore "$PROGETTO/grafica/compila-mesa.sh" PIP_VERSIONE)"
+    confronta "pyyaml (Mesa)" "$PYYAML_VERSIONE" "$(valore "$PROGETTO/grafica/compila-mesa.sh" PYYAML_VERSIONE)"
+    confronta "packaging (Mesa)" "$PACKAGING_VERSIONE" "$(valore "$PROGETTO/grafica/compila-mesa.sh" PACKAGING_VERSIONE)"
+    confronta "markupsafe (Mesa)" "$MARKUPSAFE_VERSIONE" "$(valore "$PROGETTO/grafica/compila-mesa.sh" MARKUPSAFE_VERSIONE)"
     confronta "VLC versione" "$VLC_VERSIONE" "$(valore "$PROGETTO/app/vlc/scarica-vlc.sh" VLC_VERSIONE)"
     confronta "VLC sha256" "$VLC_SHA256" "$(valore "$PROGETTO/app/vlc/scarica-vlc.sh" VLC_SHA256)"
     confronta "Big Buck Bunny sha256" "$BBB_ZIP_SHA256" "$(valore "$PROGETTO/app/vlc/scarica-vlc.sh" BBB_ZIP_SHA256)"
@@ -557,8 +562,12 @@ a_secco() {
     echo "  - pacchetti apt"
     controlla_pacchetti_a_mano
     echo "  - cartelle e stato fuori dal progetto che gli script usano"
-    echo "    lavoro/1-F: compila-mesa.sh lavora in una cartella fissa con cache (strumenti pip, .deb, mesa-src): una ricostruzione vera dovrebbe cancellarla"
-    SECCO_MANCANTI+=("mesa: compila-mesa.sh usa lavoro/1-F con cache non ricreata da zero (stato accumulato)")
+    if [[ " ${CMD[mesa]} " == *" --da-zero "* ]]; then
+        echo "    lavoro/1-F: compila-mesa.sh --da-zero lavora in lavoro/mesa-da-zero, cancellata e ricreata (strumenti pip, .deb, mesa-src, sysroot): la cache di lavoro/1-F non si usa"
+    else
+        echo "    lavoro/1-F: compila-mesa.sh lavora in una cartella fissa con cache (strumenti pip, .deb, mesa-src): una ricostruzione vera dovrebbe cancellarla"
+        SECCO_MANCANTI+=("mesa: il comando non usa compila-mesa.sh --da-zero (cache di lavoro/1-F non ricreata da zero)")
+    fi
     echo "    sudo e montaggio di /media: passi manuali (password di nicfio, mount): non automatizzabili"
     echo "    ordine di prepara-per-aosp.sh e ndk con OUT_DIR=$USCITA vuoto: non provato (da confermare alla prima esecuzione)"
     echo "    aosp-fissa: repo sync alle revisioni del manifest salvato non ancora provato (nessun repo sync fatto in questa preparazione)"

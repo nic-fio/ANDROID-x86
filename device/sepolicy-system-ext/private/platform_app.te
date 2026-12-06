@@ -1,0 +1,7 @@
+# SystemUI (platform_app) legge persist.bluetooth.leaudio_dynamic_switcher.mode (SettingsLib BluetoothUtils, via
+# android.sysprop.BluetoothProperties) per sapere se il Bluetooth LE Audio e' usabile; la proprieta' ha il tipo
+# privato bluetooth_lea_prop, che AOSP rende leggibile a system_app, bluetooth e gmscore_app ma non a platform_app:
+# 2 rifiuti "platform_app read bluetooth_lea_prop file" a ogni avvio di SystemUI. Si permette la sola lettura (sono
+# impostazioni di funzione, nulla di riservato; il neverallow di AOSP sulle proprieta' di sistema interne vale solo
+# per i domini fuori dalla piattaforma, e platform_app e' coredomain).
+get_prop(platform_app, bluetooth_lea_prop)
