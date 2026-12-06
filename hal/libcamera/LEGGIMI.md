@@ -1,12 +1,12 @@
 # hal/libcamera/ - binario 5-B (fase 5.2): libcamera dentro AOSP
 
 Compila libcamera v0.8.0 dentro AOSP, con la pipeline `simple` e l'elaborazione software dell'immagine (softISP, IPA `softisp`), la
-pipeline `vimc` (fotocamera virtuale del kernel, per provare in QEMU) e lo strumento da riga di comando `cam`. Niente collegamento al
-servizio fotocamera di Android (e' il binario 5-C), niente componenti proprietari (niente IPU6 HAL di Intel: l'IPU6 si pilota con
+pipeline `vimc` (fotocamera virtuale del kernel, per provare in QEMU) e lo strumento da riga di comando `cam`. Il collegamento al
+servizio fotocamera di Android e' il binario 5-C (`hal/fotocamera`, che usa anche questa cartella), niente componenti proprietari (niente IPU6 HAL di Intel: l'IPU6 si pilota con
 `simple` + softISP, tutto libero).
 La cartella viene copiata sul server in `aosp/vendor/chuwiandroid/libcamera/` da `script/sincronizza.sh`; il prodotto raccoglie da solo
 `frammento-prodotto.mk` e `sepolicy/`. Perche' `hal/libcamera/` e non `hal/fotocamera/libcamera/` come nel piano: sincronizza.sh e
-raccolta.mk guardano solo `hal/<nome>/` (un livello); `hal/fotocamera/` resta libera per il binario 5-C.
+raccolta.mk guardano solo `hal/<nome>/` (un livello); `hal/fotocamera/` e' il binario 5-C.
 
 ## Come si arriva alla prova (comandi)
 
@@ -28,7 +28,8 @@ raccolta.mk guardano solo `hal/<nome>/` (un livello); `hal/fotocamera/` resta li
 | `modello.bp` | il file Soong (diventa `prebuilt/Android.bp`): `libcamera`, `libcamera-base`, `ipa_softisp`, `ipa_vimc`, `libcamera-cam` (`/vendor/bin/cam`), dati degli IPA, copia di libyaml |
 | `controlla-android-bp.py` | controllo senza compilare: le liste di sorgenti di `modello.bp` coincidono con i bersagli di meson; ogni sorgente trova le sue intestazioni (preprocessore dell'host) |
 | `config/libcamera_config.h` | il `config.h` di libcamera scritto per Android (valori di bionic, percorsi in `/vendor`) |
-| `patch/0001-ipa-in-processo-senza-firma.patch` | unica modifica ai sorgenti di libcamera (vedi sotto) |
+| `patch/0001-ipa-in-processo-senza-firma.patch` | modifica ai sorgenti del nucleo di libcamera (vedi sotto) |
+| `patch/0002..0004` | HAL Android (`src/android`), binario 5-C: vedi `hal/fotocamera/LEGGIMI.md` |
 | `libcamera-cam.rc` | cartella `/data/vendor/libcamera` e servizio di prova `chuwi-libcamera-scatto` (cam nel suo dominio SELinux) |
 | `sepolicy/` | dominio `libcamera_cam`, tipi per i nodi media e per la cartella di lavoro, etichette |
 | `frammento-prodotto.mk` | pacchetti: `libcamera libcamera-base ipa_softisp ipa_vimc` + dati; `libcamera-cam` solo userdebug/eng |
@@ -79,7 +80,10 @@ rifiuti `avc: denied` di `libcamera_cam` e dei suoi tipi, si aggiungono una per 
 - Sul tablet restano da fare: gli id ACPI dei sensori, helper e proprieta' libcamera per GC5035/GC8034 (qualita', non avvio), `camera_hal.yaml`.
 - Licenze: libcamera LGPL-2.1+, `cam` GPL-2.0+, libyaml MIT; il modulo `license` e' in `modello.bp`.
 
-## Per il binario 5-C
+## Per il binario 5-C (fatto, vedi `hal/fotocamera/LEGGIMI.md`)
 
-`libcamera` esporta le intestazioni (`export_include_dirs`); mancano `src/android` e le intestazioni `include/android` (gia' in `prebuilt/include/`),
-quindi `prepara-libcamera.sh` va esteso per copiare `src/android` e per un secondo giro di meson con `-Dandroid=enabled`.
+`prepara-libcamera.sh` ora prepara anche la HAL Android: `meson -Dandroid=enabled` (con finti file .pc di libexif, libjpeg, libyuv e libui,
+solo per la configurazione e per controllare gli elenchi di sorgenti), le patch `0002`-`0004` (HAL su Android 17, conversione RGB -> NV12,
+`camera_hal.yaml` facoltativo), la copia di `src/android` in `prebuilt/src/android/` e del provider e dispositivo AIDL di Raspberry Vanilla
+(commit fissato) in `prebuilt/src/android/hal/`. `prebuilt/Android.bp` e' `modello.bp` + `hal/fotocamera/modello-hal.bp`;
+`controlla-android-bp.py` controlla anche il modulo `camera.libcamera` (bersaglio meson `libcamera-hal`).

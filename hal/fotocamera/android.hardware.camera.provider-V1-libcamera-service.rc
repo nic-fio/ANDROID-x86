@@ -1,0 +1,19 @@
+# Provider AIDL delle fotocamere integrate (binario 5-C): HAL di libcamera dietro android.hardware.camera.provider V1,
+# istanza libcamera/0 (le webcam USB sono dell'altro provider, external/0, hal/webcam). Come il provider external di AOSP:
+# utente cameraserver, gruppo camera (i nodi /dev/media*, /dev/v4l-subdev*, /dev/video* sono system:camera, vedi
+# hal/webcam/ueventd.rc), classe hal. Non parte "disabled": come l'external parte sempre, anche senza fotocamere
+# (in quel caso non annuncia nulla).
+#
+# Il registro di libcamera va nel logcat (LIBCAMERA_LOG_FILE=syslog, liblog di bionic), solo avvisi ed errori. Per piu'
+# dettaglio in prova: "stop vendor.camera.provider-libcamera" e lanciare a mano il binario con LIBCAMERA_LOG_LEVELS diverso
+# (vedi LEGGIMI.md).
+service vendor.camera.provider-libcamera /vendor/bin/hw/android.hardware.camera.provider-V1-libcamera-service
+    interface aidl android.hardware.camera.provider.ICameraProvider/libcamera/0
+    class hal
+    user cameraserver
+    group audio camera input drmrpc
+    ioprio rt 4
+    capabilities SYS_NICE
+    task_profiles CameraServiceCapacity MaxPerformance
+    setenv LIBCAMERA_LOG_LEVELS *:WARN
+    setenv LIBCAMERA_LOG_FILE syslog

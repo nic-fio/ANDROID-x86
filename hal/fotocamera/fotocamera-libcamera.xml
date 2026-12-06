@@ -1,0 +1,11 @@
+<manifest version="1.0" type="device">
+    <!-- Provider AIDL delle fotocamere integrate: HAL di libcamera (hal/fotocamera, binario 5-C). Istanza libcamera/0, accanto
+         a external/0 delle webcam USB (hal/webcam, binario 5-D): cameraserver legge tutte le istanze dichiarate. Versione 1:
+         quella del binario android.hardware.camera.provider-V1-libcamera-service. Frammento proprio, cosi' non si tocca quello
+         del 5-D (VINTF unisce i due <hal> dello stesso nome con istanze diverse). -->
+    <hal format="aidl">
+        <name>android.hardware.camera.provider</name>
+        <version>1</version>
+        <fqname>ICameraProvider/libcamera/0</fqname>
+    </hal>
+</manifest>

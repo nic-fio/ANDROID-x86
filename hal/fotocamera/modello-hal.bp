@@ -1,0 +1,135 @@
+// HAL fotocamera di libcamera (binario 5-C, fase 5.3). Vedi LEGGIMI.md.
+//
+// Questo file e' il MODELLO della seconda meta': prepara-libcamera.sh (hal/libcamera) lo accoda a modello.bp (5-B) per fare
+// prebuilt/Android.bp, cosi' Soong lo vede solo quando i sorgenti ci sono. Nello stesso file perche' usa i moduli di 5-B
+// (chuwi_libcamera_defaults, libcamera, libcamera-base) e perche' i sorgenti stanno tutti sotto prebuilt/.
+//
+// Tre pezzi:
+//  - camera.libcamera: la HAL "legacy" di libcamera (src/android, con le patch 0002-0004), un modulo camera3 di libhardware
+//    (hw_get_module("camera") lo trova come /vendor/lib64/hw/camera.libcamera.so con ro.hardware.camera=libcamera);
+//  - camera.device-libcamera-impl e android.hardware.camera.provider-V1-libcamera-impl: il provider AIDL (android.hardware.
+//    camera.provider V1) e il dispositivo AIDL che traducono la HAL legacy per cameraserver. Sorgenti di Raspberry Vanilla
+//    (android_external_libcamera, ramo android-17.0, Apache-2.0), che a sua volta li ha ricavati dal provider HIDL 2.4 "legacy"
+//    di AOSP; non li abbiamo modificati;
+//  - android.hardware.camera.provider-V1-libcamera-service: il servizio (istanza libcamera/0).
+// A differenza di Raspberry Vanilla niente APEX: tutto in /vendor, come il provider delle webcam (hal/webcam) e libcamera (5-B).
+// La HAL usa le intestazioni e la libreria camera_metadata di AOSP (libcamera_metadata), non la copia di libcamera.
+
+license {
+    name: "chuwiandroid_libcamera_android_license",
+    visibility: [":__subpackages__"],
+    license_kinds: ["SPDX-license-identifier-Apache-2.0"],
+    license_text: ["LICENSES/Apache-2.0.txt"],
+}
+
+cc_library_shared {
+    name: "camera.libcamera",
+    defaults: ["chuwi_libcamera_defaults"],
+    srcs: [
+        "src/android/camera3_hal.cpp",
+        "src/android/camera_capabilities.cpp",
+        "src/android/camera_device.cpp",
+        "src/android/camera_hal_config.cpp",
+        "src/android/camera_hal_manager.cpp",
+        "src/android/camera_metadata.cpp",
+        "src/android/camera_ops.cpp",
+        "src/android/camera_request.cpp",
+        "src/android/camera_stream.cpp",
+        "src/android/hal_framebuffer.cpp",
+        "src/android/jpeg/encoder_libjpeg.cpp",
+        "src/android/jpeg/exif.cpp",
+        "src/android/jpeg/post_processor_jpeg.cpp",
+        "src/android/jpeg/thumbnailer.cpp",
+        "src/android/mm/generic_camera_buffer.cpp",
+        "src/android/mm/generic_frame_buffer_allocator.cpp",
+        "src/android/yuv/post_processor_rgb.cpp",
+        "src/android/yuv/post_processor_yuv.cpp",
+    ],
+    shared_libs: [
+        "libcamera",
+        "libcamera-base",
+        "libcamera_metadata",
+        "libcutils",
+        "libexif",
+        "libhardware",
+        "libjpeg",
+        "liblog",
+        "libui",
+        "libutils",
+        "libyuv",
+    ],
+    header_libs: [
+        "libsystem_headers",
+        "libutils_headers",
+    ],
+    relative_install_path: "hw",
+}
+
+cc_defaults {
+    name: "chuwi_libcamera_aidl_defaults",
+    vendor: true,
+    applicable_licenses: ["chuwiandroid_libcamera_android_license"],
+    shared_libs: [
+        "android.hardware.camera.common-V1-ndk",
+        "android.hardware.camera.device-V1-ndk",
+        "android.hardware.camera.provider-V1-ndk",
+        "camera.device-libcamera-impl",
+        "libbinder_ndk",
+        "libcamera_metadata",
+        "libcutils",
+        "libfmq",
+        "libhardware",
+        "liblog",
+        "libutils",
+    ],
+    static_libs: ["android.hardware.camera.common-helper"],
+}
+
+cc_library_shared {
+    name: "camera.device-libcamera-impl",
+    defaults: ["android.hardware.graphics.common-ndk_shared"],
+    vendor: true,
+    applicable_licenses: ["chuwiandroid_libcamera_android_license"],
+    srcs: [
+        "src/android/hal/device/LibcameraDevice.cpp",
+        "src/android/hal/device/LibcameraDeviceSession.cpp",
+        "src/android/hal/device/convert.cpp",
+    ],
+    shared_libs: [
+        "android.hardware.camera.common-V1-ndk",
+        "android.hardware.camera.device-V1-ndk",
+        "android.hardware.graphics.allocator-V2-ndk",
+        "libbinder_ndk",
+        "libcamera_metadata",
+        "libcutils",
+        "libfmq",
+        "libhardware",
+        "libhidlbase",
+        "liblog",
+        "libsync",
+        "libui",
+        "libutils",
+    ],
+    static_libs: [
+        "android.hardware.camera.common-helper",
+        "libaidlcommonsupport",
+    ],
+    header_libs: ["media_plugin_headers"],
+    export_include_dirs: ["src/android/hal/device"],
+}
+
+cc_library_shared {
+    name: "android.hardware.camera.provider-V1-libcamera-impl",
+    defaults: ["chuwi_libcamera_aidl_defaults"],
+    srcs: ["src/android/hal/provider/LibcameraProvider.cpp"],
+    export_include_dirs: ["src/android/hal/provider"],
+}
+
+cc_binary {
+    name: "android.hardware.camera.provider-V1-libcamera-service",
+    defaults: ["chuwi_libcamera_aidl_defaults"],
+    relative_install_path: "hw",
+    srcs: ["src/android/hal/provider/service.cpp"],
+    shared_libs: ["android.hardware.camera.provider-V1-libcamera-impl"],
+    init_rc: ["android.hardware.camera.provider-V1-libcamera-service.rc"],
+}

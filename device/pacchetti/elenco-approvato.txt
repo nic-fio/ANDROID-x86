@@ -186,3 +186,15 @@ apk:chuwi_overlay_framework                        # overlay del framework nostr
 #   libcamera-cam                      /vendor/bin/cam, GPL-2.0-or-later, solo userdebug/eng (PRODUCT_PACKAGES_DEBUG)
 # Il binario 5-C (HAL fotocamera) aggiungera' un servizio hal: (da proporre allora). Questi
 # nomi di pacchetto: approvati il 2026-12-06, comprese le build non di sviluppo per libcamera, libcamera-base e IPA.
+#
+# ---------------------------------------------------------------- 5-C (HAL fotocamera): PROPOSTA, DA APPROVARE dall'utente (2026-12-06)
+# Collega libcamera al servizio fotocamera di Android (provider AIDL android.hardware.camera.provider V1, istanza libcamera/0,
+# accanto a external/0 delle webcam USB di 5-D). Provider e dispositivo AIDL: sorgenti di Raspberry Vanilla (github.com/
+# raspberry-vanilla/android_external_libcamera, ramo android-17.0, Apache-2.0, commit fissato in "versioni"), derivati dal provider
+# "legacy" di AOSP; HAL: src/android di libcamera (LGPL-2.1+) con nostre patch. Nessun componente Google ne' proprietario.
+# Dopo l'approvazione si decommenta la riga hal: e si aggiorna l'intestazione (STATO / Aggiornato il ...).
+#   hal:android.hardware.camera.provider-V1-libcamera-service      # servizio in /vendor/bin/hw, dominio SELinux hal_camera_libcamera (hal/fotocamera, binario 5-C)
+# Librerie e dati (nessuna voce per il controllo, come per 5-B): camera.libcamera (HAL, /vendor/lib64/hw), camera.device-libcamera-impl,
+# android.hardware.camera.provider-V1-libcamera-impl, chuwi-fotocamera-vintf (frammento VINTF), chuwi-fotocamera-config (camera_hal.yaml).
+# Funzioni android.hardware.camera, .any e .front (file standard di AOSP): NON dichiarate di serie (interruttore
+# CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=false), come ha deciso 5-D per le webcam; da confermare, vedi hal/fotocamera/LEGGIMI.md.
