@@ -1,0 +1,35 @@
+// Webcam USB (binario 5-D, fase 5.4). Vedi LEGGIMI.md.
+// Il servizio e' quello di AOSP (android.hardware.camera.provider-V1-external-service, hardware/interfaces/camera/
+// provider/default, Apache-2.0): qui ci sono solo la dichiarazione VINTF, il file di configurazione e gli
+// strumenti di prova (nostri).
+
+vintf_fragment {
+    name: "chuwi-webcam-vintf",
+    src: "webcam-esterna.xml",
+    vendor: true,
+}
+
+// /vendor/etc/external_camera_config.xml (percorso fisso nel provider, ExternalCameraUtils.cpp).
+prebuilt_etc {
+    name: "chuwi-webcam-config",
+    src: "external_camera_config.xml",
+    filename: "external_camera_config.xml",
+    vendor: true,
+}
+
+// Prova: client camera2 (NDK) che salva un fotogramma dell'anteprima. Solo build di sviluppo.
+cc_binary {
+    name: "chuwi-webcam-prova",
+    srcs: ["prova/webcam_prova.cpp"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    shared_libs: [
+        "libbinder_ndk",
+        "libcamera2ndk",
+        "libmediandk",
+        "libnativewindow",
+    ],
+}

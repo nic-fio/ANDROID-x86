@@ -16,11 +16,11 @@ get_prop(hal_graphics_composer_default, vendor_chuwi_hwc_prop)
 # minigbm sceglie il nodo DRM da vendor.chuwi.gpu.card (patch 0004): lo fa l'allocatore e anche il
 # mapper dentro ai processi che usano la grafica. Non si usa gpu_sphal_domain: comprende
 # isolated_compute_app e sepolicy_test vieta agli isolati di leggere proprieta' vendor.
-get_prop({ hal_graphics_allocator hal_graphics_composer surfaceflinger bootanim system_server mediaswcodec appdomain -isolated_app_all }, vendor_chuwi_gpu_prop)
+get_prop({ hal_graphics_allocator hal_graphics_composer surfaceflinger bootanim system_server mediaswcodec cameraserver hal_camera_default appdomain -isolated_app_all }, vendor_chuwi_gpu_prop)
 
 # Opzioni di debug di Mesa e di minigbm (vendor.mesa.*, vendor.minigbm.*, property.te): le cercano
 # tutti i processi che caricano il driver Vulkan o il gralloc, system_server e mediaswcodec compresi.
-get_prop({ hal_graphics_allocator hal_graphics_composer surfaceflinger bootanim system_server mediaswcodec chuwi_gpu_scelta appdomain -isolated_app_all }, vendor_chuwi_gfxdbg_prop)
+get_prop({ hal_graphics_allocator hal_graphics_composer surfaceflinger bootanim system_server mediaswcodec cameraserver hal_camera_default chuwi_gpu_scelta appdomain -isolated_app_all }, vendor_chuwi_gfxdbg_prop)
 
 # ANV (Mesa) controlla /proc/sys/dev/i915/perf_stream_paranoid (se le metriche di prestazione
 # i915 sono permesse a tutti: un numero 0/1) quando inizializza il dispositivo. Senza etichetta il
