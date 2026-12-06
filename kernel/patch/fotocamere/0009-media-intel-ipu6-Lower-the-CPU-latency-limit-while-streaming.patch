@@ -1,0 +1,50 @@
+From: nicfio <nicfio@localhost>
+Subject: [PATCH] media: intel/ipu6: Lower the CPU latency limit while streaming
+
+With the CPU latency limit of 300 us that the input system sets while it is
+powered, the CSI-2 receiver loses frames on the Intel N100 (CHUWI Hi10 X1,
+Alder Lake-N): the CPU is allowed to enter C6 (exit latency 195 us) and C8
+(260 us), and the ISYS logs "csi2-N error: Transfer FIFO overflow" and
+"Inter-frame long packet discarded" for both sensors (GC5035 on csi2-2,
+GC8034 on csi2-1), at 1280x960 as well as at 3272x2448. Most of the frames
+come out with zero bytes.
+
+Measured on the tablet with a user space request on /dev/cpu_dma_latency
+held while libcamera's cam captures 15 frames (the effective limit is the
+lowest of the requests):
+
+  no request (limit 300 us from the driver):  0/15 good frames, errors
+  100 us:                                     15/15, no errors
+  150 us:                                     15/15, no errors
+
+(three to five runs per case, back camera at 3272x2448 and front camera at
+1280x960). Limit the latency to 100 us, which keeps only POLL and C1E
+(exit latency 2 us) while streaming.
+
+CHUWI-ANDROID (binario 5-F): patch locale, da proporre a linux-media (mantenitori
+ipu6) dopo la prova con il modulo ricompilato; l'esperimento con la richiesta
+utente equivale al nuovo valore ma NON e' stato fatto con il modulo nuovo.
+Il valore 100 us e' scelto sotto la latenza di C6 della N100; per altre CPU
+la latenza di C6 puo' essere diversa (per piattaforma sarebbe meglio ricavarla
+dalla latenza degli stati di inattivita', come fanno altri driver).
+---
+diff --git a/drivers/media/pci/intel/ipu6/ipu6-isys.c b/drivers/media/pci/intel/ipu6/ipu6-isys.c
+--- a/drivers/media/pci/intel/ipu6/ipu6-isys.c
++++ b/drivers/media/pci/intel/ipu6/ipu6-isys.c
+@@ -98,7 +98,15 @@
+ 	LTR_TYPE_MAX
+ };
+ 
+-#define ISYS_PM_QOS_VALUE	300
++/*
++ * CPU latency limit while the input system is powered, in microseconds. It
++ * has to be lower than the exit latency of the shallowest idle state that
++ * stalls the CSI-2 receiver: on the Intel N100 (Alder Lake-N) the C6, C8 and
++ * C10 states have an exit latency of 195, 260 and 660 us, and with the
++ * previous limit of 300 us, which allows C6 and C8, the receiver FIFO
++ * overflows ("csi2-N error: Transfer FIFO overflow") and the frames are lost.
++ */
++#define ISYS_PM_QOS_VALUE	100
+ 
+ static int isys_isr_one(struct ipu6_bus_device *adev);
+ 

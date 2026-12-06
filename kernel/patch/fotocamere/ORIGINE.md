@@ -52,3 +52,11 @@ La serie è scritta contro media `next`, dove `get_selection`, `set_selection` e
 driver. Nei corpi delle funzioni `ci` non è mai usato, perciò la 0008 toglie solo le tre righe di dichiarazione per driver (6 righe).
 È una patch a parte, per non toccare le originali: senza di essa i driver compilano solo su un kernel che ha `client_info`.
 Dopo il passaggio a un kernel con `client_info` (7.5 o successivo) la 0008 va tolta.
+
+## 0009: limite di latenza della CPU durante lo streaming (binario 5-F)
+Patch LOCALE, non della serie inviata: `ipu6-isys.c`, `ISYS_PM_QOS_VALUE` da 300 a 100 us. Con 300 us la CPU (Intel N100,
+C6 = 195 us, C8 = 260 us, C10 = 660 us) entra in C6/C8 e il ricevitore CSI-2 va in "Transfer FIFO overflow": fotogrammi
+persi, su entrambe le camere (misure sul tablet con una richiesta utente su /dev/cpu_dma_latency: nessuna richiesta 0/15
+fotogrammi buoni, 100 e 150 us 15/15). Non tocca nessuna patch della serie inviata (ipu6 isys non e' nostro). Da proporre a
+linux-media dopo la prova con il modulo ricompilato (finora provato solo l'equivalente da user space).
+
