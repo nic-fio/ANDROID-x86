@@ -1,0 +1,54 @@
+i915/tc: avvisi di get_pin_assignment() una volta sola (log ridotto)
+
+In intel_tc.c, get_pin_assignment() e adlp_tc_phy_connect() usano le varianti "una volta
+sola" degli avvisi: drm_WARN_ON_ONCE al posto di drm_WARN_ON, e una nuova macro
+MISSING_CASE_ONCE (WARN_ONCE, in intel_display_utils.h) al posto di MISSING_CASE.
+Cambiano solo i messaggi di log, non il comportamento del driver.
+Origine: /media/CHUWI-KERNEL/reduced-logging-get-pin-assignment.diff (6 righe), gia' nel
+kernel in uso; tenuta su decisione dell'utente del 2026-12-06 (binario 6-B).
+
+diff --git a/drivers/gpu/drm/i915/display/intel_display_utils.h b/drivers/gpu/drm/i915/display/intel_display_utils.h
+index affa3179f..5d8cc50ad 100644
+--- a/drivers/gpu/drm/i915/display/intel_display_utils.h
++++ b/drivers/gpu/drm/i915/display/intel_display_utils.h
+@@ -12,6 +12,9 @@ struct intel_display;
+ #define MISSING_CASE(x) WARN(1, "Missing case (%s == %ld)\n", \
+ 			     __stringify(x), (long)(x))
+ 
++#define MISSING_CASE_ONCE(x) WARN_ONCE(1, "Missing case (%s == %ld)\n", \
++			     __stringify(x), (long)(x))
++
+ #define fetch_and_zero(ptr) ({						\
+ 	typeof(*ptr) __T = *(ptr);					\
+ 	*(ptr) = (typeof(*ptr))0;					\
+diff --git a/drivers/gpu/drm/i915/display/intel_tc.c b/drivers/gpu/drm/i915/display/intel_tc.c
+index f2d86b29c..256e085ab 100644
+--- a/drivers/gpu/drm/i915/display/intel_tc.c
++++ b/drivers/gpu/drm/i915/display/intel_tc.c
+@@ -312,7 +312,7 @@ get_pin_assignment(struct intel_tc_port *tc)
+ 	with_intel_display_power(display, POWER_DOMAIN_DISPLAY_CORE)
+ 		val = intel_de_read(display, reg);
+ 
+-	drm_WARN_ON(display->drm, val == 0xffffffff);
++	drm_WARN_ON_ONCE(display->drm, val == 0xffffffff);
+ 	assert_tc_cold_blocked(tc);
+ 
+ 	pin_assignment = (val & mask) >> (ffs(mask) - 1);
+@@ -329,7 +329,7 @@ get_pin_assignment(struct intel_tc_port *tc)
+ 	case INTEL_TC_PIN_ASSIGNMENT_E:
+ 		break;
+ 	default:
+-		MISSING_CASE(pin_assignment);
++		MISSING_CASE_ONCE(pin_assignment);
+ 	}
+ 
+ 	return pin_assignment;
+@@ -930,7 +930,7 @@ static bool adlp_tc_phy_connect(struct intel_tc_port *tc, int required_lanes)
+ 	}
+ 
+ 	if (!tc_phy_is_ready(tc) &&
+-	    !drm_WARN_ON(display->drm, tc->mode == TC_PORT_LEGACY)) {
++	    !drm_WARN_ON_ONCE(display->drm, tc->mode == TC_PORT_LEGACY)) {
+ 		drm_dbg_kms(display->drm, "Port %s: PHY not ready\n",
+ 			    tc->port_name);
+ 		goto out_release_phy;

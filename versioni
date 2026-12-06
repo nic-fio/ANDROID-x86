@@ -9,14 +9,14 @@
 # anche in uno script e i due valori devono restare uguali (se si cambia uno, si cambia l'altro).
 #
 # Riepilogo dello stato di fissaggio:
-#   FISSATO    kernel (tag), linux-firmware (versione + sha256), Chromium (tag + commit), Mesa (commit del
+#   FISSATO    kernel (tag; scaricato da kernel/scarica-sorgenti.sh), linux-firmware (versione + sha256), Chromium (tag + commit), Mesa (commit del
 #              manifest AOSP), meson e mako, VLC, spezzone Big Buck Bunny, patch nostre, manifest AOSP
 #              (solo dopo il passo "aosp-fissa" di ricostruisci.sh: scarica.sh da solo segue il ramo)
 #   SEGUE UN RAMO / NON FISSATO
 #              ramo AOSP android17-release (scarica.sh), depot_tools (clone del ramo principale), strumento
 #              repo (scaricato da storage.googleapis.com), pacchetti Debian (apt-get, versione corrente
 #              del repository), pacchetti Debian di LLVM 19 per Mesa (apt-get download, versione
-#              corrente), pip/get-pip/pyyaml/packaging di Mesa, sorgente del kernel (vedere nota)
+#              corrente), pip/get-pip/pyyaml/packaging di Mesa
 
 # --- Progetto -------------------------------------------------------------------------------------
 # Le patch nostre (AOSP in patch-aosp/, kernel in kernel/patch/), le configurazioni (kernel/base.config,
@@ -47,23 +47,23 @@ AOSP_RUST="1.93.1"
 # --- Kernel ---------------------------------------------------------------------------------------
 # Da: Linux 7.3 di Linus Torvalds, tag v7.3, commit c03c1a14507dfaf8b856c2608f9ac216021fc222
 # (2026-10-18), https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git
-# Dove sta oggi: /media/CHUWI-KERNEL/linux-7.3 (clone git di un ALTRO progetto, fuori da questo; HEAD al tag)
-# da cui kernel/compila-kernel.sh copia (rsync, senza .git) la copia di lavoro /media/CHUWI-ANDROID/kernel/src
-# e vi applica le patch di kernel/patch/*/*.patch (12 patch: cgroup, drm, fotocamere x8, psi, schermo).
-# STATO: il TAG e' fissato, ma ATTENZIONE: il clone di origine ha 2 file MODIFICATI NON COMMITTATI
-# (drivers/gpu/drm/i915/display/intel_display_utils.h e intel_tc.c: 6 righe di log ridotto, macro
-# MISSING_CASE_ONCE) che sono finiti anche in kernel/src e quindi nel kernel in uso, ma non sono in
-# kernel/patch/. Un kernel ricostruito dal tag pulito differisce per quelle 6 righe (solo messaggi di
-# log). Da decidere: metterle in kernel/patch/ (proposta in script/ricostruisci/PROPOSTE-DOCUMENTI.md).
-# Verifica: git -C /media/CHUWI-KERNEL/linux-7.3 rev-parse HEAD ;
-#           git -C /media/CHUWI-KERNEL/linux-7.3 status --short ;
-#           head -4 /media/CHUWI-ANDROID/kernel/src/Makefile
+# Dove sta: nessuna cartella fuori dal progetto. kernel/compila-kernel.sh, se manca kernel/src, lo crea con
+# kernel/scarica-sorgenti.sh: clone --depth 1 del tag da git.kernel.org, controllo del commit, rsync senza .git,
+# make mrproper. Poi applica le patch di kernel/patch/*/*.patch (13 patch: cgroup, diagnostica, drm,
+# fotocamere x8, psi, schermo). Le 6 righe di log ridotto di i915 (intel_display_utils.h, intel_tc.c), prima
+# solo nel clone non versionato /media/CHUWI-KERNEL/linux-7.3 di un altro progetto, sono ora la patch
+# kernel/patch/diagnostica/0001 (decisione dell'utente del 2026-12-06): un kernel ricostruito dal tag pulito
+# e' lo stesso di quello in uso.
+# STATO: FISSATO. KERNEL_TAG, KERNEL_COMMIT e KERNEL_URL sono scritti anche in kernel/scarica-sorgenti.sh [script].
+# Se kernel/src esiste gia' da una copia fatta prima di questa patch (con le 6 righe gia' dentro), va tolto a mano
+# prima della prossima compilazione, altrimenti la patch diagnostica non si applica.
+# Verifica: head -4 /media/CHUWI-ANDROID/kernel/src/Makefile ; kernel/scarica-sorgenti.sh --help
 KERNEL_TAG="v7.3"
 KERNEL_COMMIT="c03c1a14507dfaf8b856c2608f9ac216021fc222"
 KERNEL_URL="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git"
-KERNEL_ORIGINE="/media/CHUWI-KERNEL/linux-7.3"
+KERNEL_ORIGINE="/media/CHUWI-KERNEL/linux-7.3" # storico: non e' piu' usata da nessuno script
 KERNEL_RILASCIO="7.3.0-chuwi-android"
-KERNEL_MODIFICHE_NON_VERSIONATE="2"
+KERNEL_MODIFICHE_NON_VERSIONATE="0" # erano 2 file (6 righe): ora sono la patch kernel/patch/diagnostica/0001
 
 # --- Firmware -------------------------------------------------------------------------------------
 # linux-firmware, archivio ufficiale kernel.org, versione e sha256 fissate in kernel/prepara-per-aosp.sh [script]
@@ -138,8 +138,8 @@ CAMERE_COMMIT="03d4646e7b6525b2345024ffc260c34aa3e5f8af"
 # in script/ricostruisci/pacchetti-host.txt. Quelli che contano per la riproducibilita':
 #   qemu-system-x86 1:10.0.13+ds-0+deb13u1 (QEMU 10.0.13), ovmf 2025.02-8+deb13u1, systemd-boot-efi 257.13-1~deb13u1,
 #   gcc 14.2.0-19, python3 3.13.5-1, git 1:2.47.3-0+deb13u1, e2fsprogs 1.47.2-3+b12 (mke2fs per l'immagine),
-#   mtools 4.0.48-1, dosfstools 4.2-1.2, ffmpeg 7:7.1.5-0+deb13u1 (INSTALLATO A MANO, non in dopo-riavvio.sh),
-#   python3-numpy (INSTALLATO A MANO, non in dopo-riavvio.sh; serve alle prove del microfono)
+#   mtools 4.0.48-1, dosfstools 4.2-1.2, ffmpeg 7:7.1.5-0+deb13u1 (gruppo facoltativo di dopo-riavvio.sh; serve a scarica-vlc.sh senza cache),
+#   python3-numpy (gruppo facoltativo di dopo-riavvio.sh; serve alle prove del microfono)
 # strumento repo: launcher 2.71, scaricato da https://storage.googleapis.com/git-repo-downloads/repo
 #   (NON FISSATO: sempre l'ultimo); il codice di repo vero sta in aosp/.repo/repo, preso allo scarico.
 # NDK: AOSP si costruisce con la propria toolchain (nessun NDK esterno); Chromium usa quello delle sue DEPS;

@@ -5,7 +5,8 @@ Scopo: distribuzione Android ultraminimale per x86_64, costruita da AOSP puro, s
 ## Documenti
 - `ANALISI-TABLET.md` — hardware del tablet e punti aperti
 - `FATTIBILITA.md` — scelte prese, limiti, fasi, questioni aperte
-- `SERVER.md` — server di compilazione (192.168.0.2)
+- `SERVER.md` — server di compilazione (192.168.0.2), stato accumulato e rischi di una ricostruzione
+- `versioni` — versioni e provenienza dei componenti esterni (fissati o che seguono un ramo)
 - `PIANO.md` — piano della fase in corso (quando c'è)
 
 ## Convenzioni
@@ -34,3 +35,11 @@ Gli script stanno in `script/` (copia sul server in `/media/CHUWI-ANDROID/script
 - Dopo una build riuscita della nostra immagine, sul server: `script/prepara-tablet.sh <nome>` (es. `tablet-10`; in background) copia i prodotti in `lavoro/<nome>`, crea `live.img` e `live-seriale.img` e lancia in sequenza live, live-schermo, softdep, bluetooth → `PREPARA TABLET: SI/NO (prove fallite)`; `--stato` per seguirla.
 - Tutte le prove del capitolo 1 in sequenza: `script/prove/check-capitolo-1.sh <cartella dei prodotti>` → `CHECK CAPITOLO 1: SI/NO` (circa 40 minuti). Con la RX 6800 (sudo dalla sessione principale, poi una NUOVA sessione ssh): `scheda-vera-prepara.sh <BDF>`, `scheda-vera-avvia.sh <BDF> [--prodotti DIR]`, `grafica/prove/prova-scheda-vera.sh` → `SCHEDA VERA: SI/NO`, alla fine `scheda-vera-prepara.sh <BDF> --ripristina`.
 
+## Ricostruzione da zero (dettagli e rischi in `SERVER.md`)
+- Controllo che non compila: `script/ricostruisci.sh --a-secco` → `RICOSTRUISCI A SECCO: SI/NO`. Ricostruzione vera: `script/ricostruisci.sh --esegui` (ore di build, in background, `--stato`, `--elenco`, `--da <passo>`) → `RICOSTRUISCI: SI/NO`. Sul server non c'è un clone da cui inviare: basta `script/sincronizza.sh` (`--verifica`), che va lanciato prima degli script che stanno in `aosp/vendor/chuwiandroid/` (grafica, browser, vlc, patch-aosp).
+- Ordine: `dopo-riavvio.sh` → `scarica.sh` → `aosp-fissa` → `sincronizza.sh` → kernel → `applica-patch.sh` → `m ndk` → `compila-mesa.sh` → Chromium → `scarica-vlc.sh` → `compila.sh` con `OUT_DIR=out-zero` → `prepara-tablet.sh` → `check-capitolo-1.sh`.
+- `aosp-fissa`: `scarica.sh` da solo segue il ramo, quindi due scarichi a giorni di distanza danno sorgenti diversi; le revisioni esatte sono in `script/ricostruisci/manifest-aosp.xml` e il passo le rimette con `repo init -m` e `repo sync` (comando in `ricostruisci.sh`).
+- Kernel: `kernel/compila-kernel.sh` crea da sé `kernel/src` dal tag fissato in `versioni` (`kernel/scarica-sorgenti.sh`, da git.kernel.org) e applica `kernel/patch/*`; poi `prepara-per-aosp.sh`.
+- `m ndk` (serve a Mesa, che altrimenti si ferma con "serve una build di AOSP"): `OUT_DIR=out-zero script/coda-build.sh ndk-zero -- bash -c 'source build/envsetup.sh && lunch chuwiandroid_x86_64-aosp_current-userdebug && m -j$(nproc) ndk'`. `compila-mesa.sh` si lancia dalla copia in uso (`aosp/vendor/chuwiandroid/grafica/`, scrive `prebuilt/` accanto a sé) e lavora nella cartella fissa `lavoro/1-F`.
+- Chromium (`app/browser/`, in uso sotto `aosp/vendor/chuwiandroid/browser/`): `scarica-chromium.sh` → `compila-chromium.sh [lavori]` → `prepara-browser.sh` (prima di compilare l'immagine); prova: `prova-browser.sh --avvia <prodotti> --senza-esterna`. VLC: `app/vlc/scarica-vlc.sh` prima della build, se si vuole VLC.
+- `ffmpeg` (per `scarica-vlc.sh` senza cache) e `python3-numpy` (prove del microfono) sono pacchetti facoltativi di `dopo-riavvio.sh`.

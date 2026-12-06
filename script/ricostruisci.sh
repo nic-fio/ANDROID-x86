@@ -22,6 +22,7 @@ DATI=$DIR/ricostruisci
 MANIFEST_FISSATO=$DATI/manifest-aosp.xml
 BERSAGLIO=chuwiandroid_x86_64-aosp_current-userdebug
 PRODOTTO=chuwiandroid_x86_64
+# shellcheck disable=SC2100 # falso positivo: e' un nome di cartella, non un'operazione aritmetica
 USCITA=out-zero
 LAVORI_AOSP=$(nproc 2>/dev/null || echo 8)
 LAVORI_CHROMIUM=16
@@ -59,8 +60,8 @@ revisioni esatte in script/ricostruisci/manifest-aosp.xml.
   -h, --help  mostra questo aiuto
 
 Passi coperti solo da comandi scritti in questo script (nessuno script del progetto li fa): aosp-fissa,
-kernel-sorgenti, ndk, archivio-versioni. In modalita' a secco contano come "passi mancanti" finche' non
-diventano script o non sono scritti in CLAUDE.md.
+ndk, archivio-versioni. In modalita' a secco aosp-fissa e ndk contano come "passi mancanti" finche' non
+diventano script o la loro riga non e' scritta in CLAUDE.md (sezione "Ricostruzione da zero").
 Registro: /media/CHUWI-ANDROID/log/ricostruisci-<AAAA-MM-GG-HHMM>.log (a secco: ricostruisci-a-secco-...)
 Stato (una riga): /media/CHUWI-ANDROID/log/ricostruisci.stato
   IN CORSO: passo N/M <id> | FINITO OK | FALLITO: <motivo>
@@ -89,8 +90,9 @@ valore() { # file chiave
 # che il --help deve contenere; CMD comando esatto (eseguito da $AOSP con bash -c); MOSTRA testo mostrato al
 # posto di CMD per i passi INLINE; ATTESA nome del file di stato da aspettare (script che si staccano);
 # RIGA e PREFISSO: riga finale che il registro piu' recente <PREFISSO>-*.log deve avere; PRE funzione dei
-# prerequisiti di sistema.
-declare -A DESC TIPO SCR USO ATTESI CMD MOSTRA ATTESA RIGA PREFISSO PRE
+# prerequisiti di sistema; DOCUM (passi INLINE) testo che CLAUDE.md deve contenere perche' il passo non
+# conti come "a memoria".
+declare -A DESC TIPO SCR USO ATTESI CMD MOSTRA ATTESA RIGA PREFISSO PRE DOCUM
 PASSI=()
 passo_def() { PASSI+=("$1"); DESC[$1]=$2; TIPO[$1]=$3; }
 
@@ -128,6 +130,7 @@ definisci_passi() {
     passo_def $p "fissa AOSP alle revisioni di manifest-aosp.xml (repo init -m, repo sync) e verifica" INLINE
     MOSTRA[$p]="cp $MANIFEST_FISSATO $AOSP/.repo/manifests/chuwi-fissato.xml; (cd $AOSP && repo init -m chuwi-fissato.xml && repo sync -c --no-tags --no-clone-bundle --force-sync --detach -j8 && repo manifest -r | diff - manifest-aosp.xml)"
     CMD[$p]=inl_aosp_fissa
+    DOCUM[$p]="aosp-fissa"
     PRE[$p]=pre_server
 
     p=sincronizza
@@ -138,9 +141,11 @@ definisci_passi() {
     CMD[$p]="$PROGETTO/script/sincronizza.sh $PROGETTO && $PROGETTO/script/sincronizza.sh --verifica $PROGETTO"
 
     p=kernel-sorgenti
-    passo_def $p "sorgenti del kernel al tag $KERNEL_TAG (copia pulita in kernel/src)" INLINE
-    MOSTRA[$p]="se manca $KERNEL_SRC/Makefile: git clone --depth 1 -b $KERNEL_TAG $KERNEL_URL <tmp>; controlla il commit $KERNEL_COMMIT; rsync -a --exclude=/.git <tmp>/ $KERNEL_SRC/; make -C $KERNEL_SRC mrproper"
-    CMD[$p]=inl_kernel_sorgenti
+    passo_def $p "sorgenti del kernel al tag $KERNEL_TAG (copia pulita in kernel/src)" SCRIPT
+    SCR[$p]=kernel/scarica-sorgenti.sh
+    USO[$p]=$SCRIPT_KERNEL/scarica-sorgenti.sh
+    ATTESI[$p]="[cartella] SORGENTI KERNEL: git.kernel.org"
+    CMD[$p]="$SCRIPT_KERNEL/scarica-sorgenti.sh"
 
     p=kernel-compila
     passo_def $p "compila il kernel (applica kernel/patch/*, configurazione, bzImage, moduli)" SCRIPT
@@ -169,6 +174,7 @@ definisci_passi() {
     passo_def $p "stub e intestazioni NDK di AOSP (m ndk) in $USCITA: Mesa le richiede" INLINE
     MOSTRA[$p]="OUT_DIR=$USCITA $SCRIPT_IN_USO/coda-build.sh ndk-zero -- bash -c 'source build/envsetup.sh && lunch $BERSAGLIO && m -j$LAVORI_AOSP ndk'"
     CMD[$p]=inl_ndk
+    DOCUM[$p]="m ndk"
     PRE[$p]=pre_spazio
 
     p=mesa
@@ -315,24 +321,6 @@ inl_aosp_fissa() {
     fi
 }
 
-inl_kernel_sorgenti() {
-    local v tmp
-    if [ -f "$KERNEL_SRC/Makefile" ]; then
-        v=$(sed -n 's/^\(VERSION\|PATCHLEVEL\) = //p' "$KERNEL_SRC/Makefile" | head -n 2 | paste -sd.)
-        [ "$v" = "7.3" ] || { echo "kernel/src e' alla versione $v, serve 7.3" >&2; return 1; }
-        echo "kernel/src gia' presente (7.3): lo riuso. Per ripartire da zero: toglierlo a mano prima."
-        return 0
-    fi
-    tmp=$(mktemp -d "$LAVORO/lavoro/kernel-tag.XXXXXX")
-    git clone -q --depth 1 -b "$KERNEL_TAG" "$KERNEL_URL" "$tmp/linux"
-    [ "$(git -C "$tmp/linux" rev-parse HEAD)" = "$KERNEL_COMMIT" ] || { echo "il tag $KERNEL_TAG non e' il commit $KERNEL_COMMIT" >&2; return 1; }
-    mkdir -p "$KERNEL_SRC"
-    rsync -a --exclude=/.git "$tmp/linux/" "$KERNEL_SRC/"
-    make -C "$KERNEL_SRC" mrproper
-    rm -rf "$tmp"
-    echo "kernel/src creato dal tag $KERNEL_TAG ($KERNEL_COMMIT)"
-}
-
 inl_ndk() {
     if [ -d "$AOSP/$USCITA/soong/ndk/sysroot/usr/include" ]; then
         echo "stub NDK gia' presenti in $USCITA"
@@ -441,8 +429,12 @@ a_secco_passo() { # numero id
         SCRIPT) controlla_script "$id" ;;
         CONTROLLO) dire "    controllo o registrazione interna: non e' un passo di build, nessuno script necessario" ;;
         INLINE)
-            dire "    NESSUNO SCRIPT del progetto fa questo passo: oggi e' un comando scritto qui, non in CLAUDE.md"
-            SECCO_MANCANTI+=("$id: passo senza script ne' riga in CLAUDE.md (${DESC[$id]})") ;;
+            if [ -n "${DOCUM[$id]:-}" ] && grep -qF -- "${DOCUM[$id]}" "$PROGETTO/CLAUDE.md"; then
+                dire "    nessuno script del progetto fa questo passo: il comando e' scritto qui e descritto in CLAUDE.md (\"${DOCUM[$id]}\")"
+            else
+                dire "    NESSUNO SCRIPT del progetto fa questo passo: oggi e' un comando scritto qui, non in CLAUDE.md"
+                SECCO_MANCANTI+=("$id: passo senza script ne' riga in CLAUDE.md (${DESC[$id]})")
+            fi ;;
     esac
 }
 
@@ -512,18 +504,11 @@ verifica_versioni() {
     else
         dire "    AVVISO AOSP: albero non presente, controllo saltato"
     fi
+    confronta "kernel tag (kernel/scarica-sorgenti.sh)" "$KERNEL_TAG" "$(valore "$PROGETTO/kernel/scarica-sorgenti.sh" KERNEL_TAG)"
+    confronta "kernel commit (kernel/scarica-sorgenti.sh)" "$KERNEL_COMMIT" "$(valore "$PROGETTO/kernel/scarica-sorgenti.sh" KERNEL_COMMIT)"
+    confronta "kernel URL (kernel/scarica-sorgenti.sh)" "$KERNEL_URL" "$(valore "$PROGETTO/kernel/scarica-sorgenti.sh" KERNEL_URL)"
     if [ -d "$KERNEL_ORIGINE/.git" ]; then
-        confronta "kernel (commit di $KERNEL_ORIGINE)" "$KERNEL_COMMIT" "$(git -C "$KERNEL_ORIGINE" rev-parse HEAD)"
-        n=$(git -C "$KERNEL_ORIGINE" status --porcelain --untracked-files=no | wc -l)
-        if [ "$n" -eq 0 ]; then
-            dire "    OK     kernel: origine senza modifiche non committate"
-        else
-            dire "    DIFF   kernel: $n file MODIFICATI NON COMMITTATI in $KERNEL_ORIGINE (finiscono in kernel/src, non sono in kernel/patch/)"
-            SECCO_MANCANTI+=("kernel: $n file modificati a mano (non versionati) nell'origine $KERNEL_ORIGINE, copiati in kernel/src")
-        fi
-    else
-        dire "    AVVISO kernel: origine $KERNEL_ORIGINE non presente (il passo kernel-sorgenti userebbe il tag da rete)"
-        SECCO_MANCANTI+=("kernel: compila-kernel.sh dipende da $KERNEL_ORIGINE, fuori dal progetto")
+        dire "    INFO   kernel: $KERNEL_ORIGINE (altro progetto) esiste ma compila-kernel.sh non lo usa piu': i sorgenti vengono dal tag (scarica-sorgenti.sh)"
     fi
     if [ -f "$KERNEL_SRC/Makefile" ]; then
         confronta "kernel/src (VERSION.PATCHLEVEL)" "7.3" "$(sed -n 's/^\(VERSION\|PATCHLEVEL\) = //p' "$KERNEL_SRC/Makefile" | head -n 2 | paste -sd.)"

@@ -11,7 +11,7 @@ Scansione fatta il 2026-11-25 via SSH, in sola lettura.
 | Disco capiente | SSD Samsung 870 QVO 8 TB, 4,4 TB liberi su `/srv` | archivio delle immagini prodotte |
 | Virtualizzazione | `/dev/kvm` presente, QEMU installato | prove in macchina virtuale |
 | Grafica | Intel UHD 770 integrata (`i915`) + AMD Radeon RX 6800 (1002:73bf) riservata al passthrough verso le macchine virtuali (`vfio-pci`, IOMMU attivo) | due banchi di prova reali: Intel direttamente, AMD dentro una VM. La RX 6800 è condivisa con il progetto Remotix: una VM alla volta |
-| Strumenti | mancano git, python, java, repo, docker, podman | ambiente da allestire |
+| Strumenti | alla scansione del 2026-11-25 mancavano git, python, java, repo, docker, podman; ora li installa `dopo-riavvio.sh` (versioni in `versioni`) | ambiente allestito a ogni riavvio |
 
 ## Cose da sapere
 
@@ -42,6 +42,16 @@ Scansione fatta il 2026-11-25 via SSH, in sola lettura.
   - *Rimedio* (in `script/avvia-emulatore.sh`): l'emulatore parte con `-feature -GLAsyncSwap`; restano, per prudenza, adb acceso prima dell'emulatore e il vincolo ai core veloci letti da `/sys/devices/cpu_core/cpus` (nessun elenco fisso; `EMULATORE_CPU=libero` lo toglie). Ogni avvio fallito salva da sé le diagnosi in `avvia-emulatore-<data>.diag/`.
   - *Verifica finale* (prova ripetibile `script/prove/avvii-di-fila.sh`, che riavvia adb a ogni avvio), con il server sotto carico per altre compilazioni: 40/40 a core liberi (`avvii-di-fila-2026-11-28-1121.log`) e 20/20 con lo script così com'è (`avvii-di-fila-2026-11-28-1147.log`).
   - *Per le prove in QEMU normale* (capitolo 1 in poi): quel driver non c'è; per prudenza anche il banco di prova (`script/prove/avvio-qemu.sh`) accende adb prima e vincola QEMU a un solo tipo di core.
+
+## Ricostruzione da zero: cosa sapere
+
+Comandi e ordine in `CLAUDE.md` (sezione "Ricostruzione da zero"); versioni e provenienza dei componenti in `versioni` (Debian 13, QEMU 10.0.13, ecc.). Controllo senza compilare: `script/ricostruisci.sh --a-secco`.
+
+- **Kernel.** Non dipende più da `/media/CHUWI-KERNEL` (clone di un altro progetto). `kernel/compila-kernel.sh`, se `kernel/src` manca, chiama `kernel/scarica-sorgenti.sh`: clone `--depth 1` del tag `v7.3` da git.kernel.org, controllo del commit, copia senza `.git`, `make mrproper`. Le 6 righe di log ridotto di i915 che stavano solo in quel clone sono ora `kernel/patch/diagnostica/0001-...patch` (decisione dell'utente del 2026-12-06). Un `kernel/src` creato prima di questa modifica ha già quelle righe dentro: va tolto a mano prima della prossima compilazione, altrimenti la patch non si applica.
+- **`dopo-riavvio.sh` non fissa i pacchetti**: installa la versione corrente di Debian trixie e non ha `--help`. Le versioni di oggi sono in `script/ricostruisci/pacchetti-host.txt`; rischio noto: un aggiornamento di Debian può cambiare l'esito. `ffmpeg` e `python3-numpy` sono nel gruppo dei facoltativi (un fallimento è solo segnalato nel riepilogo).
+- **Stato accumulato che una ricostruzione "da zero" non azzera.** Per una ricostruzione davvero pulita vanno tolti a mano: `lavoro/1-F` (cache di Mesa: meson/pip, .deb, mesa-src, sysroot), `kernel/src` e `kernel/out`, `kernel/esterni/linux-firmware`, `scaricati/`, `chromium/`, `aosp/vendor/chuwiandroid/*/prebuilt`, `aosp/device/chuwiandroid/x86_64/prebuilt`. `ricostruisci.sh --a-secco` segnala `lavoro/1-F` come passo "a memoria" finché `compila-mesa.sh` non saprà ripartire da zero.
+- **Componenti non fissati** (rischio noto): depot_tools (clone del ramo principale), strumento `repo` (sempre l'ultimo), `get-pip.py`/pip/pyyaml/packaging di Mesa, pacchetti Debian di LLVM 19 per Mesa (`apt-get download` senza versione; i .deb di oggi sono in `lavoro/1-F/dl/debs`). AOSP è fissato solo dal passo `aosp-fissa` (manifest in `script/ricostruisci/manifest-aosp.xml`).
+- **Tempo.** Non misurato: dalla tabella "Misure reali" si stima 6-8 ore (AOSP ~3 h, Chromium ~2 h, kernel e Mesa meno), più le prove (~2 h). Da sostituire con la misura vera dopo la prima `--esegui`.
 
 ## Misure reali
 

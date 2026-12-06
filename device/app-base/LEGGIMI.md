@@ -18,7 +18,7 @@ terminale. La tastiera a schermo e' del binario T (`device/tastiera/`), qui non 
   (questione aperta del capitolo 4) le voci di rete mobile e APN vanno tolte da qui.
 - `voci-accettate.txt`: voci del giro giudicate non rilevanti, ognuna col suo motivo (il giro le elenca ma non le
   conta come errori).
-- `TERMINALE.md`: confronto delle opzioni per il terminale. **Non e' una scelta**: decide l'utente.
+- `TERMINALE.md`: confronto delle opzioni per il terminale. Deciso dall'utente il 2026-12-06: adb ora, Termux come APK esterno facoltativo (niente nell'immagine).
 - `DA-INTEGRARE.md`: modifiche che servono fuori dai file di questo binario (elenco pacchetti, `CLAUDE.md`).
 
 ## Il giro delle app: `script/prove/giro-app.sh`

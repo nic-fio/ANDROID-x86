@@ -23,6 +23,15 @@ Verificato nei sorgenti: Android da solo non fa nulla con `SW_TABLET_MODE` (lo l
 - `device/tastiera` (servizio `chuwi-tastiera-scelta`, ora residente sulle macchine non-tablet per chassis): segue l'interruttore (qualunque dispositivo evdev con `SW_TABLET_MODE`, nessun nome fisso). Acceso: stacca la porta serio della tastiera interna i8042 (la tastiera sparisce per Android: tastiera a schermo, e le finestre automatiche la vedono assente). Spento: la riattacca.
 - Il Shell (patch) ignora comunque le tastiere/touchpad/mouse interni in modo tablet, anche se non sono sulla i8042.
 
+## Decisioni dell'utente (2026-12-06)
+Le cinque scelte lasciate da confermare dalla prima consegna di 4-E sono confermate cosi' come sono:
+1. attesa di 1,5 s prima di tornare da finestre a tutto schermo;
+2. nessun valore "mai" per le finestre (esiste solo `androidboot.chuwi.finestre=sempre`);
+3. in modo tablet la tastiera interna i8042 viene staccata del tutto (`device/tastiera`);
+4. nessun stato `DeviceState` da portatile (vedi "Limiti noti");
+5. il servizio della tastiera resta residente sulle macchine non-tablet (portatili) per seguire `SW_TABLET_MODE`.
+Resta aperta solo la prova sul Chuwi con tastiera e mouse Bluetooth (sezione "Da provare sul tablet").
+
 ## Limiti noti
 - "Dispositivo a forma di portatile" (stato `DeviceState` laptop con cerniera/lid, ramo `enable_desktop_first_laptop_state_bugfix` del controller): NON attivato. Richiederebbe di dichiarare gli stati del dispositivo (`device_state_configuration.xml`, lid switch), che cambiano anche rotazione e display su tutte le macchine; sui portatili veri il segnale tastiera+touchpad c'e' comunque. Da riprendere se un portatile reale non scatta.
 - Tastiera interna non i8042 (I2C-HID, USB interna) in modo tablet: le finestre la ignorano, ma il servizio non la stacca, quindi la tastiera a schermo non compare.

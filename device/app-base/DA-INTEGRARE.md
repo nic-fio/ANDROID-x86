@@ -38,7 +38,7 @@ e, fra i comandi di build, quello per provare una modifica del binario 4-C:
     `coda-build.sh` (passa a sua volta dalla coda e si bloccherebbe): `costruisci.sh` usa gli stessi comandi di `m`.
 
 ## 3. `PIANO.md`, sezione 4.3 e questioni aperte
-- "terminale da scegliere alla 4.3": vedi `TERMINALE.md` (confronto e raccomandazione, la scelta e' dell'utente).
+- "terminale da scegliere alla 4.3": deciso il 2026-12-06, vedi `TERMINALE.md` (adb ora, Termux come APK esterno facoltativo).
 - "voci di Impostazioni che non aprono nulla": chiuse per le voci trovate dal giro (vedi `LEGGIMI.md`); restano
   le voci elencate in "difetti non risolti" nel rapporto.
 
