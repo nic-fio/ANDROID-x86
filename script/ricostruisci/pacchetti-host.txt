@@ -1,6 +1,6 @@
 # Pacchetti Debian del server al 2026-12-06 (Debian 13 trixie), nome e versione installata.
 # Sono quelli nominati da script/dopo-riavvio.sh e app/browser/pacchetti.txt, piu' ffmpeg e python3-numpy
-# (installati a mano, non in dopo-riavvio.sh), e2fsprogs, gcc, g++, git.
+# (ora nel gruppo facoltativo di dopo-riavvio.sh), e2fsprogs, gcc, g++, git.
 # NON sono fissati: apt-get installa la versione corrente del repository Debian. Servono come
 # riferimento (confronto con 'dpkg-query -W') quando una ricostruzione si comporta in modo diverso.
 # Generato con: dpkg-query -W -f '${Package} ${Version}\n' <elenco>

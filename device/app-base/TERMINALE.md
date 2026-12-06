@@ -1,4 +1,9 @@
-# Terminale: confronto delle opzioni (fase 4.3) — la scelta spetta all'utente
+# Terminale: confronto delle opzioni (fase 4.3)
+
+**Decisione dell'utente del 2026-12-06: il terminale e' adb (opzione D) per ora; Termux (opzione B) resta un APK esterno
+facoltativo, installato dal file manager, fuori dall'immagine e dall'elenco dei pacchetti.** Non si include
+VmTerminalApp (A) e non si scrive un'app nostra (C) per ora. Il resto del documento e' il confronto che ha portato
+alla scelta.
 
 Nel piano il terminale e' "da scegliere alla 4.3". Questo documento NON sceglie: confronta le opzioni reali e
 propone una raccomandazione. Tutto cio' che e' verificato sui sorgenti e' indicato con il percorso; cio' che e'

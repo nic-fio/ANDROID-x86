@@ -4,6 +4,18 @@ Cosa manca o e' sbagliato in `CLAUDE.md` / `SERVER.md` perche' un estraneo ricos
 documenti. Scritte il 2026-12-06 dopo `script/ricostruisci.sh --a-secco` (esito in `esito-a-secco.txt`).
 I documenti comuni non sono stati toccati: sono proposte per la sessione principale.
 
+## Stato di applicazione (binario R1, 2026-12-06)
+Tutte applicate, per decisione dell'utente del 2026-12-06 ("proposte da applicare"). Dove:
+- CLAUDE.md 1-3, 5-7: nuova sezione "Ricostruzione da zero" (e `versioni` nell'elenco dei documenti) in `CLAUDE.md`.
+- CLAUDE.md 4 (Mesa, `m ndk`): stessa sezione di `CLAUDE.md`.
+- CLAUDE.md 8 (`ffmpeg`, `python3-numpy`): aggiunti a `script/dopo-riavvio.sh` (gruppo facoltativi); nota in `CLAUDE.md`.
+  La copia che si lancia, `/media/CHUWI-ANDROID/dopo-riavvio.sh`, va aggiornata a mano da quella del progetto.
+- SERVER.md 1 (kernel): la diff e' `kernel/patch/diagnostica/0001-...patch`; `kernel/compila-kernel.sh` scarica il tag con il
+  nuovo `kernel/scarica-sorgenti.sh` (che sostituisce il passo inline di `ricostruisci.sh`); descritto in `SERVER.md`.
+- SERVER.md 2, 3, 4, 5, 4b: sezione "Ricostruzione da zero: cosa sapere" e riga "Strumenti" di `SERVER.md`.
+- PIANO.md (gate 6.2): non toccato (spetta alla sessione principale).
+Non applicato: `scarica.sh --manifest FILE` (proposta di fondo del punto 7 di CLAUDE.md): il fissaggio resta nel passo `aosp-fissa`.
+
 ## CLAUDE.md
 1. **Sezione "Ricostruzione da zero"** (nuova, breve): `script/ricostruisci.sh --a-secco` per controllare, poi
    `script/ricostruisci.sh --esegui` (ore di build, `--stato`, `--da <passo>`); rimandare a `versioni` per le versioni.

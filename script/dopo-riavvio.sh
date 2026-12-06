@@ -14,6 +14,8 @@ MACCHINA_VIRTUALE=(
 )
 COMODITA=(tmux htop less pciutils shellcheck)
 KERNEL=(bc libelf-dev libssl-dev dwarves cpio kmod zstd xz-utils)
+# ffmpeg: serve a scarica-vlc.sh quando lo spezzone di prova non e' in cache; python3-numpy: prove del microfono.
+FACOLTATIVI=(ffmpeg python3-numpy)
 REPO_URL=https://storage.googleapis.com/git-repo-downloads/repo
 LAVORO=/media/CHUWI-ANDROID
 CHROMIUM_PACCHETTI=$LAVORO/app/browser/pacchetti.txt # gruppo facoltativo CHROMIUM
@@ -28,6 +30,7 @@ fi
 passo="errore imprevisto"
 riga_err=""
 finale=0
+rc=0 # dichiarata qui perche' la legge il trap di uscita
 trap 'riga_err=" (riga $LINENO)"' ERR
 trap 'rc=$?; if [ "$rc" -ne 0 ] && [ "$finale" -eq 0 ]; then echo; echo "SERVER NON PRONTO: ${passo}${riga_err}"; fi' EXIT
 
@@ -51,6 +54,7 @@ non_installati=()
 apt-get install -y --no-install-recommends "${MACCHINA_VIRTUALE[@]}" || non_installati+=("macchina virtuale")
 apt-get install -y --no-install-recommends "${COMODITA[@]}" || non_installati+=("comodità")
 apt-get install -y --no-install-recommends "${KERNEL[@]}" || non_installati+=("kernel")
+apt-get install -y --no-install-recommends "${FACOLTATIVI[@]}" || non_installati+=("facoltativi (ffmpeg, numpy)")
 # Chromium: i pacchetti (uno per riga) li elenca il file dell'app, se esiste.
 if [ -f "$CHROMIUM_PACCHETTI" ]; then
     mapfile -t chromium < <(grep -vE '^[[:space:]]*(#|$)' "$CHROMIUM_PACCHETTI" | tr -d '\r' || true)

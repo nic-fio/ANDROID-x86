@@ -11,7 +11,6 @@ KERNEL=$LAVORO/kernel
 SRC=$KERNEL/src
 OUT=$KERNEL/out
 MODULI=$OUT/moduli
-ORIGINE=/media/CHUWI-KERNEL/linux-7.3 # di un altro progetto: solo lettura
 LOG=$LAVORO/log
 NOME=compila-kernel
 STATO=$LOG/$NOME.stato
@@ -22,6 +21,7 @@ DIR=$(dirname "$SELF")
 BASE=$DIR/base.config
 FRAMMENTO=$DIR/android.config
 CONTROLLO=$DIR/controlla-config.sh
+SCARICA=$DIR/scarica-sorgenti.sh  # clona il tag fissato da git.kernel.org se kernel/src manca
 PATCH=$DIR/patch                  # kernel/patch/<gruppo>/*.patch, applicate in ordine alfabetico
 STATO_PATCH=$SRC/.chuwi-patch     # copie delle patch applicate a $SRC, nell'ordine (serve a rifare/disfare)
 
@@ -32,7 +32,9 @@ uso: compila-kernel.sh [lavori]
      compila-kernel.sh --help
 
 Compila il kernel in /media/CHUWI-ANDROID/kernel/out (fuori albero, sorgenti in .../kernel/src):
-  0. applica a .../kernel/src, in ordine, tutte le patch di patch/*/*.patch (accanto allo script).
+  0. se .../kernel/src manca, lo crea con scarica-sorgenti.sh (accanto allo script): clone del tag
+     fissato (v7.3) da git.kernel.org, senza dipendere da altre cartelle del server;
+     poi applica a .../kernel/src, in ordine, tutte le patch di patch/*/*.patch (accanto allo script).
      E' ripetibile: se l'insieme delle patch non e' cambiato non fa nulla; se e' cambiato disfa
      quelle gia' applicate e rifa tutto. Se una patch non si applica si ferma con l'errore;
   1. unisce base.config e android.config con scripts/kconfig/merge_config.sh, poi olddefconfig;
@@ -83,14 +85,11 @@ mostra_stato() {
     fi
 }
 
-# Copia di lavoro dei sorgenti, se manca (l'origine non si tocca; senza .git e senza i
-# prodotti di una compilazione in albero, che impedirebbero la compilazione fuori albero).
+# Copia di lavoro dei sorgenti, se manca: la crea scarica-sorgenti.sh dal tag fissato di git.kernel.org
+# (senza .git e senza i prodotti di una compilazione in albero, che impedirebbero quella fuori albero).
 prepara_sorgenti() {
     [ -f "$SRC/Makefile" ] && return 0
-    [ -f "$ORIGINE/Makefile" ] || { echo "sorgenti assenti: ne' $SRC ne' $ORIGINE" >&2; return 1; }
-    mkdir -p "$SRC"
-    rsync -a --exclude=/.git "$ORIGINE/" "$SRC/"
-    make -C "$SRC" mrproper
+    bash "$SCARICA" "$SRC"
 }
 
 # Elenco delle patch da applicare: patch/<gruppo>/<file>.patch, in ordine di gruppo e di nome.
@@ -150,7 +149,7 @@ applica_patch() {
     for i in "${!nuove[@]}"; do
         p=${nuove[$i]}
         echo "Patch: applico ${p#"$DIR"/}"
-        passo="la patch ${p#"$DIR"/} non si applica ai sorgenti in $SRC (vedere l'errore sopra nel registro)"
+        passo="la patch ${p#"$DIR"/} non si applica ai sorgenti in $SRC (vedere l'errore sopra nel registro; se kernel/src viene da una copia vecchia con modifiche gia' dentro, toglierlo a mano e rilanciare)"
         git -C "$SRC" apply --whitespace=nowarn "$p"
         cp "$p" "$STATO_PATCH/$(nome_stato $((i + 1)) "$p")"
     done
