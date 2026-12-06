@@ -148,7 +148,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 3.2 Bluetooth | 3-B | ☑ | ☑ | ☐ (mancano le cuffie Bluetooth) |
 | 3.3 Audio | 3-C | ☐ (3.3-a altoparlanti ☑; microfono: binari M-M10 fatti, confermato dall'utente su `tablet-22` il 2026-12-06; resto della 3.3 da fare) | ☐ (3.3-a ☑) | ☐ (per il gate mancano cuffie con filo e la prova in QEMU con una scheda diversa) |
 | 3.4 Sensori e rotazione | 3-D | ☑ | ☑ | ☐ (rotazione a posto; manca il confronto dell'elenco dei sensori) |
-| 3.5 Batteria, luminosità, tasti | 3-E | ☑ | ☑ | ☐ (mancano alimentatore e tasto di accensione) |
+| 3.5 Batteria, luminosità, tasti | 3-E | ☑ | ☑ | ☐ (alimentatore a posto su `tablet-24` il 2026-12-06: AC powered, ADP1 Mains online, BAT0 Charging; manca il tasto di accensione) |
 | 3.6 Sospensione e spegnimento | 3-F | ☑ | ☑ | ☐ (in QEMU 20/20; sul tablet mancano 20 cicli, consumo di una notte, spegnimento e riavvio dal menu) |
 | 3.7 Collegamenti esterni | 3-G | ☑ | ☑ | ☐ (manca la chiavetta USB sul tablet) |
 
