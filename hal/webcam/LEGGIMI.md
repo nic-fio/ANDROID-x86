@@ -17,7 +17,8 @@ La cartella viene copiata sul server in `aosp/vendor/chuwiandroid/webcam/`; il p
 | `ueventd.rc` | `/dev/video*  0660 system camera`, installato come `/odm/etc/ueventd.rc` (importato dal ueventd.rc di sistema; `/vendor/etc/ueventd.rc` e' del componente "moduli") |
 | `sepolicy/service_contexts` | `external/0` etichettato `hal_camera_service` (AOSP etichetta solo `internal/0` e `virtual/0`) |
 | `sepolicy/hal_camera_default.te` | regole in piu' per il provider, solo quelle mostrate necessarie dalle prove (domini standard `hal_camera_default`/`cameraserver`, nessun permissive) |
-| `prova/webcam_finta.c` | `chuwi-webcam-finta`: webcam UVC finta (solo prove), vedi sotto |
+| `android.hardware.camera.external.xml` | la sola funzione `android.hardware.camera.external` (il file di AOSP dichiara anche `camera.any`) |
+| `prova/modulo/` | `chuwi_webcam_finta.c`: modulo del kernel che finge una webcam MJPEG (solo prove, non entra nell'immagine), `compila.sh` per compilarlo fuori albero |
 | `prova/webcam_prova.cpp` | `chuwi-webcam-prova`: client camera2 (NDK) che elenca le fotocamere e salva un fotogramma dell'anteprima |
 | `../../script/prove/prova-webcam.sh` | la prova in QEMU, `WEBCAM: SI/NO` (aiuto: `--help`), con `script/prove/webcam/` |
 
@@ -29,7 +30,7 @@ La cartella viene copiata sul server in `aosp/vendor/chuwiandroid/webcam/`; il p
 - Scansione di `/dev/video*` all'avvio e `inotify` su `/dev/` per il collegamento a caldo (`ExternalCameraProvider.cpp`).
   Un nodo vale come webcam solo se `VIDIOC_QUERYCAP` dice `V4L2_CAP_VIDEO_CAPTURE` (campo `device_caps`) e il formato
   e' accettato: sono quindi scartati da soli i nodi di metadati di uvcvideo (`V4L2_CAP_META_CAPTURE`), le uscite
-  del gadget UVC e le fotocamere integrate che non producono MJPEG.
+  dei gadget UVC e le fotocamere integrate che non producono MJPEG.
 - Fotocamera dichiarata di livello hardware `EXTERNAL`. **Solo MJPEG** (e Z16 per le camere di profondita'): una
   webcam che offre solo YUYV/NV12 non viene accettata (`ExternalCameraDevice.cpp`, "Only support MJPEG for now").
 - Configurazione: `/vendor/etc/external_camera_config.xml`. Trappola: senza l'elemento `<ignore>` il lettore si ferma
@@ -54,26 +55,32 @@ La cartella viene copiata sul server in `aosp/vendor/chuwiandroid/webcam/`; il p
 ## Prova (`script/prove/prova-webcam.sh`)
 
 In QEMU non c'e' una webcam emulata (`qemu-system-x86_64 -device help` non ha dispositivi video; `usb-host` servirebbe
-una webcam vera sul server, che non c'e'). La webcam della prova e' un **dispositivo UVC vero fatto dal kernel**: gadget
-USB `f_uvc` (configfs) collegato al controller finto `dummy_hcd`, entrambi moduli gia' presenti nell'immagine; i
-fotogrammi li da `chuwi-webcam-finta` (MJPEG da file, due dimensioni, 30 e 15 fps). Dall'altra parte tutto e' vero: xHCI/
-`dummy_hcd`, `uvcvideo` con i suoi nodi `/dev/video*`, ueventd, provider, cameraserver, client camera2.
-Collegare/staccare la webcam = scrivere/svuotare `UDC` del gadget (e' un vero distacco USB per il driver `uvcvideo`).
+una webcam vera sul server, che non c'e'). Provato anche il gadget USB UVC del kernel (`f_uvc`) sul controller finto
+`dummy_hcd`: **non funziona**, perche' `f_uvc` vuole un endpoint isocrono e `dummy_hcd` non li ha (log:
+`uvc: Unable to allocate streaming EP`, nel kernel 7.3 `dummy_hcd.c` ha gli endpoint iso commentati).
+
+**Surrogato usato**: un modulo del kernel nostro (`prova/modulo/chuwi_webcam_finta.c`, compilato fuori albero dalla
+prova contro il kernel dell'immagine, senza toccare `kernel/`) che registra due nodi V4L2 come `uvcvideo`: cattura
+(`V4L2_CAP_VIDEO_CAPTURE`, MJPEG 640x480 e 1280x720 a 30 e 15 fps, buffer vb2) e metadati (`V4L2_CAP_META_CAPTURE`).
+Il fotogramma trasmesso e' un JPEG scritto dalla prova in sysfs; collegare/staccare = registrare/cancellare i nodi
+(uevent, ueventd, `/dev/videoN`, `inotify` del provider, come con una UVC). Provati cosi' con le componenti vere del
+prodotto: ueventd e permessi, SELinux, provider "external camera" di AOSP, cameraserver, client camera2.
+**NON provati**: `uvcvideo` e lo stack USB (restano da provare con una webcam vera sul tablet).
 
 L'anteprima e' presa **attraverso il servizio fotocamera di Android** (client NDK `chuwi-webcam-prova`, flusso
 `YUV_420_888`), non da V4L2. Il controllo (`script/prove/webcam/controlla-fotogramma.py`) vuole un fotogramma non nero,
 non piatto e con la luminanza media vicina a quella dell'immagine trasmessa. Il caso negativo (webcam che trasmette
-solo nero) deve dare NO, altrimenti la prova stessa fallisce.
+solo nero) deve dare NO per "fotogramma nero", altrimenti la prova stessa fallisce.
 
 ## Limiti e da provare sul tablet con una webcam vera
 
 - Solo MJPEG; webcam solo-YUYV non funzionano (nessuna conversione).
 - Uso leggero: niente controlli dell'ISP, niente profili camcorder (limiti dichiarati di AOSP per le webcam esterne).
-- Provato **con un surrogato**: il gadget `f_uvc` non e' una webcam di marca. Non provati: descrittori e stranezze reali,
+- Provato **con un surrogato** (modulo V4L2 finto, vedi sopra), non con `uvcvideo`. Non provati: driver `uvcvideo` e stack USB, descrittori e stranezze reali,
   alimentazione e hub USB (sul Chuwi il touchscreen si scollega con l'hub), webcam USB 3, risoluzioni e fps veri
   (1080p, 60 fps), audio del microfono della webcam (altro capitolo), qualita' e orientamento dell'immagine,
   sospensione/ripresa con la webcam collegata, collegamento durante lo schermo spento.
-- Il provider apre il nodo appena `inotify` segnala la creazione: una piccola gara con `chown` di ueventd e'
-  possibile in teoria (se l'apertura fallisce la webcam non compare finche' non la si ricollega). Nelle prove non e' successa
-  (vedere il rapporto); da tenere d'occhio con webcam vere.
+- Il provider apre il nodo appena `inotify` segnala la creazione: una piccola gara con `chown`/`restorecon` di ueventd e'
+  possibile in teoria (se l'apertura fallisce la webcam non compare finche' non la si ricollega). E' solo un'ipotesi dal
+  codice di AOSP, non l'ho osservata ne' cercata in modo mirato; da tenere d'occhio con webcam vere.
 - Gli id `/dev/videoN` crescono a ogni collegamento (i numeri non si riusano subito), quindi l'id della fotocamera cambia.
