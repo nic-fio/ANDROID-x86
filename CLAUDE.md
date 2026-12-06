@@ -16,6 +16,7 @@ Scopo: distribuzione Android ultraminimale per x86_64, costruita da AOSP puro, s
 - Generica per costruzione: nessun valore fisso legato a un modello dove esiste l'alternativa generica.
 - Niente dipendenze da Android-x86 o BlissOS: si possono leggere come documentazione, non includere.
 - Niente servizi Google, niente componenti proprietari senza decisione esplicita dell'utente.
+- Sistema il più puro e aderente ad AOSP possibile (principio dell'utente, 2026-12-06): niente servizi o meccanismi paralleli fuori da Android (es. avvisi via VPS); si aggiunge solo ciò che serve all'hardware o è richiesto esplicitamente, preferendo i componenti di AOSP.
 - Sviluppo tutto delegato ad agenti Sonnet con impegno alto, anche il codice delicato; la sessione principale coordina, controlla e fa da revisore: nessun agente `revisore` separato (decisioni del 2026-11-27, prevalgono sulle regole generali). Metodo e stato di avanzamento in `PIANO.md`.
 
 - Metodo a capitoli, fasi e gate (`PIANO.md`): una fase è chiusa solo quando il suo gate è stato eseguito e superato, la casella *validato* è spuntata nel tabellone e la traccia è scritta nel registro dei gate. Nessuna fase si dà per fatta senza questo passaggio; a fine capitolo c'è il check finale in quattro parti.
