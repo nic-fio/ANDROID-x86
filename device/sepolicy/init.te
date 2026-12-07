@@ -13,10 +13,8 @@ allow init sysfs_devices_block:file w_file_perms;
 # Niente da permettere: si silenzia solo il rifiuto.
 dontaudit init debugfs_bootreceiver_tracing:dir { write add_name };
 
-# Il kernel crea con kdevtmpfs i nodi /dev/loopN, /dev/watchdog... (CONFIG_DEVTMPFS=y) e AOSP li
-# lascia a ueventd: in enforcing il kernel non puo' crearli e i nodi li crea ueventd come sempre
-# (IPOTESI, da verificare nella prova in enforcing: se un nodo manca, tornare qui). Si silenzia il
-# rifiuto; la causa si toglie spegnendo CONFIG_DEVTMPFS alla prossima ricompilazione del kernel.
-dontaudit kernel device:dir { write add_name create };
-dontaudit kernel device:blk_file { create setattr };
-dontaudit kernel device:chr_file { create setattr };
+# (Qui c'erano tre dontaudit su "kernel device:{dir,blk_file,chr_file}" per i nodi che kdevtmpfs
+# (CONFIG_DEVTMPFS=y) prova a creare in /dev e che in enforcing sono rifiutati: i nodi li crea ueventd.
+# Tolti il 2026-12-07 (fase 6.1): nascondevano un possibile guasto. Nella prova in enforcing i rifiuti
+# veri, se ci sono, compaiono in registro (script/prove/rifiuti-selinux.sh): se ne restano solo di
+# innocui si decide fra una regola motivata e lo spegnimento di CONFIG_DEVTMPFS.)

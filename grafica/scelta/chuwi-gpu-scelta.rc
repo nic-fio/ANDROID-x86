@@ -9,9 +9,6 @@
 service chuwi_gpu_scelta /vendor/bin/chuwi-gpu-scelta
     user system
     group system
-    # per etichettare gli attributi di sysfs (di root) con lsetxattr: il kernel chiede
-    # proprietario o CAP_FOWNER (regola SELinux: chuwi_gpu_scelta.te)
-    capabilities FOWNER
     oneshot
     disabled
 
@@ -19,7 +16,6 @@ service chuwi_gpu_scelta /vendor/bin/chuwi-gpu-scelta
 service chuwi_gpu_scelta_ripasso /vendor/bin/chuwi-gpu-scelta --ripasso
     user system
     group system
-    capabilities FOWNER
     oneshot
     disabled
 
@@ -29,7 +25,8 @@ service chuwi_gpu_scelta_ripasso /vendor/bin/chuwi-gpu-scelta --ripasso
 # la verifica (vedi gpu_scelta.c). exec_start ferma init finche' il servizio non ha finito, al piu':
 # attesa delle schede (10 s) + attesa dei nodi (10 s) + verifiche (8 s ciascuna, ma si ripete solo
 # un fallimento rapido: 3 tentativi, pausa 0,7 s, dentro la stessa scadenza dei nodi). Succede solo con
-# guasti: all'avvio normale il servizio finisce in circa 1,2 s. Le proprieta' sono pronte
+# guasti (la lettura di status dei connettori, se negata con EACCES/EPERM, ritenta per al massimo
+# circa 2 s in tutto: ueventd puo' non aver ancora etichettato sysfs_gpu): all'avvio normale il servizio finisce in circa 1,2 s. Le proprieta' sono pronte
 # prima che parta qualunque processo grafico. Le proprieta' ro.* si scrivono qui, una volta
 # sola, con valori che il servizio ha gia' deciso (software o scheda vera): nessuna regola
 # condizionata, quindi nessun doppio setprop.

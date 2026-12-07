@@ -8,12 +8,18 @@ init_daemon_domain(chuwi_tastiera_scelta)
 # chassis_type (/sys/class/dmi/id) e porte serio della i8042 (description, input/inputM/eventK): sola
 # lettura di sysfs generico
 r_dir_file(chuwi_tastiera_scelta, sysfs)
+# /sys/class/dmi/id porta a /sys/devices/virtual/dmi/id, che ha l'etichetta sysfs_chuwi_dmi (genfs_contexts, device/sepolicy):
+# non e' piu' "sysfs" generico, serve search sulla cartella e la lettura di chassis_type
+r_dir_file(chuwi_tastiera_scelta, sysfs_chuwi_dmi)
 
 # evdev (/dev/input/eventK): della tastiera i8042 si cambia la tabella dei tasti (ioctl EVIOCGKEYCODE_V2/
 # EVIOCSKEYCODE_V2); dei dispositivi con l'interruttore SW_TABLET_MODE (convertibili) si leggono gli eventi
 # (EVIOCGBIT, EVIOCGSW, read). La cartella si rilegge ogni secondo per i dispositivi che compaiono dopo.
 allow chuwi_tastiera_scelta input_device:dir r_dir_perms;
 allow chuwi_tastiera_scelta input_device:chr_file { r_file_perms ioctl };
+# Solo gli ioctl di tastiera_scelta.c (tipo 'E' = 0x45): EVIOCGKEYCODE_V2 e EVIOCSKEYCODE_V2 (stesso numero basso 0x4504:
+# il verso non entra nel confronto), EVIOCGSW (0x451b), EVIOCGBIT(0, ...) (0x4520) ed EVIOCGBIT(EV_SW, ...) (0x4525).
+allowxperm chuwi_tastiera_scelta input_device:chr_file ioctl { 0x4504 0x451b 0x4520 0x4525 };
 
 # Convertibili (modo tablet): porte serio della i8042 (/sys/devices/platform/i8042, etichetta da genfs_contexts):
 # lettura di description e scrittura di bind_mode e drvctl, solo li' (nessuna scrittura nel resto di sysfs)

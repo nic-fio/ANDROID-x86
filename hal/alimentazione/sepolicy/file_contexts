@@ -8,3 +8,10 @@
 # Senza questa etichetta l'HAL non poteva leggere nemmeno "type" (sysfs generico): healthd scriveva
 # "No battery devices found" con SELinux in enforcing (visto sul Chuwi, quinta sessione, e in QEMU).
 /sys/devices/.*/power_supply(/.*)?    u:object_r:sysfs_batteryinfo:s0
+# Le statistiche dei risvegli delle batterie (power_supply/<nome>/wakeup/wakeupN/...: name, active_count, total_time_ms...)
+# le legge system_suspend, e AOSP vieta alla piattaforma di leggere sysfs_batteryinfo (neverallow "Platform must not have
+# access to sysfs_batteryinfo", system/sepolicy/private/domain.te): hanno l'etichetta di tutti gli altri risvegli, sysfs_wakeup,
+# che system_suspend legge gia' per regola di AOSP. La voce vale gia' per l'espressione piu' lunga di hal/sospensione
+# (file_contexts sceglie, a parita' di prefisso "/sys/devices/", la voce con la stringa piu' lunga; a parita' l'ultima);
+# qui e' ripetuta in forma esplicita e piu' lunga di quella di sopra, cosi' la precedenza non dipende dal componente sospensione.
+/sys/devices/.*/power_supply/[^/]+/wakeup[0-9]+(/.*)?    u:object_r:sysfs_wakeup:s0

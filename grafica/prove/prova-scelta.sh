@@ -324,26 +324,29 @@ else
     FALLITI=$((FALLITI + 1))
 fi
 
-# 8. etichette SELinux di sysfs: quali file il servizio porta a sysfs_gpu / sysfs_backlight.
+# 8. etichette SELinux di sysfs. Dalla 6.1 non le mette piu' il servizio: le applica ueventd con file_contexts
+# (grafica/sepolicy/file_contexts). Qui si controlla che quelle espressioni regolari diano, sulle stesse finte cartelle di
+# prima, le etichette attese (grafica/prove/etichette-prova.py simula la risoluzione di libselinux), e che il servizio non
+# etichetti piu' nulla.
 # Struttura come nel kernel: class/drm/cardN e class/backlight/<nome> sono collegamenti ai
 # dispositivi sotto devices/, card/device e' un collegamento al dispositivo PCI (o virtio).
 # etichette_prova <nome> <radice> <attesi: "<contesto> <percorso relativo>", uno per riga> <vietati>
+FC=$DIR/../sepolicy/file_contexts
 etichette_prova() {
     local nome=$1 r=$2 atteso=$3 vietato=$4 out riga mancanti="" presenti=""
     TOTALE=$((TOTALE + 1))
-    out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_FORZA= "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica --attesa-nodi-ms 0 2>"$TMP/err") || true
-    out=${out//$r\//}
+    out=$(python3 "$DIR/etichette-prova.py" "$FC" "$r")
     while IFS= read -r riga; do
-        [ -z "$riga" ] || grep -qxF "ETICHETTA $riga" <<<"$out" || mancanti="$mancanti [$riga]"
+        [ -z "$riga" ] || grep -qxF "$riga" <<<"$out" || mancanti="$mancanti [$riga]"
     done <<<"$atteso"
     while IFS= read -r riga; do
-        [ -z "$riga" ] || ! grep -qxF "ETICHETTA $riga" <<<"$out" || presenti="$presenti [$riga]"
+        [ -z "$riga" ] || ! grep -qxF "$riga" <<<"$out" || presenti="$presenti [$riga]"
     done <<<"$vietato"
-    if [ -z "$mancanti" ] && [ -z "$presenti" ] && [ "$(tail -n 1 <<<"$out")" = "vendor.chuwi.gpu.pronto=1" ]; then
-        printf 'OK     %-58s %s\n' "$nome" "$(sed -n 's/^vendor.chuwi.gpu.etichette=/etichette=/p' <<<"$out")"
+    if [ -z "$mancanti" ] && [ -z "$presenti" ]; then
+        printf 'OK     %-58s %s file etichettati\n' "$nome" "$(grep -c . <<<"$out")"
     else
         printf 'FALLITO %-57s mancano:%s non attese:%s\n' "$nome" "${mancanti:- nessuna}" "${presenti:- nessuna}"
-        sed 's/^/        uscita: /' <<<"$out"
+        sed 's/^/        etichette: /' <<<"$out"
         FALLITI=$((FALLITI + 1))
     fi
 }
@@ -406,14 +409,36 @@ ln -s ../../../bus/platform "$r/$F/subsystem"
 ln -s ../../../simple-framebuffer.0 "$r/$F/drm/card0/device"
 ln -s "../../$F/drm/card0" "$r/class/drm/card0"
 etichette_prova "schermo di base: solo uevent" "$r" "$GPU $F/uevent" "$GPU $F/vendor"
-# d) senza schede ne' retroilluminazioni non si etichetta nulla
+# d) VMD (dominio PCI "pci10000:00", numeri a cinque cifre) e un dispositivo PCI qualunque: stesse etichette (ogni
+# dispositivo PCI e' etichettato, decisione del 2026-12-07); file di altri tipi no
 r=$(nuovo); r=$(cd "$r" && pwd -P)
+V=devices/pci0000:00/0000:00:0e.0/pci10000:00/10000:e0:06.0/10000:e1:00.0
+mkdir -p "$r/$V/drm/card0/card0-DP-1"
+for f in uevent vendor device class boot_vga subsystem_vendor subsystem_device revision resource config; do echo x >"$r/$V/$f"; done
+for f in status modes enabled edid; do echo x >"$r/$V/drm/card0/card0-DP-1/$f"; done
+etichette_prova "PCI dietro VMD: attributi e connettore" "$r" \
+"$GPU $V/vendor
+$GPU $V/boot_vga
+$GPU $V/drm/card0/card0-DP-1/status" \
+"$GPU $V/config
+$GPU $V/resource
+$GPU $V/drm/card0/card0-DP-1/edid"
+# e) vkms (dispositivo di piattaforma "vkms")
+r=$(nuovo); r=$(cd "$r" && pwd -P)
+mkdir -p "$r/devices/platform/vkms/drm/card0"
+for f in uevent vendor; do echo x >"$r/devices/platform/vkms/$f"; done
+etichette_prova "vkms: solo uevent" "$r" "$GPU devices/platform/vkms/uevent" "$GPU devices/platform/vkms/vendor"
+# f) il servizio non etichetta piu' nulla: nessuna riga ETICHETTA e nessuna proprieta' etichette
+r=$(nuovo); r=$(cd "$r" && pwd -P)
+mkdir -p "$r/devices/platform/simple-framebuffer.0/drm/card0" "$r/class/drm"
+echo x >"$r/devices/platform/simple-framebuffer.0/uevent"
+ln -s ../../devices/platform/simple-framebuffer.0/drm/card0 "$r/class/drm/card0"
 TOTALE=$((TOTALE + 1))
 out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_FORZA= "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica --attesa-nodi-ms 0 2>/dev/null) || true
-if ! grep -q '^ETICHETTA' <<<"$out" && grep -qx 'vendor.chuwi.gpu.etichette=0/0' <<<"$out"; then
-    printf 'OK     %-58s etichette=0/0\n' "senza schede: nessuna etichetta"
+if ! grep -q '^ETICHETTA\|gpu.etichette' <<<"$out" && [ "$(tail -n 1 <<<"$out")" = "vendor.chuwi.gpu.pronto=1" ]; then
+    printf 'OK     %-58s nessuna etichetta dal servizio\n' "il servizio non etichetta piu' sysfs"
 else
-    printf 'FALLITO senza schede: nessuna etichetta\n'
+    printf 'FALLITO il servizio non etichetta piu'"'"' sysfs\n'
     FALLITI=$((FALLITI + 1))
 fi
 

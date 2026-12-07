@@ -8,6 +8,8 @@ init_daemon_domain(chuwi_schermo_scelta)
 # scrittura serve al kernel per accettarle. gpu_device e' l'etichetta di /dev/dri/* (grafica/sepolicy).
 allow chuwi_schermo_scelta gpu_device:dir r_dir_perms;
 allow chuwi_schermo_scelta gpu_device:chr_file rw_file_perms;
+# Solo gli ioctl che schermo_scelta.c usa: DRM_IOCTL_MODE_GETRESOURCES (0x64a0), GETCONNECTOR (0x64a7), GETPROPERTY (0x64aa).
+allowxperm chuwi_schermo_scelta gpu_device:chr_file ioctl { 0x64a0 0x64a7 0x64aa };
 
 # androidboot.chuwi.rotazione dalla riga di comando del kernel (ro.boot.*)
 get_prop(chuwi_schermo_scelta, bootloader_prop)

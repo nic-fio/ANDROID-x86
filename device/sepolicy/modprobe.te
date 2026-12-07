@@ -1,0 +1,9 @@
+# Portachiavi di modprobe (dominio vendor_modprobe di AOSP, usato dai .rc dei componenti che caricano moduli:
+# chuwi-wifi.rc per cfg80211 e ccm, chuwi-bluetooth.rc per il modulo bluetooth).
+# modprobe tenta di scrivere sul proprio portachiavi del kernel (come fa init con init:key) e il kernel lo cerca
+# (kernel vendor_modprobe:key search); il modulo si carica comunque, ma senza queste regole i rifiuti restano nel
+# registro a ogni avvio. Permettono di usare un portachiavi che e' del processo stesso: nessun dato altrui.
+# Qui e non nei componenti, perche' un componente escluso (CHUWI_COMPONENTI_ESCLUSI) non deve far mancare la regola
+# all'altro. Difetto di AOSP da annotare in analisi/difetti-di-terzi.md.
+allow vendor_modprobe self:key write;
+allow kernel vendor_modprobe:key search;

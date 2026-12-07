@@ -7,6 +7,9 @@ init_daemon_domain(chuwi_audio_volumi)
 # /dev/snd/* ha l'etichetta audio_device (system/sepolicy): ioctl SNDRV_CTL_IOCTL_ELEM_* sul nodo di controllo
 allow chuwi_audio_volumi audio_device:dir { r_dir_perms watch };
 allow chuwi_audio_volumi audio_device:chr_file rw_file_perms;
+# Solo gli ioctl di audio_volumi.c: SNDRV_CTL_IOCTL_ELEM_LIST (0x5510), ELEM_INFO (0x5511), ELEM_READ (0x5512),
+# ELEM_WRITE (0x5513) (tipo 'U' = 0x55, numeri 0x10-0x13).
+allowxperm chuwi_audio_volumi audio_device:chr_file ioctl { 0x5510 0x5511 0x5512 0x5513 };
 
 # Se all'avvio /dev/snd non esiste ancora (nessuna scheda comparsa), il servizio aspetta la sua creazione
 # con un controllo inotify su /dev (solo creazione di nuove voci).

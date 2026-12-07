@@ -21,7 +21,7 @@ RenderEngine su `skiagl` -> minigbm (gralloc AIDL + mapper stable-c) -> drm_hwco
 | `sepolicy/` | regole SELinux del servizio, proprieta', etichette sysfs della grafica, gralloc e hwc (vedi sotto: enforcing) |
 | `frammento-prodotto.mk`, `frammento-board.mk` | pacchetti e proprieta' (PRODUCT_*), valore Soong di minigbm (board) |
 | (fuori da questa cartella: `patch-aosp/grafica/`, `patch-aosp/applica-patch.sh`) | quattro patch (tre a `external/minigbm`, una a `external/drm_hwcomposer`), idempotenti (`--stato`, `--verifica`, `--elenco`, `--togli`); la 0004 sceglie il nodo DRM di minigbm da `vendor.chuwi.gpu.card`, la 0002 comprende l'allocazione in memoria di sistema in cache dei buffer amdgpu letti dalla CPU |
-| `prove/prova-scelta.sh`, `prove/driver-finto.c` | prova del servizio con finte cartelle sysfs e con un driver Vulkan finto (54 casi, comprese le etichette sysfs e `senza_drm`) |
+| `prove/prova-scelta.sh`, `prove/driver-finto.c` | prova del servizio con finte cartelle sysfs e con un driver Vulkan finto (65 casi, comprese le espressioni delle etichette sysfs e `senza_drm`) |
 | `prove/prova-grafica-qemu.sh` | prova d'avvio in QEMU (casi virtio, std, forza, nessuna): driver scelto, launcher, stabilita', crash/ANR, schermata non nera, avc |
 
 ## Scelta della scheda (regola documentata)
@@ -150,12 +150,16 @@ modulo `vkms` in `/proc/modules`, `card0` in `/sys/class/drm`) e da NO se vkms n
 I domini grafici (app non isolate, SurfaceFlinger, bootanim, system_server, gralloc, composer)
 ricevono da AOSP, come gruppo `gpu_sphal_domain`, l'accesso ai nodi DRM (`gpu_device`) e agli
 attributi sysfs di tipo `sysfs_gpu`. Gli attributi veri della scheda (`uevent`, `vendor`, `device`,
-... del dispositivo PCI, che libdrm legge per ogni scheda) nel kernel sono `sysfs` generico, che le
-app non possono leggere (neverallow di AOSP): all'avvio `chuwi-gpu-scelta` li porta a `sysfs_gpu`
-(`lsetxattr`, capacita' FOWNER) e porta a `sysfs_backlight` i file della retroilluminazione che
-usa drm_hwcomposer. Non serve conoscere in anticipo il percorso PCI della scheda; `vendor.chuwi.gpu.etichette`
-dice "riusciti/trovati". Il servizio stesso, che legge sysfs prima di etichettarlo, e' l'unico con
-una regola larga su `sysfs` (sola lettura). `vendor.chuwi.gpu.*` e' `vendor_public_prop` (la shell di
+... del dispositivo PCI, che libdrm legge per ogni scheda) nel kernel nascono `sysfs` generico, che le
+app non possono leggere (neverallow di AOSP). Dalla 6.1 li etichetta ueventd (restorecon di `/sys` al coldboot e a ogni
+add/bind/change di dispositivo) con le espressioni di `sepolicy/file_contexts`, e `/sys/class/drm` e' `sysfs_gpu` da
+`sepolicy/genfs_contexts`; la retroilluminazione e' `sysfs_backlight`. Prima lo faceva il servizio con `lsetxattr`
+(relabelfrom su tutto sysfs, capacita' FOWNER, proprieta' `vendor.chuwi.gpu.etichette`): tolto. Conseguenza accettata
+dall'utente (2026-12-07): un'espressione regolare non distingue la scheda grafica dagli altri dispositivi PCI, quindi
+`uevent`, `vendor`, `device`, `class`, `boot_vga`, `subsystem_*` e `revision` di OGNI dispositivo PCI sono leggibili dai
+domini grafici (id di produttore e dispositivo, nessun dato dell'utente). Il servizio non ha piu' nessuna regola su `sysfs`
+generico: legge solo `sysfs_gpu`. `prove/prova-scelta.sh` controlla le espressioni con `prove/etichette-prova.py`.
+`vendor.chuwi.gpu.*` e' `vendor_public_prop` (la shell di
 adb la legge nelle build debuggable); le righe `denied ... vendor_default_prop` sono il mappaggio
 delle aree delle proprieta' fatto da ogni processo e non hanno proprieta' vere dietro: nessuna regola.
 
@@ -191,8 +195,8 @@ Dal 2026-11-29 `androidboot.selinux=enforcing` e' il predefinito (`device/cmdlin
 `scheda-vera-avvia.sh <BDF> --selinux permissive` (immagine UEFI di prova, scheda vera), oppure
 `QEMU_SELINUX=permissive prova-grafica-qemu.sh <caso>` / `avvio-qemu.sh` (avvio diretto).
 Android legge il primo `androidboot.selinux`: il banco sostituisce quello dei prodotti, non lo
-aggiunge. `prova-scheda-vera.sh` stampa la modalita' (`getenforce`), `vendor.chuwi.gpu.etichette`
-(attesa `N/N`) e le voci `BLOCCA` di `avc-dettaglio.txt` (rifiuti con `permissive=0`, da
+aggiunge. `prova-scheda-vera.sh` stampa la modalita' (`getenforce`)
+e le voci `BLOCCA` di `avc-dettaglio.txt` (rifiuti con `permissive=0`, da
 `prove/avc-unici.py`); un rifiuto "BLOCCA" su tipi della grafica e' un problema. Controllo diretto
 delle etichette: `ls -Z /sys/class/drm/card0/device/uevent` (deve essere `sysfs_gpu`).
 Regole del resto (non grafica) in `device/sepolicy/`.
