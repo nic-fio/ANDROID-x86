@@ -61,7 +61,7 @@ app Diagnostica (platform_app)                      init                      ra
 
 ## Contenuto del rapporto
 
-`RAPPORTO.txt` (in testa il riepilogo per componente: *funziona* / *driver con errori* / *nessun driver* / *non trovato*, con il motivo),
+`RAPPORTO.txt` (in testa il riepilogo per componente: *funziona* / *driver con errori* / *nessun driver* / *non trovato*, con il motivo; per Wi-Fi e Bluetooth un *funziona* con la radio spenta porta la nota "spento: accenderlo e rifare il rapporto per provarlo": il driver c'è, la radio non è stata provata),
 `riepilogo.txt` (la stessa tabella, `chiave|titolo|esito|motivo`) e `dati/`:
 sistema (versione dell'immagine, kernel, riga di comando, SELinux), DMI, processore e memoria, PCI, USB, ACPI, I2C/HID/SPI
 (con il driver agganciato o assente), moduli (caricati e disponibili per dispositivi senza driver), errori di firmware e di

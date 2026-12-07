@@ -395,12 +395,12 @@ DMI_DESC="$(leggi /sys/class/dmi/id/sys_vendor) $(leggi /sys/class/dmi/id/produc
     sez "firmware non caricati dal kernel"
     grep -iE 'Direct firmware load|firmware.*(failed|not found|missing)|Failed to (load|request) firmware|no suitable firmware' "$W/dmesg.txt" | head -n 80
     sez "errori e avvisi dei driver (kernel)"
-    grep -iE 'probe.*failed|failed to (probe|init|register|load|enable|get|request|create|start|read|write)|timed out|-ETIMEDOUT|-ENODEV|-ENOENT|-EIO|-ENOMEM|error -[0-9]+|\berror\b.*(fw|firmware|dma|irq|i2c|usb|pci)|unable to|cannot|WARNING:|BUG:|Oops|call trace' "$W/dmesg.txt" | grep -v 'regulatory.db' | head -n 250
+    grep -iE 'probe.*failed|failed to (probe|init|register|load|enable|get|request|create|start|read|write)|timed out|-ETIMEDOUT|-ENODEV|-ENOENT|-EIO|-ENOMEM|error -[0-9]+|(^|[^[:alnum:]_])error([^[:alnum:]_]).*(fw|firmware|dma|irq|i2c|usb|pci)|unable to|cannot|WARNING:|BUG:|Oops|call trace' "$W/dmesg.txt" | grep -v 'regulatory.db' | head -n 250
 } >"$D/kmsg-errori.txt" 2>&1
 
 # --- grafica, schermo, tocco --------------------------------------------------------------------------------------
 HAL_SENSORI=/vendor/bin/hw/android.hardware.sensors-service.chuwi
-[ -x "$HAL_SENSORI" ] && timeout 20 "$HAL_SENSORI" --diag 0 >"$W/sensori-diag.txt" 2>&1
+[ -x "$HAL_SENSORI" ] && timeout 20 "$HAL_SENSORI" --diag 3 >"$W/sensori-diag.txt" 2>&1
 {
     sez "schede e uscite DRM"
     for c in /sys/class/drm/card*; do
@@ -515,11 +515,12 @@ tocco_valuta
             sp=${sp%/*}
             sk=$((sk + 1))
         done
-        for mf in in_accel_mount_matrix in_anglvel_mount_matrix mount_matrix in_accel_scale in_accel_x_raw; do
-            [ -r "$s/$mf" ] && echo "    $mf: $(tr '\n' ' ' <$s/$mf)"
+        # tutti i file dell'accelerometro (raw x/y/z, scale, mount_matrix...): servono per capire il verso del montaggio
+        for mf in "$s"/in_accel_* "$s"/in_anglvel_mount_matrix "$s"/mount_matrix; do
+            [ -r "$mf" ] && echo "    ${mf##*/}: $(tr '\n' ' ' <"$mf" 2>/dev/null)"
         done
     done
-    sez "HAL sensori: voce hwdb scelta, rotazione del pannello e matrice finale (android.hardware.sensors-service.chuwi --diag 0)"
+    sez "HAL sensori: voce hwdb scelta, rotazione del pannello e matrice finale e valori grezzi / per Android (android.hardware.sensors-service.chuwi --diag 3)"
     cat "$W/sensori-diag.txt" 2>/dev/null || echo "(HAL sensori assente)"
     sez "sensori visti da Android (dumpsys sensorservice)"
     esegui dumpsys sensorservice | grep -E '^0x[0-9a-fA-F]+\)' | head -n 30
@@ -717,10 +718,12 @@ comp_wifi() {
         w_if="$w_if ${w_n##*/}($(nome_driver $w_n/device))"
     done
     w_st=$(esegui cmd wifi status | head -n 1 | cut -c1-60)
+    w_spento=
+    case "$w_st" in *[Dd]isabled*) w_spento="; Wi-Fi spento: accenderlo e rifare il rapporto per provarlo" ;; esac
     w_drl=$(echo $w_drv | tr ' ' '|')
     if [ -n "$w_if" ]; then
         w_fw=$(fw_mancanti "${w_drl:-iwlwifi}")
-        riga wifi Wi-Fi funziona "interfacce:$w_if${w_hw:+; scheda PCI$w_hw}; ${w_st:-stato non letto}${w_fw:+; firmware non trovati (provati altri): $w_fw}"
+        riga wifi Wi-Fi funziona "interfacce:$w_if${w_hw:+; scheda PCI$w_hw}; ${w_st:-stato non letto}${w_spento}${w_fw:+; firmware non trovati (provati altri): $w_fw}"
     elif [ -n "$w_senza" ]; then
         w_i=${w_senza# }
         w_i=${w_i%%\|*}
@@ -753,7 +756,7 @@ comp_bluetooth() {
     done <"$W/dev.lst"
     b_on=$(settings get global bluetooth_on 2>/dev/null)
     if [ -n "$b_hci" ]; then
-        riga bluetooth Bluetooth funziona "adattatori:$b_hci; impostazione di Android: $([ "$b_on" = 1 ] && echo attivo || echo spento)"
+        riga bluetooth Bluetooth funziona "adattatori:$b_hci; impostazione di Android: $([ "$b_on" = 1 ] && echo attivo || echo "spento; Bluetooth spento: accenderlo e rifare il rapporto per provarlo")"
     elif [ -n "$b_senza" ]; then
         riga bluetooth Bluetooth nessun-driver "controller USB $b_senza senza driver"
     elif [ -n "$b_usb" ]; then
