@@ -19,6 +19,7 @@ Scansione fatta il 2026-11-25 via SSH, in sola lettura.
 - **La radice del server è in RAM** (`rootfs` da 32 GB): ciò che si installa nel sistema si perde al riavvio. È un vantaggio: dopo ogni riavvio si lancia `sudo bash /media/CHUWI-ANDROID/dopo-riavvio.sh` e il server torna pronto e pulito in pochi minuti (rete a 10 Gbit). Niente contenitore.
 - **La swap** (`/media/swapfile`, 32 GB) non è in `/etc/fstab`, ma dopo il riavvio del 2026-11-25 sera risulta attiva.
 - **KVM**: l'utente `nicfio` non è nel gruppo `kvm` e, dopo il riavvio del 2026-11-25 sera, non ha accesso a `/dev/kvm` (verificato). Il permesso va ridato come amministratore dopo ogni riavvio.
+- **Permessi dei dispositivi**: `dopo-riavvio.sh` scrive `/etc/udev/rules.d/70-chuwi-proprietario.rules` (ricreata a ogni avvio, la radice è in RAM): a ogni (ri)creazione di `/dev/kvm`, `/dev/vhost-net` e dei nodi `/dev/snd/*` udev rimette l'ACL `rw` per `nicfio` (causa: `/dev/kvm` ricreato il 2026-12-07 alle 07:28 aveva perso l'ACL).
 - **`sudo` chiede la password dell'utente `nicfio`** (dal riavvio del 2026-11-27; prima era vuota). La password è stata comunicata dall'utente alla sessione di lavoro e non è scritta nei documenti; si passa da stdin: `echo <password> | sudo -S comando`. I comandi da amministratore li può lanciare la sessione di lavoro, compreso `dopo-riavvio.sh`.
 - I contenitori senza privilegi (user namespace) funzionano (verificato con `unshare`).
 
