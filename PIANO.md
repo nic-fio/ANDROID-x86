@@ -50,13 +50,11 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Icone (decisione dell'utente del 2026-11-27): set predefinito = tema Kora, quello di YASDE; dettagli in `FATTIBILITA.md`. Da inserire nel piano come fase del capitolo 4 (testo e gate da far approvare all'utente all'apertura del capitolo).
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 
-## Lavoro in corso: catalogo dei problemi (`PROBLEMI.md`) — approvato dall'utente il 2026-12-07
+## Catalogo dei problemi (`PROBLEMI.md`) — fatto il 2026-12-07
 
-- **Obiettivo**: un solo documento con TUTTI i problemi incontrati durante lo sviluppo e la soluzione adottata, per non avere informazioni sparse. Per l'utente è "un database di conoscenza di enorme valore": è la base del sistema che deve dare supporto quasi totale al maggior numero di dispositivi (riconoscimento hardware, `analisi/riconoscimento-hardware.md`).
-- **Forma**: `PROBLEMI.md` nella radice del progetto. Schede raggruppate per area (avvio, kernel e moduli, grafica, tocco e schermo, Wi-Fi e Bluetooth, audio, sensori, batteria e alimentazione, sospensione, fotocamere, browser e app, SELinux, immagine live e chiavetta, compilazione e server, strumenti e prove). Ogni scheda: sintomo, dove (dispositivo / QEMU / server), causa, soluzione, stato (risolto / aggirato / aperto / limite noto), regola generalizzabile ad altri dispositivi, riferimenti (commit, file, documenti). In fondo: le regole generali per l'hardware ricavate dai casi.
-- **Passi**: (1) sei agenti Sonnet in parallelo estraggono le schede, uno per fonte: `PIANO.md`; `analisi/storia-piano.md`; gli altri `analisi/*.md`; `ANALISI-TABLET.md`, `FATTIBILITA.md`, `RELAZIONE-2026-12-05.md`, `SERVER.md`; i 22 `LEGGIMI.md`; la storia git. Uscite in `lavoro/problemi/fonte-*.md`. (2) Un agente Sonnet unisce, toglie i doppioni e scrive `PROBLEMI.md`. (3) La sessione principale controlla a campione le schede sulle fonti. (4) Regola nuova in `CLAUDE.md` del progetto: ogni problema risolto aggiunge o aggiorna la sua scheda.
-- **Rischi**: cause o soluzioni inventate o confuse fra problemi simili → solo fatti scritti nelle fonti, con il riferimento; causa non trovata = "non trovata". Doppioni fra fonti → unione per sintomo e causa. Costo in token alto (circa 900 KB di fonti).
-- **Completamento**: `PROBLEMI.md` coerente con le fonti nel controllo a campione; regola in `CLAUDE.md`; OK dell'utente.
+- Richiesto dall'utente per non avere informazioni sparse: "un database di conoscenza di enorme valore" per il supporto al maggior numero di dispositivi. 389 problemi distinti (56 aperti) in 20 aree con codici stabili, e 183 regole generali per altri dispositivi.
+- Nato da 622 schede estratte in parallelo da sei fonti (piano, storia, analisi, documenti, `LEGGIMI.md`, git), unite per gruppi di aree, doppioni fusi; controllo a campione della sessione principale (hash dei commit tutti esistenti, quattro affermazioni verificate sulle fonti, una contraddizione risolta dalla cronologia dei commit). Lavori intermedi in `lavoro/problemi/`.
+- Regola in `CLAUDE.md`: ogni problema trovato o risolto aggiorna la sua scheda nello stesso commit.
 
 ## Stato di avanzamento
 

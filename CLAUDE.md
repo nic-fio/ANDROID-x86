@@ -9,6 +9,7 @@ Scopo: distribuzione Android ultraminimale per x86_64, costruita da AOSP puro, s
 - `versioni` — versioni e provenienza dei componenti esterni (fissati o che seguono un ramo)
 - `PIANO.md` — piano della fase in corso (quando c'è)
 - `analisi/storia-piano.md` — storia del piano (punti di ripresa e sessioni passate, spostati da `PIANO.md` il 2026-12-07; testo originale invariato)
+- `PROBLEMI.md` — catalogo di tutti i problemi incontrati con causa e soluzione (codici stabili `GRA-07`) e, in fondo, le regole generali per altri dispositivi: consultarlo prima di indagare un problema nuovo
 - `analisi/difetti-di-terzi.md` — difetti trovati in AOSP e in altri progetti, con le nostre correzioni (segnalazione da valutare)
 
 ## Convenzioni
@@ -22,6 +23,8 @@ Scopo: distribuzione Android ultraminimale per x86_64, costruita da AOSP puro, s
 - Sviluppo tutto delegato ad agenti Sonnet con impegno alto, anche il codice delicato; la sessione principale coordina, controlla e fa da revisore: nessun agente `revisore` separato (decisioni del 2026-11-27, prevalgono sulle regole generali). Metodo e stato di avanzamento in `PIANO.md`.
 
 - Metodo a capitoli, fasi e gate (`PIANO.md`): una fase è chiusa solo quando il suo gate è stato eseguito e superato, la casella *validato* è spuntata nel tabellone e la traccia è scritta nel registro dei gate. Nessuna fase si dà per fatta senza questo passaggio; a fine capitolo c'è il check finale in quattro parti.
+
+- Catalogo dei problemi (decisione dell'utente del 2026-12-07: niente informazioni sparse): ogni problema trovato o risolto aggiunge o aggiorna la sua scheda in `PROBLEMI.md` nello stesso commit della correzione; le schede nuove prendono il numero successivo dell'area, i codici non si rinumerano; una regola nuova per altri dispositivi va nella sezione finale.
 
 ## Comandi (tutti sul server, `ssh 192.168.0.2`, come utente `nicfio`)
 Gli script stanno in `script/` (copia sul server in `/media/CHUWI-ANDROID/script/`); partono in background, scrivono in `/media/CHUWI-ANDROID/log/` e hanno `--stato` e `--help`.
