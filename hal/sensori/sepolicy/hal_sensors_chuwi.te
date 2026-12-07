@@ -1,15 +1,25 @@
 # Regole in piu' per il nostro HAL sensori (dominio standard hal_sensors_default, vedi file_contexts).
 
-# Sensori IIO e tabella di sistema: solo lettura di sysfs (/sys/bus/iio/devices, i dispositivi e i loro
-# antenati per il modalias, /sys/class/dmi/id/modalias).
-allow hal_sensors_default sysfs:dir r_dir_perms;
-allow hal_sensors_default sysfs:file r_file_perms;
-allow hal_sensors_default sysfs:lnk_file r_file_perms;
+# Sensori IIO e tabella di sistema: solo lettura, solo dei tipi che l'HAL legge davvero (Sensori.cpp). Prima c'era la
+# lettura di tutto sysfs (6.1 passo 3: tolta). Le etichette sono in device/sepolicy (sysfs.te, file_contexts,
+# genfs_contexts): /sys/bus/iio/devices e i dispositivi iio:deviceN con quello che contengono, i file modalias (quello
+# dell'antenato usb|i2c|platform piu' vicino), /sys/class/dmi/id/modalias. Le cartelle intermedie (/sys/devices/...)
+# si attraversano con "domain sysfs:dir search" e i collegamenti (subsystem, iio:deviceN) con
+# "domain sysfs:lnk_file { getattr read }", entrambi gia' di AOSP.
+allow hal_sensors_default sysfs_chuwi_iio:dir r_dir_perms;
+allow hal_sensors_default sysfs_chuwi_iio:file r_file_perms;
+allow hal_sensors_default sysfs_chuwi_iio:lnk_file r_file_perms;
+allow hal_sensors_default sysfs_chuwi_modalias:file r_file_perms;
+allow hal_sensors_default sysfs_chuwi_dmi:dir r_dir_perms;
+allow hal_sensors_default sysfs_chuwi_dmi:file r_file_perms;
 
 # Orientamento del pannello: la proprieta' DRM "panel orientation" si legge con ioctl in sola lettura
 # (GETRESOURCES, GETCONNECTOR, GETPROPERTY) su /dev/dri/card*; come chuwi-schermo-scelta.
 allow hal_sensors_default gpu_device:dir r_dir_perms;
 allow hal_sensors_default gpu_device:chr_file rw_file_perms;
+# Solo gli ioctl di libdrm usati da DrmPannello.cpp: drmModeGetResources (0xA0), drmModeGetConnector (0xA7),
+# drmModeGetProperty (0xAA), drmModeObjectGetProperties (0xB9); numeri di DRM_IOCTL_MODE_* (DRM_IOCTL_BASE 'd' = 0x64).
+allowxperm hal_sensors_default gpu_device:chr_file ioctl { 0x64a0 0x64a7 0x64aa 0x64b9 };
 
 # Come SurfaceFlinger sceglie l'orientamento (ro.surface_flinger.primary_display_orientation e
 # debug.sf.ignore_hwc_physical_display_orientation), build debuggable (accelerometro simulato:

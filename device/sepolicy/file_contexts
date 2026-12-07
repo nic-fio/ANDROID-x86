@@ -26,3 +26,8 @@
 # dei file dei dischi, sysfs_devices_block, che storaged legge con la regola di sepolicy-system-ext/private/storaged.te
 # (storaged e' un tipo privato di AOSP: la regola non puo' stare nella policy del vendor).
 /sys/devices/.*/block/(mmcblk0|sda)/stat   u:object_r:sysfs_devices_block:s0
+# Sensori (hal/sensori): dispositivi IIO, con tutto quello che hanno sotto, e file modalias. ueventd applica restorecon a
+# /sys alla comparsa di ogni dispositivo (vedi hal/alimentazione/sepolicy/file_contexts). I percorsi cambiano da macchina
+# a macchina (platform, i2c dietro un controller PCI, USB, hub di sensori): niente percorso fisso.
+/sys/devices/.*/iio:device[0-9]+(/.*)?   u:object_r:sysfs_chuwi_iio:s0
+/sys/devices/.*/modalias   u:object_r:sysfs_chuwi_modalias:s0

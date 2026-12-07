@@ -8,6 +8,10 @@
 #
 CHUWI_DIAGNOSI_PATH := vendor/chuwiandroid/diagnosi
 
+# Solo nelle build di sviluppo (userdebug/eng): il servizio gira nel dominio "su", che in una build "user" non e' usabile,
+# e raccoglie kmsg e logcat per mandarli in rete: in "user" non deve esserci nemmeno lo script (come scatola nera e diagnostica).
+ifneq ($(TARGET_BUILD_VARIANT),user)
 PRODUCT_COPY_FILES += \
     $(CHUWI_DIAGNOSI_PATH)/chuwi-diagnosi.sh:$(TARGET_COPY_OUT_VENDOR)/bin/chuwi-diagnosi.sh \
     $(CHUWI_DIAGNOSI_PATH)/init.diagnosi.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.diagnosi.rc
+endif

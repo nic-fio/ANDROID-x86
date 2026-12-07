@@ -4,3 +4,11 @@
 # (statistiche delle sorgenti di risveglio, dumpsys suspend_control_internal). Tolto dal binario 3-F: ora quei
 # file hanno l'etichetta sysfs_wakeup (hal/sospensione/sepolicy/file_contexts) e system_suspend li legge
 # con le regole che AOSP gia' gli da (r_dir_file(system_suspend, sysfs_wakeup)). Niente piu' rifiuti da nascondere.
+
+# Statistiche delle sorgenti di risveglio delle batterie e degli alimentatori
+# (/sys/devices/.../power_supply/<nome>/wakeup/wakeupN/{name,active_count,last_change_ms,total_time_ms,max_time_ms...},
+# lette per dumpsys suspend_control_internal). Questi file hanno l'etichetta sysfs_batteryinfo da
+# hal/alimentazione/sepolicy/file_contexts (necessaria all'HAL di salute: "power_supply" sta dentro il
+# dispositivo, a percorsi diversi da macchina a macchina), non sysfs_wakeup, e AOSP non da' a
+# system_suspend nessuna regola per quel tipo: 162 rifiuti "read" nei registri di tablet-22..24. Sola lettura.
+r_dir_file(system_suspend, sysfs_batteryinfo)

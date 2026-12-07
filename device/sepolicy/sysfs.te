@@ -13,3 +13,20 @@ type sysfs_chuwi_serio_i8042, fs_type, sysfs_type;
 # un'etichetta per questo file. Solo lettura, solo per system_server.
 type sysfs_chuwi_hid_country, fs_type, sysfs_type;
 allow system_server sysfs_chuwi_hid_country:file r_file_perms;
+
+# --- Sensori (hal/sensori): quello che l'HAL legge davvero in sysfs, al posto della lettura di tutto sysfs ---------------
+# (Sensori.cpp: trovaSensori, modaliasAntenato). Sono qui, e non in hal/sensori/sepolicy, perche' le etichette si applicano
+# con file_contexts e genfs_contexts di questa cartella e un componente escluso non deve far mancare un tipo.
+
+# /sys/bus/iio/devices (elenco dei dispositivi IIO, collegamenti iio:deviceN; genfs_contexts) e i dispositivi stessi
+# /sys/devices/.../iio:deviceN e quello che contengono: name, label, in_accel_*_raw/_scale/_offset, in_anglvel_*,
+# in_illuminance_*, *mount_matrix (file_contexts, applicato da ueventd alla comparsa del dispositivo).
+type sysfs_chuwi_iio, fs_type, sysfs_type;
+
+# Tabella DMI (/sys/class/dmi/id -> /sys/devices/virtual/dmi/id; genfs_contexts): l'HAL legge modalias, che serve alla chiave
+# dell'hwdb dei sensori (sensor:...:modalias:<antenato>:<dmi>).
+type sysfs_chuwi_dmi, fs_type, sysfs_type;
+
+# File "modalias" dei dispositivi (/sys/devices/.../modalias; file_contexts): l'HAL legge quello dell'antenato usb|i2c|platform
+# piu' vicino al dispositivo IIO. Solo lettura, nessun dato riservato (nome del tipo di dispositivo).
+type sysfs_chuwi_modalias, fs_type, sysfs_type;

@@ -14,6 +14,9 @@ r_dir_file(chuwi_tastiera_scelta, sysfs)
 # (EVIOCGBIT, EVIOCGSW, read). La cartella si rilegge ogni secondo per i dispositivi che compaiono dopo.
 allow chuwi_tastiera_scelta input_device:dir r_dir_perms;
 allow chuwi_tastiera_scelta input_device:chr_file { r_file_perms ioctl };
+# Solo gli ioctl di tastiera_scelta.c (tipo 'E' = 0x45): EVIOCGKEYCODE_V2 e EVIOCSKEYCODE_V2 (stesso numero basso 0x4504:
+# il verso non entra nel confronto), EVIOCGSW (0x451b), EVIOCGBIT(0, ...) (0x4520) ed EVIOCGBIT(EV_SW, ...) (0x4525).
+allowxperm chuwi_tastiera_scelta input_device:chr_file ioctl { 0x4504 0x451b 0x4520 0x4525 };
 
 # Convertibili (modo tablet): porte serio della i8042 (/sys/devices/platform/i8042, etichetta da genfs_contexts):
 # lettura di description e scrittura di bind_mode e drvctl, solo li' (nessuna scrittura nel resto di sysfs)

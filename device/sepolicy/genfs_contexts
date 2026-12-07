@@ -1,0 +1,4 @@
+# Etichette di sysfs per prefisso di percorso (applicate dal kernel, senza restorecon). Tipi in sysfs.te.
+# Elenco dei dispositivi IIO (cartella e collegamenti iio:deviceN) e tabella DMI: letti dall'HAL dei sensori.
+genfscon sysfs /bus/iio/devices u:object_r:sysfs_chuwi_iio:s0
+genfscon sysfs /devices/virtual/dmi/id u:object_r:sysfs_chuwi_dmi:s0
