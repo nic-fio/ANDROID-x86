@@ -668,6 +668,15 @@ Quattro binari insieme.
 - **Gate**: il sistema dichiara la modalità bloccante; durante un giro completo di prove non compare nessun rifiuto nei registri; nessuna regola del tipo "permetti tutto" per un nostro componente (confermato dal revisore).
 - **Obiettivo del gate**: l'isolamento delle app è uno dei motivi per cui si è scelto Android. Lasciarlo spento, o accenderlo con regole di comodo, svuoterebbe quella scelta.
 
+#### 6-A Piano (2026-12-07) — in attesa dell'OK dell'utente
+
+- **Situazione**: l'immagine è già enforcing dall'inizio; la fase consiste nel dimostrare che è pulita e che le regole sono strette.
+- **Passi**: (1) `script/prove/rifiuti-selinux.sh`: raccoglie i rifiuti da QEMU, dal tablet via adb e dalla scatola nera, li raggruppa per dominio/tipo/permesso e separa i nostri da quelli di AOSP → `RIFIUTI SELINUX: N`; (2) controllo statico delle nostre ~40 `.te`: ogni regola larga (sysfs generico, `domain`, capability da amministratore, `dontaudit` che nasconde rifiuti veri: 6 regole e 10 file con `dontaudit` da guardare) si stringe etichettando il file preciso o si giustifica con un commento; nessun dominio permissive; il dominio della diagnosi solo nelle build debuggable; (3) correzioni, ripetendo la prova della periferica toccata dopo ognuna; (4) build integrata e gate.
+- **Fonti dei rifiuti sull'hardware vero**: la sessione `prove/sessione-collaudo-1.md` con `tablet-31`.
+- **Rischi**: una regola stretta può rompere una periferica senza errori visibili → prova della periferica dopo ogni modifica.
+- **Proposta da approvare**: i rifiuti di componenti AOSP puri si correggono solo se causati dal nostro hardware o dalla nostra configurazione; gli altri si annotano in `analisi/difetti-di-terzi.md`.
+- **Completamento**: gate della 6.1; resoconto del controllo in `analisi/selinux-6.1.md`.
+
 ### 6.2 Ricostruzione da zero
 
 - **Cosa si fa**: a server appena riavviato, seguendo solo i documenti, si ricostruisce l'intera immagine: allestimento, kernel, sistema, immagine live.
