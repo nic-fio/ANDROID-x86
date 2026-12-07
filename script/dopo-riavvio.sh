@@ -75,9 +75,12 @@ fi
 grep -q "Loopback" /proc/asound/cards 2>/dev/null || modprobe snd-aloop 2>/dev/null || echo "AVVISO: snd-aloop non caricato (servono le prove del microfono)" >&2
 # Regola udev: se i nodi vengono ricreati (evento udev) l'ACL si rimette da sola.
 # La radice è in RAM: la regola va riscritta a ogni avvio (idempotente: si sovrascrive).
+# Numero 99: deve girare DOPO 73-seat-late.rules, il cui "uaccess" riscrive le ACL e toglie quella
+# del proprietario (causa della perdita di accesso a /dev/kvm del 2026-12-07, 07:28; provato).
 setfacl_bin="$(command -v setfacl || true)"
 if [ -n "$setfacl_bin" ]; then
-    regola=/etc/udev/rules.d/70-chuwi-proprietario.rules
+    rm -f /etc/udev/rules.d/70-chuwi-proprietario.rules # nome vecchio, girava prima di uaccess
+    regola=/etc/udev/rules.d/99-chuwi-proprietario.rules
     cat > "$regola" <<EOF_REGOLA
 # Generato da dopo-riavvio.sh: accesso del proprietario a KVM, vhost-net e /dev/snd.
 KERNEL=="kvm", RUN+="$setfacl_bin -m u:$owner:rw \$devnode"
