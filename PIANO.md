@@ -6,6 +6,15 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 
 ## Punto di ripresa
 
+- **Dove siamo (2026-12-07, tarda mattinata)**
+  - **Sul server, in corso**: build di `amici-3` (ramo `integrazione-amici-3` = main + 4-G2; sincronizzato in `aosp`), poi ricompilata breve con `binario-amici3-diag` (già unito nel ramo: `debug.orientation.log`, Diagnostica con 20 s di pose, matrice da `androidboot.chuwi.sensori.matrice`) → `prepara-tablet.sh amici-3` con `CHUWI_IMMAGINE_AMICI=true`. Prove QEMU su `tablet-31` in sequenza (`scratchpad/sequenza-qemu.sh`): giro-app fatto (0 problemi), poi microfono-voce, pagina-microfono, orologio-uscita.
+  - **Dopo**: build `tablet-32` = main + `binario-6-A` (SELinux: regole strette, `chuwi_gpu_scelta` senza relabelfrom; `prova-scelta` 65/65; policy compilata) → prove grafica, sensori, audio, scelta tastiera, sospensione, `rifiuti-selinux.sh`; poi passo fotocamere della 6.1 (giro in permissive). Prova in QEMU di `init_dev_config` (revisione di Fable) prima delle decisioni D1-D7.
+  - **Attenzione**: i sorgenti in `aosp/vendor/chuwiandroid` sono sincronizzati dal ramo in build (oggi `amici-3`), non da main: risincronizzare dal ramo giusto prima di ogni build.
+  - **Hi10 Max dell'amico**: tutto funziona salvo la rotazione (con `amici-1` ruotava al contrario, con `amici-2` non segue il tablet). L'amico usa la chiavetta in mattinata; poi manda `rotazione-amici2.txt` (comando zgrep sulla `chuwi-log`, vedi conversazione). Diagnosi di Fable: voce hwdb nostra probabilmente sbagliata di 90° (~80%), più segno di z invertito (~40%) che fa scartare tutte le letture; `config_allowAllRotations` è true sui tablet.
+  - **Architettura del riconoscimento hardware**: bozza `analisi/riconoscimento-hardware.md` e revisione `analisi/riconoscimento-hardware-revisione-fable.md` sul ramo `binario-arch-hw` (non unito): `init_dev_config` di AOSP 17 come punto unico precoce, audio risolto dentro l'HAL invece che con XML generati, APEX per le funzioni per modello. Decisioni D1-D7 dopo la prova in QEMU.
+  - **In attesa dell'utente**: cuffie Bluetooth (fra qualche giorno); risposta "prove non fatte alla consegna: limiti noti o bloccanti"; 20 cicli di sospensione quando il tablet resta su Android ~40 min.
+  - **Rami aperti**: `binario-6-A`, `binario-4-G2` (in `integrazione-amici-3`), `binario-amici3-diag`, `binario-arch-hw`, `integrazione-amici-3`.
+
 - **Decisioni dell'utente (2026-12-07)**: niente persistenza sulla chiavetta ("teniamo le cose semplici"); rotazione automatica accesa di serie (overlay di `def_accelerometer_rotation`, binario `rotazione-default`); cuffie Bluetooth in arrivo fra qualche giorno (binario H e gate 3.2 restano in attesa).
 
 - **Decisioni dell'utente (2026-12-07)**: nella versione definitiva della live adb resta chiuso (come la variante amici); per la versione 1 si consegna quindi un'immagine di sviluppo con adb chiuso, con scatola nera e Diagnostica; la versione installabile va in coda a tutto: prima la live deve funzionare bene e senza difetti. Installazione di APK: già presente (PackageInstaller + DocumentsUI); limite: nella live i dati stanno in RAM e le app spariscono allo spegnimento (persistenza sulla chiavetta proposta, in attesa di risposta).
@@ -83,7 +92,7 @@ Check finale: ☑ completezza · ☑ ripetizione (con una riserva, vedi registro
 
 Check finale: ☑ completezza · ☑ ripetizione (con riserve, vedi registro) · ☑ regressione · ☑ chiusura — **capitolo chiuso il 2026-11-29**
 
-**Capitolo 2 — Live su chiavetta, primo avvio sul Chuwi** — validate 4 su 6
+**Capitolo 2 — Live su chiavetta, primo avvio sul Chuwi** — validate 5 su 6
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
@@ -91,8 +100,8 @@ Check finale: ☑ completezza · ☑ ripetizione (con riserve, vedi registro) ·
 | 2.2 Canale di diagnosi | 2-C | ☑ | ☑ | ☑ |
 | 2.3 Primo avvio sul Chuwi | 2-D | ☑ | ☑ | ☑ |
 | 2.4 Grafica sul Chuwi | 2-G, 2-H | ☑ | ☑ | ☑ |
-| 2.5 Tocco e schermo | 2-E, 2-J | ☑ | ☑ | ☐ (manca la prova formale: quattro angoli, più dita) |
-| 2.6 Disco intatto sul tablet | 2-F | — | — | ☐ (manca il controllo formale da Debian) |
+| 2.5 Tocco e schermo | 2-E, 2-J | ☑ | ☑ | ☑ (2026-12-07: esito riferito dall'utente su `tablet-31`, "funziona tutto"; l'utente ha giudicato superflua la prova formale sul tablet di sviluppo) |
+| 2.6 Disco intatto sul tablet | 2-F | — | — | ☐ (parte Android fatta il 2026-12-07: `disco-intatto.sh --tablet` → `CONTROLLO TABLET: SI` su `tablet-31`; manca la conferma da Debian dopo lo spegnimento) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
@@ -100,10 +109,10 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
-| 3.1 Wi-Fi | 3-A | ☑ | ☑ | ☐ (stabilità in corso: tablet-11) |
+| 3.1 Wi-Fi | 3-A | ☑ | ☑ | ☐ (stabilità a posto sul Chuwi dal 2026-12-05; W2 confermata sull'Hi10 Max dell'amico il 2026-12-07 con `amici-2`; per il gate manca la misura formale di stabilità) |
 | 3.2 Bluetooth | 3-B | ☑ | ☑ | ☐ (mancano le cuffie Bluetooth) |
 | 3.3 Audio | 3-C | ☐ (3.3-a altoparlanti ☑; microfono: binari M-M10 fatti, confermato dall'utente su `tablet-22` il 2026-12-06; resto della 3.3 da fare) | ☐ (3.3-a ☑) | ☐ (per il gate mancano cuffie con filo e la prova in QEMU con una scheda diversa) |
-| 3.4 Sensori e rotazione | 3-D | ☑ | ☑ | ☐ (rotazione a posto; manca il confronto dell'elenco dei sensori) |
+| 3.4 Sensori e rotazione | 3-D | ☑ | ☑ | ☐ (2026-12-07: rotazione giusta nelle quattro posizioni su `tablet-31`, riferita dall'utente; Android elenca il solo accelerometro da217 con eventi regolari; manca il confronto con `/sys/bus/iio` da Debian. Su Hi10 Max la rotazione non segue il tablet: indagine in corso con `amici-3`) |
 | 3.5 Batteria, luminosità, tasti | 3-E | ☑ | ☑ | ☐ (alimentatore a posto su `tablet-24` il 2026-12-06: AC powered, ADP1 Mains online, BAT0 Charging; manca il tasto di accensione) |
 | 3.6 Sospensione e spegnimento | 3-F | ☑ | ☑ | ☐ (in QEMU 20/20; sul tablet 2026-12-06: 6 cicli S3 forzati con risveglio RTC, tutti OK (`prova-fotocamere-sospensione.sh`); mancano 20 cicli, consumo di una notte, spegnimento e riavvio dal menu) |
 | 3.7 Collegamenti esterni | 3-G | ☑ | ☑ | ☐ (manca la chiavetta USB sul tablet) |
@@ -116,10 +125,10 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 |---|---|:-:|:-:|:-:|
 | 4.1 Chromium | 4-A (anticipato) | ☑ | ☑ | ☐ (tastiera a schermo a posto dal 2026-12-05; manca la procedura di aggiornamento) |
 | 4.2 WebView di sistema | 4-B (anticipato) | ☑ | ☑ | ☐ |
-| 4.3 App di base | 4-C | ☑ | ☐ (decisioni prese il 2026-12-06: terminale = adb, Termux facoltativo; patch che toglie "System updates" unita (R2); giro-app da rifare su un'immagine nuova) | ☐ |
+| 4.3 App di base | 4-C | ☑ | ☑ (2026-12-07: `giro-app.sh` su `tablet-31`, 184 voci delle Impostazioni, 0 problemi, `log/giro-app-2026-12-07-075340/`) | ☐ (manca il controllo pacchetti con `--pacchetti` e l'installazione di un APK di prova) |
 | 4.4 Maschera di primo avvio | 4-D (anticipato) | ☑ | ☑ | ☐ (spenta nella live) |
 | 4.5 Finestre automatiche | 4-E | ☑ | ☑ | ☐ (5 scelte confermate dall'utente il 2026-12-06, fedeltà ad AOSP sul tasto indietro; manca la prova dell'utente sul Chuwi con tastiera e mouse Bluetooth) |
-| 4.6 Altre app ad hoc | 4-F (anticipabili), 4-G | ☐ | ☐ | ☐ (riaperta il 2026-12-06 sera: app "Diagnostica" 4-G, decisione dell'utente) |
+| 4.6 Altre app ad hoc | 4-F (anticipabili), 4-G, 4-G2, 4-G3 | ☑ (4-G Diagnostica unita il 2026-12-06; correzioni 4-G2 sul ramo, da compilare; 4-G3 approfondita approvata per le prossime release) | ☑ (4-G: `PROVA DIAGNOSTICA: SI`; primo rapporto vero dall'Hi10 Max il 2026-12-07) | ☐ (gate dopo 4-G2 in un'immagine) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
@@ -139,10 +148,10 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
-| 6.1 SELinux bloccante | 6-A | ☐ | ☐ | ☐ |
+| 6.1 SELinux bloccante | 6-A | ☐ (ramo `binario-6-A`: `rifiuti-selinux.sh`, controllo statico in `analisi/selinux-6.1.md`, regole strette per sensori, grafica, batteria, ioctl; policy compilata; da provare in `tablet-32`; resta il passo fotocamere) | ☐ | ☐ |
 | 6.2 Ricostruzione da zero | 6-B | ☑ | ☑ | ☐ (R1: `ricostruisci.sh` da 11 a 1 passo a memoria, sorgenti del kernel scaricati da kernel.org; R3: `compila-mesa.sh --da-zero` RICOSTRUISCI A SECCO: SI; passo libcamera in `ricostruisci.sh` unito (R4, 2026-12-06: `--da-zero` dà un prebuilt identico a quello in uso; caddy tolto su richiesta dell'utente, controllo dei pacchetti corretto per ignorare quelli rimossi: `RICOSTRUISCI A SECCO: SI`, `log/ricostruisci-a-secco-2026-12-06-2200.log`); la ricostruzione vera è la "mega-ricompilata" finale) |
 | 6.3 Prova su AMD | — | — | — | ☐ |
-| 6.4 Prova di genericità | — | — | — | ☐ (prima prova 2026-12-06 su Chuwi Hi10 Max, Core Ultra 5 125U, con `amici-1`: avvio, tocco, Bluetooth, luminosità a posto; rotazione invertita; Wi-Fi non si attiva; diagnosi a distanza con 4-G) |
+| 6.4 Prova di genericità | — | — | — | ☐ (Hi10 Max dell'amico: con `amici-2` il 2026-12-07 funzionano home, grafica Intel MTL, tocco e penna, Wi-Fi rtw89 (dopo W2), Bluetooth, audio, fotocamere USB, batteria, sospensione; manca la rotazione, causa da trovare con `amici-3` prima di scrivere il limite noto) |
 | 6.5 Collaudo generale | 6-C | ☑ (unito il 2026-12-07: 44 prove, 31 gate coperti, `--copertura` SI) | ☑ (catalogo finto: `PROVA COLLAUDO FINTO: SI`; prove vere mai lanciate in tornata, tempi massimi stimati) | ☐ |
 | 6.6 Consegna | 6-D | ☐ (`USO.md` in bozza unito, 14 punti dubbi da rivedere con l'utente; variante "immagine per amici" con adb chiuso, `CHUWI_IMMAGINE_AMICI=true`, 2026-12-06) | ☐ | ☐ |
 | 6.7 Procedura di aggiornamento | 6-E | ☑ (`script/aggiorna.sh`, unito il 2026-12-07) | ☑ (a secco 2026-12-07: kernel v7.3 → v7.3.8, Chromium .33 → .58; versioni finte fermate a metà: si ferma con il motivo. Da riguardare a mano al primo aggiornamento del kernel: `KERNEL_RILASCIO` e `check-capitolo-1.sh` fermi a 7.3.0) | ☐ |
@@ -820,6 +829,11 @@ Aggiunta il 2026-12-06 su proposta dell'utente ("una procedura da lanciare a man
 | Prove sul tablet di `tablet-30` | 2026-12-06 | SI | main ac93c78 (crash del provider corretti, libcamera 0010-0011). Sospensione 1 ciclo: SI. Chromium (webcamtests.com): frontale e posteriore OK, foto scattate ("Take Photo"), confermato dall utente; provider sempre lo stesso processo, 0 tombstone, nessun crash. Agente (tablet-29 + HAL di prova): JPEG fino a 3272x2448, 20 aperture alternate senza crash |
 | Gate 5.1 Driver nel kernel | 2026-12-06 | SI | Sensori gc5035 (frontale, LNK1), gc8034 (posteriore, LNK0) e VCM dw9714 agganciati, catena IPU6 ISYS completa (`cam --list` le vede entrambe); prove QEMU 1.2/1.3 dentro `prepara-tablet` SI su tutte le immagini fino a `tablet-30` |
 | Gate 5.2 Acquisizione con libcamera | 2026-12-06 | SI | `cam` da terminale: fotogrammi da entrambe le fotocamere, dritti (la scritta "capovolta" era la scatola), esposizione e colori plausibili dopo helper/proprietà dei sensori (patch libcamera 0005-0006) e QoS 100 µs (kernel 0009); pagina "Fotocamere Chuwi, prima e dopo" vista dall'utente; frontale anche a 2600x1964 10/10 |
+| 2.5 Tocco e schermo | 2026-12-07 | superato | esito riferito dall'utente su `tablet-31` ("funziona tutto"); prova formale ritenuta superflua dall'utente sul tablet di sviluppo; densità in QEMU già provata (capitolo 2) |
+| 2.6 Disco intatto (parte Android) | 2026-12-07 | parziale | `script/prove/disco-intatto.sh --tablet 192.168.0.22:5555` → `CONTROLLO TABLET: SI`, nessun montaggio del disco interno; manca la parte da Debian |
+| 4.3 App di base (giro app) | 2026-12-07 | testato | `giro-app.sh` su `tablet-31/live.img`: 0 problemi; `GIRO APP: NO` solo per il controllo pacchetti non eseguibile su un'immagine disco |
+| 6.4 Genericità (Hi10 Max, `amici-2`) | 2026-12-07 | in corso | rapporto Diagnostica `lavoro/rapporti-amici/hi10max-20261207-0759/` e riferimento dell'utente: tutto funziona salvo la rotazione automatica |
+| 6.5 Collaudo e 6.7 Aggiornamento | 2026-12-07 | testati | `PROVA COLLAUDO FINTO: SI`, `COPERTURA: SI` (31 gate, 44 prove); `aggiorna.sh --a-secco`: 2 aggiornamenti (kernel 7.3.8, Chromium .58) |
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-29 — apertura del capitolo 2, fasi e gate riletti e confermati dall'utente senza ritocchi; precisata la 2.2: canale di diagnosi = tethering USB del telefono, più registri sulla chiavetta.
