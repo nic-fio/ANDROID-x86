@@ -1,0 +1,3 @@
+# Servizio health nostro (hal/alimentazione/servizio): gira nel dominio di AOSP hal_health_default (vedi
+# file_contexts). Scrive vendor.chuwi.health.alimentatore.
+set_prop(hal_health_default, vendor_chuwi_health_prop)

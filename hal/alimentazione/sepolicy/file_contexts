@@ -15,3 +15,7 @@
 # (file_contexts sceglie, a parita' di prefisso "/sys/devices/", la voce con la stringa piu' lunga; a parita' l'ultima);
 # qui e' ripetuta in forma esplicita e piu' lunga di quella di sopra, cosi' la precedenza non dipende dal componente sospensione.
 /sys/devices/.*/power_supply/[^/]+/wakeup[0-9]+(/.*)?    u:object_r:sysfs_wakeup:s0
+
+# Il nostro servizio health (hal/alimentazione/servizio): stesso dominio dell'esempio di AOSP
+# (android.hardware.health-service.example), compresa la transizione verso charger_vendor con --charger.
+/(vendor|system/vendor)/bin/hw/android\.hardware\.health-service\.chuwi   u:object_r:hal_health_default_exec:s0
