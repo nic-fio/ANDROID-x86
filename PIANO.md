@@ -92,7 +92,7 @@ Check finale: ☑ completezza · ☑ ripetizione (con una riserva, vedi registro
 
 Check finale: ☑ completezza · ☑ ripetizione (con riserve, vedi registro) · ☑ regressione · ☑ chiusura — **capitolo chiuso il 2026-11-29**
 
-**Capitolo 2 — Live su chiavetta, primo avvio sul Chuwi** — validate 5 su 6
+**Capitolo 2 — Live su chiavetta, primo avvio sul Chuwi** — validate 6 su 6
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
@@ -101,7 +101,7 @@ Check finale: ☑ completezza · ☑ ripetizione (con riserve, vedi registro) ·
 | 2.3 Primo avvio sul Chuwi | 2-D | ☑ | ☑ | ☑ |
 | 2.4 Grafica sul Chuwi | 2-G, 2-H | ☑ | ☑ | ☑ |
 | 2.5 Tocco e schermo | 2-E, 2-J | ☑ | ☑ | ☑ (2026-12-07: esito riferito dall'utente su `tablet-31`, "funziona tutto"; l'utente ha giudicato superflua la prova formale sul tablet di sviluppo) |
-| 2.6 Disco intatto sul tablet | 2-F | — | — | ☐ (parte Android fatta il 2026-12-07: `disco-intatto.sh --tablet` → `CONTROLLO TABLET: SI` su `tablet-31`; manca la conferma da Debian dopo lo spegnimento) |
+| 2.6 Disco intatto sul tablet | 2-F | — | — | ☑ (2026-12-07: parte Android `CONTROLLO TABLET: SI` su `tablet-31`; Debian ripartito senza problemi, riferito dall'utente) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
@@ -830,7 +830,7 @@ Aggiunta il 2026-12-06 su proposta dell'utente ("una procedura da lanciare a man
 | Gate 5.1 Driver nel kernel | 2026-12-06 | SI | Sensori gc5035 (frontale, LNK1), gc8034 (posteriore, LNK0) e VCM dw9714 agganciati, catena IPU6 ISYS completa (`cam --list` le vede entrambe); prove QEMU 1.2/1.3 dentro `prepara-tablet` SI su tutte le immagini fino a `tablet-30` |
 | Gate 5.2 Acquisizione con libcamera | 2026-12-06 | SI | `cam` da terminale: fotogrammi da entrambe le fotocamere, dritti (la scritta "capovolta" era la scatola), esposizione e colori plausibili dopo helper/proprietà dei sensori (patch libcamera 0005-0006) e QoS 100 µs (kernel 0009); pagina "Fotocamere Chuwi, prima e dopo" vista dall'utente; frontale anche a 2600x1964 10/10 |
 | 2.5 Tocco e schermo | 2026-12-07 | superato | esito riferito dall'utente su `tablet-31` ("funziona tutto"); prova formale ritenuta superflua dall'utente sul tablet di sviluppo; densità in QEMU già provata (capitolo 2) |
-| 2.6 Disco intatto (parte Android) | 2026-12-07 | parziale | `script/prove/disco-intatto.sh --tablet 192.168.0.22:5555` → `CONTROLLO TABLET: SI`, nessun montaggio del disco interno; manca la parte da Debian |
+| 2.6 Disco intatto sul tablet | 2026-12-07 | superato | `script/prove/disco-intatto.sh --tablet 192.168.0.22:5555` → `CONTROLLO TABLET: SI` (nessun montaggio del disco interno durante la live); dopo lo spegnimento Debian si è avviato senza problemi (riferito dall'utente) |
 | 4.3 App di base (giro app) | 2026-12-07 | testato | `giro-app.sh` su `tablet-31/live.img`: 0 problemi; `GIRO APP: NO` solo per il controllo pacchetti non eseguibile su un'immagine disco |
 | 6.4 Genericità (Hi10 Max, `amici-2`) | 2026-12-07 | in corso | rapporto Diagnostica `lavoro/rapporti-amici/hi10max-20261207-0759/` e riferimento dell'utente: tutto funziona salvo la rotazione automatica |
 | 6.5 Collaudo e 6.7 Aggiornamento | 2026-12-07 | testati | `PROVA COLLAUDO FINTO: SI`, `COPERTURA: SI` (31 gate, 44 prove); `aggiorna.sh --a-secco`: 2 aggiornamenti (kernel 7.3.8, Chromium .58) |
