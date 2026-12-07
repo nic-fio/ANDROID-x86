@@ -6,6 +6,8 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 
 ## Punto di ripresa
 
+- **Decisioni dell'utente (2026-12-07)**: niente persistenza sulla chiavetta ("teniamo le cose semplici"); rotazione automatica accesa di serie (overlay di `def_accelerometer_rotation`, binario `rotazione-default`); cuffie Bluetooth in arrivo fra qualche giorno (binario H e gate 3.2 restano in attesa).
+
 - **Decisioni dell'utente (2026-12-07)**: nella versione definitiva della live adb resta chiuso (come la variante amici); per la versione 1 si consegna quindi un'immagine di sviluppo con adb chiuso, con scatola nera e Diagnostica; la versione installabile va in coda a tutto: prima la live deve funzionare bene e senza difetti. Installazione di APK: già presente (PackageInstaller + DocumentsUI); limite: nella live i dati stanno in RAM e le app spariscono allo spegnimento (persistenza sulla chiavetta proposta, in attesa di risposta).
 
 - **Decisioni dell'utente (2026-12-07, domande su `USO.md`)**: schermata di primo avvio spenta finché il progetto non è definitivo; nome dell'immagine `chuwiandroid-1.0-live.img` va bene per ora; Windows fuori tema (nessuna prova di scrittura da Windows). Pulizia del server approvata e fatta: tolti `tablet-1`…`tablet-28` e le cartelle di lavoro dei rami uniti (circa 260 GB; restano `tablet-29..31`, `amici-1..3`).
