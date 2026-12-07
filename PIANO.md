@@ -572,7 +572,7 @@ Richiesta dell'utente dopo la prima prova sul tablet di un amico (Chuwi Hi10 Max
 - **Rischi**: scrivere su una partizione della chiavetta di avvio mentre Android gira (si monta solo per il tempo della scrittura, `sync` e smontaggio subito; mai la ESP né le partizioni di Android); 64 MB tolti allo spazio della chiavetta (trascurabile); l'esito "funziona/non funziona" automatico può sbagliare: i dati grezzi restano sempre nel rapporto e la diagnosi vera la facciamo noi.
 - **Gate**: in QEMU, rapporto completo con i dispositivi virtuali giusti, un dispositivo senza driver segnalato come tale, file leggibile dal server come FAT; sul tuo Chuwi, rapporto coerente con `ANALISI-TABLET.md` (Wi-Fi Intel CNVi, accelerometro NSA2513 con la sua voce hwdb, IPU6 e due sensori, ALC269); l'amico riesce a mandare il file senza aiuto.
 
-#### 4-G3 Diagnostica approfondita (2026-12-07, richiesta dell'utente) — in attesa dell'OK
+#### 4-G3 Diagnostica approfondita (2026-12-07) — approvata dall'utente per le prossime release ("sarà di grande aiuto"); strumento per i collaboratori che provano modelli nuovi, si coordina con `analisi/riconoscimento-hardware.md`
 
 - **Obiettivo**: dal rapporto di un amico a distanza capire la causa di un guasto senza dover tornare a chiedere. Oggi il rapporto dice solo se un driver è caricato; con l'Hi10 Max non è bastato per la rotazione.
 - **Due modi**: *Rapido* (com'è oggi, 30 s, nessuna domanda) e *Completo guidato* (5-10 minuti: l'app mostra un passo alla volta, l'utente esegue e preme Avanti o "Non funziona"; ogni passo registra dati prima, durante e dopo).
