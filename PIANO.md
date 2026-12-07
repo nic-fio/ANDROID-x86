@@ -9,14 +9,14 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - **Dove siamo (2026-12-07, sera)**
   - **`amici-4` funziona sui due tablet** (Hi10 X1 dell'utente e Hi10 Max dell'amico; per l'utente "quasi equivalenti"); immagine `lavoro/amici-4/live.img`, sha256 `109c19e0…cfa41b77`, ramo `integrazione-33`. Le prove QEMU di `prepara-tablet` danno NO solo per adb chiuso (console: `sys.boot_completed=1` a 12,6 s), come per `amici-2`.
   - **Confermati sull'hardware vero**: rotazione dell'Hi10 Max (S3, voce hwdb CW132M V2 = identità) e fulmine di ricarica (3-E2, alimentatore dedotto dallo stato della batteria).
-  - **Portati in main** (decisione dell'utente: "se funziona su HW reale QEMU non serve"): S3 (`af057b4` + commento `bfa59f0`), 6-A SELinux (`4f4b9f8`), 3-E2 (`a6958a3`, conflitto in `file_contexts` risolto come in `integrazione-33`); revisore APPROVATO; `LOGICA SENSORI: SI`. Main = `integrazione-33` salvo gli strumenti esclusi: `binario-4-G2` (correzioni della Diagnostica) e `binario-amici3-diag` (diagnosi della rotazione). 4-G2 è nell'immagine provata: da proporre all'utente per main.
+  - **Portati in main** (decisione dell'utente: "se funziona su HW reale QEMU non serve"): S3 (`af057b4` + commento `bfa59f0`), 6-A SELinux (`4f4b9f8`), 3-E2 (`a6958a3`, conflitto in `file_contexts` risolto come in `integrazione-33`); revisore APPROVATO; `LOGICA SENSORI: SI`. Poi anche 4-G2, correzioni della Diagnostica (`1ef18ce`, revisore APPROVATO). Main = `integrazione-33` salvo `binario-amici3-diag` (strumenti di diagnosi della rotazione, esclusi di proposito).
   - **Aperto sull'Hi10 Max**: l'icona della batteria "sembra indicare sempre il massimo". Il servizio 3-E2 non tocca il livello; con `amici-2` healthd leggeva livelli veri (23%, 96→100). Chiesto all'amico: mezz'ora staccato dalla corrente, percentuale in Impostazioni → Batteria, scatola nera.
   - **Proposta a systemd** della voce hwdb dell'Hi10 Max V2: in attesa dell'OK dell'utente (pubblica, con il suo account GitHub). Prova utile: rotazione su Zorin con lo stesso tablet.
   - **Server**: spento per errore la sera del 2026-12-07 e riacceso alle 21:06; nessun lavoro interrotto (l'ultimo, `prepara-tablet amici-4`, era finito alle 19:18). La chiave ssh del tablet va reinstallata.
   - **Attenzione**: i sorgenti in `aosp/vendor/chuwiandroid` sono sincronizzati dal ramo dell'ultima build (`integrazione-33`), non da main: risincronizzare dal ramo giusto prima di ogni build.
   - **Prossimi passi**: causa dell'icona batteria sul Max; passo fotocamere della 6.1; prova in QEMU di `init_dev_config` (revisione di Fable) e poi decisioni D1-D7 sull'architettura del riconoscimento hardware (ramo `binario-arch-hw`); correzione della potatura della scatola nera (righe ripetute, es. ashmem di Opera).
   - **In attesa dell'utente**: cuffie Bluetooth (fra qualche giorno); risposta "prove non fatte alla consegna: limiti noti o bloccanti"; 20 cicli di sospensione quando il tablet resta su Android ~40 min.
-  - **Rami aperti**: `binario-4-G2`, `binario-amici3-diag`, `binario-arch-hw`, `integrazione-amici-3`, `integrazione-32`, `integrazione-33` (6-A, 3-E2, S3 già in main).
+  - **Rami aperti**: `binario-amici3-diag` (escluso da main), `binario-arch-hw`, `integrazione-amici-3`, `integrazione-32`, `integrazione-33` (6-A, 3-E2, S3, 4-G2 già in main).
 
 - **Decisioni dell'utente (2026-12-07)**: niente persistenza sulla chiavetta ("teniamo le cose semplici"); rotazione automatica accesa di serie (overlay di `def_accelerometer_rotation`, binario `rotazione-default`); cuffie Bluetooth in arrivo fra qualche giorno (binario H e gate 3.2 restano in attesa).
 
@@ -133,7 +133,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 4.3 App di base | 4-C | ☑ | ☑ (2026-12-07: `giro-app.sh` su `tablet-31`, 184 voci delle Impostazioni, 0 problemi, `log/giro-app-2026-12-07-075340/`) | ☐ (manca il controllo pacchetti con `--pacchetti` e l'installazione di un APK di prova) |
 | 4.4 Maschera di primo avvio | 4-D (anticipato) | ☑ | ☑ | ☐ (spenta nella live) |
 | 4.5 Finestre automatiche | 4-E | ☑ | ☑ | ☐ (5 scelte confermate dall'utente il 2026-12-06, fedeltà ad AOSP sul tasto indietro; manca la prova dell'utente sul Chuwi con tastiera e mouse Bluetooth) |
-| 4.6 Altre app ad hoc | 4-F (anticipabili), 4-G, 4-G2, 4-G3 | ☑ (4-G Diagnostica unita il 2026-12-06; correzioni 4-G2 compilate in `amici-3`/`amici-4`, non ancora in main; 4-G3 approfondita approvata per le prossime release) | ☑ (4-G: `PROVA DIAGNOSTICA: SI`; primo rapporto vero dall'Hi10 Max il 2026-12-07) | ☐ (gate dopo 4-G2 in main e un rapporto della Diagnostica nuova dal tablet) |
+| 4.6 Altre app ad hoc | 4-F (anticipabili), 4-G, 4-G2, 4-G3 | ☑ (4-G Diagnostica unita il 2026-12-06; correzioni 4-G2 compilate in `amici-3`/`amici-4` e unite in main il 2026-12-07 (`1ef18ce`, revisore APPROVATO); 4-G3 approfondita approvata per le prossime release) | ☑ (4-G: `PROVA DIAGNOSTICA: SI`; primo rapporto vero dall'Hi10 Max il 2026-12-07) | ☐ (manca un rapporto della Diagnostica nuova dal tablet) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
