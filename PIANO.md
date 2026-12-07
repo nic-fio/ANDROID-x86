@@ -123,7 +123,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 5.2 Acquisizione con libcamera | 5-B | ☑ | ☑ (QEMU: LIBCAMERA SI) | ☑ (2026-12-06: `cam` salva fotogrammi dalle due fotocamere, dritti e ben esposti con helper e proprietà dei sensori; frontale anche a 2600x1964; visti dall'utente nella pagina "prima e dopo") |
 | 5.3 HAL fotocamera | 5-C | ☑ | ☑ (QEMU vimc) | ☐ (`tablet-30`: due fotocamere elencate (frontale/posteriore), anteprima e foto in Chromium confermate dall'utente, nessun crash; mancano la prova nelle quattro rotazioni e la scelta dell'app Fotocamera) |
 | 5.4 Webcam USB | 5-D | ☑ | ☑ (webcam finta in QEMU) | ☐ (manca una webcam USB vera) |
-| 5.5 Uso reale | 5-E | ☐ (ramo `binario-5-E` con la pagina di prova, non unito: mai provato in un browser vero) | ☐ | ☐ (sospensione: 5+1 cicli con le fotocamere OK su `tablet-29`/`tablet-30`, il gate ne chiede 20 con la fotocamera usata; mancano videochiamata di 10 minuti e giudizio dell'utente) |
+| 5.5 Uso reale | 5-E | ☑ (pagina di prova unita il 2026-12-07) | ☑ (QEMU, webcam finta: `PAGINA FOTOCAMERA QEMU: SI`, `log/prova-pagina-fotocamera-qemu-2026-12-07-072628.log`; voce non provabile in QEMU) | ☐ (sospensione: 5+1 cicli con le fotocamere OK su `tablet-29`/`tablet-30`, il gate ne chiede 20 con la fotocamera usata; mancano videochiamata di 10 minuti e giudizio dell'utente) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
