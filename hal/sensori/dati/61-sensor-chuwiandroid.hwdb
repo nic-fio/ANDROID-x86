@@ -16,7 +16,7 @@
 # (ShenZhen)co.,Ltd:rnCW132M:rvrV2:cvn...:ct31:cvrV0:sku...:pfaCHUWITabletSerial:
 # Vale solo con rnCW132M:rvrV2: un Hi10 Max con un'altra scheda o revisione resta alla voce di systemd.
 #
-# DA FARE: dopo la conferma sul tablet (rotazione giusta con questa voce) proporre la voce a systemd
+# DA FARE (confermata sul tablet il 2026-12-07, si attende l'OK dell'utente): proporre la voce a systemd
 # (hwdb.d/60-sensor.hwdb, con la stessa chiave) e, quando arriva in una sua versione, toglierla da qui.
 sensor:modalias:acpi:MXC6655*:dmi:*:svnCHUWIInnovationAndTechnology*:pnHi10Max:*:rnCW132M:rvrV2:*
 # CORRETTA il 2026-12-07 (S3): la matrice precedente (0, 1, 0; -1, 0, 0) era sbagliata di 90 gradi.
@@ -24,6 +24,6 @@ sensor:modalias:acpi:MXC6655*:dmi:*:svnCHUWIInnovationAndTechnology*:pnHi10Max:*
 # tastiera (dock attaccato per tutto l'avvio, quindi orizzontale e dritto), Android proponeva rotation=1;
 # con la formula di WindowOrientationListener (angolo = -atan2(-x, y)) vuol dire x_android = +g, y_android = 0,
 # cioe' grezzi (0, -g): il chip e' allineato al pannello. Matrice giusta: identita' (totale per Android
-# [-1, 0, 0; 0, -1, 0; 0, 0, 1], come sul Hi10 X1). Riserva: la posizione nel dock e' dedotta dalla tastiera
-# attaccata; verifica con la Diagnostica di amici-3 (campagna delle pose) prima di proporla a systemd.
+# [-1, 0, 0; 0, -1, 0; 0, 0, 1], come sul Hi10 X1). CONFERMATA sul tablet dell'amico il 2026-12-07
+# (immagine amici-4: rotazione sistemata, segnalazione dell'utente).
  ACCEL_MOUNT_MATRIX=1, 0, 0; 0, 1, 0; 0, 0, 1
