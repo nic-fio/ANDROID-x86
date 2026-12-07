@@ -87,7 +87,7 @@ Tutti con prefisso `com.android.`.
 | `android.hardware.wifi-service`, `wpa_supplicant`, `hostapd` | Wi-Fi | HAL |
 | `android.hardware.bluetooth-service.chuwi` | Bluetooth (derivato dall HAL di AOSP, `hal/bluetooth`) | HAL |
 | `android.hardware.audio.service` | audio | HAL |
-| `android.hardware.health-service.example`, `...health.storage-service.default` | batteria e stato della memoria | HAL (obbligatorio) |
+| `android.hardware.health-service.chuwi` (era `...health-service.example`, decisione dell'utente 2026-12-07; `hal/alimentazione`), `...health.storage-service.default` | batteria (con alimentatore dedotto se il kernel non ne espone) e stato della memoria | HAL (obbligatorio) |
 | `android.hardware.security.keymint-service` | chiavi custodite in software (accettato 2026-11-27) | HAL |
 | `android.hardware.drm-service-lazy.clearkey` | contenuti protetti di base | HAL |
 | `android.hardware.usb-service.example` | USB | HAL |

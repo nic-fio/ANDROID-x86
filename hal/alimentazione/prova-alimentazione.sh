@@ -17,6 +17,14 @@
 #      deve comparire in dumpsys battery (e in dumpsys power per "alimentato") entro 10 s, e i valori di
 #      Android devono coincidere con quelli di /sys/class/power_supply. Alla fine si scarica il modulo
 #      (batteria e alimentatore spariscono: di nuovo "alimentato, senza batteria", senza errori).
+#   D. Batteria senza alimentatore (tablet come il Chuwi Hi10 Max: il kernel espone solo la batteria, Android non
+#      vedrebbe mai il fulmine): dentro B, con test_power, si nascondono test_ac e test_usb (tmpfs montato sulle
+#      loro cartelle di sysfs: niente "type", quindi non sono alimentatori) e si riavvia il servizio health.
+#      Il nostro servizio (android.hardware.health-service.chuwi, hal/alimentazione/servizio) deve dare "AC
+#      powered: true" con battery_status=charging (e con full subito dopo charging), "false" con discharging,
+#      not-charging e con full dopo discharging, e scrivere vendor.chuwi.health.alimentatore (dedotto / nessuno).
+#      Poi si ripristinano gli alimentatori: la correzione non deve scattare piu' (proprieta' "vero", AC false
+#      con alimentatore scollegato anche se la batteria e' in carica).
 #   C. Tasti. Dal monitor di QEMU (sendkey) i tasti passano dal vero percorso del kernel (tastiera PS/2:
 #      KEY_POWER, KEY_VOLUMEUP, KEY_VOLUMEDOWN); in piu' con il comando uinput di Android si creano
 #      dispositivi con i nomi di quelli del Chuwi e dei PC tipici ("Power Button", "Intel HID events",
@@ -292,6 +300,59 @@ else
     cambia present false battery_present false "batteria tolta"
     cambia present true battery_present true "batteria rimessa"
     batt >"$D/battery-B.txt"
+
+    echo "== D. Batteria senza alimentatore (alimentatore dedotto dal servizio health)"
+    PROP=vendor.chuwi.health.alimentatore
+    riavvia_health() {
+        sh "stop vendor.health-default; sleep 1; start vendor.health-default" >>"$D/health-riavvio.txt"
+        sleep 3
+    }
+    prop() { sh "getprop $PROP" | tr -d ' '; }
+    controlla_prop() { # <valore atteso> <descrizione>
+        [ "$(prop)" = "$1" ] && echo "  $PROP=$1 ($2)" || problema "$2: $PROP=$(prop) invece di $1"
+    }
+    # nasconde test_ac e test_usb: un tmpfs vuoto sulla cartella vera in /sys/devices (i link di
+    # /sys/class/power_supply non si possono coprire); il servizio non trova il "type" e non li conta
+    NASCOSTI=()
+    for n in test_ac test_usb; do
+        d=$(sh "readlink -f /sys/class/power_supply/$n" | tr -d ' ')
+        case $d in /sys/devices/*) ;; *) continue ;; esac
+        sh "mount -t tmpfs -o context=u:object_r:sysfs_batteryinfo:s0 tmpfs $d" >>"$D/mount-D.txt"
+        NASCOSTI+=("$d")
+    done
+    if [ "${#NASCOSTI[@]}" -ne 2 ] || [ -n "$(sh "cat /sys/class/power_supply/test_ac/type 2>/dev/null")" ] || [ -n "$(sh "cat /sys/class/power_supply/test_usb/type 2>/dev/null")" ]; then
+        nota "caso D saltato: non riesco a nascondere test_ac e test_usb ($(tr '\n' ' ' <"$D/mount-D.txt" 2>/dev/null))"
+        for d in "${NASCOSTI[@]}"; do sh "umount $d" >>"$D/mount-D.txt"; done
+    else
+        param battery_status charging >>"$D/test_power.txt"
+        riavvia_health
+        cambia "AC powered" true battery_status charging "senza alimentatore, in carica: AC powered"
+        controlla_prop dedotto "senza alimentatore, in carica"
+        attendi_campo status 2 || problema "senza alimentatore, in carica: status=$(campo "$(batt)" status) invece di 2"
+        sh "logcat -d -b all" >"$D/logcat-D.txt" || true
+        grep -q 'No power supply exposed by the kernel' "$D/logcat-D.txt" || nota "nel registro manca la riga della prima attivazione della correzione (No power supply exposed by the kernel)"
+        cambia status 5 battery_status full "senza alimentatore, carica completa subito dopo in carica"
+        cambia "AC powered" true battery_status full "senza alimentatore, FULL dopo CHARGING resta collegato"
+        controlla_prop dedotto "FULL dopo CHARGING"
+        cambia "AC powered" false battery_status discharging "senza alimentatore, scarica: AC powered"
+        controlla_prop nessuno "senza alimentatore, in scarica"
+        cambia status 5 battery_status full "senza alimentatore, FULL dopo DISCHARGING"
+        cambia "AC powered" false battery_status full "senza alimentatore, FULL dopo DISCHARGING non e' collegato"
+        controlla_prop nessuno "FULL dopo DISCHARGING"
+        cambia "AC powered" true battery_status charging "senza alimentatore, di nuovo in carica"
+        cambia "AC powered" false battery_status not-charging "senza alimentatore, not-charging: nessuna correzione"
+        # alimentatori di nuovo visibili: la correzione non deve scattare (decide il kernel)
+        for d in "${NASCOSTI[@]}"; do sh "umount $d" >>"$D/mount-D.txt"; done
+        param ac_online off >>"$D/test_power.txt"
+        param usb_online off >>"$D/test_power.txt"
+        param battery_status charging >>"$D/test_power.txt"
+        riavvia_health
+        cambia "AC powered" false battery_status charging "con alimentatore scollegato la batteria in carica non da' AC (nessuna correzione)"
+        controlla_prop vero "con alimentatore nel kernel"
+        cambia "AC powered" true ac_online on "con alimentatore: AC powered dal kernel"
+        controlla_prop vero "con alimentatore collegato"
+    fi
+
     # modulo scaricato: batteria e alimentatore spariscono, di nuovo "alimentato senza batteria"
     sh "rmmod test_power" >"$D/rmmod.txt"
     if attendi_campo present false; then

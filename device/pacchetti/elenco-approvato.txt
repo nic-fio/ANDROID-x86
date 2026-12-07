@@ -8,6 +8,7 @@
 # Aggiornato il 2026-12-04 (binari 4-A/4-B anticipati, decisioni del 2026-11-27): Chromium e ChuwiWebView (com.android.webview, da Chromium 159) richiesti; il webview di AOSP resta @opz transitorio.
 # Aggiornato il 2026-12-06 su approvazione dell'utente: componenti nostri ScatolaNeraSegnalibro e overlay chuwi_overlay_desktop, chuwi_overlay_scatola_nera_qs, chuwi_overlay_wifi.
 # Aggiornato il 2026-12-07 su decisione dell'utente (rotazione automatica accesa di serie): overlay chuwi_overlay_impostazioni.
+# Aggiornato il 2026-12-07 su decisione dell'utente (fulmine di carica su tablet senza alimentatore nel kernel): servizio health nostro al posto dell'esempio di AOSP.
 #
 # Sintassi (una voce per riga, commenti con #):
 #   apk:<nome>    nome del file senza .apk (overlay compresi)
@@ -151,7 +152,7 @@ hal:wpa_supplicant
 hal:hostapd
 hal:android.hardware.bluetooth-service.chuwi                  # Bluetooth generico, derivato dall HAL di AOSP (hal/bluetooth, 2026-12-03)
 hal:android.hardware.camera.provider-V1-external-service       # webcam USB (hal/webcam, binario 5-D, 2026-12-06): aggiunta dalla sessione principale, DA CONFERMARE dall utente
-hal:android.hardware.health-service.example
+hal:android.hardware.health-service.chuwi                   # servizio health nostro, derivato dall esempio di AOSP: deduce l alimentatore se il kernel non ne espone (hal/alimentazione, binario 3-E2): decisione dell utente 2026-12-07 (al posto di ...health-service.example)
 hal:android.hardware.health.storage-service.default    @opz   # stato di salute della memoria: non serve all'avvio, da riprendere con la memoria interna
 hal:android.hardware.drm-service-lazy.clearkey
 hal:android.hardware.lights-service.example            @opz   # luminosita': arriva con l'HAL vero della retroilluminazione (capitolo 3)

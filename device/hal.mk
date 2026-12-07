@@ -16,9 +16,9 @@ PRODUCT_PACKAGES += \
     android.hidl.allocator@1.0-service
 
 # Batteria: obbligatorio, senza di lui system_server muore. Su un PC senza batteria dichiara
-# "alimentato" da solo.
-PRODUCT_PACKAGES += \
-    android.hardware.health-service.example
+# "alimentato" da solo. Il servizio e' il nostro (android.hardware.health-service.chuwi, derivato
+# dall'esempio di AOSP, hal/alimentazione/): lo aggiunge il frammento di prodotto di quella cartella
+# e prende il posto di android.hardware.health-service.example (overrides in Android.bp).
 
 # Chiavi e sicurezza, versioni software (decisione dell'utente del 2026-11-27: nessun TEE).
 PRODUCT_PACKAGES += \

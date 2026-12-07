@@ -1,0 +1,4 @@
+# Proprieta' del servizio health. Vedi property_contexts.
+# vendor.chuwi.health.*: scritta dal servizio health (alimentatore: vero|dedotto|nessuno), letta dalla
+# Diagnostica e, sulle build debuggable, dalla shell di adb (prove): non c'e' nulla di riservato.
+vendor_public_prop(vendor_chuwi_health_prop)

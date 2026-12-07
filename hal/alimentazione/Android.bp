@@ -1,0 +1,29 @@
+// Servizio health (passo 3.5, batteria e alimentatore). Vedi LEGGIMI.md.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// Derivato da hardware/interfaces/health/aidl/default di AOSP (android.hardware.health-service.example):
+// stessa libreria (libhealth_aidl_impl), stesso servizio init (vendor.health-default), stessa
+// dichiarazione VINTF, stesso dominio SELinux (file_contexts di questa cartella); in piu' la classe
+// HealthChuwi che ridefinisce UpdateHealthInfo (servizio/main.cpp). Prende il posto dell'esempio
+// (overrides) e di charger, come l'esempio. File installato:
+// /vendor/bin/hw/android.hardware.health-service.chuwi.
+cc_binary {
+    name: "android.hardware.health-service.chuwi",
+    overrides: [
+        "android.hardware.health-service.example",
+        "charger",
+    ],
+    relative_install_path: "hw",
+    vendor: true,
+    init_rc: ["servizio/chuwi-health.rc"],
+    vintf_fragments: ["servizio/chuwi-health.xml"],
+    defaults: ["libhealth_aidl_impl_user"],
+    static_libs: ["libhealth_aidl_impl"],
+    srcs: ["servizio/main.cpp"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+    ],
+}

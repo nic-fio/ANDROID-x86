@@ -8,3 +8,7 @@
 # Senza questa etichetta l'HAL non poteva leggere nemmeno "type" (sysfs generico): healthd scriveva
 # "No battery devices found" con SELinux in enforcing (visto sul Chuwi, quinta sessione, e in QEMU).
 /sys/devices/.*/power_supply(/.*)?    u:object_r:sysfs_batteryinfo:s0
+
+# Il nostro servizio health (hal/alimentazione/servizio): stesso dominio dell'esempio di AOSP
+# (android.hardware.health-service.example), compresa la transizione verso charger_vendor con --charger.
+/(vendor|system/vendor)/bin/hw/android\.hardware\.health-service\.chuwi   u:object_r:hal_health_default_exec:s0
