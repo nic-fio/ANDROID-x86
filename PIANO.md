@@ -6,6 +6,8 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 
 ## Punto di ripresa
 
+- **Decisioni dell'utente (2026-12-07)**: nella versione definitiva della live adb resta chiuso (come la variante amici); per la versione 1 si consegna quindi un'immagine di sviluppo con adb chiuso, con scatola nera e Diagnostica; la versione installabile va in coda a tutto: prima la live deve funzionare bene e senza difetti. Installazione di APK: già presente (PackageInstaller + DocumentsUI); limite: nella live i dati stanno in RAM e le app spariscono allo spegnimento (persistenza sulla chiavetta proposta, in attesa di risposta).
+
 - **Decisioni dell'utente (2026-12-07, domande su `USO.md`)**: schermata di primo avvio spenta finché il progetto non è definitivo; nome dell'immagine `chuwiandroid-1.0-live.img` va bene per ora; Windows fuori tema (nessuna prova di scrittura da Windows). Pulizia del server approvata e fatta: tolti `tablet-1`…`tablet-28` e le cartelle di lavoro dei rami uniti (circa 260 GB; restano `tablet-29..31`, `amici-1..3`).
 
 - **2026-12-07 — prova dell'amico con `amici-2` (Hi10 Max, rtw89 8851BE)**: **Wi-Fi funziona** (W2 confermato sull'hardware vero); rapporto della Diagnostica in `lavoro/rapporti-amici/hi10max-20261207-0759/` (tutti i componenti a posto salvo due PCI senza driver non necessari); la voce hwdb nostra CW132M V2 è applicata, ma la rotazione "è da controllare meglio": chieste all'amico le quattro posizioni con rotazione automatica accesa. Difetti della Diagnostica trovati (regex `\b` rifiutata da toybox, Wi-Fi spento dato per "funziona", assi y/z del sensore mancanti): corretti sul ramo `binario-4-G2`, da provare nella prossima build.
