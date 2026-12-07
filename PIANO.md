@@ -135,9 +135,9 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 6.2 Ricostruzione da zero | 6-B | ☑ | ☑ | ☐ (R1: `ricostruisci.sh` da 11 a 1 passo a memoria, sorgenti del kernel scaricati da kernel.org; R3: `compila-mesa.sh --da-zero` RICOSTRUISCI A SECCO: SI; passo libcamera in `ricostruisci.sh` unito (R4, 2026-12-06: `--da-zero` dà un prebuilt identico a quello in uso; caddy tolto su richiesta dell'utente, controllo dei pacchetti corretto per ignorare quelli rimossi: `RICOSTRUISCI A SECCO: SI`, `log/ricostruisci-a-secco-2026-12-06-2200.log`); la ricostruzione vera è la "mega-ricompilata" finale) |
 | 6.3 Prova su AMD | — | — | — | ☐ |
 | 6.4 Prova di genericità | — | — | — | ☐ (prima prova 2026-12-06 su Chuwi Hi10 Max, Core Ultra 5 125U, con `amici-1`: avvio, tocco, Bluetooth, luminosità a posto; rotazione invertita; Wi-Fi non si attiva; diagnosi a distanza con 4-G) |
-| 6.5 Collaudo generale | 6-C | ☐ (ramo `binario-6-C`: `collaudo.sh` e `collaudo-manuale.md`, non unito; da provare con un catalogo finto) | ☐ | ☐ |
+| 6.5 Collaudo generale | 6-C | ☑ (unito il 2026-12-07: 44 prove, 31 gate coperti, `--copertura` SI) | ☑ (catalogo finto: `PROVA COLLAUDO FINTO: SI`; prove vere mai lanciate in tornata, tempi massimi stimati) | ☐ |
 | 6.6 Consegna | 6-D | ☐ (`USO.md` in bozza unito, 14 punti dubbi da rivedere con l'utente; variante "immagine per amici" con adb chiuso, `CHUWI_IMMAGINE_AMICI=true`, 2026-12-06) | ☐ | ☐ |
-| 6.7 Procedura di aggiornamento | 6-E | ☐ | ☐ | ☐ |
+| 6.7 Procedura di aggiornamento | 6-E | ☑ (`script/aggiorna.sh`, unito il 2026-12-07) | ☑ (a secco 2026-12-07: kernel v7.3 → v7.3.8, Chromium .33 → .58; versioni finte fermate a metà: si ferma con il motivo. Da riguardare a mano al primo aggiornamento del kernel: `KERNEL_RILASCIO` e `check-capitolo-1.sh` fermi a 7.3.0) | ☐ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
