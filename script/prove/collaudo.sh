@@ -193,6 +193,7 @@ prova-diagnostica|auto|fg|-|-|5400|^PROVA DIAGNOSTICA: SI|4.6|app Diagnostica: r
 # --- capitolo 5
 prova-libcamera|auto|bg|prova-libcamera|-|3600|^LIBCAMERA: SI|5.2|libcamera: cam elenca e salva fotogrammi dalla fotocamera virtuale vimc, anche nel dominio proprio|-|@P@/script/prove/prova-libcamera.sh --prodotti @PRODOTTI@
 prova-fotocamera-hal|auto|bg|prova-fotocamera-hal|-|3600|^FOTOCAMERA HAL: SI|5.3|HAL fotocamera: una fotocamera di tipo libcamera con vimc, anteprima da cameraserver, tre aperture|-|@P@/script/prove/prova-fotocamera-hal.sh --prodotti @PRODOTTI@
+prova-pagina-fotocamera-qemu|auto|bg|prova-pagina-fotocamera-qemu|-|5400|^PAGINA FOTOCAMERA QEMU: SI|5.5|pagina di prova delle fotocamere nel Chromium della VM (webcam finta): anteprima, foto, registrazione, videochiamata locale|-|@P@/script/prove/prova-pagina-fotocamera-qemu.sh --prodotti @PRODOTTI@
 prova-webcam|auto|bg|prova-webcam|-|3600|^WEBCAM: SI|5.4|webcam USB finta collegata e staccata a caldo, anteprima|-|@P@/script/prove/prova-webcam.sh --prodotti @PRODOTTI@
 # --- sezione hardware (solo con --hardware)
 prova-banco-intel|hw|fg|-|-|3600|^BANCO INTEL: SI|2.4|grafica Intel vera del server passata a una VM: driver intel, nessun crash|@P@/script/prove/scheda-vera-avvia.sh|@P@/grafica/prove/prova-banco-intel.sh --immagine @LIVE@ --bdf @BDF_INTEL@

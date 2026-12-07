@@ -48,10 +48,10 @@ La tabella e' prodotta dal catalogo di `collaudo.sh`: dopo ogni modifica si rige
 | 5.2 | Acquisizione con libcamera | `prova-libcamera` | - | si (voce Gate 5.2) |
 | 5.3 | HAL fotocamera | `prova-fotocamera-hal` | - | si (voce Gate 5.3) |
 | 5.4 | Webcam USB | `prova-webcam` | - | si (voce Gate 5.4) |
-| 5.5 | Uso reale | - | - | si (voce Gate 5.5) |
+| 5.5 | Uso reale | `prova-pagina-fotocamera-qemu` | - | si (voce Gate 5.5) |
 <!-- tabella:fine -->
 
-Prove automatiche: 41 nel collaudo (di cui `check-capitolo-1` raccoglie in un solo lancio le prove 1.1-1.6, compresi
+Prove automatiche: 42 nel collaudo (di cui `check-capitolo-1` raccoglie in un solo lancio le prove 1.1-1.6, compresi
 `prova-esc`, `prova-codec`, `controllo-pacchetti`, `misure-gate`, `moduli-automatici`, `prova-grafica-qemu` e
 `prova-scelta`) piu' 2 con hardware vero (`prova-banco-intel`, `prova-scheda-vera`), che partono solo con `--hardware`.
 
@@ -342,9 +342,9 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 
 ## Gate 5.5 - Uso reale
 
-- **Prove automatiche collegate**: nessuna per la pagina di prova (`script/prove/pagina-fotocamera/`, binario 5-E: ramo `binario-5-E` non unito, mai provato in un browser vero). Per la sospensione c'e' lo strumento da tablet `prova-fotocamere-sospensione.sh`, che e' manuale perche' l'IPU6 non esiste in QEMU.
+- **Prove automatiche collegate**: `prova-pagina-fotocamera-qemu` (la pagina di prova `script/prove/pagina-fotocamera/` nel Chromium di una VM, con la webcam finta: anteprima, foto, registrazione, videochiamata locale). Il gate si prova per davvero solo sul tablet: la qualita' delle fotocamere vere, la videochiamata di dieci minuti, il giudizio dell'utente e la sospensione (`prova-fotocamere-sospensione.sh`, manuale perche' l'IPU6 non esiste in QEMU).
 - **Prova manuale**:
-  - [ ] Una pagina di prova nel browser mostra video e audio da ciascuna fotocamera con il microfono.
+  - [ ] Sul tablet, `script/prove/pagina-fotocamera/pagina-fotocamera.sh --indirizzo <IP>`: la pagina nel browser mostra video e audio da ciascuna fotocamera con il microfono.
   - [ ] Una videochiamata di prova di dieci minuti regge; l'utente giudica accettabile la qualita'.
   - [ ] Venti cicli di sospensione con la fotocamera usata prima e dopo (`script/prove/prova-fotocamere-sospensione.sh --indirizzo <IP> 20` dal server, sul tablet; → `FOTOCAMERE SOSPENSIONE: SI`).
 - **Dove si annota l'esito**: riga del gate nel Registro dei gate di `PIANO.md` (data, esito, traccia); la casella *validato* nel tabellone la spunta la sessione principale.
