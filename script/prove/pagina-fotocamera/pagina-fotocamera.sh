@@ -174,12 +174,12 @@ mostra_stato() {
 
 ferma() {
     if ! in_corso "$LUCCHETTO"; then echo "Niente in corso."; exit 0; fi
-    local pid i
+    local pid
     pid=$(cat "$PIDFILE" 2>/dev/null || true)
     if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then fallisci "in corso ma pid non trovato ($PIDFILE)"; fi
     kill -TERM "$pid"
     echo "Fermata richiesta (pid $pid): attendo la pulizia..."
-    for i in $(seq 1 60); do
+    for _ in $(seq 1 60); do
         in_corso "$LUCCHETTO" || { echo "Fermata."; exit 0; }
         sleep 1
     done
@@ -318,8 +318,7 @@ attendi_tablet() {
 }
 
 attendi_avvio() { # sys.boot_completed = 1, fino a 5 minuti (il tablet puo' essere ancora in avvio)
-    local i
-    for i in $(seq 1 60); do
+    for _ in $(seq 1 60); do
         [ "$(disp getprop sys.boot_completed)" = 1 ] && return 0
         dormi 5
     done

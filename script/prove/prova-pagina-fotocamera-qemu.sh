@@ -37,7 +37,8 @@ uso: prova-pagina-fotocamera-qemu.sh [--prodotti <cartella>] [--modulo FILE] [--
      prova-pagina-fotocamera-qemu.sh --stato | --help
 Avvia una VM con la webcam finta di prova-webcam.sh (modulo V4L2 collegato a caldo) e lancia pagina-fotocamera.sh --automatico:
 anteprima, foto, registrazione e videochiamata locale nel Chromium della VM. Ultima riga: PAGINA FOTOCAMERA QEMU: SI/NO (motivo).
-  --prodotti DIR      prodotti della build (in sola lettura); predefinito aosp/out/target/product/chuwiandroid_x86_64
+  --prodotti DIR      prodotti della build (in sola lettura; predefinito aosp/out/target/product/chuwiandroid_x86_64) oppure
+                      un'immagine disco UEFI (live.img, avviata con avvio-qemu.sh --disco --uefi)
   --modulo FILE       modulo chuwi_webcam_finta.ko gia' compilato (altrimenti lo compila hal/webcam/prova/modulo/compila.sh)
   --senza-microfono   niente scheda audio nella VM e pagina con --mic no
   --primo-piano       non si stacca (di serie parte in background)
@@ -97,7 +98,7 @@ if [ "$PRIMO_PIANO" = 0 ]; then
     exit 0
 fi
 
-[ -d "$PRODOTTI" ] || { finale "NO (cartella dei prodotti non trovata: $PRODOTTI)"; exit 1; }
+[ -d "$PRODOTTI" ] || [ -f "$PRODOTTI" ] || { finale "NO (cartella dei prodotti o immagine non trovata: $PRODOTTI)"; exit 1; }
 [ -n "$ADB" ] || { finale "NO (adb non trovato)"; exit 1; }
 [ -x "$PAGINA" ] || { finale "NO (manca $PAGINA)"; exit 1; }
 command -v ffmpeg >/dev/null 2>&1 || { finale "NO (manca ffmpeg sul server)"; exit 1; }
@@ -150,7 +151,11 @@ echo "== 1. VM (prodotti: $PRODOTTI)"
 PRIMA_ACCESA=1
 EXTRA_QEMU=""
 [ "$SENZA_MIC" = 1 ] || EXTRA_QEMU="-audiodev none,id=chuwimic -device intel-hda,id=chuwihda -device hda-duplex,bus=chuwihda.0,audiodev=chuwimic"
-QEMU_PORTA_ADB=$PORTA QEMU_EXTRA="$EXTRA_QEMU" "$AVVIO_QEMU" "$PRODOTTI" 600 >"$D/avvio-qemu.txt" 2>&1 || true
+if [ -f "$PRODOTTI" ]; then # immagine disco UEFI (live.img): come il tablet
+    QEMU_PORTA_ADB=$PORTA QEMU_EXTRA="$EXTRA_QEMU" "$AVVIO_QEMU" --disco "$PRODOTTI" --uefi 600 >"$D/avvio-qemu.txt" 2>&1 || true
+else
+    QEMU_PORTA_ADB=$PORTA QEMU_EXTRA="$EXTRA_QEMU" "$AVVIO_QEMU" "$PRODOTTI" 600 >"$D/avvio-qemu.txt" 2>&1 || true
+fi
 tail -n 1 "$D/avvio-qemu.txt" | grep -q '^AVVIO: SI' || { finale "NO (la VM non si avvia: $(tail -n 1 "$D/avvio-qemu.txt"))"; exit 1; }
 SERIALE=127.0.0.1:$PORTA
 A() { timeout 90 "$ADB" -s "$SERIALE" "$@" </dev/null; }
