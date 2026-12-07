@@ -1,0 +1,22 @@
+# Voci nostre per l'orientamento dei sensori (CHUWI-ANDROID), in formato hwdb di systemd.
+# NON e' un dato di systemd: file del progetto (stessa licenza del resto del progetto, non LGPL).
+# Si installa in /vendor/etc/chuwi-sensori/ accanto a 60-sensor.hwdb (di systemd, senza modifiche) e
+# l'HAL sensori legge tutti i `*.hwdb` della cartella in ordine di nome, come udev con hwdb.d: a parita'
+# di proprieta' vince il record del file con il nome piu' avanti (qui 61 batte 60), come per i record
+# piu' in basso dentro lo stesso file.
+#
+# Chuwi Hi10 Max con Core Ultra 5, scheda CW132M revisione V2 (BIOS CW132M.V01.13, 2026).
+# Sensore mxc4005 (ACPI MXC6655), stessa voce `pnHi10Max` di systemd (pensata per l'Hi10 Max con N100,
+# matrice 0, -1, 0; 1, 0, 0; 0, 0, 1): su questa revisione la rotazione automatica andava al contrario
+# di 180 gradi nel piano (registro dell'HAL del tablet di un amico, 2026-12-06: matrice totale
+# [0, 1, 0; -1, 0, 0; 0, 0, 1], pannello 0). Il sensore e' quindi montato ruotato di 180 gradi rispetto
+# alla vecchia revisione: matrice di systemd ruotata di 180 gradi.
+# Stringa DMI vera: dmi:bvnAmericanMegatrendsInternational,LLC.:bvrCW132M.V01.13.:bd06/04/2026:br1.13:
+# efr2.16:svnCHUWIInnovationAndTechnology(ShenZhen)co.,Ltd:pnHi10Max:pvrV1:rvnCHUWIInnovationAndTechnology
+# (ShenZhen)co.,Ltd:rnCW132M:rvrV2:cvn...:ct31:cvrV0:sku...:pfaCHUWITabletSerial:
+# Vale solo con rnCW132M:rvrV2: un Hi10 Max con un'altra scheda o revisione resta alla voce di systemd.
+#
+# DA FARE: dopo la conferma sul tablet (rotazione giusta con questa voce) proporre la voce a systemd
+# (hwdb.d/60-sensor.hwdb, con la stessa chiave) e, quando arriva in una sua versione, toglierla da qui.
+sensor:modalias:acpi:MXC6655*:dmi:*:svnCHUWIInnovationAndTechnology*:pnHi10Max:*:rnCW132M:rvrV2:*
+ ACCEL_MOUNT_MATRIX=0, 1, 0; -1, 0, 0; 0, 0, 1

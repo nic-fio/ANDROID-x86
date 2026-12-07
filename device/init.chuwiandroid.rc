@@ -36,7 +36,8 @@ on init
 # enforcing, use_memfd_prop e' una proprieta' di sistema.)
 
 # adb in rete per le prove (solo build debuggable: userdebug/eng), sulla porta standard,
-# senza USB. Su un dispositivo "user" questa regola non scatta.
-on boot && property:ro.debuggable=1
+# senza USB. Su un dispositivo "user" questa regola non scatta, e nemmeno nell'immagine per amici
+# (CHUWI_IMMAGINE_AMICI, ro.adb.secure=1: adb solo via USB e con autorizzazione).
+on boot && property:ro.debuggable=1 && property:ro.adb.secure=0
     setprop service.adb.tcp.port 5555
     start adbd

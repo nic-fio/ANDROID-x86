@@ -1,0 +1,44 @@
+Patch 0002 (wifi) - external/wpa_supplicant_8: le schede senza P2P Device dedicato accendono il Wi-Fi normale
+============================================================================================================
+File toccati: external/wpa_supplicant_8/wpa_supplicant/wpa_supplicant.c
+Si applica con patch-aosp/applica-patch.sh (--componente wifi); per toglierla: --componente wifi --togli.
+
+Problema (Chuwi Hi10 Max, Realtek RTL8851BE / rtw89, e riprodotto in QEMU con mac80211_hwsim
+support_p2p_device=0, log/W2/logcat-giro1b.txt): il Wi-Fi si accende e si rispegne subito. Nel registro:
+"wpa_supplicant: P2P: initialized", poi "wlan0: Added interface wlan0" (il supplicante e' a posto) e subito dopo, nel
+system_server, "SupplicantStaIfaceHalAidlBase: Unable to add iface wlan0" (addStaInterface -> FAILURE_UNKNOWN).
+Causa: wpa_supplicant_init_iface() chiama wpas_p2p_init() per l'interfaccia di stazione quando il driver NON ha il
+P2P Device dedicato (rtw89, come molti Realtek/MediaTek/Qualcomm, ha P2P_CLIENT e P2P_GO ma non P2P_DEVICE). Cosi'
+wlan0 diventa global->p2p_init_wpa_s; AidlManager::registerInterface() la registra allora come interfaccia P2P
+(isP2pIface) e non come StaIface, e Supplicant::getStaInterfaceInternal("wlan0") non la trova piu'. Con un driver che
+ha il P2P Device (iwlwifi: p2p-dev-wlan0, creato dal supplicante stesso) il caso non si presenta.
+
+Soluzione (generica, vale per ogni scheda): con l'interfaccia AIDL (CONFIG_CTRL_IFACE_AIDL) il P2P si inizializza
+solo sull'interfaccia di gestione "p2p-dev-<if>" (p2p_mgmt), mai su quella di stazione, come gia' assume il
+framework. Una scheda senza P2P Device resta senza Wi-Fi Direct, ma il Wi-Fi normale funziona. Nessun cambiamento
+per i driver con P2P Device dedicato (la condizione per loro era gia' "solo p2p_mgmt").
+
+--- a/external/wpa_supplicant_8/wpa_supplicant/wpa_supplicant.c	2026-12-06 22:41:52.712281537 +0100
++++ b/external/wpa_supplicant_8/wpa_supplicant/wpa_supplicant.c	2026-12-06 22:41:52.724837017 +0100
+@@ -8089,8 +8089,21 @@
+ 	}
+ #endif /* CONFIG_P2P */
+ 
++#ifdef CONFIG_CTRL_IFACE_AIDL
++	/*
++	 * With the AIDL interface the framework always manages P2P on a
++	 * separate "p2p-dev-<ifname>" interface (p2p_mgmt), never on the
++	 * station interface. A driver without a dedicated P2P Device would
++	 * otherwise make the station interface the P2P interface
++	 * (global->p2p_init_wpa_s): the AIDL manager then registers it as P2P
++	 * and addStaInterface() fails with FAILURE_UNKNOWN, so Wi-Fi never
++	 * turns on. Such a driver simply has no Wi-Fi Direct.
++	 */
++	if (wpa_s->p2p_mgmt &&
++#else /* CONFIG_CTRL_IFACE_AIDL */
+ 	if ((!(wpa_s->drv_flags & WPA_DRIVER_FLAGS_DEDICATED_P2P_DEVICE) ||
+ 	     wpa_s->p2p_mgmt) &&
++#endif /* CONFIG_CTRL_IFACE_AIDL */
+ 	    wpas_p2p_init(wpa_s->global, wpa_s) < 0) {
+ 		wpa_msg(wpa_s, MSG_ERROR, "Failed to init P2P");
+ 		return -1;

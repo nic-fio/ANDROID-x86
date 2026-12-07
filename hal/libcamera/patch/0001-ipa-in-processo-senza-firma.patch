@@ -1,0 +1,21 @@
+CHUWI-ANDROID, hal/libcamera: libcamera v0.8.0, modulo IPA nel processo del chiamante.
+Senza libreria di firma (gnutls/openssl) libcamera isola ogni IPA in un processo a parte; qui no.
+
+--- a/src/libcamera/ipa_manager.cpp	2026-12-06 07:48:06.458471272 +0100
++++ b/src/libcamera/ipa_manager.cpp	2026-12-06 07:48:06.479400500 +0100
+@@ -312,7 +312,14 @@
+ 
+ 	return valid;
+ #else
+-	return false;
++	/*
++	 * CHUWI-ANDROID: senza chiave pubblica (nessuna libreria di firma in
++	 * Android) i moduli IPA girano nel processo del chiamante, come quelli
++	 * firmati, invece che in un processo isolato. I moduli IPA stanno in
++	 * /vendor/lib64/libcamera/ipa, partizione di sola lettura e controllata
++	 * da dm-verity: non c'e' niente da verificare con una firma.
++	 */
++	return true;
+ #endif
+ }
+ 

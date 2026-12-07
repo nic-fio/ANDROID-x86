@@ -25,7 +25,8 @@ uso: prova-esc.sh [--porta P] [--apk FILE] [--prodotti DIR]
 Su una VM gia' avviata (adb 127.0.0.1:<porta>, predefinita 5575):
   1. /vendor/usr/keychars/Generic.kcm e Virtual.kcm esistono e contengono "base: fallback BACK"
      nel blocco "key ESCAPE";
-  2. si apre una pagina interna delle Impostazioni (schermo), "input keyevent 111" (Esc) la chiude:
+  2. si apre una pagina interna delle Impostazioni (schermo), "input keyevent 111" (Esc) la chiude
+     (attesa fino a 10 s; se non cambia nulla si prova lo stesso scenario con "indietro" vero, keyevent 4):
      l'attivita' in primo piano cambia;
   3. "input keycombination ALT_LEFT ESCAPE" (Alt+Esc) porta alla schermata iniziale (HOME);
   4. si installa l'app di prova ProvaEsc (app/prova-esc: gestisce Esc da se', lo consuma, e scrive nel
@@ -90,20 +91,63 @@ for k in Generic Virtual; do
 done
 
 echo "== 2. Esc torna indietro"
-sh "input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME" >/dev/null || true
-sleep 1
-sh "am start -W -a android.settings.SETTINGS" >/dev/null || true
-sleep 2
-sh "am start -W -a android.settings.DISPLAY_SETTINGS" >/dev/null || true
-sleep 2
+# Dal binario 4-E la VM di prova (tastiera e mouse PS/2 di QEMU) parte con le finestre automatiche. In una
+# scrivania freeform la pagina DisplaySettings e' radice di un task proprio e "indietro" sulla radice di un
+# task della scrivania e' intercettato da WMShell (RootTaskDesksOrganizer.onBackOnTaskRoot,
+# flag enable_back_navigation_desktop_app_no_minimize): per le app con indietro predittivo non fa nulla. Vale
+# per Esc come per il tasto vero, non e' un difetto di Esc. Quindi le Impostazioni si aprono a tutto schermo
+# (am start --windowingMode 1), dove "indietro" ha un effetto visibile in qualunque modo del display; stato
+# pulito (force-stop), attesa fino a 10 s, e se non cambia nulla il controllo con il tasto "indietro" vero.
+modo_display() {
+    A shell "dumpsys activity service SystemUIService dump WMShell" 2>/dev/null | tr -d '\r' \
+        | sed -n 's/.*Display#0 isDesktopFirst=\(true\|false\).*/\1/p' | head -n 1
+}
+# attendi_cambio <attivita'> <secondi>: 0 se l'attivita' in primo piano diventa un'altra
+attendi_cambio() {
+    local prima=$1 t=$2 i
+    for ((i = 0; i < t; i++)); do
+        [ "$(in_primo_piano)" != "$prima" ] && return 0
+        sleep 1
+    done
+    return 1
+}
+apri_pagina_di_prova() {
+    sh "input keyevent KEYCODE_HOME; am force-stop com.android.settings" >/dev/null || true
+    sleep 1
+    sh "am start -W --windowingMode 1 -a android.settings.SETTINGS" >/dev/null || true
+    sleep 2
+    sh "am start -W --windowingMode 1 -a android.settings.DISPLAY_SETTINGS" >/dev/null || true
+    sleep 2
+}
+sh "input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard" >/dev/null || true
+echo "display in modo finestre (desktop-first): $(modo_display)"
+apri_pagina_di_prova
 PRIMA=$(in_primo_piano)
 echo "in primo piano prima di Esc: ${PRIMA:-?}"
+sh "dumpsys activity activities" >"$D/esc-prima-attivita.txt" 2>&1 || true
+sh "dumpsys window" >"$D/esc-prima-finestre.txt" 2>&1 || true
+sh "logcat -c" >/dev/null || true
 sh "input keyevent 111" >/dev/null || true
-sleep 2
+attendi_cambio "$PRIMA" 10 || true
 DOPO=$(in_primo_piano)
 echo "in primo piano dopo Esc:      ${DOPO:-?}"
 if [ -z "$PRIMA" ] || [ "$PRIMA" = "$DOPO" ]; then
-    problema "Esc non ha cambiato l'attivita' in primo piano (prima: ${PRIMA:-?}, dopo: ${DOPO:-?})"
+    sh "dumpsys activity activities" >"$D/esc-dopo-attivita.txt" 2>&1 || true
+    sh "dumpsys window" >"$D/esc-dopo-finestre.txt" 2>&1 || true
+    sh "logcat -d" >"$D/esc-logcat.txt" 2>&1 || true
+    A exec-out screencap -p >"$D/esc-dopo.png" 2>/dev/null || true
+    # controllo: nello stesso scenario il tasto "indietro" vero cambia l'attivita'?
+    apri_pagina_di_prova
+    PRIMA_B=$(in_primo_piano)
+    sh "input keyevent 4" >/dev/null || true
+    attendi_cambio "$PRIMA_B" 10 || true
+    DOPO_B=$(in_primo_piano)
+    echo "controllo con il tasto indietro vero: prima ${PRIMA_B:-?}, dopo ${DOPO_B:-?}"
+    if [ -n "$PRIMA_B" ] && [ "$PRIMA_B" != "$DOPO_B" ]; then
+        problema "Esc non ha cambiato l'attivita' in primo piano mentre il tasto indietro vero si (prima: ${PRIMA:-?}, dopo: ${DOPO:-?})"
+    else
+        problema "Esc non ha cambiato l'attivita' in primo piano, ma nemmeno il tasto indietro vero: prova non valida in questo scenario (prima: ${PRIMA:-?}, dopo: ${DOPO:-?}; tracce in esc-*.txt)"
+    fi
 fi
 case "$PRIMA" in *Settings* | *settings*) ;; *) problema "la pagina di prova non era delle Impostazioni (${PRIMA:-?})" ;; esac
 

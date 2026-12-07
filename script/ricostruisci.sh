@@ -38,7 +38,7 @@ uso: ricostruisci.sh [--a-secco]
      ricostruisci.sh --help
 
 Ricostruzione da zero dell'immagine live: allestimento del server, sorgenti AOSP fissati al manifest
-salvato, kernel, patch, Mesa, Chromium, VLC, compilazione con OUT_DIR=out-zero, immagine live e prove.
+salvato, kernel, patch, libcamera, Mesa, Chromium, VLC, compilazione con OUT_DIR=out-zero, immagine live e prove.
 Le versioni dei componenti esterni stanno nel file "versioni" (radice del progetto); il manifest AOSP con le
 revisioni esatte in script/ricostruisci/manifest-aosp.xml.
 
@@ -170,6 +170,19 @@ definisci_passi() {
     ATTESI[$p]="--verifica --aosp"
     CMD[$p]="$VENDOR/patch-aosp/applica-patch.sh && $VENDOR/patch-aosp/applica-patch.sh --verifica"
 
+    p=libcamera
+    passo_def $p "libcamera $LIBCAMERA_TAG: sorgenti al tag fissato, patch hal/libcamera/patch, codice generato con meson 1.12.1, prebuilt/ per Soong" SCRIPT
+    SCR[$p]=hal/libcamera/prepara-libcamera.sh
+    USO[$p]=$VENDOR/libcamera/prepara-libcamera.sh
+    ATTESI[$p]="--da-zero --stato LIBCAMERA SORGENTI:"
+    PRE[$p]=pre_libcamera
+    # --da-zero: cartella di lavoro dedicata, azzerata e ricreata (niente cache di /media/CHUWI-ANDROID/libcamera);
+    # lo script si stacca in background e scrive prebuilt/ accanto a se' (copia in uso)
+    CMD[$p]="$VENDOR/libcamera/prepara-libcamera.sh --da-zero"
+    ATTESA[$p]=prepara-libcamera.stato
+    PREFISSO[$p]=prepara-libcamera
+    RIGA[$p]="LIBCAMERA SORGENTI: SI"
+
     p=ndk
     passo_def $p "stub e intestazioni NDK di AOSP (m ndk) in $USCITA: Mesa le richiede" INLINE
     MOSTRA[$p]="OUT_DIR=$USCITA $SCRIPT_IN_USO/coda-build.sh ndk-zero -- bash -c 'source build/envsetup.sh && lunch $BERSAGLIO && m -j$LAVORI_AOSP ndk'"
@@ -181,8 +194,9 @@ definisci_passi() {
     passo_def $p "driver Vulkan di Mesa (ANV, RADV, NVK) con la toolchain di AOSP" SCRIPT
     SCR[$p]=grafica/compila-mesa.sh
     USO[$p]=$VENDOR/grafica/compila-mesa.sh
-    ATTESI[$p]="--driver --stato OUT_DIR [lavori]"
-    CMD[$p]="OUT_DIR=$USCITA $VENDOR/grafica/compila-mesa.sh --driver intel,amd,nouveau 8"
+    ATTESI[$p]="--driver --stato OUT_DIR [lavori] --da-zero"
+    # --da-zero: cartella di lavoro dedicata, azzerata e ricreata (niente cache di lavoro/1-F)
+    CMD[$p]="OUT_DIR=$USCITA $VENDOR/grafica/compila-mesa.sh --da-zero --driver intel,amd,nouveau 8"
     ATTESA[$p]=compila-mesa.stato
 
     p=chromium-scarica
@@ -270,6 +284,13 @@ pre_server() { # comandi e KVM che dopo-riavvio.sh deve aver messo
     done
     [ -r /dev/kvm ] && [ -w /dev/kvm ] || mancano+=("/dev/kvm accessibile")
     mountpoint -q /media || mancano+=("/media montato")
+    [ "${#mancano[@]}" -eq 0 ] || echo "mancano: ${mancano[*]}"
+}
+pre_libcamera() { # comandi usati da prepara-libcamera.sh (ninja e i moduli Python sono quelli dell'albero AOSP)
+    local c mancano=()
+    for c in git rsync patch python3 flock g++; do
+        command -v "$c" >/dev/null 2>&1 || mancano+=("$c")
+    done
     [ "${#mancano[@]}" -eq 0 ] || echo "mancano: ${mancano[*]}"
 }
 pre_spazio() {
@@ -405,6 +426,7 @@ stato_oggi() { # id: cosa c'e' oggi sul server
         aosp-scarica) [ -d "$AOSP/.repo" ] && echo "aosp/.repo presente" || echo "aosp assente" ;;
         kernel-compila) [ -f "$LAVORO/kernel/out/arch/x86/boot/bzImage" ] && echo "kernel/out/bzImage presente" || echo "kernel non compilato" ;;
         chromium-scarica) [ -f "$LAVORO/chromium/src/chrome/VERSION" ] && echo "chromium/src presente" || echo "chromium assente" ;;
+        libcamera) [ -f "$VENDOR/libcamera/prebuilt/VERSIONE.txt" ] && echo "prebuilt in uso: $(head -n 1 "$VENDOR/libcamera/prebuilt/VERSIONE.txt")" || echo "libcamera/prebuilt non presente" ;;
         immagine | ndk | mesa) [ -d "$AOSP/$USCITA" ] && echo "$USCITA ESISTE gia' (--esegui rifiuta senza --da)" || echo "$USCITA non esiste" ;;
     esac
 }
@@ -446,6 +468,8 @@ controlla_pacchetti_a_mano() {
     while read -r riga; do
         for pk in $riga; do
             case $pk in -*) continue ;; esac
+            # lo storico ricorda anche i pacchetti poi tolti: contano solo quelli ancora installati
+            dpkg-query -W -f='${Status}' "$pk" 2>/dev/null | grep -q 'install ok installed' || continue
             grep -qwF -- "$pk" <<<"$noti" || trovati+=("$pk")
         done
     done < <(sed -n 's/^Commandline: apt\(-get\)\{0,1\} install //p' "$hist")
@@ -475,6 +499,10 @@ verifica_versioni() {
     confronta "firmware sha256" "$FIRMWARE_SHA256" "$(valore "$PROGETTO/kernel/prepara-per-aosp.sh" FW_SHA256)"
     confronta "meson" "$MESON_VERSIONE" "$(valore "$PROGETTO/grafica/compila-mesa.sh" MESON_VERSIONE)"
     confronta "mako" "$MAKO_VERSIONE" "$(valore "$PROGETTO/grafica/compila-mesa.sh" MAKO_VERSIONE)"
+    confronta "pip (Mesa)" "$PIP_VERSIONE" "$(valore "$PROGETTO/grafica/compila-mesa.sh" PIP_VERSIONE)"
+    confronta "pyyaml (Mesa)" "$PYYAML_VERSIONE" "$(valore "$PROGETTO/grafica/compila-mesa.sh" PYYAML_VERSIONE)"
+    confronta "packaging (Mesa)" "$PACKAGING_VERSIONE" "$(valore "$PROGETTO/grafica/compila-mesa.sh" PACKAGING_VERSIONE)"
+    confronta "markupsafe (Mesa)" "$MARKUPSAFE_VERSIONE" "$(valore "$PROGETTO/grafica/compila-mesa.sh" MARKUPSAFE_VERSIONE)"
     confronta "VLC versione" "$VLC_VERSIONE" "$(valore "$PROGETTO/app/vlc/scarica-vlc.sh" VLC_VERSIONE)"
     confronta "VLC sha256" "$VLC_SHA256" "$(valore "$PROGETTO/app/vlc/scarica-vlc.sh" VLC_SHA256)"
     confronta "Big Buck Bunny sha256" "$BBB_ZIP_SHA256" "$(valore "$PROGETTO/app/vlc/scarica-vlc.sh" BBB_ZIP_SHA256)"
@@ -504,6 +532,13 @@ verifica_versioni() {
     else
         dire "    AVVISO AOSP: albero non presente, controllo saltato"
     fi
+    confronta "libcamera tag (hal/libcamera/prepara-libcamera.sh)" "$LIBCAMERA_TAG" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" LIBCAMERA_TAG)"
+    confronta "libcamera commit (hal/libcamera/prepara-libcamera.sh)" "$LIBCAMERA_COMMIT" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" LIBCAMERA_COMMIT)"
+    confronta "libcamera URL (hal/libcamera/prepara-libcamera.sh)" "$LIBCAMERA_URL" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" LIBCAMERA_URL)"
+    confronta "meson di libcamera tag (prepara-libcamera.sh)" "$MESON_LIBCAMERA_TAG" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" MESON_TAG)"
+    confronta "meson di libcamera commit (prepara-libcamera.sh)" "$MESON_LIBCAMERA_COMMIT" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" MESON_COMMIT)"
+    confronta "meson di libcamera URL (prepara-libcamera.sh)" "$MESON_LIBCAMERA_URL" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" MESON_URL)"
+    confronta "provider AIDL Raspberry Vanilla commit (prepara-libcamera.sh)" "$RASPBERRY_VANILLA_COMMIT" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" RV_COMMIT)"
     confronta "kernel tag (kernel/scarica-sorgenti.sh)" "$KERNEL_TAG" "$(valore "$PROGETTO/kernel/scarica-sorgenti.sh" KERNEL_TAG)"
     confronta "kernel commit (kernel/scarica-sorgenti.sh)" "$KERNEL_COMMIT" "$(valore "$PROGETTO/kernel/scarica-sorgenti.sh" KERNEL_COMMIT)"
     confronta "kernel URL (kernel/scarica-sorgenti.sh)" "$KERNEL_URL" "$(valore "$PROGETTO/kernel/scarica-sorgenti.sh" KERNEL_URL)"
@@ -525,6 +560,12 @@ verifica_versioni() {
         else
             dire "    AVVISO depot_tools: era $DEPOT_TOOLS_COMMIT_VISTO, ora $v (non fissato)"
         fi
+    fi
+    if [ -f "$LAVORO/libcamera/src/.chuwi-commit" ]; then
+        confronta "libcamera/src (commit in uso)" "$LIBCAMERA_COMMIT" "$(cat "$LAVORO/libcamera/src/.chuwi-commit")"
+    fi
+    if [ -f "$VENDOR/libcamera/prebuilt/VERSIONE.txt" ]; then
+        confronta "libcamera prebuilt in uso (VERSIONE.txt)" "libcamera $LIBCAMERA_TAG ($LIBCAMERA_COMMIT)" "$(head -n 1 "$VENDOR/libcamera/prebuilt/VERSIONE.txt")"
     fi
     if [ -d "$LAVORO/kernel/esterni/chuwi-hi10x1-cameras/.git" ]; then
         confronta "repository fotocamere" "$CAMERE_COMMIT" "$(git -C "$LAVORO/kernel/esterni/chuwi-hi10x1-cameras" rev-parse HEAD)"
@@ -557,8 +598,12 @@ a_secco() {
     echo "  - pacchetti apt"
     controlla_pacchetti_a_mano
     echo "  - cartelle e stato fuori dal progetto che gli script usano"
-    echo "    lavoro/1-F: compila-mesa.sh lavora in una cartella fissa con cache (strumenti pip, .deb, mesa-src): una ricostruzione vera dovrebbe cancellarla"
-    SECCO_MANCANTI+=("mesa: compila-mesa.sh usa lavoro/1-F con cache non ricreata da zero (stato accumulato)")
+    if [[ " ${CMD[mesa]} " == *" --da-zero "* ]]; then
+        echo "    lavoro/1-F: compila-mesa.sh --da-zero lavora in lavoro/mesa-da-zero, cancellata e ricreata (strumenti pip, .deb, mesa-src, sysroot): la cache di lavoro/1-F non si usa"
+    else
+        echo "    lavoro/1-F: compila-mesa.sh lavora in una cartella fissa con cache (strumenti pip, .deb, mesa-src): una ricostruzione vera dovrebbe cancellarla"
+        SECCO_MANCANTI+=("mesa: il comando non usa compila-mesa.sh --da-zero (cache di lavoro/1-F non ricreata da zero)")
+    fi
     echo "    sudo e montaggio di /media: passi manuali (password di nicfio, mount): non automatizzabili"
     echo "    ordine di prepara-per-aosp.sh e ndk con OUT_DIR=$USCITA vuoto: non provato (da confermare alla prima esecuzione)"
     echo "    aosp-fissa: repo sync alle revisioni del manifest salvato non ancora provato (nessun repo sync fatto in questa preparazione)"

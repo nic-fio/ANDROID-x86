@@ -1,0 +1,15 @@
+# Etichette di sysfs dichiarate a livello di dispositivo (le regole d'uso stanno nei componenti che le usano).
+# Qui, e non nella cartella del componente che le crea, perche' le regole di un altro componente le nominano:
+# un componente escluso (CHUWI_COMPONENTI_ESCLUSI) non deve far mancare un tipo a chi lo usa.
+
+# Cartella della i8042 in sysfs (porte serio, vedi device/tastiera/sepolicy/genfs_contexts). La scrivono il servizio
+# di scelta della tastiera (bind_mode, drvctl) e la legge quello della sospensione (capacita' dei dispositivi di
+# ingresso sotto serioN/input, per decidere i risvegli).
+type sysfs_chuwi_serio_i8042, fs_type, sysfs_type;
+
+# File "country" dei dispositivi HID (codice di paese del descrittore HID; /sys/devices/.../<bus>:<vid>:<pid>.<n>/country,
+# vedi file_contexts). Lo legge InputReader (system_server) per scegliere il layout di tastiera predefinito
+# (EventHub::readLayoutConfiguration); con l'etichetta generica "sysfs" ogni lettura era un rifiuto. AOSP non ha
+# un'etichetta per questo file. Solo lettura, solo per system_server.
+type sysfs_chuwi_hid_country, fs_type, sysfs_type;
+allow system_server sysfs_chuwi_hid_country:file r_file_perms;

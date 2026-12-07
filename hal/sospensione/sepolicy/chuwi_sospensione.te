@@ -13,6 +13,12 @@ allow chuwi_sospensione sysfs_chuwi_sospensione:file rw_file_perms;
 r_dir_file(chuwi_sospensione, sysfs)
 allow chuwi_sospensione sysfs:lnk_file r_file_perms;
 r_dir_file(chuwi_sospensione, sysfs_devices_system_cpu)
+# La tastiera PS/2 (i8042) sta sotto /sys/devices/platform/i8042, che device/tastiera/sepolicy/genfs_contexts etichetta
+# per intero (porte serio e dispositivi di ingresso sotto di esse): senza questa regola il servizio non puo' attraversare
+# la cartella (8 rifiuti "search ... sysfs_chuwi_serio_i8042 dir" sul Chuwi) e non legge le capacita' di quella tastiera.
+# Solo lettura: la scrittura dei risvegli (power/wakeup) ha la sua etichetta da file_contexts. Il tipo e' dichiarato in
+# device/sepolicy/sysfs.te.
+r_dir_file(chuwi_sospensione, sysfs_chuwi_serio_i8042)
 
 # chuwi.sospensione=... dalla riga di comando del kernel (non e' androidboot.*, init non la esporta)
 allow chuwi_sospensione proc_cmdline:file r_file_perms;

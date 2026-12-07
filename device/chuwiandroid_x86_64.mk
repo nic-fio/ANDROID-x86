@@ -98,6 +98,23 @@ PRODUCT_VENDOR_PROPERTIES += \
 # da una regola .rc del vendor (vendor_init) il setprop è vietato in enforcing.
 PRODUCT_SYSTEM_PROPERTIES += sys.use_memfd=true
 
+# Immagine da dare ad altri (CHUWI_IMMAGINE_AMICI=true nell'ambiente di compila.sh): stessa build userdebug, ma
+# adb con autorizzazione obbligatoria e niente adb in rete. Il GSI mette ro.adb.secure=0 in system_ext
+# (build/make/target/board/gsi_system_ext.prop); il build.prop di product si legge per ultimo e prevale
+# (system/core/init/property_service.cpp, "Overriding previous property"). La regola di init.chuwiandroid.rc
+# che apre adb sulla porta 5555 scatta solo con ro.adb.secure=0.
+ifeq ($(CHUWI_IMMAGINE_AMICI),true)
+PRODUCT_PRODUCT_PROPERTIES += ro.adb.secure=1
+endif
+
+# Fuso orario predefinito: Europe/Rome (distribuzione per l'Italia). persist.sys.timezone e' la proprieta' che il
+# sistema legge all'avvio (SystemTimeZone.initializeTimeZoneSettingsIfRequired: se vuota o non valida imposta "GMT");
+# scritta qui, nel build.prop di system, vale come valore di partenza. Non e' un blocco: quando l'utente cambia fuso
+# da Impostazioni > Sistema > Data e ora (o lo fa il rilevamento automatico), il sistema riscrive la proprieta' e il
+# valore resta in /data/property (persist.*), che all'avvio successivo prevale sul build.prop. Proprieta' di SISTEMA
+# (tipo timezone_prop): sta quindi qui con sys.use_memfd, non fra quelle del vendor.
+PRODUCT_SYSTEM_PROPERTIES += persist.sys.timezone=Europe/Rome
+
 # Funzioni software dichiarate; quelle hardware (tocco, sensori, Wi-Fi, ...) le dichiara ogni
 # componente col proprio frammento, perché dipendono da ciò che il componente porta.
 PRODUCT_COPY_FILES += \

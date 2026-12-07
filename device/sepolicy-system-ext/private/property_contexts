@@ -1,0 +1,2 @@
+# App Diagnostica (binario 4-G): proprieta' di richiesta (vedi diagnostica.te e app/diagnostica/init.diagnostica.rc).
+sys.chuwi.diag.    u:object_r:chuwi_diagnostica_prop:s0

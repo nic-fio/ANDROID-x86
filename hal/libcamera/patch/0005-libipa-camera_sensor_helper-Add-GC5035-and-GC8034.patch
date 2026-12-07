@@ -1,0 +1,74 @@
+From b8ea870f64360f6b62e5c305f2fb4eed0695ebd9 Mon Sep 17 00:00:00 2001
+From: nicfio <nicfio@localhost>
+Date: Sun, 6 Dec 2026 12:35:14 +0100
+Subject: [PATCH 5/6] libipa: camera_sensor_helper: Add GC5035 and GC8034
+
+Add helpers for the GalaxyCore GC5035 (front, 5 MP) and GC8034 (rear,
+8 MP) sensors found on the CHUWI Hi10 X1, for the drivers proposed on
+linux-media.
+
+The drivers expose the analogue gain as an index into a table of gain
+steps (17 steps from 1.0x to 15.6x for the GC5035, 7 steps from 1.0x to
+7.66x for the GC8034), not as a linear register value. The steps are
+close to 1.5 dB and 2.95 dB apart, within 1.6% and 1.7% of the gains
+measured on the hardware, so use the exponential gain model. Without a
+helper libcamera takes the index for a gain and the AGC does not
+converge.
+
+The black level is 64 at 10 bits, measured on the hardware.
+
+[Bozza del messaggio per il binario 5-F di CHUWI-ANDROID: il testo del
+commit upstream lo scrive l'utente; fatti e misure in
+kernel/esterni/chuwi-hi10x1-cameras/patches/wip/libcamera/]
+---
+ src/ipa/libipa/camera_sensor_helper.cpp | 34 +++++++++++++++++++++++++
+ 1 file changed, 34 insertions(+)
+
+diff --git a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
+index 359040e..aa392ca 100644
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -519,6 +519,40 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("gc08a3", CameraSensorHelperGc08a3)
+ 
++class CameraSensorHelperGc5035 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperGc5035()
++	{
++		/* Measured: 64 at 10bits. */
++		blackLevel_ = 4096;
++		/*
++		 * The gain code indexes 17 analogue gain steps from 1.0x to
++		 * 15.6x. They are close to 1.5 dB apart (within 1.6% of the
++		 * measured gains).
++		 */
++		gain_ = AnalogueGainExp{ 1.0, expGainDb(1.5) };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("gc5035", CameraSensorHelperGc5035)
++
++class CameraSensorHelperGc8034 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperGc8034()
++	{
++		/* Measured: 64 at 10bits. */
++		blackLevel_ = 4096;
++		/*
++		 * The gain code indexes 7 analogue gain steps from 1.0x to
++		 * 7.66x. They are close to 2.95 dB apart (within 1.7% of the
++		 * measured gains).
++		 */
++		gain_ = AnalogueGainExp{ 1.0, expGainDb(2.95) };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("gc8034", CameraSensorHelperGc8034)
++
+ class CameraSensorHelperHm1246 : public CameraSensorHelper
+ {
+ public:
+-- 
+2.47.3
+

@@ -4,3 +4,9 @@
 # camera) non puo' aprirli. Il gruppo camera e' quello del servizio in
 # android.hardware.camera.provider-V1-external-service.rc. Vale per ogni nodo, di ogni macchina.
 /dev/video*   0660   system   camera
+
+# Nodi del media controller e dei sottodispositivi V4L2, che libcamera (hal/libcamera, binario 5-B) apre per le
+# fotocamere integrate e per la virtuale vimc. Stesso utente e gruppo dei /dev/video*: il file e' unico per
+# /odm/etc/ueventd.rc, quindi le regole delle fotocamere stanno tutte qui (decisione di 5-B, da confermare).
+/dev/media*        0660   system   camera
+/dev/v4l-subdev*   0660   system   camera

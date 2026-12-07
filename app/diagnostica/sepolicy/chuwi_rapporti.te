@@ -1,0 +1,21 @@
+# App Diagnostica (binario 4-G). Il raccoglitore (servizio chuwi_diag_raccogli / chuwi_diag_chiavetta di
+# init.diagnostica.rc) gira nel dominio "su", come la scatola nera: esiste solo nelle build userdebug/eng, e' permissive ed
+# e' esente dai neverallow che un dominio vendor normale non potrebbe rispettare (leggere kmsg, logcat, sysfs, i dati
+# dell'app). Qui resta solo l'etichetta del punto di montaggio /dev/chuwi-rapporti, dove la partizione FAT chuwi-rapporti si
+# monta con context=chuwi_rapporti_file per il solo tempo della scrittura.
+# dev_type: l'etichetta si applica a un percorso sotto /dev (richiesto da sepolicy_dev_type_test).
+type chuwi_rapporti_file, file_type, dev_type;
+# La partizione si monta con context=chuwi_rapporti_file: il tipo deve potersi associare al proprio file system.
+allow chuwi_rapporti_file chuwi_rapporti_file:filesystem associate;
+
+# installd misura le quote dei file system montati e prova anche questa: la misura non serve, fallire e' innocuo.
+dontaudit installd chuwi_rapporti_file:filesystem quotaget;
+
+# Il servizio (dominio su, permissive) monta con context=chuwi_rapporti_file e ne misura lo spazio (df): senza queste regole ogni
+# montaggio lascerebbe rifiuti nel registro. Solo build userdebug/eng, dove "su" esiste.
+userdebug_or_eng(`
+    allow su chuwi_rapporti_file:filesystem { mount unmount remount relabelfrom relabelto getattr };
+')
+
+# Allo spegnimento init smonta tutti i file system: se questo e' ancora montato, deve poterlo fare (come per la scatola nera).
+allow init chuwi_rapporti_file:filesystem unmount;

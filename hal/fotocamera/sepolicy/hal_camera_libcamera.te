@@ -1,0 +1,51 @@
+# Dominio proprio del provider AIDL delle fotocamere integrate (HAL di libcamera, binario 5-C): servizio
+# android.hardware.camera.provider-V1-libcamera-service, istanza libcamera/0. Non e' hal_camera_default (quello e' del provider
+# delle webcam USB, hal/webcam) ne' libcamera_cam (quello e' dello strumento cam, hal/libcamera): ognuno ha le sue regole.
+# Nessun permissive, nessuna regola "permetti tutto". Le regole di base sono quelle di hal_camera_default
+# (system/sepolicy/vendor/hal_camera_default.te) meno quelle che il provider non usa; il resto lo da' l'attributo hal_camera
+# (system/sepolicy/public/hal_camera.te: /dev/video*, camera_device, dmabuf heap di sistema, fd da app e gralloc, binder verso
+# cameraserver). Da qui in giu: regole scritte dalla lettura dei sorgenti, NON ancora provate: la prova
+# (script/prove/prova-fotocamera-hal.sh) elenca i rifiuti "avc: denied" di hal_camera_libcamera e se ne aggiunge una per volta,
+# ognuna col suo motivo.
+type hal_camera_libcamera, domain;
+hal_server_domain(hal_camera_libcamera, hal_camera)
+
+type hal_camera_libcamera_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(hal_camera_libcamera)
+
+# Come hal_camera_default: gralloc/mapper (e i driver grafici che il mapper carica nel processo) e proprieta' grafiche.
+gpu_sphal_use(hal_camera_libcamera)
+get_prop(hal_camera_libcamera, graphics_config_prop);
+get_prop(hal_camera_libcamera, graphics_config_writable_prop);
+
+# Il provider alloca i buffer con il gralloc di sistema (libui GraphicBufferAllocator: HAL libcamera, mm/generic_frame_buffer_
+# allocator.cpp; HandleImporter del provider): senza poter cercare e chiamare l'allocatore IAllocator il mapper non si carica
+# (stesso motivo di hal/webcam/sepolicy/hal_camera_default.te).
+hal_client_domain(hal_camera_libcamera, hal_graphics_allocator)
+
+# Il mapper minigbm (nel processo) legge le proprieta' della grafica nostra (come grafica/sepolicy/hal_graphics.te per gli altri
+# domini che caricano il mapper).
+get_prop(hal_camera_libcamera, vendor_chuwi_gpu_prop)
+get_prop(hal_camera_libcamera, vendor_chuwi_gfxdbg_prop)
+
+# Per i rapporti di errore (dumpsys dal servizio fotocamera / bugreport).
+allow hal_camera_libcamera dumpstate:fd use;
+allow hal_camera_libcamera dumpstate:fifo_file write;
+
+# Cio' che fa libcamera (DeviceEnumeratorSysfs, MediaDevice, V4L2VideoDevice, SharedMemObject; stesso elenco di
+# hal/libcamera/sepolicy/libcamera_cam.te):
+#  - elenca /sys/class/media/devices e legge /sys/dev/char/<maj>:<min>/uevent e il percorso del firmware dei sensori;
+#  - apre /dev/mediaN e /dev/v4l-subdev* (etichetta libcamera_media_device, di hal/libcamera) e /dev/video* (video_device,
+#    gia' consentito dall'attributo hal_camera);
+#  - carica con dlopen i moduli IPA da /vendor/lib64/libcamera/ipa e ne legge i dati in /vendor/etc/libcamera (vendor_file e
+#    vendor_configs_file: gia' leggibili a ogni dominio non core);
+#  - memoria condivisa con gli IPA e buffer interni con memfd_create.
+allow hal_camera_libcamera libcamera_media_device:chr_file rw_file_perms;
+r_dir_file(hal_camera_libcamera, sysfs)
+type hal_camera_libcamera_tmpfs, file_type;
+tmpfs_domain(hal_camera_libcamera)
+
+# Il dispositivo AIDL (Raspberry Vanilla, come il provider external di AOSP) cerca "ro.camera.req.fmq.size" e "ro.camera.res.fmq.size"
+# come ripiego di "ro.vendor.camera.*" (LibcameraDeviceSession.cpp): senza valore va avanti con il default. Le proprieta' "ro.camera.*"
+# non hanno etichetta (default_prop) e i domini vendor non le possono leggere: si tace il rifiuto, la ricerca e' innocua.
+dontaudit hal_camera_libcamera default_prop:file read;

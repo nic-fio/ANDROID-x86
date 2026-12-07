@@ -1,0 +1,90 @@
+Patch 0001 (impostazioni) - packages/apps/Settings: tolta la categoria "System updates" da System
+==========================================================================================
+File toccati: packages/apps/Settings/res/xml/system_dashboard_fragment.xml e
+packages/apps/Settings/res/xml/system_dashboard_fragment_desktop.xml (si toglie il blocco
+PreferenceCategory "software_update_category", con le due voci "additional_system_update_settings" e
+"system_update_settings"). Approvata dall'utente il 2026-12-06 (rimedio (a) di
+device/app-base/DA-INTEGRARE.md sezione 6). Si applica con patch-aosp/applica-patch.sh
+(--componente impostazioni); per toglierla: --componente impostazioni --togli.
+
+Perche': in Impostazioni > Sistema la riga "System updates" (Update device) resta nel menu e il tocco non
+apre nulla: la distribuzione non ha un aggiornatore di sistema. Il flag config_show_system_update_settings=false
+e' gia' nell'overlay di prodotto (device/app-base/overlay) ma non basta: SystemUpdatePreferenceController non
+viene istanziato (logcat "PrefCtrlListHelper: Cannot instantiate controller from reflection"), quindi nessuno
+nasconde la riga; e un overlay xml non puo' togliere una voce di un file xml di Impostazioni. Con la patch la
+categoria non esiste piu' nei due xml (schermo normale e variante desktop). Nessun'altra riga di
+Impostazioni li usa per chiave (cercato in src/ e res/): i controller sono dichiarati solo nell'xml, quindi
+non restano riferimenti pendenti.
+
+diff --git a/packages/apps/Settings/res/xml/system_dashboard_fragment.xml b/packages/apps/Settings/res/xml/system_dashboard_fragment.xml
+--- a/packages/apps/Settings/res/xml/system_dashboard_fragment.xml
++++ b/packages/apps/Settings/res/xml/system_dashboard_fragment.xml
+@@ -21,32 +21,6 @@
+     android:title="@string/header_category_system">
+ 
+     <PreferenceCategory
+-        android:key="software_update_category"
+-        android:title="@string/update_device_category_title"
+-        android:order="-400">
+-
+-        <!-- System updates -->
+-        <Preference
+-            android:key="additional_system_update_settings"
+-            android:title="@string/additional_system_update_settings_list_item_title"
+-            settings:controller="com.android.settings.system.AdditionalSystemUpdatePreferenceController">
+-            <intent android:action="android.intent.action.MAIN"
+-                android:targetPackage="@string/additional_system_update"
+-                android:targetClass="@string/additional_system_update_menu"/>
+-        </Preference>
+-
+-        <Preference
+-            android:key="system_update_settings"
+-            android:title="@string/system_update_settings_list_item_title"
+-            android:summary="@string/summary_placeholder"
+-            android:icon="@drawable/ic_system_update"
+-            settings:keywords="@string/keywords_system_update_settings"
+-            settings:controller="com.android.settings.system.SystemUpdatePreferenceController">
+-            <intent android:action="android.settings.SYSTEM_UPDATE_SETTINGS"/>
+-        </Preference>
+-    </PreferenceCategory>
+-
+-    <PreferenceCategory
+         android:key="languages_input_category"
+         android:title="@string/language_settings"
+         android:order="-390">
+diff --git a/packages/apps/Settings/res/xml/system_dashboard_fragment_desktop.xml b/packages/apps/Settings/res/xml/system_dashboard_fragment_desktop.xml
+--- a/packages/apps/Settings/res/xml/system_dashboard_fragment_desktop.xml
++++ b/packages/apps/Settings/res/xml/system_dashboard_fragment_desktop.xml
+@@ -21,32 +21,6 @@
+     android:title="@string/header_category_system">
+ 
+     <PreferenceCategory
+-        android:key="software_update_category"
+-        android:title="@string/update_device_category_title"
+-        android:order="-400">
+-
+-        <!-- System updates -->
+-        <Preference
+-            android:key="additional_system_update_settings"
+-            android:title="@string/additional_system_update_settings_list_item_title"
+-            settings:controller="com.android.settings.system.AdditionalSystemUpdatePreferenceController">
+-            <intent android:action="android.intent.action.MAIN"
+-                android:targetPackage="@string/additional_system_update"
+-                android:targetClass="@string/additional_system_update_menu"/>
+-        </Preference>
+-
+-        <Preference
+-            android:key="system_update_settings"
+-            android:title="@string/system_update_settings_list_item_title"
+-            android:summary="@string/summary_placeholder"
+-            android:icon="@drawable/ic_system_update"
+-            settings:keywords="@string/keywords_system_update_settings"
+-            settings:controller="com.android.settings.system.SystemUpdatePreferenceController">
+-            <intent android:action="android.settings.SYSTEM_UPDATE_SETTINGS"/>
+-        </Preference>
+-    </PreferenceCategory>
+-
+-    <PreferenceCategory
+         android:key="languages_input_category"
+         android:title="@string/language_settings"
+         android:order="-390">

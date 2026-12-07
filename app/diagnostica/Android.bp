@@ -1,0 +1,21 @@
+// App "Diagnostica" (binario 4-G): elenco dei componenti con il loro esito e rapporto in un file zip. Il raccoglitore e'
+// lo script vendor chuwi-diagnostica.sh (init.diagnostica.rc), che l'app avvia con la proprieta' sys.chuwi.diag.raccogli.
+// Vedi LEGGIMI.md.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_app {
+    name: "Diagnostica",
+    srcs: ["src/**/*.java"],
+    // android.os.SystemProperties (nascosta) serve a scrivere la proprieta' di richiesta
+    platform_apis: true,
+    // firma di piattaforma: dominio platform_app, a cui la sepolicy di system_ext (device/sepolicy-system-ext/private/
+    // diagnostica.te) permette di scrivere solo le due proprieta' sys.chuwi.diag.*
+    certificate: "platform",
+    system_ext_specific: true,
+    privileged: true,
+    optimize: {
+        enabled: false,
+    },
+}

@@ -1,0 +1,5 @@
+# Etichette di libcamera (binario 5-B). Vedi libcamera_cam.te.
+/vendor/bin/cam                          u:object_r:libcamera_cam_exec:s0
+/dev/media[0-9]*                         u:object_r:libcamera_media_device:s0
+/dev/v4l-subdev[0-9]*                    u:object_r:libcamera_media_device:s0
+/data/vendor/libcamera(/.*)?             u:object_r:libcamera_data_file:s0

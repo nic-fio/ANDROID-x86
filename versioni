@@ -10,13 +10,13 @@
 #
 # Riepilogo dello stato di fissaggio:
 #   FISSATO    kernel (tag; scaricato da kernel/scarica-sorgenti.sh), linux-firmware (versione + sha256), Chromium (tag + commit), Mesa (commit del
-#              manifest AOSP), meson e mako, VLC, spezzone Big Buck Bunny, patch nostre, manifest AOSP
+#              manifest AOSP), meson, mako, pip, pyyaml, packaging e markupsafe di Mesa, libcamera (tag + commit; meson per generare il codice: tag + commit), provider AIDL della HAL fotocamera di Raspberry Vanilla (commit), VLC, spezzone Big Buck Bunny, patch nostre, manifest AOSP
 #              (solo dopo il passo "aosp-fissa" di ricostruisci.sh: scarica.sh da solo segue il ramo)
 #   SEGUE UN RAMO / NON FISSATO
 #              ramo AOSP android17-release (scarica.sh), depot_tools (clone del ramo principale), strumento
 #              repo (scaricato da storage.googleapis.com), pacchetti Debian (apt-get, versione corrente
 #              del repository), pacchetti Debian di LLVM 19 per Mesa (apt-get download, versione
-#              corrente), pip/get-pip/pyyaml/packaging di Mesa
+#              corrente), get-pip.py (solo il programma di avvio: installa pip alla versione fissata)
 
 # --- Progetto -------------------------------------------------------------------------------------
 # Le patch nostre (AOSP in patch-aosp/, kernel in kernel/patch/), le configurazioni (kernel/base.config,
@@ -81,11 +81,12 @@ FIRMWARE_AOSP_COMMIT="3379b004bff7f1542480fe62fd426f82146b6fab"
 # --- Mesa (driver Vulkan ANV, RADV, NVK) ----------------------------------------------------------
 # I sorgenti sono quelli di AOSP: external/mesa3d, versione "26.1.0-devel", commit
 # 875160ed32cc5bc32777fa04870a0a57ed38c987 (2026-03-24) -> FISSATO dal manifest AOSP.
-# Compilati da grafica/compila-mesa.sh in /media/CHUWI-ANDROID/lavoro/1-F (cartella fissa nello script) con
-# clang e rustc di AOSP (vedi sopra). Strumenti scaricati dallo script:
-#   meson 1.12.1 e mako 1.4.3: FISSATI nello script [script] (pip --target)
-#   get-pip.py (da bootstrap.pypa.io, senza versione), pip 26.3, pyyaml 6.0.4, packaging 26.4, markupsafe 3.0.4:
-#     NON FISSATI (pip prende l'ultima); versioni viste il 2026-12-06 in lavoro/1-F/tools/pylib
+# Compilati da grafica/compila-mesa.sh in /media/CHUWI-ANDROID/lavoro/1-F (cartella fissa nello script, con
+# cache; con --da-zero, usato da ricostruisci.sh, in lavoro/mesa-da-zero, cancellata e ricreata a ogni lancio)
+# con clang e rustc di AOSP (vedi sopra). Strumenti scaricati dallo script:
+#   meson, mako, pip, pyyaml, packaging, markupsafe: FISSATI nello script [script] (pip --target), alle versioni
+#     viste il 2026-12-06 in lavoro/1-F/tools/pylib
+#   get-pip.py (da bootstrap.pypa.io, senza versione): e' solo il programma di avvio, installa pip alla versione fissata
 #   pacchetti Debian estratti (apt-get download, SENZA versione = la corrente del repository, non fissati;
 #     i .deb scaricati restano in lavoro/1-F/dl/debs): llvm-19 e relativi 19.1.7-3, libllvmspirvlib 19.1.6-1,
 #     spirv-tools 2025.1~rc1-1, spirv-headers 1.6.1+1.4.309.0-1, glslang-tools 15.1.0+1.4.309.0-1,
@@ -97,6 +98,10 @@ MESA_VERSIONE="26.1.0-devel"
 MESA_COMMIT="875160ed32cc5bc32777fa04870a0a57ed38c987"
 MESON_VERSIONE="1.12.1"
 MAKO_VERSIONE="1.4.3"
+PIP_VERSIONE="26.3"
+PYYAML_VERSIONE="6.0.4"
+PACKAGING_VERSIONE="26.4"
+MARKUPSAFE_VERSIONE="3.0.4"
 MESA_LLVM_DEB="19.1.7-3"
 
 # --- Chromium (browser e WebView) -----------------------------------------------------------------
@@ -114,6 +119,39 @@ CHROMIUM_VERSIONE="159.0.8154.33"
 CHROMIUM_COMMIT="ab2e5d8ad16ca47ad4361c9517225f1ac884d255"
 CHROMIUM_URL="https://chromium.googlesource.com/chromium/src.git"
 DEPOT_TOOLS_COMMIT_VISTO="2e69d2953ddf4a4c671c701773991ff68475db00"
+
+# --- libcamera (binario 5-B, fotocamere integrate e virtuale) --------------------------------------
+# Da: https://git.libcamera.org/libcamera/libcamera.git, tag v0.8.0 (2026-11-01), commit df8e348d64b4932a0676256ed24f0da3ee9438bc
+# (il commit e' quello a cui punta il tag, non l'oggetto tag). Scaricato da hal/libcamera/prepara-libcamera.sh (git clone
+# --depth 1, commit controllato, copia senza .git) in /media/CHUWI-ANDROID/libcamera/src; le patch nostre sono in
+# hal/libcamera/patch/ (0001: moduli IPA nel processo, senza firma; 0002-0004: HAL Android, binario 5-C). Il codice che libcamera genera con meson (intestazioni dei
+# controlli, formati, proxy IPA) si produce con meson 1.12.1 (git clone del tag da GitHub, commit controllato, puro Python,
+# in /media/CHUWI-ANDROID/libcamera/strumenti: stesso meson di Mesa, ma scaricato a parte) e i moduli Python di AOSP
+# (external/python/jinja, markupsafe, pyyaml e external/ply, fissati dal manifest). Meson serve solo a GENERARE (secondi):
+# la compilazione e' di Soong. libyaml (0.2.5) e' la copia di external/libyaml di AOSP (fissata dal manifest).
+# STATO: FISSATO (tag + commit; LIBCAMERA_TAG e LIBCAMERA_COMMIT, MESON_LIBCAMERA_TAG e MESON_LIBCAMERA_COMMIT sono scritti anche in
+# hal/libcamera/prepara-libcamera.sh [script]). NON fissati: i pacchetti dell'host (g++, rsync, patch, git, usati solo per i controlli).
+# Ricostruzione: passo "libcamera" di ricostruisci.sh = prepara-libcamera.sh --da-zero (cartella lavoro/libcamera-da-zero, riscarica tutto).
+# Verifica: git ls-remote https://git.libcamera.org/libcamera/libcamera.git 'refs/tags/v0.8.0^{}' ;
+#           cat /media/CHUWI-ANDROID/libcamera/src/.chuwi-commit ; cat aosp/vendor/chuwiandroid/libcamera/prebuilt/VERSIONE.txt
+LIBCAMERA_TAG="v0.8.0"
+LIBCAMERA_COMMIT="df8e348d64b4932a0676256ed24f0da3ee9438bc"
+LIBCAMERA_URL="https://git.libcamera.org/libcamera/libcamera.git"
+MESON_LIBCAMERA_TAG="1.12.1"
+MESON_LIBCAMERA_COMMIT="70598bb7825f0f804fb31ec2795de5e79e7692a0"
+
+# --- Provider e dispositivo AIDL della HAL fotocamera (binario 5-C) --------------------------------------
+# Origine: https://github.com/raspberry-vanilla/android_external_libcamera, ramo android-17.0 (Raspberry Vanilla, Apache-2.0), commit
+# 793e81e7733acb008e1e96ca67d95f1bcc7a6bf6 (2026-11-02, "android: Add soong blueprint makefiles generated by ninja-to-soong").
+# COPIATI NEL PROGETTO (decisione dell'utente, 2026-12-06): hal/fotocamera/terzi/raspberry-vanilla/{provider,device} (solo *.cpp e *.h di
+# src/android/hal/provider e device, non modificati), con LICENSE-Apache-2.0.txt e LEGGIMI.md di provenienza. Il progetto non scarica
+# niente da Raspberry Vanilla: hal/libcamera/prepara-libcamera.sh usa la copia locale. Il resto di quel ramo (fork di libcamera per
+# Raspberry Pi) non si usa; le nostre patch alla HAL di libcamera sono hal/libcamera/patch/0002-0004.
+# STATO: FISSATO (copia nel progetto; RV_COMMIT e' scritto anche in prepara-libcamera.sh [script], solo per VERSIONE.txt).
+# Verifica: cat hal/fotocamera/terzi/raspberry-vanilla/LEGGIMI.md ; cat aosp/vendor/chuwiandroid/libcamera/prebuilt/VERSIONE.txt
+RASPBERRY_VANILLA_URL="https://github.com/raspberry-vanilla/android_external_libcamera.git"
+RASPBERRY_VANILLA_COMMIT="793e81e7733acb008e1e96ca67d95f1bcc7a6bf6"
+MESON_LIBCAMERA_URL="https://github.com/mesonbuild/meson.git"
 
 # --- Applicazioni esterne preinstallate (build userdebug) ------------------------------------------
 # VLC per Android 3.7.1 x86_64 (VideoLAN) e spezzone di prova di Big Buck Bunny (Blender Foundation):
