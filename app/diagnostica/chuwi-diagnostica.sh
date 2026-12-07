@@ -528,6 +528,27 @@ tocco_valuta
     esegui settings get system accelerometer_rotation
 } >"$D/sensori.txt" 2>&1
 
+# --- rotazione dello schermo (perche' il tablet non gira: impostazioni, finestre, sensore, stato del dispositivo) -----------
+{
+    sez "impostazioni di rotazione (system)"
+    for k in accelerometer_rotation user_rotation; do echo "system $k = $(settings get system $k 2>/dev/null)"; done
+    sez "impostazioni di rotazione e modo finestre (secure e global; null = non impostata)"
+    for k in accelerometer_rotation_angles show_rotation_suggestions hide_rotation_lock_toggle_for_accessibility; do echo "secure $k = $(settings get secure $k 2>/dev/null)"; done
+    for k in enable_freeform_support force_resizable_activities enable_desktop_mode force_desktop_mode_on_external_displays; do echo "global $k = $(settings get global $k 2>/dev/null)"; done
+    sez "proprieta' del nostro modo finestre e dell'immagine (getprop: chuwi, desktop, freeform, rotazione)"
+    getprop | grep -iE 'chuwi|desktop|freeform|rotat|orient' | head -n 60
+    sez "dumpsys window displays (filtrato: rotazione, orientamento, windowingMode, freeform, desktop)"
+    esegui dumpsys window displays | grep -iE 'rotat|orient|freeform|desktop|windowingMode|FixedToUser|IgnoreOrientation|sensor' | head -n 200
+    sez "dumpsys window (filtrato)"
+    esegui dumpsys window | grep -iE 'rotat|orient|freeform|desktop|windowingMode|FixedToUser|IgnoreOrientation|WindowOrientationListener|mSensorEnabled|ProposedRotation|DesiredRotation|OrientationSensorJudge' | head -n 200
+    sez "dumpsys sensorservice (completo, primi 400 righe: ultimi eventi dell'accelerometro con i valori)"
+    esegui dumpsys sensorservice | head -n 400
+    sez "dumpsys device_state"
+    esegui dumpsys device_state | head -n 60
+    sez "dumpsys input (filtrato: tablet mode, SW_TABLET_MODE, lid)"
+    esegui dumpsys input | grep -iE 'tablet.?mode|SW_TABLET|lid|switch' | head -n 40
+} >"$D/rotazione.txt" 2>&1
+
 # --- fotocamere -----------------------------------------------------------------------------------------------------
 {
     sez "nodi video4linux (/sys/class/video4linux)"
@@ -942,6 +963,16 @@ while IFS='|' read -r b n id cl mp desc; do
     riga "altro-$n" "Altro: $nome_b $id" nessun-driver "$nome_b $n ($id${desc:+, $desc}, classe $cl) senza driver; moduli corrispondenti: ${mp:-nessuno}"
 done <"$W/altri.lst"
 
+# rotazione: riga in fondo al riepilogo (nessuna attesa: e' una fotografia, non una prova)
+comp_rotazione() {
+    r_auto=$(settings get system accelerometer_rotation 2>/dev/null)
+    r_att=$(esegui dumpsys window displays | grep -m 1 -oE 'mCurrentRotation=[A-Za-z_0-9]+|rotation=[A-Za-z_0-9]+' | head -n 1)
+    esegui dumpsys sensorservice >"$W/sensorservice.txt" 2>&1
+    if grep -qE 'ts ?= ?[0-9.]+.*wall' "$W/sensorservice.txt" 2>/dev/null; then r_ev=si; else r_ev=no; fi
+    riga rotazione Rotazione funziona "rotazione automatica: $([ "$r_auto" = 1 ] && echo accesa || echo "spenta ($r_auto)"); display: ${r_att:-non letta}; sensore con eventi recenti: $r_ev (dettagli in dati/rotazione.txt)"
+}
+comp_rotazione
+
 # =====================================================================================================================
 # Registri compressi
 # =====================================================================================================================
@@ -1013,7 +1044,7 @@ etichetta() {
     echo "dati/cpu-memoria.txt, pci.txt, usb.txt, acpi.txt, i2c-hid.txt   processore, memoria e dispositivi con il driver agganciato o assente"
     echo "dati/moduli.txt     moduli caricati e moduli disponibili che combaciano con dispositivi senza driver"
     echo "dati/kmsg-errori.txt   firmware non trovati ed errori dei driver"
-    echo "dati/schermo-grafica.txt, ingressi.txt, audio.txt, sensori.txt, fotocamere.txt, wifi.txt, bluetooth.txt, batteria.txt, energia.txt, partizioni.txt"
+    echo "dati/schermo-grafica.txt, ingressi.txt, audio.txt, sensori.txt, rotazione.txt, fotocamere.txt, wifi.txt, bluetooth.txt, batteria.txt, energia.txt, partizioni.txt"
     echo "dati/registri/      dmesg e logcat (solo buffer di sistema e di crash) dell'avvio corrente; avvii precedenti della scatola nera (solo kmsg)"
     echo
     echo "== Riservatezza =="
