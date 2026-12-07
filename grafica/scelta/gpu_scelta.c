@@ -51,10 +51,10 @@
  * chuwi-gpu-scelta.rc carica il modulo vkms (schermo virtuale, solo se compilato: CONFIG_DRM_VKMS=m)
  * e lo rilancia con --ripasso; vendor.chuwi.gpu.card compare allora per la scheda vkms.
  *
- * Etichette SELinux: porta i file di sysfs che le librerie grafiche leggono (attributi del
- * dispositivo PCI di ogni scheda DRM, connettori, retroilluminazione) dall'etichetta generica
- * "sysfs" a sysfs_gpu / sysfs_backlight (vedi etichetta_sysfs). vendor.chuwi.gpu.etichette dice
- * "riusciti/trovati".
+ * Etichette SELinux: non le mette piu' il servizio (fino alla 6.1 le applicava con lsetxattr, e per questo
+ * aveva relabelfrom su tutto sysfs e CAP_FOWNER). I file di sysfs che le librerie grafiche leggono
+ * (attributi dei dispositivi PCI, connettori, retroilluminazione) li etichetta ueventd con
+ * file_contexts (grafica/sepolicy/file_contexts) alla comparsa di ogni dispositivo.
  *
  * Uscita: sempre 0 (init non deve bloccarsi); in ogni caso vendor.chuwi.gpu.vulkan e
  * vendor.chuwi.gpu.pronto vengono impostate.
@@ -75,7 +75,6 @@
 #include <signal.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
-#include <sys/xattr.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -801,136 +800,6 @@ static void motivo_verifica(const char *vk, int esito, int segnale, const char *
         snprintf(out, n, "vulkan.%s.so: %s, ripiego software", vk, causa_verifica(esito, segnale, buf, sizeof(buf)));
 }
 
-/* ---------- etichette SELinux dei file di sysfs della grafica ---------- */
-
-/* I file di sysfs che le librerie grafiche leggono (libdrm legge uevent, vendor, device... del
- * dispositivo PCI della scheda; drm_hwcomposer legge e scrive la retroilluminazione) hanno nel
- * kernel l'etichetta generica "sysfs", che le app non possono leggere (neverallow di AOSP).
- * Il servizio sa quali sono (le schede di /sys/class/drm, le retroilluminazioni di
- * /sys/class/backlight) e le porta alle etichette precise sysfs_gpu e sysfs_backlight, lette
- * per regola da tutti i domini grafici (gpu_sphal_domain) o dal solo drm_hwcomposer. Cosi'
- * non servono regole larghe su "sysfs" e non serve conoscere in anticipo il percorso PCI della
- * scheda (che cambia da macchina a macchina). Nella prova fuori da Android si stampa l'elenco
- * (righe "ETICHETTA <contesto> <percorso>") invece di scrivere gli attributi. */
-#define CTX_GPU "u:object_r:sysfs_gpu:s0"
-#define CTX_BACKLIGHT "u:object_r:sysfs_backlight:s0"
-
-struct etichette {
-    int ok;  /* file etichettati */
-    int tot; /* file trovati da etichettare */
-};
-
-static void etichetta_file(const char *percorso, const char *ctx, struct etichette *c)
-{
-    struct stat st;
-    if (lstat(percorso, &st) != 0 || !S_ISREG(st.st_mode))
-        return; /* l'attributo non c'e' per questo dispositivo: niente da fare */
-    c->tot++;
-#ifdef CHUWI_PROVA
-    printf("ETICHETTA %s %s\n", ctx, percorso);
-    c->ok++;
-#else
-    if (lsetxattr(percorso, "security.selinux", ctx, strlen(ctx) + 1, 0) == 0)
-        c->ok++;
-    else
-        registra("etichetta %s: %s", percorso, strerror(errno));
-#endif
-}
-
-static void etichetta_elenco(const char *cartella, const char *const *nomi, const char *ctx,
-                             struct etichette *c)
-{
-    char p[2 * PERCORSO_MAX];
-    int i;
-    for (i = 0; nomi[i]; i++) {
-        snprintf(p, sizeof(p), "%s/%s", cartella, nomi[i]);
-        etichetta_file(p, ctx, c);
-    }
-}
-
-/* true se la cartella di dispositivo ha subsystem == bus. */
-static int sottosistema_e(const char *dev, const char *bus)
-{
-    char p[2 * PERCORSO_MAX], l[PERCORSO_MAX];
-    const char *b;
-    ssize_t r;
-    snprintf(p, sizeof(p), "%s/subsystem", dev);
-    r = readlink(p, l, sizeof(l) - 1);
-    if (r <= 0)
-        return 0;
-    l[r] = '\0';
-    b = strrchr(l, '/');
-    return strcmp(b ? b + 1 : l, bus) == 0;
-}
-
-static void etichetta_scheda(const char *dev, struct etichette *c)
-{
-    static const char *const attributi_pci[] = {"uevent", "vendor", "device", "subsystem_vendor",
-                                                "subsystem_device", "revision", "class",
-                                                "boot_vga", NULL};
-    static const char *const solo_uevent[] = {"uevent", NULL};
-    char pci[PERCORSO_MAX], *s;
-
-    /* Come libdrm (drmParseSubsystemType): la scheda e' il dispositivo PCI stesso, oppure un
-     * dispositivo virtio (virtio-gpu) il cui genitore e' il dispositivo PCI. */
-    if (sottosistema_e(dev, "pci")) {
-        etichetta_elenco(dev, attributi_pci, CTX_GPU, c);
-        return;
-    }
-    etichetta_elenco(dev, solo_uevent, CTX_GPU, c);
-    if (!sottosistema_e(dev, "virtio"))
-        return;
-    snprintf(pci, sizeof(pci), "%s", dev);
-    s = strrchr(pci, '/');
-    if (s && s != pci) {
-        *s = '\0';
-        if (sottosistema_e(pci, "pci"))
-            etichetta_elenco(pci, attributi_pci, CTX_GPU, c);
-    }
-}
-
-static void etichetta_sysfs(struct etichette *c)
-{
-    static const char *const attributi_connettore[] = {"status", "modes", "enabled", NULL};
-    static const char *const attributi_retro[] = {"brightness", "actual_brightness",
-                                                  "max_brightness", "scale", "bl_power", "type",
-                                                  NULL};
-    char dir[PERCORSO_MAX], p[2 * PERCORSO_MAX], reale[PATH_MAX];
-    struct dirent *e;
-    DIR *d;
-    int num;
-
-    snprintf(dir, sizeof(dir), "%s/class/drm", radice_sysfs());
-    d = opendir(dir);
-    if (d) {
-        while ((e = readdir(d)) != NULL) {
-            if (nome_scheda(e->d_name, &num)) {
-                snprintf(p, sizeof(p), "%s/%s/device", dir, e->d_name);
-                if (realpath(p, reale))
-                    etichetta_scheda(reale, c);
-            } else if (strncmp(e->d_name, "card", 4) == 0 && strchr(e->d_name, '-')) {
-                snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
-                if (realpath(p, reale))
-                    etichetta_elenco(reale, attributi_connettore, CTX_GPU, c);
-            }
-        }
-        closedir(d);
-    }
-
-    snprintf(dir, sizeof(dir), "%s/class/backlight", radice_sysfs());
-    d = opendir(dir);
-    if (d) {
-        while ((e = readdir(d)) != NULL) {
-            if (e->d_name[0] == '.')
-                continue;
-            snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
-            if (realpath(p, reale))
-                etichetta_elenco(reale, attributi_retro, CTX_BACKLIGHT, c);
-        }
-        closedir(d);
-    }
-}
-
 /* ---------- principale ---------- */
 
 static void aiuto(void)
@@ -946,7 +815,7 @@ static void aiuto(void)
          "  --riprova-ms N       pausa fra due tentativi (predefinito 700)\n"
          "  --ripasso            seconda passata dopo il caricamento di vkms: non rimette senza_drm ne' pronto\n"
          "Imposta vendor.chuwi.gpu.{vulkan,card,motivo,cpuvulkan,fence_inaffidabile,sfocatura,\n"
-         "etichette,nodi,tentativi,degradata,senza_drm,pronto} ed etichetta con SELinux i file di sysfs della grafica;\n"
+         "nodi,tentativi,degradata,senza_drm,pronto};\n"
          "vedi grafica/LEGGIMI.md.");
 }
 
@@ -1097,14 +966,6 @@ int main(int argc, char **argv)
      * (una volta sola: il ripasso non rimette la proprieta') */
     if (!ripasso)
         imposta("senza_drm", n == 0 ? "1" : "0");
-    {
-        struct etichette et = {0, 0};
-        char testo[32];
-        etichetta_sysfs(&et);
-        snprintf(testo, sizeof(testo), "%d/%d", et.ok, et.tot);
-        registra("etichette sysfs: %s", testo);
-        imposta("etichette", testo);
-    }
     imposta("vulkan", e.vulkan);
     if (card[0]) /* senza scheda la proprieta' non esiste: init non prova a copiarla */
         imposta("card", card);

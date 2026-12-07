@@ -81,7 +81,7 @@ fi
 echo "== 1. Scelta del driver"
 SELINUX=$(sh getenforce 2>/dev/null || echo "?")
 echo "SELinux: $SELINUX"
-for p in vendor.chuwi.gpu.vulkan vendor.chuwi.gpu.card vendor.chuwi.gpu.motivo vendor.chuwi.gpu.etichette \
+for p in vendor.chuwi.gpu.vulkan vendor.chuwi.gpu.card vendor.chuwi.gpu.motivo \
     vendor.chuwi.gpu.senza_drm ro.hardware.vulkan vendor.hwc.drm.device ro.cpuvulkan.version; do
     printf '%s=%s\n' "$p" "$(sh getprop "$p")"
 done | tee "$D/proprieta.txt"

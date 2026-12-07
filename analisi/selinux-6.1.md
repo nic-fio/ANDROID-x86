@@ -206,10 +206,7 @@ Come dedurre i numeri `allowxperm`: `allowxperm` confronta solo i 16 bit bassi d
 
 ## Non applicate, con il motivo (da decidere)
 
-- **A2 + C2 (`chuwi_gpu_scelta`: `relabelfrom` su tutto `sysfs` e `fowner`).** La sostituzione con file_contexts è possibile (ueventd applica `restorecon` a `/sys` alla comparsa di ogni dispositivo, come già per `power_supply`, `wakeup` e `country`), ma non si regge senza due decisioni, e tocca il componente più delicato (grafica) senza poterlo provare:
-  1. i file letti da libdrm stanno sul dispositivo PCI della scheda (`vendor`, `device`, `class`, `boot_vga`, `subsystem_*`, `revision`, `uevent`): un'espressione regolare non può distinguere la scheda grafica dagli altri dispositivi PCI, quindi `vendor/device/class` di *tutti* i dispositivi PCI diventerebbero leggibili dai domini grafici (nessun dato riservato, ma è un allargamento di lettura in cambio di toglierne uno di scrittura): serve l'OK;
-  2. `gpu_scelta.c` deve smettere di etichettare (funzione `etichetta_sysfs`, proprietà `vendor.chuwi.gpu.etichette`, righe `ETICHETTA` e prova `prove/prova-scelta.sh`, 45 casi) e il servizio legge ancora `/sys/class/drm` prima che ueventd abbia etichettato (la lettura di `sysfs` generico non sparirebbe subito).
-  Resta quindi l'unica regola larga di scrittura del progetto. Parte facile e senza dubbi: la retroilluminazione (`/sys/devices/.*/backlight/<nome>/{brightness,actual_brightness,max_brightness,scale,bl_power,type}` → `sysfs_backlight`) e i connettori (`.../drm/card[0-9]+-<nome>/{status,modes,enabled}` → `sysfs_gpu`) si possono già dare a file_contexts; resta fuori solo il PCI.
+- **A2 + C2 (`chuwi_gpu_scelta`)**: ora FATTA (vedi sezione "Passo 3, parte 2" qui sotto, approvata dall'utente il 2026-12-07).
 - **A5 (HAL fotocamera e `libcamera_cam`).** I sorgenti di libcamera non sono sul server (c'è solo la cartella `build`), e nei registri non ci sono rifiuti su sysfs (la lettura di tutto `sysfs` li nasconde): quello che leggono davvero non si può verificare nel codice. Procedura proposta: build di prova senza le due righe `r_dir_file(..., sysfs)`, QEMU/tablet con SELinux permissive, `rifiuti-selinux.sh --adb ...` elenca esattamente cosa serve, poi un tipo per ognuno (probabili: `/sys/class/media`, `uevent` dei nodi in `/sys/dev/char`, percorso del firmware dei sensori). Per ora: giustificate, come in A5.
 - **A1 (tastiera) e A3 (sospensione).** Non richieste in questo giro. Per la tastiera `tastiera_scelta.c` legge `description` di tutte le porte serio (`/sys/bus/serio/devices`), anche non i8042: etichettare solo la i8042 romperebbe i PC con altre porte; per ora giustificata.
 - **C2 `fowner`** e gli `ioctl` rimasti senza `allowxperm`: `chuwi_gpu_scelta` (carica il driver Vulkan nel proprio processo per la verifica: tutti gli ioctl DRM del driver; resta aperto), `gpu_device` per i driver, `hal_graphics_composer`/app (AOSP). `fowner` serve finché `chuwi_gpu_scelta` etichetta da sé (vedi A2).
@@ -225,3 +222,26 @@ Dalla sessione principale, dopo `script/sincronizza.sh` (porta il worktree in `a
 `script/coda-build.sh policy-6.1 -- bash -c 'cd /media/CHUWI-ANDROID/aosp && source build/envsetup.sh && lunch chuwiandroid_x86_64-aosp_current-userdebug && m -j8 selinux_policy'`
 
 Compila la policy con i controlli `neverallow` e `neverallowxperm` (sono quelli che fanno fallire un `allowxperm` sbagliato, un tipo senza attributi o una regola su un tipo privato). Una seconda passata con `CHUWI_COMPONENTI_ESCLUSI=sensori` (e una con `schermo`, `audio`) controlla che l'esclusione di un componente non lasci riferimenti a tipi mancanti: i tipi nuovi stanno in `device/sepolicy/sysfs.te` apposta. Poi prove di periferica dopo la build integrata: `hal/sensori/prova-sensori.sh`, `hal/schermo/prova-schermo.sh`, `hal/audio/prova-audio.sh`, scelta tastiera, `script/prove/cicli-sospensione.sh` (statistiche dei risvegli, `dumpsys suspend_control_internal`), e `rifiuti-selinux.sh` sui registri del giro.
+
+## Passo 3, parte 2: `chuwi_gpu_scelta` senza relabel e senza `fowner` (2026-12-07)
+
+Approvata dall'utente, con l'accettazione esplicita che i domini grafici (`gpu_sphal_domain`: app non isolate, SurfaceFlinger,
+bootanim, gralloc, composer, system_server...) leggano `uevent`, `vendor`, `device`, `class`, `boot_vga`, `subsystem_vendor`,
+`subsystem_device` e `revision` di **tutti** i dispositivi PCI, non solo della scheda grafica: sono id di produttore e di
+dispositivo, nessun dato dell'utente, ma e' un allargamento di lettura in cambio di togliere una scrittura larga.
+
+| Cosa | Dove |
+|---|---|
+| Etichette con espressioni regolari in `file_contexts`, applicate da ueventd (restorecon di `/sys` al coldboot e a ogni add/bind/change, `system/core/init/devices.cpp`): attributi PCI (anche dietro VMD) e `virtio[0-9]+/uevent` → `sysfs_gpu`; `uevent` dei dispositivi di piattaforma simple-framebuffer, simpledrm, efi-framebuffer, vkms → `sysfs_gpu`; `status`, `modes`, `enabled` dei connettori → `sysfs_gpu`; file della retroilluminazione → `sysfs_backlight` | `grafica/sepolicy/file_contexts` |
+| `/sys/class/drm` (cartella e collegamenti) → `sysfs_gpu` per prefisso, applicato dal kernel | `grafica/sepolicy/genfs_contexts` |
+| Tolti `relabelfrom` (su `sysfs` e su `sysfs_gpu`/`sysfs_backlight`), `relabelto`, `fowner`, `r_dir_file(..., sysfs)` e `r_dir_file(..., sysfs_backlight)`; resta `r_dir_file(chuwi_gpu_scelta, sysfs_gpu)` | `grafica/sepolicy/chuwi_gpu_scelta.te` |
+| Tolta `capabilities FOWNER` dai due servizi | `grafica/scelta/chuwi-gpu-scelta.rc` |
+| Tolta l'etichettatura dal servizio (`etichetta_sysfs` e funzioni collegate, `lsetxattr`, proprieta' `vendor.chuwi.gpu.etichette`) | `grafica/scelta/gpu_scelta.c`, `grafica/prove/prova-scheda-vera.sh` |
+| Prova: la sezione 8 non esegue piu' il servizio per le etichette ma controlla le espressioni su finte cartelle sysfs (`grafica/prove/etichette-prova.py` simula la risoluzione di libselinux: prefisso letterale piu' lungo, poi stringa piu' lunga, poi ultima); aggiunti VMD, vkms e "il servizio non etichetta piu' nulla" | `grafica/prove/prova-scelta.sh` |
+
+Esito della prova senza VM: `grafica/prove/prova-scelta.sh` → `PROVA SCELTA: SI`, 65 casi, 0 falliti (prima 63; due casi in piu'). La prova ha trovato e fatto correggere due errori delle espressioni (connettori sotto `drm/cardN/`; dispositivi PCI annidati in un dominio VMD).
+
+Rischi da controllare sul dispositivo (non provabili senza VM o tablet):
+1. **Ordine**: il servizio legge `/sys/class/drm`, `vendor`, `class`, `boot_vga` e `status` dei connettori prima o subito dopo che ueventd li ha etichettati. I dispositivi PCI sono etichettati al coldboot (init aspetta la fine del coldboot prima di `on init`); i connettori e la scheda DRM compaiono quando il driver si carica (fino a 20 s sul Chuwi) e ueventd li etichetta nello stesso gestore che poi crea i nodi `/dev/dri/*`, che il servizio gia' aspetta. Se una lettura avviene prima, fallisce con un rifiuto e il servizio vede un connettore non collegato: sintomo da cercare nei registri (`avc: denied ... sysfs`, `chuwi_gpu_scelta`). Rimedio, se serve: breve attesa o `restorecon` esplicito da init prima di `exec_start`.
+2. **Verifica del driver nel servizio**: il driver Vulkan caricato dal servizio legge sysfs come nei processi grafici; da AOSP quelli hanno solo `sysfs_gpu` (`gpu_sphal_domain`), quindi il servizio ora ha lo stesso accesso delle app. Un attributo letto da Mesa fuori da quelli etichettati dara' un rifiuto (e basta, il driver prosegue).
+3. L'espressione sui dispositivi di piattaforma e' un elenco di nomi (simple-framebuffer, simpledrm, efi-framebuffer, vkms): schede di piattaforma di altro nome non sono coperte (non c'e' un caso x86 noto).
