@@ -478,10 +478,10 @@ int main(int argc, char** argv) {
             return true;
         };
         std::string m, t;
-        // Hi10 Max V2: voce nostra (180 gradi rispetto a systemd). Totale = C * M con pannello 0.
+        // Hi10 Max V2: voce nostra (S3, 2026-12-07: chip allineato al pannello, identita'). Totale = C * M con pannello 0.
         CHECK(prova(kDmiMaxV2, hwdb, 0, &m, &t), "Hi10 Max V2: un sensore");
-        CHECK(m == "0, 1, 0; -1, 0, 0; 0, 0, 1", "Hi10 Max V2 montaggio: %s", m.c_str());
-        CHECK(t == "0, -1, 0; 1, 0, 0; 0, 0, 1", "Hi10 Max V2 totale con pannello 0: %s", t.c_str());
+        CHECK(m == "1, 0, 0; 0, 1, 0; 0, 0, 1", "Hi10 Max V2 montaggio: %s", m.c_str());
+        CHECK(t == "-1, 0, 0; 0, -1, 0; 0, 0, 1", "Hi10 Max V2 totale con pannello 0: %s", t.c_str());
         // Solo con la tabella di systemd si ha ancora la matrice vecchia (e il totale sbagliato osservato sul tablet).
         CHECK(prova(kDmiMaxV2, hwdbSystemd, 0, &m, &t), "Hi10 Max V2 con solo systemd");
         CHECK(m == "0, -1, 0; 1, 0, 0; 0, 0, 1" && t == "0, 1, 0; -1, 0, 0; 0, 0, 1", "solo systemd: %s -> %s", m.c_str(), t.c_str());
@@ -493,7 +493,7 @@ int main(int argc, char** argv) {
         }
         // La chiave e lo schema della voce nostra, a mano.
         auto q = hwdb.cerca(modalias + kDmiMaxV2);
-        CHECK(q["ACCEL_MOUNT_MATRIX"] == "0, 1, 0; -1, 0, 0; 0, 0, 1", "chiave V2 diretta: %s", q["ACCEL_MOUNT_MATRIX"].c_str());
+        CHECK(q["ACCEL_MOUNT_MATRIX"] == "1, 0, 0; 0, 1, 0; 0, 0, 1", "chiave V2 diretta: %s", q["ACCEL_MOUNT_MATRIX"].c_str());
         q = hwdb.cerca(modalias + kDmiMaxAltraScheda);
         CHECK(q["ACCEL_MOUNT_MATRIX"] == "0, -1, 0; 1, 0, 0; 0, 0, 1", "chiave altra scheda diretta: %s", q["ACCEL_MOUNT_MATRIX"].c_str());
         // Hi10 X1 (da217): invariato con i file in piu', anche con pannello 90 (totale diag(-1,-1,1)).
