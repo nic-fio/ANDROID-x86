@@ -395,12 +395,12 @@ DMI_DESC="$(leggi /sys/class/dmi/id/sys_vendor) $(leggi /sys/class/dmi/id/produc
     sez "firmware non caricati dal kernel"
     grep -iE 'Direct firmware load|firmware.*(failed|not found|missing)|Failed to (load|request) firmware|no suitable firmware' "$W/dmesg.txt" | head -n 80
     sez "errori e avvisi dei driver (kernel)"
-    grep -iE 'probe.*failed|failed to (probe|init|register|load|enable|get|request|create|start|read|write)|timed out|-ETIMEDOUT|-ENODEV|-ENOENT|-EIO|-ENOMEM|error -[0-9]+|\berror\b.*(fw|firmware|dma|irq|i2c|usb|pci)|unable to|cannot|WARNING:|BUG:|Oops|call trace' "$W/dmesg.txt" | grep -v 'regulatory.db' | head -n 250
+    grep -iE 'probe.*failed|failed to (probe|init|register|load|enable|get|request|create|start|read|write)|timed out|-ETIMEDOUT|-ENODEV|-ENOENT|-EIO|-ENOMEM|error -[0-9]+|(^|[^[:alnum:]_])error([^[:alnum:]_]).*(fw|firmware|dma|irq|i2c|usb|pci)|unable to|cannot|WARNING:|BUG:|Oops|call trace' "$W/dmesg.txt" | grep -v 'regulatory.db' | head -n 250
 } >"$D/kmsg-errori.txt" 2>&1
 
 # --- grafica, schermo, tocco --------------------------------------------------------------------------------------
 HAL_SENSORI=/vendor/bin/hw/android.hardware.sensors-service.chuwi
-[ -x "$HAL_SENSORI" ] && timeout 20 "$HAL_SENSORI" --diag 0 >"$W/sensori-diag.txt" 2>&1
+[ -x "$HAL_SENSORI" ] && timeout 20 "$HAL_SENSORI" --diag 3 >"$W/sensori-diag.txt" 2>&1
 {
     sez "schede e uscite DRM"
     for c in /sys/class/drm/card*; do
@@ -515,17 +515,39 @@ tocco_valuta
             sp=${sp%/*}
             sk=$((sk + 1))
         done
-        for mf in in_accel_mount_matrix in_anglvel_mount_matrix mount_matrix in_accel_scale in_accel_x_raw; do
-            [ -r "$s/$mf" ] && echo "    $mf: $(tr '\n' ' ' <$s/$mf)"
+        # tutti i file dell'accelerometro (raw x/y/z, scale, mount_matrix...): servono per capire il verso del montaggio
+        for mf in "$s"/in_accel_* "$s"/in_anglvel_mount_matrix "$s"/mount_matrix; do
+            [ -r "$mf" ] && echo "    ${mf##*/}: $(tr '\n' ' ' <"$mf" 2>/dev/null)"
         done
     done
-    sez "HAL sensori: voce hwdb scelta, rotazione del pannello e matrice finale (android.hardware.sensors-service.chuwi --diag 0)"
+    sez "HAL sensori: voce hwdb scelta, rotazione del pannello e matrice finale e valori grezzi / per Android (android.hardware.sensors-service.chuwi --diag 3)"
     cat "$W/sensori-diag.txt" 2>/dev/null || echo "(HAL sensori assente)"
     sez "sensori visti da Android (dumpsys sensorservice)"
     esegui dumpsys sensorservice | grep -E '^0x[0-9a-fA-F]+\)' | head -n 30
     sez "rotazione automatica"
     esegui settings get system accelerometer_rotation
 } >"$D/sensori.txt" 2>&1
+
+# --- rotazione dello schermo (perche' il tablet non gira: impostazioni, finestre, sensore, stato del dispositivo) -----------
+{
+    sez "impostazioni di rotazione (system)"
+    for k in accelerometer_rotation user_rotation; do echo "system $k = $(settings get system $k 2>/dev/null)"; done
+    sez "impostazioni di rotazione e modo finestre (secure e global; null = non impostata)"
+    for k in accelerometer_rotation_angles show_rotation_suggestions hide_rotation_lock_toggle_for_accessibility; do echo "secure $k = $(settings get secure $k 2>/dev/null)"; done
+    for k in enable_freeform_support force_resizable_activities enable_desktop_mode force_desktop_mode_on_external_displays; do echo "global $k = $(settings get global $k 2>/dev/null)"; done
+    sez "proprieta' del nostro modo finestre e dell'immagine (getprop: chuwi, desktop, freeform, rotazione)"
+    getprop | grep -iE 'chuwi|desktop|freeform|rotat|orient' | head -n 60
+    sez "dumpsys window displays (filtrato: rotazione, orientamento, windowingMode, freeform, desktop)"
+    esegui dumpsys window displays | grep -iE 'rotat|orient|freeform|desktop|windowingMode|FixedToUser|IgnoreOrientation|sensor' | head -n 200
+    sez "dumpsys window (filtrato)"
+    esegui dumpsys window | grep -iE 'rotat|orient|freeform|desktop|windowingMode|FixedToUser|IgnoreOrientation|WindowOrientationListener|mSensorEnabled|ProposedRotation|DesiredRotation|OrientationSensorJudge' | head -n 200
+    sez "dumpsys sensorservice (completo, primi 400 righe: ultimi eventi dell'accelerometro con i valori)"
+    esegui dumpsys sensorservice | head -n 400
+    sez "dumpsys device_state"
+    esegui dumpsys device_state | head -n 60
+    sez "dumpsys input (filtrato: tablet mode, SW_TABLET_MODE, lid)"
+    esegui dumpsys input | grep -iE 'tablet.?mode|SW_TABLET|lid|switch' | head -n 40
+} >"$D/rotazione.txt" 2>&1
 
 # --- fotocamere -----------------------------------------------------------------------------------------------------
 {
@@ -717,10 +739,12 @@ comp_wifi() {
         w_if="$w_if ${w_n##*/}($(nome_driver $w_n/device))"
     done
     w_st=$(esegui cmd wifi status | head -n 1 | cut -c1-60)
+    w_spento=
+    case "$w_st" in *[Dd]isabled*) w_spento="; Wi-Fi spento: accenderlo e rifare il rapporto per provarlo" ;; esac
     w_drl=$(echo $w_drv | tr ' ' '|')
     if [ -n "$w_if" ]; then
         w_fw=$(fw_mancanti "${w_drl:-iwlwifi}")
-        riga wifi Wi-Fi funziona "interfacce:$w_if${w_hw:+; scheda PCI$w_hw}; ${w_st:-stato non letto}${w_fw:+; firmware non trovati (provati altri): $w_fw}"
+        riga wifi Wi-Fi funziona "interfacce:$w_if${w_hw:+; scheda PCI$w_hw}; ${w_st:-stato non letto}${w_spento}${w_fw:+; firmware non trovati (provati altri): $w_fw}"
     elif [ -n "$w_senza" ]; then
         w_i=${w_senza# }
         w_i=${w_i%%\|*}
@@ -753,7 +777,7 @@ comp_bluetooth() {
     done <"$W/dev.lst"
     b_on=$(settings get global bluetooth_on 2>/dev/null)
     if [ -n "$b_hci" ]; then
-        riga bluetooth Bluetooth funziona "adattatori:$b_hci; impostazione di Android: $([ "$b_on" = 1 ] && echo attivo || echo spento)"
+        riga bluetooth Bluetooth funziona "adattatori:$b_hci; impostazione di Android: $([ "$b_on" = 1 ] && echo attivo || echo "spento; Bluetooth spento: accenderlo e rifare il rapporto per provarlo")"
     elif [ -n "$b_senza" ]; then
         riga bluetooth Bluetooth nessun-driver "controller USB $b_senza senza driver"
     elif [ -n "$b_usb" ]; then
@@ -939,6 +963,16 @@ while IFS='|' read -r b n id cl mp desc; do
     riga "altro-$n" "Altro: $nome_b $id" nessun-driver "$nome_b $n ($id${desc:+, $desc}, classe $cl) senza driver; moduli corrispondenti: ${mp:-nessuno}"
 done <"$W/altri.lst"
 
+# rotazione: riga in fondo al riepilogo (nessuna attesa: e' una fotografia, non una prova)
+comp_rotazione() {
+    r_auto=$(settings get system accelerometer_rotation 2>/dev/null)
+    r_att=$(esegui dumpsys window displays | grep -m 1 -oE 'mCurrentRotation=[A-Za-z_0-9]+|rotation=[A-Za-z_0-9]+' | head -n 1)
+    esegui dumpsys sensorservice >"$W/sensorservice.txt" 2>&1
+    if grep -qE 'ts ?= ?[0-9.]+.*wall' "$W/sensorservice.txt" 2>/dev/null; then r_ev=si; else r_ev=no; fi
+    riga rotazione Rotazione funziona "rotazione automatica: $([ "$r_auto" = 1 ] && echo accesa || echo "spenta ($r_auto)"); display: ${r_att:-non letta}; sensore con eventi recenti: $r_ev (dettagli in dati/rotazione.txt)"
+}
+comp_rotazione
+
 # =====================================================================================================================
 # Registri compressi
 # =====================================================================================================================
@@ -1010,7 +1044,7 @@ etichetta() {
     echo "dati/cpu-memoria.txt, pci.txt, usb.txt, acpi.txt, i2c-hid.txt   processore, memoria e dispositivi con il driver agganciato o assente"
     echo "dati/moduli.txt     moduli caricati e moduli disponibili che combaciano con dispositivi senza driver"
     echo "dati/kmsg-errori.txt   firmware non trovati ed errori dei driver"
-    echo "dati/schermo-grafica.txt, ingressi.txt, audio.txt, sensori.txt, fotocamere.txt, wifi.txt, bluetooth.txt, batteria.txt, energia.txt, partizioni.txt"
+    echo "dati/schermo-grafica.txt, ingressi.txt, audio.txt, sensori.txt, rotazione.txt, fotocamere.txt, wifi.txt, bluetooth.txt, batteria.txt, energia.txt, partizioni.txt"
     echo "dati/registri/      dmesg e logcat (solo buffer di sistema e di crash) dell'avvio corrente; avvii precedenti della scatola nera (solo kmsg)"
     echo
     echo "== Riservatezza =="
