@@ -7,6 +7,60 @@ senza prova: `script/prove/collaudo.sh --copertura` controlla che le voci siano 
 e che ognuno abbia almeno una prova, automatica o manuale. Le voci dei gate che sono tutti automatici
 (1.0, 1.2, 1.3, 1.4, 2.1) lo dichiarano e non chiedono nulla all'utente.
 
+## Tabella di corrispondenza gate -> prove
+
+Un gate per riga: 31 gate (1.0-1.6, 2.1-2.6, 3.1-3.7, 4.1-4.6, 5.1-5.5), uguali alle fasi `### N.N` dei capitoli 1-5 di
+`PIANO.md` (le righe del Registro dei gate e del tabellone che portano un numero di fase sono queste 31; le altre righe
+sono gate di binario, coperti dalle stesse prove). Ogni gate ha almeno una voce, automatica, con hardware o manuale.
+La tabella e' prodotta dal catalogo di `collaudo.sh`: dopo ogni modifica si rigenera con `collaudo.sh --tabella` e
+`collaudo.sh --copertura` controlla che gate e voci coincidano con `PIANO.md`.
+
+<!-- tabella:inizio (collaudo.sh --tabella) -->
+| Gate | Titolo | Prove automatiche (server, QEMU) | Con hardware vero (--hardware) | Prova manuale |
+|---|---|---|---|---|
+| 1.0 | Blocco saltuario dell'emulatore | `avvii-di-fila` | - | no, tutto automatico |
+| 1.1 | Device tree e banco di prova | `check-capitolo-1` | - | si (voce Gate 1.1) |
+| 1.2 | Kernel | `check-capitolo-1`, `prova-kernel-qemu` | - | no, tutto automatico |
+| 1.3 | Moduli e firmware | `check-capitolo-1`, `prova-kernel-qemu` | - | no, tutto automatico |
+| 1.4 | Avvio UEFI | `check-capitolo-1` | - | no, tutto automatico |
+| 1.5 | Grafica | `check-capitolo-1` | `prova-scheda-vera` | si (voce Gate 1.5) |
+| 1.6 | Scrematura | `check-capitolo-1` | - | si (voce Gate 1.6) |
+| 2.1 | Immagine live | `prova-menu`, `prova-live`, `disco-intatto-8gb`, `disco-intatto-4gb`, `prova-live-schermo` | - | no, tutto automatico |
+| 2.2 | Canale di diagnosi | `prova-diagnosi`, `prova-live-tablet`, `prova-scatola-nera` | - | si (voce Gate 2.2) |
+| 2.3 | Primo avvio sul Chuwi | `prova-scrivi-chiavetta` | - | si (voce Gate 2.3) |
+| 2.4 | Grafica sul Chuwi | - | `prova-banco-intel` | si (voce Gate 2.4) |
+| 2.5 | Tocco e schermo | `prova-schermo`, `prova-live-schermo` | - | si (voce Gate 2.5) |
+| 2.6 | Disco intatto sul tablet | `disco-intatto-8gb`, `disco-intatto-4gb` | - | si (voce Gate 2.6) |
+| 3.1 | Wi-Fi | `prova-wifi`, `prova-wifi-senza-p2p`, `prova-analizza-fase`, `prova-softdep` | - | si (voce Gate 3.1) |
+| 3.2 | Bluetooth | `prova-bluetooth` | - | si (voce Gate 3.2) |
+| 3.3 | Audio | `prova-audio`, `prova-microfono`, `prova-microfono-voce`, `prova-pagina-microfono-qemu`, `prova-microfono-browser`, `orologio-uscita-qemu`, `prova-sequenza-rete-qemu`, `prova-filtro-apertura` | - | si (voce Gate 3.3) |
+| 3.4 | Sensori e rotazione | `prova-sensori` | - | si (voce Gate 3.4) |
+| 3.5 | Batteria, ricarica, luminosita', tasti | `prova-alimentazione`, `prova-retroilluminazione` | - | si (voce Gate 3.5) |
+| 3.6 | Sospensione e spegnimento | `cicli-sospensione`, `prova-host-sospensione` | - | si (voce Gate 3.6) |
+| 3.7 | Collegamenti esterni | `prova-usb` | - | si (voce Gate 3.7) |
+| 4.1 | Chromium | `prova-microfono-browser`, `orologio-uscita-qemu`, `prova-sequenza-rete-qemu`, `prova-browser`, `prova-tastiera-schermo` | - | si (voce Gate 4.1) |
+| 4.2 | WebView di sistema | `prova-browser` | - | si (voce Gate 4.2) |
+| 4.3 | App di base | `giro-app` | - | si (voce Gate 4.3) |
+| 4.4 | Maschera di primo avvio | `prova-primo-avvio` | - | si (voce Gate 4.4) |
+| 4.5 | Finestre automatiche | `prova-finestre` | - | si (voce Gate 4.5) |
+| 4.6 | Altre app ad hoc | `prova-diagnostica` | - | si (voce Gate 4.6) |
+| 5.1 | Driver nel kernel | `check-capitolo-1` | - | si (voce Gate 5.1) |
+| 5.2 | Acquisizione con libcamera | `prova-libcamera` | - | si (voce Gate 5.2) |
+| 5.3 | HAL fotocamera | `prova-fotocamera-hal` | - | si (voce Gate 5.3) |
+| 5.4 | Webcam USB | `prova-webcam` | - | si (voce Gate 5.4) |
+| 5.5 | Uso reale | - | - | si (voce Gate 5.5) |
+<!-- tabella:fine -->
+
+Prove automatiche: 41 nel collaudo (di cui `check-capitolo-1` raccoglie in un solo lancio le prove 1.1-1.6, compresi
+`prova-esc`, `prova-codec`, `controllo-pacchetti`, `misure-gate`, `moduli-automatici`, `prova-grafica-qemu` e
+`prova-scelta`) piu' 2 con hardware vero (`prova-banco-intel`, `prova-scheda-vera`), che partono solo con `--hardware`.
+
+Strumenti che non entrano nel catalogo perche' lavorano sul tablet vero o hanno bisogno di una persona (si lanciano dal
+server e si annotano nella voce del gate indicata): `prova-fotocamere-sospensione.sh` (3.6, 5.5), `raccogli-wifi.sh` (3.1),
+`sequenza-rete-tablet.sh` e `pagina-microfono-tablet.sh` (3.3, 4.1), `orologio-uscita-qemu.sh --indirizzo` (3.3),
+`leggi-scatola-nera.sh` (2.2), `disco-intatto.sh --tablet` (2.6), `prova-scrcpy.sh` (1.5), `scrivi-chiavetta.sh` (2.3).
+Strumenti di sola diagnosi, senza esito SI/NO da collaudare: `diagnosi-schermo-spento.sh`.
+
 Come si usa:
 1. Il collaudo automatico si lancia prima e deve dare `COLLAUDO: SI` (`collaudo.sh <prodotti>`).
 2. Le prove manuali si fanno in una sessione sul Chuwi con la chiavetta scritta dalla stessa immagine dei
@@ -132,12 +186,13 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 
 ## Gate 3.1 - Wi-Fi
 
-- **Prove automatiche collegate**: `prova-wifi` (mac80211_hwsim: scansione, WPA2, WPA3, DHCP, riaccensione), `prova-softdep`.
+- **Prove automatiche collegate**: `prova-wifi` (mac80211_hwsim: scansione, WPA2, WPA3, DHCP, riaccensione), `prova-wifi-senza-p2p` (la stessa con radio senza P2P-device, come la scheda Intel del tablet: `prova-wifi.sh --senza-p2p-device`), `prova-softdep`, `prova-analizza-fase` (analisi dei "missed beacons" di `raccogli-wifi.sh` su dati sintetici).
 - **Prova manuale**:
   - [ ] Dalle Impostazioni si vedono le reti, ci si collega a una rete protetta, si apre una pagina web.
   - [ ] Il collegamento regge un'ora di uso e un trasferimento di grandi dimensioni (`script/prove/sequenza-rete-tablet.sh` dal server, sul tablet).
+  - [ ] Stabilita' misurata sul tablet: `script/prove/raccogli-wifi.sh` (raccolta a fasi di dmesg, segnale e missed beacons, analisi in `analizza-fase.py`) su un'ora di uso, senza raffiche di missed beacons non spiegate.
   - [ ] adb via Wi-Fi funziona. L'HAL non contiene nomi di schede (revisione).
-- **Dove si annota l'esito**: riga del gate nel Registro dei gate di `PIANO.md` (data, esito, traccia); la casella *validato* nel tabellone la spunta la sessione principale; registri di `sequenza-rete-tablet` in `log/`.
+- **Dove si annota l'esito**: riga del gate nel Registro dei gate di `PIANO.md` (data, esito, traccia); la casella *validato* nel tabellone la spunta la sessione principale; registri di `sequenza-rete-tablet` e di `raccogli-wifi` in `log/`.
 - **Esito**: [ ] SI   [ ] NO    Data: ________    Traccia: ______________________________
 
 ## Gate 3.2 - Bluetooth
@@ -152,9 +207,10 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 
 ## Gate 3.3 - Audio
 
-- **Prove automatiche collegate**: `prova-audio`, `prova-microfono`, `prova-microfono-voce`, `prova-pagina-microfono-qemu`, `prova-microfono-browser`, `orologio-uscita-qemu`, `prova-filtro-apertura`; il caricamento dei driver di schede audio diverse e' in `check-capitolo-1` (`moduli-automatici`, caso AC97).
+- **Prove automatiche collegate**: `prova-audio`, `prova-microfono`, `prova-microfono-voce`, `prova-pagina-microfono-qemu`, `prova-microfono-browser`, `orologio-uscita-qemu`, `prova-sequenza-rete-qemu` (sequenza di rete con voce e audio come sul tablet), `prova-filtro-apertura`; il caricamento dei driver di schede audio diverse e' in `check-capitolo-1` (`moduli-automatici`, caso AC97).
 - **Prova manuale**:
   - [ ] Altoparlanti (video di prova con VLC), cuffie con filo con passaggio automatico all'inserimento, microfono (registrazione riascoltata), volume regolabile con i tasti.
+  - [ ] Microfono nel browser sul tablet: `script/prove/pagina-microfono-tablet.sh` (→ `PAGINA MICROFONO TABLET: SI`) e `script/prove/sequenza-rete-tablet.sh` (le stesse prove di `prova-microfono-browser` e `prova-sequenza-rete-qemu`, ma sul dispositivo vero); l'orologio d'uscita sul tablet con `orologio-uscita-qemu.sh --seriale <indirizzo>`.
   - [ ] Non automatizzato: in QEMU, con una scheda audio DIVERSA da quella HDA delle prove (per esempio AC97 o ES1370), il suono esce senza modifiche. Oggi `moduli-automatici` prova solo che il modulo si carica, non che il suono esca; va avviata la VM a mano con quella scheda e controllata l'uscita.
 - **Dove si annota l'esito**: riga del gate nel Registro dei gate di `PIANO.md` (data, esito, traccia); la casella *validato* nel tabellone la spunta la sessione principale.
 - **Esito**: [ ] SI   [ ] NO    Data: ________    Traccia: ______________________________
@@ -183,7 +239,7 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 
 - **Prove automatiche collegate**: `cicli-sospensione` (20 cicli in QEMU, riavvio e spegnimento dal menu), `prova-host-sospensione`.
 - **Prova manuale**:
-  - [ ] Sul tablet: venti cicli sospensione/risveglio di fila senza blocchi; al risveglio schermo, tocco, Wi-Fi, Bluetooth e audio funzionano.
+  - [ ] Sul tablet: `script/prove/prova-fotocamere-sospensione.sh --indirizzo <IP> 20` (cicli S3 forzati con risveglio RTC, dal server via adb in rete → `FOTOCAMERE SOSPENSIONE: SI`), oppure `cicli-sospensione.sh` sul dispositivo; venti cicli sospensione/risveglio di fila senza blocchi; al risveglio schermo, tocco, Wi-Fi, Bluetooth e audio funzionano.
   - [ ] Consumo in sospensione su una notte, misurato e accettato dall'utente.
   - [ ] Spegnimento e riavvio dal menu funzionano.
 - **Dove si annota l'esito**: riga del gate nel Registro dei gate di `PIANO.md` (data, esito, traccia); la casella *validato* nel tabellone la spunta la sessione principale; misura del consumo in `log/` o `SERVER.md`.
@@ -244,9 +300,9 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 
 ## Gate 4.6 - Altre app ad hoc
 
-- **Prove automatiche collegate**: Nessuna: non ci sono ancora app dell'elenco approvato, quindi nessuna prova automatica.
+- **Prove automatiche collegate**: `prova-diagnostica` (app Diagnostica 4-G in QEMU: rapporto zip, partizione FAT `chuwi-rapporti` letta dopo lo spegnimento, nessun serial ne' MAC in chiaro, nessun rifiuto SELinux nuovo). La scatola nera (`prova-scatola-nera`) e' collegata al gate 2.2.
 - **Prova manuale**:
-  - [ ] Per ogni app dell'elenco approvato con l'utente (candidata nota: avvisi dei siti tramite il VPS), eseguire il suo gate; se l'elenco e' vuoto, deve esserci la decisione scritta dell'utente in `PIANO.md`.
+  - [ ] Per ogni app dell'elenco approvato con l'utente, eseguire il suo gate; oggi l'elenco contiene l'app Diagnostica: sul Chuwi il rapporto torna coerente con `ANALISI-TABLET.md` (Wi-Fi Intel CNVi, accelerometro con la sua voce hwdb, IPU6 e due sensori, ALC269) e un amico riesce a mandare il file senza aiuto (zip leggibile da Windows nella partizione `RAPPORTI`). Se si aggiungono altre app, una riga ciascuna; se l'elenco tornasse vuoto, serve la decisione scritta dell'utente in `PIANO.md`.
 - **Dove si annota l'esito**: riga del gate nel Registro dei gate di `PIANO.md` (data, esito, traccia); la casella *validato* nel tabellone la spunta la sessione principale (una riga per app, oppure la decisione di elenco vuoto).
 - **Esito**: [ ] SI   [ ] NO    Data: ________    Traccia: ______________________________
 
@@ -261,7 +317,7 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 
 ## Gate 5.2 - Acquisizione con libcamera
 
-- **Prove automatiche collegate**: Nessuna: il binario 5-B non e' ancora scritto, quindi non esiste una prova automatica.
+- **Prove automatiche collegate**: `prova-libcamera` (in QEMU con la fotocamera virtuale vimc: `cam` elenca e salva fotogrammi validi, anche nel dominio SELinux proprio; la pipeline `simple` con softISP su un sensore vero resta da provare sul tablet).
 - **Prova manuale**:
   - [ ] Da terminale sul tablet si salva un fotogramma da ciascuna delle due fotocamere; l'immagine e' riconoscibile, dritta e con colori plausibili (salvare i due file).
 - **Dove si annota l'esito**: riga del gate nel Registro dei gate di `PIANO.md` (data, esito, traccia); la casella *validato* nel tabellone la spunta la sessione principale; i due fotogrammi in `prove/`.
@@ -269,7 +325,7 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 
 ## Gate 5.3 - HAL fotocamera
 
-- **Prove automatiche collegate**: Nessuna: il binario 5-C non e' ancora scritto.
+- **Prove automatiche collegate**: `prova-fotocamera-hal` (in QEMU con vimc: una fotocamera di tipo libcamera con la posizione dichiarata, anteprima attraverso cameraserver a due dimensioni, tre aperture di fila; le quattro rotazioni e i sensori veri restano da provare sul tablet).
 - **Prova manuale**:
   - [ ] Android elenca due fotocamere con la posizione giusta (anteriore, posteriore); un'app di prova mostra l'anteprima di ciascuna, dritta in tutte e quattro le rotazioni del tablet.
 - **Dove si annota l'esito**: riga del gate nel Registro dei gate di `PIANO.md` (data, esito, traccia); la casella *validato* nel tabellone la spunta la sessione principale; schermate in `prove/`.
@@ -286,10 +342,10 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 
 ## Gate 5.5 - Uso reale
 
-- **Prove automatiche collegate**: Nessuna: manca la pagina di prova (`script/prove/pagina-fotocamera/`, binario 5-E).
+- **Prove automatiche collegate**: nessuna per la pagina di prova (`script/prove/pagina-fotocamera/`, binario 5-E: ramo `binario-5-E` non unito, mai provato in un browser vero). Per la sospensione c'e' lo strumento da tablet `prova-fotocamere-sospensione.sh`, che e' manuale perche' l'IPU6 non esiste in QEMU.
 - **Prova manuale**:
   - [ ] Una pagina di prova nel browser mostra video e audio da ciascuna fotocamera con il microfono.
   - [ ] Una videochiamata di prova di dieci minuti regge; l'utente giudica accettabile la qualita'.
-  - [ ] Venti cicli di sospensione con la fotocamera usata prima e dopo (`cicli-sospensione.sh` sul tablet).
+  - [ ] Venti cicli di sospensione con la fotocamera usata prima e dopo (`script/prove/prova-fotocamere-sospensione.sh --indirizzo <IP> 20` dal server, sul tablet; → `FOTOCAMERE SOSPENSIONE: SI`).
 - **Dove si annota l'esito**: riga del gate nel Registro dei gate di `PIANO.md` (data, esito, traccia); la casella *validato* nel tabellone la spunta la sessione principale.
 - **Esito**: [ ] SI   [ ] NO    Data: ________    Traccia: ______________________________
