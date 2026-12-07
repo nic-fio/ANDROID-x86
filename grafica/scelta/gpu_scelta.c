@@ -223,14 +223,17 @@ static void imposta(const char *chiave, const char *valore)
 
 /* ---------- lettura di sysfs ---------- */
 
-/* Legge la prima riga di un file, senza il fine riga. Ritorna 0 se riuscito. */
+/* Legge la prima riga di un file, senza il fine riga. Ritorna 0 se riuscito; altrimenti -1 con errno
+ * dell'errore (fopen o lettura) conservato. */
 static int leggi_riga(const char *percorso, char *buf, size_t n)
 {
     FILE *f = fopen(percorso, "re");
     if (!f)
         return -1;
     if (!fgets(buf, (int)n, f)) {
+        int e = errno; /* fclose potrebbe cambiarlo */
         fclose(f);
+        errno = e;
         return -1;
     }
     fclose(f);
@@ -302,6 +305,35 @@ static const char *vulkan_del_tipo(enum tipo t)
     }
 }
 
+static long ms_ora(void);
+
+/* Tentativi e pausa per leggere "status" di un connettore quando l'accesso e' negato (EACCES/EPERM):
+ * ueventd puo' non aver ancora messo l'etichetta sysfs_gpu (restorecon all'evento add). Al massimo
+ * circa 1 s per connettore e una scadenza unica di circa 2 s per tutta la scansione. */
+#define STATUS_TENTATIVI 10
+#define STATUS_PAUSA_MS 100
+#define STATUS_SCADENZA_MS 2000
+
+/* Legge lo "status" di un connettore; ritenta solo con EACCES/EPERM, entro la scadenza assoluta
+ * (ms_ora). Ritorna 0 se riuscito; altrimenti -1 con errno, e per EACCES/EPERM scrive una riga nel log. */
+static int leggi_status_connettore(const char *percorso, const char *nome, char *buf, size_t n,
+                                   long scadenza)
+{
+    int t;
+    for (t = 0;; t++) {
+        if (leggi_riga(percorso, buf, n) == 0)
+            return 0;
+        if (errno != EACCES && errno != EPERM)
+            return -1;
+        if (t + 1 >= STATUS_TENTATIVI || ms_ora() + STATUS_PAUSA_MS > scadenza)
+            break;
+        usleep(STATUS_PAUSA_MS * 1000);
+    }
+    registra_avviso("status di %s non leggibile (%s): considerato non collegato", nome,
+                    errno == EACCES ? "EACCES" : "EPERM");
+    return -1;
+}
+
 /* Elenca le schede DRM. Ritorna quante ne ha trovate (al massimo SCHEDE_MAX). */
 static int scansiona(struct scheda *out)
 {
@@ -309,6 +341,7 @@ static int scansiona(struct scheda *out)
     struct dirent *e;
     DIR *d;
     int n = 0, i;
+    long scadenza = ms_ora() + STATUS_SCADENZA_MS;
 
     snprintf(dir, sizeof(dir), "%s/class/drm", radice_sysfs());
     d = opendir(dir);
@@ -340,7 +373,8 @@ static int scansiona(struct scheda *out)
             if (!connettore_di(e->d_name, out[i].numero))
                 continue;
             snprintf(p, sizeof(p), "%s/%s/status", dir, e->d_name);
-            if (leggi_riga(p, buf, sizeof(buf)) == 0 && strcmp(buf, "connected") == 0)
+            if (leggi_status_connettore(p, e->d_name, buf, sizeof(buf), scadenza) == 0 &&
+                strcmp(buf, "connected") == 0)
                 out[i].connessa = 1;
         }
     }
