@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Rotazione automatica dello schermo ACCESA di serie (Settings.System.ACCELEROMETER_ROTATION).
+         Il predefinito di AOSP (frameworks/base/packages/SettingsProvider/res/values/defaults.xml,
+         def_accelerometer_rotation) e' false. Decisione dell'utente (2026-12-07): su un tablet la
+         schermata deve seguire l'orientamento del dispositivo. La live tiene i dati in RAM, quindi
+         senza questo valore tornerebbe spenta a ogni avvio. L'utente puo' sempre bloccare la
+         rotazione dalla tendina. -->
+    <bool name="def_accelerometer_rotation">true</bool>
+</resources>
