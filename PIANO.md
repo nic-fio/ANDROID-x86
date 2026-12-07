@@ -572,6 +572,18 @@ Richiesta dell'utente dopo la prima prova sul tablet di un amico (Chuwi Hi10 Max
 - **Rischi**: scrivere su una partizione della chiavetta di avvio mentre Android gira (si monta solo per il tempo della scrittura, `sync` e smontaggio subito; mai la ESP né le partizioni di Android); 64 MB tolti allo spazio della chiavetta (trascurabile); l'esito "funziona/non funziona" automatico può sbagliare: i dati grezzi restano sempre nel rapporto e la diagnosi vera la facciamo noi.
 - **Gate**: in QEMU, rapporto completo con i dispositivi virtuali giusti, un dispositivo senza driver segnalato come tale, file leggibile dal server come FAT; sul tuo Chuwi, rapporto coerente con `ANALISI-TABLET.md` (Wi-Fi Intel CNVi, accelerometro NSA2513 con la sua voce hwdb, IPU6 e due sensori, ALC269); l'amico riesce a mandare il file senza aiuto.
 
+#### 4-G3 Diagnostica approfondita (2026-12-07, richiesta dell'utente) — in attesa dell'OK
+
+- **Obiettivo**: dal rapporto di un amico a distanza capire la causa di un guasto senza dover tornare a chiedere. Oggi il rapporto dice solo se un driver è caricato; con l'Hi10 Max non è bastato per la rotazione.
+- **Due modi**: *Rapido* (com'è oggi, 30 s, nessuna domanda) e *Completo guidato* (5-10 minuti: l'app mostra un passo alla volta, l'utente esegue e preme Avanti o "Non funziona"; ogni passo registra dati prima, durante e dopo).
+- **Passi del modo completo**: (1) rotazione: quattro posizioni del tablet, per ciascuna valori dell'accelerometro grezzi e per Android, rotazione proposta e applicata dal sistema, stato del modo finestre e della modalità tablet; (2) tocco: toccare quattro angoli e centro, coordinate ricevute contro attese; (3) tasti: accensione breve, volume su e giù, eventi ricevuti; (4) audio: tono dall'altoparlante (l'utente dice se lo sente) e livello del microfono per 3 s, senza salvare la registrazione; (5) fotocamere: apertura di ciascuna, risoluzione, fotogrammi al secondo e luminosità media di 30 fotogrammi, senza salvare immagini; (6) Wi-Fi: stato, scansione (solo numero di reti e bande, nessun nome), connessione, velocità del collegamento, errori del driver; (7) Bluetooth: scansione (solo numero di dispositivi); (8) luminosità: tre livelli, valore scritto e riletto; (9) batteria e alimentatore: corrente per 30 s, staccare e riattaccare il cavo; (10) sospensione: una sospensione breve con risveglio automatico, tempi e sorgenti di risveglio.
+- **Sempre, in entrambi i modi**: registro del kernel completo filtrato, firmware mancanti, errori ACPI, moduli senza dispositivo, rifiuti SELinux (riassunto da `rifiuti-selinux.sh`), stato del modo finestre e della rotazione.
+- **Esito per passo**: funziona / non funziona con il dato che lo dimostra / saltato; nel riepilogo una riga "probabile causa" quando il dato la indica (es. "sensore senza eventi", "eventi presenti ma rotazione bloccata dal sistema").
+- **Privacy**: come oggi (nessun SSID, MAC, seriale, IP); niente immagini né audio salvati.
+- **Rischi**: l'app cresce (oggi 490 righe Java + 1040 di raccoglitore); i passi attivi (sospensione, luminosità, audio) cambiano lo stato del tablet e vanno sempre riportati come prima; ogni passo deve avere un tempo massimo per non bloccare l'app.
+- **Completamento**: in QEMU il modo completo arriva in fondo con i passi che QEMU permette (gli altri "saltato" con motivo) e `PROVA DIAGNOSTICA: SI`; sul Chuwi Hi10 X1 tutti i passi danno un esito coerente con il collaudo; poi la chiavetta per l'amico.
+- **Subito, prima dell'OK** (già in corso, 4-G2): la sezione rotazione del modo rapido, per la chiavetta `amici-3`.
+
 ### Check finale del capitolo 4
 
 - *Completezza*: i sei gate nel registro.
