@@ -94,7 +94,7 @@ Tutti con prefisso `com.android.`.
 | `android.hardware.lights-service.example` | luci e retroilluminazione (versione di prova di AOSP: l'HAL vero della luminosità è da scrivere) | HAL |
 | `android.hidl.allocator@1.0-service` | memoria condivisa fra servizi vecchi | HAL |
 | `android.system.suspend-service` | sospensione | nucleo (`base_system.mk:31`) |
-| `android.hardware.sensors-service.chuwi` | sensori IIO (`hal/sensori`), con la tabella `60-sensor.hwdb` di systemd (LGPL, dato) | HAL |
+| `android.hardware.sensors-service.chuwi` | sensori IIO (`hal/sensori`), con la tabella `60-sensor.hwdb` di systemd (LGPL, dato) e le nostre voci `61-sensor-chuwiandroid.hwdb` | HAL |
 | `...graphics.composer3-service.ranchu`, `...graphics.allocator-service.ranchu`, `...allocator-service.minigbm` (`@opz`) | grafica dell'emulatore, finché non c'è quella nostra (fase 1.5) | HAL transitori |
 
 ## 5. Eccezioni al controllo Google/proprietari (approvarle è parte dell'approvazione)

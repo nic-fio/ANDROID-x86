@@ -3,14 +3,16 @@
 #
 # HAL AIDL android.hardware.sensors.ISensors/default sui sensori IIO (accelerometro, giroscopio,
 # luce) dei driver i2c e degli HID sensor hub; orientamento dalla tabella hwdb di systemd (dato
-# installato: /vendor/etc/chuwi-sensori/60-sensor.hwdb). Il servizio parte sempre e, senza sensori,
+# installato: /vendor/etc/chuwi-sensori/60-sensor.hwdb) e dalle nostre voci (61-sensor-chuwiandroid.hwdb,
+# letto dopo e quindi vincente). Il servizio parte sempre e, senza sensori,
 # restituisce una lista vuota: la dichiarazione VINTF e' quindi fissa.
 
 SENSORI_PATH := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 
 PRODUCT_PACKAGES += \
     android.hardware.sensors-service.chuwi \
-    chuwi-sensori-hwdb
+    chuwi-sensori-hwdb \
+    chuwi-sensori-hwdb-chuwiandroid
 
 # Funzioni hardware dichiarate. Le funzioni sono statiche (si leggono all'avvio da /vendor/etc/permissions),
 # i sensori no: il servizio elenca solo quelli che trova. Per questo di serie si dichiara solo

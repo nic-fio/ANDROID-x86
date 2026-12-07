@@ -31,7 +31,8 @@ Lavora in /media/CHUWI-ANDROID/lavoro/<nome> (il nome non deve esistere già):
   2. crea live.img (+ live.img.sha256) e live-seriale.img (con --console-seriale);
   3. lancia in sequenza, mai in parallelo, tutte sulla porta adb 5588 salvo la bluetooth:
      prova-live (live-seriale.img), prova-live-schermo (live-seriale.img: legge il menu dalla
-     console seriale), prova-softdep e prova-bluetooth (sulla cartella out, che ha super.img);
+     console seriale), prova-softdep e prova-bluetooth (sulla cartella out, che ha super.img) e
+     prova-diagnostica (live-seriale.img: app Diagnostica, rapporto in Download e sulla partizione chuwi-rapporti);
   4. riepilogo: una riga per prova, sha256 dell'immagine, e ultima riga
      "PREPARA TABLET: SI" oppure "PREPARA TABLET: NO (<prove fallite>)".
 Controlli iniziali: cartella out presente, ultima build finita con FINITO OK (log/compila.stato),
@@ -124,6 +125,7 @@ lavoratore() {
     prova prova-softdep bash "$PROGETTO/script/prove/prova-softdep.sh" "$CARTELLA_OUT"
     # la bluetooth usa la propria porta predefinita
     prova prova-bluetooth env -u QEMU_PORTA_ADB bash "$PROGETTO/hal/bluetooth/prova-bluetooth.sh" --prodotti "$CARTELLA_OUT"
+    prova prova-diagnostica bash "$PROGETTO/script/prove/prova-diagnostica.sh" --immagine "$D/live-seriale.img" --porta "$PORTA"
 
     echo "=== RIEPILOGO $nome ==="
     for p in "${riepilogo[@]}"; do echo "$p"; done

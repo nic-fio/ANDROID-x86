@@ -1,0 +1,54 @@
+From b3b6463d707683c6d4e452b6a35cc27b559ea0c5 Mon Sep 17 00:00:00 2001
+From: nicfio <nicfio@localhost>
+Date: Sun, 6 Dec 2026 12:35:15 +0100
+Subject: [PATCH 6/6] libcamera: camera_sensor_properties: Add GC5035 and
+ GC8034
+
+Add the unit cell size (1.12 um) of the GalaxyCore GC5035 and GC8034
+sensors, and the sensor delays. The test patterns are not listed: the
+GC5035 test pattern is a tiled chart, which has no TestPatternMode
+counterpart, and the GC8034 driver has none.
+
+[Bozza per il binario 5-F di CHUWI-ANDROID: i ritardi (2, 2, 2, 2) sono
+quelli degli altri sensori GalaxyCore dell'elenco (gc05a2, gc08a3) e NON
+sono stati misurati su questi due; la dimensione del pixel e' quella dei
+datasheet GalaxyCore (1,12 um per entrambi). Da rivedere prima di
+proporre la patch upstream.]
+---
+ .../sensor/camera_sensor_properties.cpp       | 20 +++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
+diff --git a/src/libcamera/sensor/camera_sensor_properties.cpp b/src/libcamera/sensor/camera_sensor_properties.cpp
+index 20cfd0b..02cca25 100644
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -132,6 +132,26 @@ const CameraSensorProperties *CameraSensorProperties::get(const std::string &sen
+ 				.hblankDelay = 2
+ 			},
+ 		} },
++		{ "gc5035", {
++			.unitCellSize = { 1120, 1120 },
++			.testPatternModes = {},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
++		{ "gc8034", {
++			.unitCellSize = { 1120, 1120 },
++			.testPatternModes = {},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
+ 		{ "hi846", {
+ 			.unitCellSize = { 1120, 1120 },
+ 			.testPatternModes = {
+-- 
+2.47.3
+

@@ -13,6 +13,10 @@ class Hwdb {
   public:
     // false se il file non si apre. Si possono caricare piu' file: i successivi vincono.
     bool caricaFile(const std::string& percorso);
+    // Carica tutti i file `*.hwdb` della cartella in ordine di nome (come udev con hwdb.d: i file con
+    // il nome piu' avanti vincono a parita' di proprieta'). Ritorna quanti file ha letto (0 se la
+    // cartella manca o non ne ha).
+    int caricaCartella(const std::string& cartella);
     void caricaTesto(const std::string& testo);
     // Proprieta' di tutti i record il cui schema (glob stile fnmatch: * ? [..]) corrisponde alla
     // chiave. A parita' di proprieta' vince il record piu' tardi nel file (documentato nel LEGGIMI).

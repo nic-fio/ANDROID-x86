@@ -122,6 +122,8 @@ motivo="i prodotti non contengono $SERVIZIO (immagine compilata senza hal/sensor
 grep -q "bin/hw/$SERVIZIO" "$prodotti/installed-files-vendor.txt" 2>/dev/null || exit 1
 motivo="i prodotti non contengono la tabella hwdb"
 grep -q "chuwi-sensori/60-sensor.hwdb" "$prodotti/installed-files-vendor.txt" 2>/dev/null || exit 1
+motivo="i prodotti non contengono le nostre voci hwdb (61-sensor-chuwiandroid.hwdb)"
+grep -q "chuwi-sensori/61-sensor-chuwiandroid.hwdb" "$prodotti/installed-files-vendor.txt" 2>/dev/null || exit 1
 
 motivo="avvio di QEMU fallito (vedere $REG.avvio)"
 qemu_avviata=1

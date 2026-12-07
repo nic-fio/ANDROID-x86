@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: CC0-1.0
+#
+# /vendor/etc/libcamera/camera_hal.yaml: configurazione della HAL fotocamera di libcamera (hal/fotocamera, binario 5-C).
+#
+# Posizione (anteriore/posteriore) e orientamento delle fotocamere integrate vengono da libcamera, che li legge dal firmware
+# (ACPI/device tree, via V4L2: properties::Location e properties::Rotation), quindi per un hardware che li dichiara non serve
+# nessuna voce qui. Il file serve solo a due cose, entrambe per camera e con la chiave = id libcamera della camera
+# (cam --list, riga "(<id>)"; per le camere ACPI e' il percorso ACPI del sensore):
+#   1. camere che il firmware non descrive (la fotocamera virtuale vimc di prova);
+#   2. correggere un firmware sbagliato: una voce QUI VINCE sul firmware (patch 0004 della HAL; la HAL scrive nel registro
+#      un avviso "does not match configuration file. Using the configuration file").
+#
+# Formato (camera_hal_config.cpp): "location" front | back; "rotation" = orientamento nel senso di Android
+# (android.sensor.orientation: gradi in senso ORARIO di cui ruotare l'immagine per vederla dritta con il dispositivo nella sua
+# posizione naturale), 0..359. NB: la proprieta' Rotation di libcamera e' in senso antiorario: rotation = (360 - Rotation) % 360.
+
+cameras:
+  # Fotocamera virtuale vimc del kernel (solo prove in QEMU: prova-fotocamera-hal.sh). Il firmware non la descrive.
+  "platform/vimc.0 Sensor B":
+    location: front
+    rotation: 0
+
+  # Chuwi Hi10 X1 (dato specifico del tablet): NON attivo. Il firmware descrive gia' le due fotocamere (verificato con i driver
+  # di binario 5-A: gc5035 camera_orientation = Front, gc8034 = Back, camera_sensor_rotation 0 per tutte e due), e libcamera le
+  # chiama "\_SB_.PC00.LNK1" (anteriore, gc5035) e "\_SB_.PC00.LNK0" (posteriore, gc8034). Si attivano (togliendo il # e
+  # mettendo il valore giusto) SOLO se la prova del gate 5.3 sul tablet (anteprima nelle quattro rotazioni) mostra un'immagine
+  # ruotata o capovolta: allora il firmware dice 0 ma il sensore e' montato diversamente.
+  #
+  # "\\_SB_.PC00.LNK1":
+  #   location: front
+  #   rotation: 0
+  #
+  # "\\_SB_.PC00.LNK0":
+  #   location: back
+  #   rotation: 0

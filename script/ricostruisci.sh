@@ -38,7 +38,7 @@ uso: ricostruisci.sh [--a-secco]
      ricostruisci.sh --help
 
 Ricostruzione da zero dell'immagine live: allestimento del server, sorgenti AOSP fissati al manifest
-salvato, kernel, patch, Mesa, Chromium, VLC, compilazione con OUT_DIR=out-zero, immagine live e prove.
+salvato, kernel, patch, libcamera, Mesa, Chromium, VLC, compilazione con OUT_DIR=out-zero, immagine live e prove.
 Le versioni dei componenti esterni stanno nel file "versioni" (radice del progetto); il manifest AOSP con le
 revisioni esatte in script/ricostruisci/manifest-aosp.xml.
 
@@ -170,6 +170,19 @@ definisci_passi() {
     ATTESI[$p]="--verifica --aosp"
     CMD[$p]="$VENDOR/patch-aosp/applica-patch.sh && $VENDOR/patch-aosp/applica-patch.sh --verifica"
 
+    p=libcamera
+    passo_def $p "libcamera $LIBCAMERA_TAG: sorgenti al tag fissato, patch hal/libcamera/patch, codice generato con meson 1.12.1, prebuilt/ per Soong" SCRIPT
+    SCR[$p]=hal/libcamera/prepara-libcamera.sh
+    USO[$p]=$VENDOR/libcamera/prepara-libcamera.sh
+    ATTESI[$p]="--da-zero --stato LIBCAMERA SORGENTI:"
+    PRE[$p]=pre_libcamera
+    # --da-zero: cartella di lavoro dedicata, azzerata e ricreata (niente cache di /media/CHUWI-ANDROID/libcamera);
+    # lo script si stacca in background e scrive prebuilt/ accanto a se' (copia in uso)
+    CMD[$p]="$VENDOR/libcamera/prepara-libcamera.sh --da-zero"
+    ATTESA[$p]=prepara-libcamera.stato
+    PREFISSO[$p]=prepara-libcamera
+    RIGA[$p]="LIBCAMERA SORGENTI: SI"
+
     p=ndk
     passo_def $p "stub e intestazioni NDK di AOSP (m ndk) in $USCITA: Mesa le richiede" INLINE
     MOSTRA[$p]="OUT_DIR=$USCITA $SCRIPT_IN_USO/coda-build.sh ndk-zero -- bash -c 'source build/envsetup.sh && lunch $BERSAGLIO && m -j$LAVORI_AOSP ndk'"
@@ -271,6 +284,13 @@ pre_server() { # comandi e KVM che dopo-riavvio.sh deve aver messo
     done
     [ -r /dev/kvm ] && [ -w /dev/kvm ] || mancano+=("/dev/kvm accessibile")
     mountpoint -q /media || mancano+=("/media montato")
+    [ "${#mancano[@]}" -eq 0 ] || echo "mancano: ${mancano[*]}"
+}
+pre_libcamera() { # comandi usati da prepara-libcamera.sh (ninja e i moduli Python sono quelli dell'albero AOSP)
+    local c mancano=()
+    for c in git rsync patch python3 flock g++; do
+        command -v "$c" >/dev/null 2>&1 || mancano+=("$c")
+    done
     [ "${#mancano[@]}" -eq 0 ] || echo "mancano: ${mancano[*]}"
 }
 pre_spazio() {
@@ -406,6 +426,7 @@ stato_oggi() { # id: cosa c'e' oggi sul server
         aosp-scarica) [ -d "$AOSP/.repo" ] && echo "aosp/.repo presente" || echo "aosp assente" ;;
         kernel-compila) [ -f "$LAVORO/kernel/out/arch/x86/boot/bzImage" ] && echo "kernel/out/bzImage presente" || echo "kernel non compilato" ;;
         chromium-scarica) [ -f "$LAVORO/chromium/src/chrome/VERSION" ] && echo "chromium/src presente" || echo "chromium assente" ;;
+        libcamera) [ -f "$VENDOR/libcamera/prebuilt/VERSIONE.txt" ] && echo "prebuilt in uso: $(head -n 1 "$VENDOR/libcamera/prebuilt/VERSIONE.txt")" || echo "libcamera/prebuilt non presente" ;;
         immagine | ndk | mesa) [ -d "$AOSP/$USCITA" ] && echo "$USCITA ESISTE gia' (--esegui rifiuta senza --da)" || echo "$USCITA non esiste" ;;
     esac
 }
@@ -447,6 +468,8 @@ controlla_pacchetti_a_mano() {
     while read -r riga; do
         for pk in $riga; do
             case $pk in -*) continue ;; esac
+            # lo storico ricorda anche i pacchetti poi tolti: contano solo quelli ancora installati
+            dpkg-query -W -f='${Status}' "$pk" 2>/dev/null | grep -q 'install ok installed' || continue
             grep -qwF -- "$pk" <<<"$noti" || trovati+=("$pk")
         done
     done < <(sed -n 's/^Commandline: apt\(-get\)\{0,1\} install //p' "$hist")
@@ -509,6 +532,13 @@ verifica_versioni() {
     else
         dire "    AVVISO AOSP: albero non presente, controllo saltato"
     fi
+    confronta "libcamera tag (hal/libcamera/prepara-libcamera.sh)" "$LIBCAMERA_TAG" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" LIBCAMERA_TAG)"
+    confronta "libcamera commit (hal/libcamera/prepara-libcamera.sh)" "$LIBCAMERA_COMMIT" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" LIBCAMERA_COMMIT)"
+    confronta "libcamera URL (hal/libcamera/prepara-libcamera.sh)" "$LIBCAMERA_URL" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" LIBCAMERA_URL)"
+    confronta "meson di libcamera tag (prepara-libcamera.sh)" "$MESON_LIBCAMERA_TAG" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" MESON_TAG)"
+    confronta "meson di libcamera commit (prepara-libcamera.sh)" "$MESON_LIBCAMERA_COMMIT" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" MESON_COMMIT)"
+    confronta "meson di libcamera URL (prepara-libcamera.sh)" "$MESON_LIBCAMERA_URL" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" MESON_URL)"
+    confronta "provider AIDL Raspberry Vanilla commit (prepara-libcamera.sh)" "$RASPBERRY_VANILLA_COMMIT" "$(valore "$PROGETTO/hal/libcamera/prepara-libcamera.sh" RV_COMMIT)"
     confronta "kernel tag (kernel/scarica-sorgenti.sh)" "$KERNEL_TAG" "$(valore "$PROGETTO/kernel/scarica-sorgenti.sh" KERNEL_TAG)"
     confronta "kernel commit (kernel/scarica-sorgenti.sh)" "$KERNEL_COMMIT" "$(valore "$PROGETTO/kernel/scarica-sorgenti.sh" KERNEL_COMMIT)"
     confronta "kernel URL (kernel/scarica-sorgenti.sh)" "$KERNEL_URL" "$(valore "$PROGETTO/kernel/scarica-sorgenti.sh" KERNEL_URL)"
@@ -530,6 +560,12 @@ verifica_versioni() {
         else
             dire "    AVVISO depot_tools: era $DEPOT_TOOLS_COMMIT_VISTO, ora $v (non fissato)"
         fi
+    fi
+    if [ -f "$LAVORO/libcamera/src/.chuwi-commit" ]; then
+        confronta "libcamera/src (commit in uso)" "$LIBCAMERA_COMMIT" "$(cat "$LAVORO/libcamera/src/.chuwi-commit")"
+    fi
+    if [ -f "$VENDOR/libcamera/prebuilt/VERSIONE.txt" ]; then
+        confronta "libcamera prebuilt in uso (VERSIONE.txt)" "libcamera $LIBCAMERA_TAG ($LIBCAMERA_COMMIT)" "$(head -n 1 "$VENDOR/libcamera/prebuilt/VERSIONE.txt")"
     fi
     if [ -d "$LAVORO/kernel/esterni/chuwi-hi10x1-cameras/.git" ]; then
         confronta "repository fotocamere" "$CAMERE_COMMIT" "$(git -C "$LAVORO/kernel/esterni/chuwi-hi10x1-cameras" rev-parse HEAD)"

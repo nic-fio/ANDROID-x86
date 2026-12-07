@@ -1,0 +1,17 @@
+# Servizio di prova di libcamera (binario 5-B): lancia lo strumento cam come servizio di init, quindi nel SUO dominio
+# SELinux (libcamera_cam, sepolicy/libcamera_cam.te) e con l'utente e i gruppi che avra' l'HAL (system, camera),
+# invece che da una shell di adb (che con "adb root" gira nel dominio su, senza vincoli).
+# Parte solo a richiesta (disabled): "start chuwi-libcamera-scatto" (da adb root). Salva 5 fotogrammi PPM della
+# prima fotocamera (indice 1 dell'elenco di "cam --list") in /data/vendor/libcamera; il registro di libcamera sta
+# in /data/vendor/libcamera/scatto.log. Lo installa solo la build che include lo strumento cam (sviluppo).
+
+on post-fs-data
+    mkdir /data/vendor/libcamera 0770 system camera
+
+service chuwi-libcamera-scatto /vendor/bin/cam --camera=1 --capture=5 --file=/data/vendor/libcamera/scatto-#.ppm
+    disabled
+    oneshot
+    user system
+    group camera
+    setenv LIBCAMERA_LOG_FILE /data/vendor/libcamera/scatto.log
+    setenv LIBCAMERA_LOG_LEVELS *:INFO,Camera:DEBUG,IPAManager:DEBUG,Pipeline:DEBUG

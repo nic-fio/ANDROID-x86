@@ -26,6 +26,16 @@ prebuilt_etc {
     licenses: ["chuwi_sensori_license_hwdb"],
 }
 
+// Le nostre voci (dati/61-sensor-chuwiandroid.hwdb, file del progetto, non di systemd): installate accanto,
+// l'HAL legge tutti i *.hwdb della cartella in ordine di nome e le nostre vincono su quelle di systemd.
+prebuilt_etc {
+    name: "chuwi-sensori-hwdb-chuwiandroid",
+    src: "dati/61-sensor-chuwiandroid.hwdb",
+    filename: "61-sensor-chuwiandroid.hwdb",
+    sub_dir: "chuwi-sensori",
+    vendor: true,
+}
+
 vintf_fragment {
     name: "android.hardware.sensors-chuwi.xml",
     src: "chuwi-sensori.xml",
@@ -81,5 +91,8 @@ cc_binary {
     ],
     init_rc: ["chuwi-sensori.rc"],
     vintf_fragment_modules: ["android.hardware.sensors-chuwi.xml"],
-    required: ["chuwi-sensori-hwdb"],
+    required: [
+        "chuwi-sensori-hwdb",
+        "chuwi-sensori-hwdb-chuwiandroid",
+    ],
 }

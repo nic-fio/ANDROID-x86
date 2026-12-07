@@ -19,6 +19,8 @@ MIB=1048576
 SETTORI_MIB=2048 # settori da 512 byte in 1 MiB
 GUID_ESP=C12A7328-F81F-11D2-BA4B-00A0C93EC93B
 GUID_DATI=0FC63DAF-8483-4772-8E79-3D69D8477DE4
+GUID_DATI_MS=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 # "Microsoft basic data": Windows assegna una lettera
+RAPPORTI_MIB_PREDEFINITA=64
 USERDATA_MIB_PREDEFINITA=1024
 METADATA_MIB_PREDEFINITA=16
 
@@ -40,6 +42,10 @@ Costruisce un'immagine disco avviabile da un firmware UEFI (senza Secure Boot), 
    4. altre      una per ogni --parte; se non dichiarate si aggiungono "userdata" vuota da
                  1024 MiB (la formatta Android nel secondo stadio: e' "formattable") e
                  "metadata" da 16 MiB formattata ext4 qui (il primo stadio non la formatta)
+   ultima        "chuwi-rapporti" FAT32 da 64 MiB (--rapporti-mib), etichetta di volume RAPPORTI, tipo GPT
+                 "Microsoft basic data": e' la partizione dove l'app Diagnostica (app/diagnostica/) scrive il
+                 rapporto, perche' dopo si possa leggere da Windows (che le da' una lettera); l'etichetta e' di 8
+                 caratteri perche' FAT ne ammette 11. In fondo, cosi' le altre partizioni non cambiano numero.
 
 Come Android trova le proprie partizioni: nessun identificativo di disco e' scritto a mano.
 All'immagine si assegna, alla costruzione, un UUID di partizione casuale per la partizione
@@ -76,6 +82,7 @@ Opzionali:
   --menu            al posto della sola voce predefinita, il menu di avvio di avvio/menu/ (voci.conf):
                     CHUWI-ANDROID, in RAM, dalla chiavetta, con diagnosi; ognuna aggiunge il suo
                     parametro (chuwi.live=..., chuwi.diagnosi=1) in coda ai parametri del kernel
+  --rapporti-mib N  dimensione della partizione chuwi-rapporti (predefinito: 64; 0 = non crearla; minimo 34)
   --esp-mib N       dimensione della partizione EFI (predefinito: contenuto + 32 MiB, min 64)
   --uuid-esp UUID   UUID della partizione EFI (predefinito: casuale)
   -h, --help        mostra questo aiuto
@@ -125,6 +132,7 @@ timeout_menu=3
 menu=0
 esp_mib=""
 uuid_esp=""
+rapporti_mib=$RAPPORTI_MIB_PREDEFINITA
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -135,7 +143,7 @@ while [ $# -gt 0 ]; do
             ;;
         --menu) menu=1; shift ;;
         --kernel | --initrd | --super | --out | --vbmeta | --parte | --cmdline | --hardware | \
-            --bootloader | --titolo | --timeout | --esp-mib | --uuid-esp)
+            --bootloader | --titolo | --timeout | --esp-mib | --uuid-esp | --rapporti-mib)
             [ $# -ge 2 ] || errore_uso "manca il valore dopo $1"
             case "$1" in
                 --kernel) kernel=$2 ;;
@@ -151,6 +159,7 @@ while [ $# -gt 0 ]; do
                 --timeout) timeout_menu=$2 ;;
                 --esp-mib) esp_mib=$2 ;;
                 --uuid-esp) uuid_esp=$2 ;;
+                --rapporti-mib) rapporti_mib=$2 ;;
             esac
             shift 2
             ;;
@@ -165,6 +174,8 @@ done
 [[ "$timeout_menu" =~ ^[0-9]+$ ]] || errore_uso "--timeout non valido: $timeout_menu"
 [ -z "$esp_mib" ] || { [[ "$esp_mib" =~ ^[0-9]+$ ]] && [ "$esp_mib" -ge 34 ]; } ||
     errore_uso "--esp-mib non valido: $esp_mib (almeno 34, minimo di FAT32)"
+[[ "$rapporti_mib" =~ ^[0-9]+$ ]] && { [ "$rapporti_mib" -eq 0 ] || [ "$rapporti_mib" -ge 34 ]; } ||
+    errore_uso "--rapporti-mib non valido: $rapporti_mib (0 oppure almeno 34, minimo di FAT32)"
 [ -z "$uuid_esp" ] || [[ "$uuid_esp" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] ||
     errore_uso "--uuid-esp non valido: $uuid_esp (formato 8-4-4-4-12, cifre esadecimali minuscole)"
 [ -z "$hardware" ] || [[ "$hardware" =~ ^[A-Za-z0-9_.-]+$ ]] || errore_uso "--hardware non valido: $hardware"
@@ -347,6 +358,7 @@ if [ -z "$esp_mib" ]; then
 fi
 totale_mib=$((1 + esp_mib + 1)) # 1 MiB iniziale (GPT e allineamento), 1 MiB finale (GPT di riserva)
 for m in "${mibs[@]}"; do totale_mib=$((totale_mib + m)); done
+totale_mib=$((totale_mib + rapporti_mib))
 disco_libero=$(df -Pk "$(dirname "$out")" | awk 'NR==2 {print $4}')
 motivo="spazio insufficiente in $(dirname "$out"): servono ${totale_mib} MiB, liberi $((disco_libero / 1024)) MiB"
 [ $((disco_libero / 1024)) -gt "$totale_mib" ] || exit 1
@@ -366,6 +378,7 @@ for r in "${initrd[@]}"; do say "Ramdisk:     $r ($(dim "$r") byte)"; done
 say "systemd-boot: $versione_boot ($bootloader)"
 for i in "${!nomi[@]}"; do say "Partizione:  ${nomi[$i]} ${mibs[$i]} MiB ${sorgenti[$i]:+da ${sorgenti[$i]}}"; done
 say "Partizione:  esp ${esp_mib} MiB, UUID $uuid_esp"
+[ "$rapporti_mib" -eq 0 ] || say "Partizione:  chuwi-rapporti ${rapporti_mib} MiB (FAT32, etichetta RAPPORTI, tipo Microsoft basic data)"
 say "Immagine:    $out (${totale_mib} MiB)"
 say "Kernel cmdline: $cmdline"
 
@@ -390,6 +403,9 @@ motivo="scrittura della tabella GPT con sfdisk non riuscita (vedere il registro)
         echo "start=$inizio, size=$((mibs[i] * SETTORI_MIB)), type=$GUID_DATI, name=\"${nomi[$i]}\""
         inizio=$((inizio + mibs[i] * SETTORI_MIB))
     done
+    if [ "$rapporti_mib" -gt 0 ]; then
+        echo "start=$inizio, size=$((rapporti_mib * SETTORI_MIB)), type=$GUID_DATI_MS, name=\"chuwi-rapporti\""
+    fi
 } >"$tmp_dir/gpt.sfdisk"
 sfdisk --no-reread --no-tell-kernel "$tmp_out" <"$tmp_dir/gpt.sfdisk" >>"$REG" 2>&1
 
@@ -488,6 +504,17 @@ for i in "${!nomi[@]}"; do
     inizio_mib=$((inizio_mib + mibs[i]))
 done
 
+# Partizione dei rapporti: FAT32 con etichetta di volume, in fondo (stessi accorgimenti sul numero dei cluster della ESP).
+if [ "$rapporti_mib" -gt 0 ]; then
+    motivo="formattazione FAT32 della partizione chuwi-rapporti non riuscita (vedere il registro)"
+    rapporti_offset_settori=$((inizio_mib * SETTORI_MIB))
+    rapporti_settori=$((rapporti_mib * SETTORI_MIB))
+    spc_r=1
+    while [ $((rapporti_settori / (spc_r * 2))) -ge 70000 ] && [ "$spc_r" -lt 64 ]; do spc_r=$((spc_r * 2)); done
+    mkfs.vfat -F 32 -n RAPPORTI -s "$spc_r" --offset "$rapporti_offset_settori" "$tmp_out" $((rapporti_mib * 1024)) >>"$REG" 2>&1
+    say "chuwi-rapporti: FAT32, etichetta RAPPORTI, cluster da $((spc_r * 512)) byte"
+fi
+
 # --- Verifica ---
 motivo="la tabella GPT prodotta non e' valida (sfdisk --verify)"
 sfdisk --verify "$tmp_out" >>"$REG" 2>&1
@@ -497,6 +524,12 @@ for i in "${!nomi[@]}"; do
     motivo="nome della partizione $((i + 2)) letto dall'immagine diverso da \"${nomi[$i]}\""
     [ "$(sfdisk --part-label "$tmp_out" $((i + 2)))" = "${nomi[$i]}" ] || exit 1
 done
+if [ "$rapporti_mib" -gt 0 ]; then
+    motivo="nome o tipo della partizione chuwi-rapporti letti dall'immagine non sono quelli previsti"
+    n_r=$((${#nomi[@]} + 2))
+    [ "$(sfdisk --part-label "$tmp_out" "$n_r")" = "chuwi-rapporti" ] || exit 1
+    [ "$(sfdisk --part-type "$tmp_out" "$n_r" | tr 'a-f' 'A-F')" = "$GUID_DATI_MS" ] || exit 1
+fi
 motivo="il contenuto della partizione EFI non e' leggibile con mtools"
 MTOOLS_SKIP_CHECK=1 mdir -i "$mt" -/ ::/ >>"$REG" 2>&1 || true
 for f in ::/EFI/BOOT/BOOTX64.EFI ::/loader/loader.conf ::/loader/entries/android.conf ::/android/bzImage; do
@@ -518,6 +551,7 @@ tmp_out=""
     echo "kernel: $kernel sha256 $(sha256sum "$kernel" | cut -d' ' -f1)"
     for r in "${initrd[@]}"; do echo "ramdisk: $r sha256 $(sha256sum "$r" | cut -d' ' -f1)"; done
     for i in "${!nomi[@]}"; do echo "partizione $((i + 2)): ${nomi[$i]} ${mibs[$i]} MiB ${sorgenti[$i]}"; done
+    [ "$rapporti_mib" -eq 0 ] || echo "partizione $((${#nomi[@]} + 2)): chuwi-rapporti ${rapporti_mib} MiB FAT32 RAPPORTI"
     echo "kernel cmdline: $cmdline"
     echo "--- sfdisk -d ---"
     sfdisk -d "$out"

@@ -8,7 +8,8 @@ AOSP (verificato con la prova); `sepolicy/chuwi_wifi.te` ha solo due regole per 
 
 ## Strada scelta
 
-Nessun codice del fornitore e nessuna patch ad AOSP. Il kernel espone ogni scheda come interfaccia cfg80211/
+Nessun codice del fornitore e solo due piccole patch ad AOSP (`patch-aosp/wifi/`: 802.11k senza scansioni a comando
+del router, P2P solo su `p2p-dev-*`). Il kernel espone ogni scheda come interfaccia cfg80211/
 nl80211, e Android la usa con i suoi pezzi standard:
 
 | Pezzo | Da dove | Note |
@@ -65,6 +66,23 @@ Non coperti: `mt76` (`airoha-npu`/`airoha-eth`: solo SoC Airoha), `ipw2200` (mod
 Android non usa), protocolli Bluetooth (`bt-proto-N`: rfcomm, bnep, hidp; lo stack Bluetooth di Android non li usa).
 Prova: `script/prove/prova-softdep.sh <prodotti>` (`SOFTDEP: SI/NO`).
 
+### Schede senza P2P Device dedicato (Realtek, MediaTek, Qualcomm, ...)
+
+Guasto trovato sul Chuwi Hi10 Max (Realtek RTL8851BE, driver `rtw89_8851be`): driver e firmware si caricavano e
+`wlan0` c'era, ma accendendo il Wi-Fi Android lo rispegneva subito (`SupplicantStaIfaceHalAidlBase: Unable to add
+iface wlan0`, poi `ClientModeManager start failed`). Riprodotto in QEMU con `mac80211_hwsim support_p2p_device=0`
+(`prova-wifi.sh --senza-p2p-device`). Causa: AOSP assume che il Wi-Fi Direct stia su un'interfaccia a parte
+`p2p-dev-<if>` (P2P_DEVICE), che iwlwifi dichiara e il supplicante crea da solo. `rtw89` ha P2P_CLIENT e P2P_GO ma
+non P2P_DEVICE: `wpa_supplicant_init_iface()` allora inizializzava il P2P sulla stessa `wlan0`, l'AidlManager la
+registrava come interfaccia P2P e non come stazione (`isP2pIface`), e `addStaInterface("wlan0")` falliva con
+FAILURE_UNKNOWN, anche se nel registro di wpa_supplicant si leggeva "Added interface wlan0".
+Correzione: `patch-aosp/wifi/0002-wpa-supplicant-senza-p2p-device-wifi-normale.patch` (4 righe di codice): con
+l'interfaccia AIDL il P2P si inizializza solo su `p2p-dev-*`, mai sulla stazione. Non c'e' un'opzione di
+configurazione equivalente: `p2p_disabled=1` in `wpa_supplicant_overlay.conf` (come cuttlefish) spegnerebbe anche la
+creazione automatica di `p2p-dev-wlan0` sulle schede Intel. Effetto: sulle schede senza P2P Device il Wi-Fi normale
+funziona e il Wi-Fi Direct non e' disponibile (il sistema dichiara comunque la funzione `wifi.direct`, ma i tentativi
+di usarla falliscono); sulle altre nessun cambiamento (provato: `p2p-dev-wlan0` creato come prima).
+
 ### Ethernet e Wi-Fi
 
 Come su ogni Android, se c'e' un cavo Ethernet attivo il sistema usa quello e non chiede il Wi-Fi
@@ -80,7 +98,10 @@ virtuale (che fa anche da uscita NAT verso Internet) e, solo con i comandi di si
 HAL registrato, moduli `cfg80211`/`ccm`, accensione, scansione, collegamento con password WPA2 e WPA3 con IP e
 contratto DHCP visto dal punto d'accesso (il DHCP e' passato dalla radio), Internet attraverso il Wi-Fi
 (informativo), spegnimento e riaccensione con nuovo collegamento, e che SELinux (enforcing) non rifiuti nulla che
-riguardi il Wi-Fi. `--help` per le opzioni (`--carica-ccm` e' solo per diagnosi su immagini vecchie). Registri in
+riguardi il Wi-Fi. `--help` per le opzioni (`--carica-ccm` e' solo per diagnosi su immagini vecchie).
+`--senza-p2p-device` carica `mac80211_hwsim` con `support_p2p_device=0` (radio senza P2P_DEVICE, come `rtw89` e molte
+altre schede): il Wi-Fi normale deve funzionare lo stesso (stesso esito `WIFI: SI`; il Wi-Fi Direct non si prova). Si
+usano due giri, uno senza e uno con l'opzione (con porte e cartelle `--cartella` diverse se in parallelo). Registri in
 `/media/CHUWI-ANDROID/log/prova-wifi-*.log`, dettagli in `lavoro/3-A/risultati/`.
 
 ## Non fatto / limiti

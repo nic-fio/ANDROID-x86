@@ -1,0 +1,74 @@
+CHUWI-ANDROID, hal/libcamera (binario 5-C): rifiniture della 0009 (osservazioni del revisore).
+ - mm/generic_camera_buffer.cpp: l'avviso di ripiego sul layout stretto si scrive una sola volta (std::call_once), non a ogni
+   fotogramma; il layout del gralloc e' accettato solo se ystride e cstride sono almeno la larghezza;
+ - yuv/post_processor_rgb.cpp: commento di configure() aggiornato (i valori di destinazione sono provvisori, quelli veri vengono
+   dal CameraBuffer in process()).
+L'interrogazione del layout riguarda gia' solo i buffer di destinazione dei post processor (CameraBuffer e' creato solo in
+CameraStream::process(); i flussi Direct non lo usano).
+
+diff -ruN s2/src/android/mm/generic_camera_buffer.cpp s3/src/android/mm/generic_camera_buffer.cpp
+--- v1/src/android/mm/generic_camera_buffer.cpp
++++ v2/src/android/mm/generic_camera_buffer.cpp
+@@ -7,6 +7,8 @@
+ 
+ #include "../camera_buffer.h"
+ 
++#include <mutex>
++
+ #include <sys/mman.h>
+ #include <unistd.h>
+ 
+@@ -26,6 +28,21 @@
+ 
+ LOG_DECLARE_CATEGORY(HAL)
+ 
++namespace {
++
++/* Il ripiego sul layout stretto si segnala una sola volta, non a ogni fotogramma. */
++void warnFallback(const char *reason)
++{
++	static std::once_flag once;
++
++	std::call_once(once, [reason]() {
++		LOG(HAL, Warning) << reason
++				  << ", assuming tightly packed planes";
++	});
++}
++
++} /* namespace */
++
+ class CameraBuffer::Private : public Extensible::Private,
+ 			      public MappedBuffer
+ {
+@@ -118,14 +135,13 @@
+ 				     static_cast<uint8_t *>(ycbcr.cr) ==
+ 				     static_cast<uint8_t *>(ycbcr.cb) + 1 &&
+ 				     static_cast<uint8_t *>(ycbcr.cb) >
+-				     static_cast<uint8_t *>(ycbcr.y);
++				     static_cast<uint8_t *>(ycbcr.y) &&
++				     ycbcr.ystride >= size.width &&
++				     ycbcr.cstride >= size.width;
+ 			if (!ycbcrValid)
+-				LOG(HAL, Warning) << "Gralloc layout is not NV12"
+-						  << " (chroma step " << ycbcr.chroma_step
+-						  << "), assuming tightly packed planes";
++				warnFallback("Gralloc layout is not usable NV12");
+ 		} else {
+-			LOG(HAL, Warning) << "Failed to query the gralloc layout ("
+-					  << st << "), assuming tightly packed planes";
++			warnFallback("Failed to query the gralloc layout");
+ 		}
+ 	}
+ 
+diff -ruN s2/src/android/yuv/post_processor_rgb.cpp s3/src/android/yuv/post_processor_rgb.cpp
+--- v1/src/android/yuv/post_processor_rgb.cpp
++++ v2/src/android/yuv/post_processor_rgb.cpp
+@@ -54,7 +54,7 @@
+ 				     : rgbInfo.stride(size_.width, 0, 1);
+ 	sourceLength_ = static_cast<size_t>(sourceStride_) * size_.height;
+ 
+-	/* Destinazione: NV12 senza allineamenti, come CameraBuffer (mm/). */
++	/* Destinazione: valori provvisori (NV12 stretto), sostituiti in process() da quelli reali del buffer. */
+ 	const PixelFormatInfo &nv12Info = PixelFormatInfo::info(formats::NV12);
+ 	for (unsigned int i = 0; i < 2; i++) {
+ 		destinationStride_[i] = nv12Info.stride(size_.width, i, 1);

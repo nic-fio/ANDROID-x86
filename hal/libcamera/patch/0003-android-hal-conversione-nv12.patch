@@ -1,0 +1,628 @@
+CHUWI-ANDROID, hal/libcamera (binario 5-C): camere che producono solo RGB (ISP software "simple", vimc).
+La HAL di libcamera accetta come YUV_420_888 e IMPLEMENTATION_DEFINED solo camere che producono NV12/NV21: senza questa patch
+"Failed to map mandatory Android format" e nessuna camera parte. Qui, se la camera non produce NV12/NV21, la HAL ripiega su
+RGB888/BGR888 e li converte in NV12 (libyuv, escursione piena):
+ - camera_capabilities.cpp: RGB888/BGR888 come ripiego per YUV_420_888 e IMPLEMENTATION_DEFINED;
+ - camera_device.cpp: le StreamConfiguration costruite dalla HAL portano i formati di una configurazione predefinita (vimc controlla il
+   formato contro cfg.formats() e, se vuoto, risulta sempre "Adjusted": senza non si configura mai);
+   il flusso con sorgente RGB e' di tipo Internal (buffer propri), gli altri della stessa dimensione Mapped;
+   il buffer interno torna al CameraStream solo quando TUTTI i flussi della richiesta hanno finito (anteprima convertita subito,
+   JPEG lento: leggono lo stesso buffer);
+ - camera_stream.{h,cpp}: formato di destinazione Android (NV12, MJPEG) separato da quello libcamera; buffer interno lineare (BLOB);
+ - mm/generic_frame_buffer_allocator.cpp: allocazione BLOB (un piano di size.width byte);
+ - yuv/post_processor_rgb.{h,cpp} (nuovi): conversione RGB888/BGR888 -> NV12;
+ - jpeg/post_processor_jpeg.cpp: rifiuta lo stride non stretto (l'encoder lo assume);
+ - meson.build: il sorgente nuovo.
+Limiti: un solo flusso libcamera per dimensione (l'ISP software "simple" ha un solo flusso elaborato); i miniature JPEG non
+vengono prodotte per sorgenti RGB (il Thumbnailer vuole NV12).
+
+diff -ruN v1/src/android/camera_capabilities.cpp v2/src/android/camera_capabilities.cpp
+--- v1/src/android/camera_capabilities.cpp
++++ v2/src/android/camera_capabilities.cpp
+@@ -76,8 +76,17 @@
+ 			"BLOB"
+ 		}
+ 	}, {
++		/*
++		 * CHUWI-ANDROID: se la camera non produce NV12/NV21 (l'ISP
++		 * software e vimc danno solo RGB) si ripiega su BGR888/RGB888
++		 * (BGR888 per primo: vimc, nella configurazione del flusso
++		 * costruita dalla HAL senza elenco di formati, accetta solo quello):
++		 * il flusso Android resta NV12, la conversione la fa la HAL
++		 * (yuv/post_processor_rgb.cpp).
++		 */
+ 		HAL_PIXEL_FORMAT_YCbCr_420_888, {
+-			{ formats::NV12, formats::NV21 },
++			{ formats::NV12, formats::NV21,
++			  formats::BGR888, formats::RGB888 },
+ 			true,
+ 			"YCbCr_420_888"
+ 		}
+@@ -87,7 +96,8 @@
+ 		 * usage flag. For now, copy the YCbCr_420 configuration.
+ 		 */
+ 		HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED, {
+-			{ formats::NV12, formats::NV21 },
++			{ formats::NV12, formats::NV21,
++			  formats::BGR888, formats::RGB888 },
+ 			true,
+ 			"IMPLEMENTATION_DEFINED"
+ 		}
+diff -ruN v1/src/android/camera_device.cpp v2/src/android/camera_device.cpp
+--- v1/src/android/camera_device.cpp
++++ v2/src/android/camera_device.cpp
+@@ -32,6 +32,7 @@
+ #include "camera_ops.h"
+ #include "camera_request.h"
+ #include "hal_framebuffer.h"
++#include "yuv/post_processor_rgb.h"
+ 
+ using namespace libcamera;
+ 
+@@ -555,6 +556,21 @@
+ 	streams_.clear();
+ 	streams_.reserve(stream_list->num_streams);
+ 
++	/*
++	 * CHUWI-ANDROID: i formati supportati della camera, presi da una
++	 * configurazione predefinita, vanno messi in ogni StreamConfiguration
++	 * costruita qui: pipeline come vimc controllano il formato richiesto
++	 * contro cfg.formats() e, se e' vuoto, correggono sempre il formato
++	 * (la configurazione risulta "Adjusted" e non si configura mai).
++	 */
++	StreamFormats defaultFormats;
++	{
++		std::unique_ptr<CameraConfiguration> probe =
++			camera_->generateConfiguration({ StreamRole::Viewfinder });
++		if (probe && !probe->empty())
++			defaultFormats = probe->at(0).formats();
++	}
++
+ 	std::vector<Camera3StreamConfig> streamConfigs;
+ 	streamConfigs.reserve(stream_list->num_streams);
+ 
+@@ -634,8 +650,22 @@
+ 			continue;
+ 		}
+ 
++		/*
++		 * CHUWI-ANDROID: se la camera produce RGB (ISP software, vimc)
++		 * il flusso libcamera non puo' andare direttamente nel buffer
++		 * Android (NV12): e' Internal, con buffer propri, e la
++		 * conversione in NV12 e' il suo post processor. Eventuali
++		 * altri flussi della stessa dimensione (anteprima + JPEG) sono
++		 * Mapped su questo.
++		 */
++		const bool convert = isNv12ConvertibleRgb(format);
++		if (convert)
++			stream->usage |= GRALLOC_USAGE_SW_WRITE_OFTEN;
++
+ 		Camera3StreamConfig streamConfig;
+-		streamConfig.streams = { { stream, CameraStream::Type::Direct } };
++		streamConfig.config = StreamConfiguration(defaultFormats);
++		streamConfig.streams = { { stream, convert ? CameraStream::Type::Internal
++							   : CameraStream::Type::Direct } };
+ 		streamConfig.config.size = size;
+ 		streamConfig.config.pixelFormat = format;
+ 		streamConfigs.push_back(std::move(streamConfig));
+@@ -686,9 +716,15 @@
+ 			 * stream configuration reworks.
+ 			 */
+ 			Camera3StreamConfig streamConfig;
++			streamConfig.config = StreamConfiguration(defaultFormats);
+ 			streamConfig.config.size.width = jpegStream->width;
+ 			streamConfig.config.size.height = jpegStream->height;
+-			streamConfig.config.pixelFormat = formats::NV12;
++			/*
++			 * CHUWI-ANDROID: il formato sorgente per YUV_420_888 della
++			 * camera (NV12, oppure RGB888/BGR888 convertito dalla HAL).
++			 */
++			streamConfig.config.pixelFormat =
++				capabilities_.toPixelFormat(HAL_PIXEL_FORMAT_YCbCr_420_888);
+ 			streamConfigs.push_back(std::move(streamConfig));
+ 
+ 			LOG(HAL, Info) << "Adding " << streamConfig.config.toString()
+@@ -721,9 +757,11 @@
+ 			 * optional set of Mapped streams derived from the
+ 			 * Direct stream. Cache the Direct stream pointer, to
+ 			 * be used when constructing the subsequent mapped
+-			 * streams.
++			 * streams. (CHUWI-ANDROID: lo stesso vale per un
++			 * Internal capofila, vedi sopra.)
+ 			 */
+-			if (stream.type == CameraStream::Type::Direct)
++			if (stream.type == CameraStream::Type::Direct ||
++			    stream.type == CameraStream::Type::Internal)
+ 				sourceStream = &streams_.back();
+ 		}
+ 	}
+@@ -1253,15 +1291,22 @@
+ 			descriptor->pendingStreamsToProcess_.erase(stream);
+ 
+ 			/*
+-			 * If the framebuffer is internal to CameraStream return
+-			 * it back now that we're done processing it.
++			 * If the framebuffer is internal to CameraStream it is
++			 * returned back once all the streams of the request
++			 * are done (CHUWI-ANDROID: un altro flusso della
++			 * richiesta puo' stare ancora leggendo lo stesso buffer).
+ 			 */
+ 			if (buffer->internalBuffer)
+-				stream->putBuffer(buffer->internalBuffer);
++				descriptor->deferredInternalBuffers_.emplace_back(stream,
++										  buffer->internalBuffer);
+ 		}
+ 	}
+ 
+ 	if (descriptor->pendingStreamsToProcess_.empty()) {
++		for (auto &[stream, internalBuffer] : descriptor->deferredInternalBuffers_)
++			stream->putBuffer(internalBuffer);
++		descriptor->deferredInternalBuffers_.clear();
++
+ 		locker.unlock();
+ 		completeDescriptor(descriptor);
+ 	}
+@@ -1376,21 +1421,29 @@
+ {
+ 	setBufferStatus(*streamBuffer, status);
+ 
+-	/*
+-	 * If the framebuffer is internal to CameraStream return it back now
+-	 * that we're done processing it.
+-	 */
+-	if (streamBuffer->internalBuffer)
+-		streamBuffer->stream->putBuffer(streamBuffer->internalBuffer);
+-
+ 	Camera3RequestDescriptor *request = streamBuffer->request;
+ 
+ 	{
+ 		MutexLocker locker(request->streamsProcessMutex_);
+ 
++		/*
++		 * If the framebuffer is internal to CameraStream it is returned
++		 * back once all the streams of the request are done, not as
++		 * soon as this one is (CHUWI-ANDROID: piu' flussi Android
++		 * possono leggere lo stesso buffer sorgente, per esempio
++		 * l'anteprima, convertita subito, e il JPEG, che e' lento).
++		 */
++		if (streamBuffer->internalBuffer)
++			request->deferredInternalBuffers_.emplace_back(streamBuffer->stream,
++								      streamBuffer->internalBuffer);
++
+ 		request->pendingStreamsToProcess_.erase(streamBuffer->stream);
+ 		if (!request->pendingStreamsToProcess_.empty())
+ 			return;
++
++		for (auto &[stream, internalBuffer] : request->deferredInternalBuffers_)
++			stream->putBuffer(internalBuffer);
++		request->deferredInternalBuffers_.clear();
+ 	}
+ 
+ 	completeDescriptor(streamBuffer->request);
+diff -ruN v1/src/android/camera_request.h v2/src/android/camera_request.h
+--- v1/src/android/camera_request.h
++++ v2/src/android/camera_request.h
+@@ -9,6 +9,7 @@
+ 
+ #include <map>
+ #include <memory>
++#include <utility>
+ #include <vector>
+ 
+ #include <libcamera/base/class.h>
+@@ -60,6 +61,13 @@
+ 	/* Keeps track of streams requiring post-processing. */
+ 	std::map<CameraStream *, StreamBuffer *> pendingStreamsToProcess_
+ 		LIBCAMERA_TSA_GUARDED_BY(streamsProcessMutex_);
++	/*
++	 * CHUWI-ANDROID: buffer interni dei CameraStream, da restituire quando
++	 * TUTTI i flussi della richiesta hanno finito (piu' flussi Android
++	 * possono leggere lo stesso buffer sorgente, es. anteprima e JPEG).
++	 */
++	std::vector<std::pair<CameraStream *, libcamera::FrameBuffer *>> deferredInternalBuffers_
++		LIBCAMERA_TSA_GUARDED_BY(streamsProcessMutex_);
+ 	libcamera::Mutex streamsProcessMutex_;
+ 
+ 	Camera3RequestDescriptor(libcamera::Camera *camera,
+diff -ruN v1/src/android/camera_stream.cpp v2/src/android/camera_stream.cpp
+--- v1/src/android/camera_stream.cpp
++++ v2/src/android/camera_stream.cpp
+@@ -15,7 +15,10 @@
+ 
+ #include <libcamera/formats.h>
+ 
++#include "libcamera/internal/formats.h"
++
+ #include "jpeg/post_processor_jpeg.h"
++#include "yuv/post_processor_rgb.h"
+ #include "yuv/post_processor_yuv.h"
+ 
+ #include "camera_buffer.h"
+@@ -85,8 +88,18 @@
+ int CameraStream::configure()
+ {
+ 	if (type_ == Type::Internal || type_ == Type::Mapped) {
+-		const PixelFormat outFormat =
++		PixelFormat outFormat =
+ 			cameraDevice_->capabilities()->toPixelFormat(camera3Stream_->format);
++
++		/*
++		 * CHUWI-ANDROID: se la camera produce RGB il flusso Android e'
++		 * comunque NV12; la conversione e' del PostProcessorRgb.
++		 */
++		const bool convertRgb = isNv12ConvertibleRgb(configuration().pixelFormat);
++		if (isNv12ConvertibleRgb(outFormat))
++			outFormat = formats::NV12;
++		outFormat_ = outFormat;
++
+ 		StreamConfiguration output = configuration();
+ 		output.pixelFormat = outFormat;
+ 		output.size.width = camera3Stream_->width;
+@@ -94,7 +107,10 @@
+ 
+ 		switch (outFormat) {
+ 		case formats::NV12:
+-			postProcessor_ = std::make_unique<PostProcessorYuv>();
++			if (convertRgb)
++				postProcessor_ = std::make_unique<PostProcessorRgb>();
++			else
++				postProcessor_ = std::make_unique<PostProcessorYuv>();
+ 			break;
+ 
+ 		case formats::MJPEG:
+@@ -185,9 +201,13 @@
+ 		streamBuffer->fence.reset();
+ 	}
+ 
++	/*
++	 * CHUWI-ANDROID: il buffer di destinazione ha il formato del flusso
++	 * Android (NV12, MJPEG), non quello del flusso libcamera (RGB).
++	 */
+ 	const StreamConfiguration &output = configuration();
+ 	streamBuffer->dstBuffer = std::make_unique<CameraBuffer>(
+-		*streamBuffer->camera3Buffer, output.pixelFormat, output.size,
++		*streamBuffer->camera3Buffer, outFormat_, output.size,
+ 		PROT_READ | PROT_WRITE);
+ 	if (!streamBuffer->dstBuffer->isValid()) {
+ 		LOG(HAL, Error) << "Failed to create destination buffer";
+@@ -224,9 +244,26 @@
+ 		 * \todo Store a reference to the format of the source stream
+ 		 * instead of hardcoding.
+ 		 */
+-		auto frameBuffer = allocator_->allocate(HAL_PIXEL_FORMAT_YCBCR_420_888,
+-							configuration().size,
+-							camera3Stream_->usage);
++		std::unique_ptr<HALFrameBuffer> frameBuffer;
++		if (isNv12ConvertibleRgb(configuration().pixelFormat)) {
++			/*
++			 * CHUWI-ANDROID: sorgente RGB (convertita in NV12 dal
++			 * PostProcessorRgb): buffer lineare (BLOB, una riga di
++			 * frameSize byte), il formato RGB non ha un formato
++			 * gralloc sicuro. Letto e scritto dal processore (e dal
++			 * dispositivo V4L2 via dmabuf), mai dalla GPU.
++			 */
++			frameBuffer = allocator_->allocate(HAL_PIXEL_FORMAT_BLOB,
++							   libcamera::Size(configuration().frameSize, 1),
++							   GRALLOC_USAGE_SW_READ_OFTEN |
++							   GRALLOC_USAGE_SW_WRITE_OFTEN);
++		} else {
++			frameBuffer = allocator_->allocate(HAL_PIXEL_FORMAT_YCBCR_420_888,
++							   configuration().size,
++							   camera3Stream_->usage);
++		}
++		if (!frameBuffer)
++			return nullptr;
+ 		allocatedBuffers_.push_back(std::move(frameBuffer));
+ 		buffers_.emplace_back(allocatedBuffers_.back().get());
+ 	}
+diff -ruN v1/src/android/camera_stream.h v2/src/android/camera_stream.h
+--- v1/src/android/camera_stream.h
++++ v2/src/android/camera_stream.h
+@@ -173,6 +173,12 @@
+ 	CameraStream *const sourceStream_;
+ 	const unsigned int index_;
+ 
++	/*
++	 * CHUWI-ANDROID: formato del buffer Android di destinazione (NV12 o
++	 * MJPEG); puo' essere diverso da quello del flusso libcamera (RGB).
++	 */
++	libcamera::PixelFormat outFormat_;
++
+ 	std::unique_ptr<PlatformFrameBufferAllocator> allocator_;
+ 	std::vector<std::unique_ptr<libcamera::FrameBuffer>> allocatedBuffers_;
+ 	std::vector<libcamera::FrameBuffer *> buffers_ LIBCAMERA_TSA_GUARDED_BY(mutex_);
+diff -ruN v1/src/android/jpeg/post_processor_jpeg.cpp v2/src/android/jpeg/post_processor_jpeg.cpp
+--- v1/src/android/jpeg/post_processor_jpeg.cpp
++++ v2/src/android/jpeg/post_processor_jpeg.cpp
+@@ -23,6 +23,8 @@
+ 
+ #include <libcamera/formats.h>
+ 
++#include "libcamera/internal/formats.h"
++
+ using namespace libcamera;
+ using namespace std::chrono_literals;
+ 
+@@ -46,6 +48,22 @@
+ 		return -EINVAL;
+ 	}
+ 
++	/*
++	 * CHUWI-ANDROID: sorgente RGB (camere che non producono NV12): l'encoder
++	 * libjpeg legge le righe con lo stride stretto (larghezza * byte per
++	 * pixel), non quello del flusso libcamera: si rifiuta se sono diversi
++	 * invece di produrre un'immagine sfalsata.
++	 */
++	const PixelFormatInfo &inInfo = PixelFormatInfo::info(inCfg.pixelFormat);
++	if (inInfo.isValid() &&
++	    inInfo.colourEncoding == PixelFormatInfo::ColourEncodingRGB &&
++	    inCfg.stride != inInfo.stride(inCfg.size.width, 0, 1)) {
++		LOG(JPEG, Error) << "Unsupported stride " << inCfg.stride
++				 << " for " << inCfg.pixelFormat << " "
++				 << inCfg.size;
++		return -EINVAL;
++	}
++
+ 	streamSize_ = outCfg.size;
+ 
+ 	thumbnailer_.configure(inCfg.size, inCfg.pixelFormat);
+diff -ruN v1/src/android/meson.build v2/src/android/meson.build
+--- v1/src/android/meson.build
++++ v2/src/android/meson.build
+@@ -32,6 +32,7 @@
+     'camera_request.cpp',
+     'camera_stream.cpp',
+     'hal_framebuffer.cpp',
++    'yuv/post_processor_rgb.cpp',
+     'yuv/post_processor_yuv.cpp'
+ ])
+ 
+diff -ruN v1/src/android/mm/generic_frame_buffer_allocator.cpp v2/src/android/mm/generic_frame_buffer_allocator.cpp
+--- v1/src/android/mm/generic_frame_buffer_allocator.cpp
++++ v2/src/android/mm/generic_frame_buffer_allocator.cpp
+@@ -16,6 +16,7 @@
+ #include "libcamera/internal/framebuffer.h"
+ 
+ #include <hardware/camera3.h>
++#include <system/graphics.h>
+ #pragma GCC diagnostic push
+ #pragma GCC diagnostic ignored "-Wextra-semi"
+ #include <ui/GraphicBufferAllocator.h>
+@@ -103,13 +104,32 @@
+ 		return nullptr;
+ 	}
+ 
++	SharedFD fd{ handle->data[0] };
++
++	/*
++	 * CHUWI-ANDROID: HAL_PIXEL_FORMAT_BLOB = buffer lineare di size.width
++	 * byte, un solo piano (per i flussi libcamera RGB, che la HAL converte in
++	 * NV12: vedi CameraStream::getBuffer()).
++	 */
++	if (halPixelFormat == HAL_PIXEL_FORMAT_BLOB) {
++		std::vector<FrameBuffer::Plane> blobPlanes(1);
++
++		blobPlanes[0].fd = fd;
++		blobPlanes[0].offset = 0;
++		blobPlanes[0].length = size.width;
++
++		return std::make_unique<HALFrameBuffer>(
++			std::make_unique<GenericFrameBufferData>(
++				allocDevice_, handle, blobPlanes),
++			handle);
++	}
++
+ 	/* This code assumes the planes are mapped consecutively. */
+ 	const libcamera::PixelFormat pixelFormat =
+ 		cameraDevice_->capabilities()->toPixelFormat(halPixelFormat);
+ 	const auto &info = PixelFormatInfo::info(pixelFormat);
+ 	std::vector<FrameBuffer::Plane> planes(info.numPlanes());
+ 
+-	SharedFD fd{ handle->data[0] };
+ 	size_t offset = 0;
+ 	for (auto [i, plane] : utils::enumerate(planes)) {
+ 		const size_t planeSize = info.planeSize(size.height, i, stride);
+diff -ruN v1/src/android/yuv/post_processor_rgb.cpp v2/src/android/yuv/post_processor_rgb.cpp
+--- v1/src/android/yuv/post_processor_rgb.cpp
++++ v2/src/android/yuv/post_processor_rgb.cpp
+@@ -0,0 +1,146 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * CHUWI-ANDROID (binario 5-C)
++ *
++ * Post processor RGB888/BGR888 -> NV12 con libyuv.
++ */
++
++#include "post_processor_rgb.h"
++
++#include <libyuv/convert.h>
++#include <libyuv/convert_from.h>
++
++#include <libcamera/base/log.h>
++
++#include <libcamera/formats.h>
++#include <libcamera/geometry.h>
++#include <libcamera/pixel_format.h>
++
++#include "libcamera/internal/formats.h"
++#include "libcamera/internal/mapped_framebuffer.h"
++
++using namespace libcamera;
++
++LOG_DEFINE_CATEGORY(RGB2NV12)
++
++int PostProcessorRgb::configure(const StreamConfiguration &inCfg,
++				const StreamConfiguration &outCfg)
++{
++	if (!isNv12ConvertibleRgb(inCfg.pixelFormat)) {
++		LOG(RGB2NV12, Error) << "Unsupported source format "
++				<< inCfg.pixelFormat
++				<< " (only RGB888 and BGR888 are supported)";
++		return -EINVAL;
++	}
++
++	if (outCfg.pixelFormat != formats::NV12) {
++		LOG(RGB2NV12, Error) << "Unsupported output format "
++				<< outCfg.pixelFormat << " (only NV12)";
++		return -EINVAL;
++	}
++
++	if (inCfg.size != outCfg.size) {
++		LOG(RGB2NV12, Error) << "Scaling is not supported"
++				<< " (from " << inCfg.size
++				<< " to " << outCfg.size << ")";
++		return -EINVAL;
++	}
++
++	sourceFormat_ = inCfg.pixelFormat;
++	size_ = inCfg.size;
++
++	const PixelFormatInfo &rgbInfo = PixelFormatInfo::info(sourceFormat_);
++	sourceStride_ = inCfg.stride ? inCfg.stride
++				     : rgbInfo.stride(size_.width, 0, 1);
++	sourceLength_ = static_cast<size_t>(sourceStride_) * size_.height;
++
++	/* Destinazione: NV12 senza allineamenti, come CameraBuffer (mm/). */
++	const PixelFormatInfo &nv12Info = PixelFormatInfo::info(formats::NV12);
++	for (unsigned int i = 0; i < 2; i++) {
++		destinationStride_[i] = nv12Info.stride(size_.width, i, 1);
++		destinationLength_[i] = nv12Info.planeSize(size_.height, i,
++							   destinationStride_[i]);
++	}
++
++	/* I420 intermedio: Y (w*h) + U e V ((w+1)/2 * (h+1)/2 ciascuno). */
++	const size_t chromaWidth = (size_.width + 1) / 2;
++	const size_t chromaHeight = (size_.height + 1) / 2;
++	i420_.assign(static_cast<size_t>(size_.width) * size_.height +
++		     2 * chromaWidth * chromaHeight, 0);
++
++	return 0;
++}
++
++void PostProcessorRgb::process(Camera3RequestDescriptor::StreamBuffer *streamBuffer)
++{
++	const FrameBuffer &source = *streamBuffer->srcBuffer;
++	CameraBuffer *destination = streamBuffer->dstBuffer.get();
++
++	if (source.planes().size() != 1 ||
++	    source.planes()[0].length < sourceLength_) {
++		LOG(RGB2NV12, Error) << "Invalid source buffer ("
++				<< source.planes().size() << " planes)";
++		processComplete.emit(streamBuffer, PostProcessor::Status::Error);
++		return;
++	}
++
++	if (destination->numPlanes() != 2 ||
++	    destination->plane(0).size() < destinationLength_[0] ||
++	    destination->plane(1).size() < destinationLength_[1]) {
++		LOG(RGB2NV12, Error) << "Invalid destination buffer";
++		processComplete.emit(streamBuffer, PostProcessor::Status::Error);
++		return;
++	}
++
++	const MappedFrameBuffer sourceMapped(&source, MappedFrameBuffer::MapFlag::Read);
++	if (!sourceMapped.isValid()) {
++		LOG(RGB2NV12, Error) << "Failed to mmap camera frame buffer";
++		processComplete.emit(streamBuffer, PostProcessor::Status::Error);
++		return;
++	}
++
++	const int width = size_.width;
++	const int height = size_.height;
++	const int chromaWidth = (width + 1) / 2;
++	const int chromaHeight = (height + 1) / 2;
++
++	uint8_t *y = i420_.data();
++	uint8_t *u = y + static_cast<size_t>(width) * height;
++	uint8_t *v = u + static_cast<size_t>(chromaWidth) * chromaHeight;
++
++	/*
++	 * libyuv: RGB24 = byte B, G, R (DRM RGB888), RAW = byte R, G, B (DRM
++	 * BGR888). Varianti J420: a escursione piena (JFIF), come il JPEG e
++	 * come si aspettano le app dalle fotocamere.
++	 */
++	int ret;
++	if (sourceFormat_ == formats::RGB888)
++		ret = libyuv::RGB24ToJ420(sourceMapped.planes()[0].data(),
++					  sourceStride_, y, width,
++					  u, chromaWidth, v, chromaWidth,
++					  width, height);
++	else
++		ret = libyuv::RAWToJ420(sourceMapped.planes()[0].data(),
++					sourceStride_, y, width,
++					u, chromaWidth, v, chromaWidth,
++					width, height);
++	if (ret) {
++		LOG(RGB2NV12, Error) << "Failed RGB to I420 conversion: " << ret;
++		processComplete.emit(streamBuffer, PostProcessor::Status::Error);
++		return;
++	}
++
++	ret = libyuv::I420ToNV12(y, width, u, chromaWidth, v, chromaWidth,
++				 destination->plane(0).data(),
++				 destinationStride_[0],
++				 destination->plane(1).data(),
++				 destinationStride_[1],
++				 width, height);
++	if (ret) {
++		LOG(RGB2NV12, Error) << "Failed I420 to NV12 conversion: " << ret;
++		processComplete.emit(streamBuffer, PostProcessor::Status::Error);
++		return;
++	}
++
++	processComplete.emit(streamBuffer, PostProcessor::Status::Success);
++}
+diff -ruN v1/src/android/yuv/post_processor_rgb.h v2/src/android/yuv/post_processor_rgb.h
+--- v1/src/android/yuv/post_processor_rgb.h
++++ v2/src/android/yuv/post_processor_rgb.h
+@@ -0,0 +1,50 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * CHUWI-ANDROID (binario 5-C)
++ *
++ * Post processor RGB888/BGR888 -> NV12 con libyuv, per le camere che non
++ * producono NV12 (ISP software, vimc).
++ */
++
++#pragma once
++
++#include <stdint.h>
++#include <vector>
++
++#include <libcamera/formats.h>
++#include <libcamera/geometry.h>
++#include <libcamera/pixel_format.h>
++
++#include "../post_processor.h"
++
++/*
++ * Vero se \a format e' un formato RGB a 24 bit che PostProcessorRgb converte in
++ * NV12 con libyuv. Sono i soli formati sorgente accettati: l'encoder JPEG li
++ * legge direttamente (RGB888 -> JCS_EXT_BGR, BGR888 -> JCS_EXT_RGB).
++ */
++inline bool isNv12ConvertibleRgb(const libcamera::PixelFormat &format)
++{
++	return format == libcamera::formats::RGB888 ||
++	       format == libcamera::formats::BGR888;
++}
++
++class PostProcessorRgb : public PostProcessor
++{
++public:
++	PostProcessorRgb() = default;
++
++	int configure(const libcamera::StreamConfiguration &inCfg,
++		      const libcamera::StreamConfiguration &outCfg) override;
++	void process(Camera3RequestDescriptor::StreamBuffer *streamBuffer) override;
++
++private:
++	libcamera::PixelFormat sourceFormat_;
++	libcamera::Size size_;
++	unsigned int sourceStride_ = 0;
++	size_t sourceLength_ = 0;
++	unsigned int destinationStride_[2] = {};
++	size_t destinationLength_[2] = {};
++
++	/* I420 intermedio (piani Y, U, V contigui), un fotogramma. */
++	std::vector<uint8_t> i420_;
++};
