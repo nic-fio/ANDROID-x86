@@ -8,6 +8,7 @@ Scopo: distribuzione Android ultraminimale per x86_64, costruita da AOSP puro, s
 - `SERVER.md` — server di compilazione (192.168.0.2), stato accumulato e rischi di una ricostruzione
 - `versioni` — versioni e provenienza dei componenti esterni (fissati o che seguono un ramo)
 - `PIANO.md` — piano della fase in corso (quando c'è)
+- `analisi/storia-piano.md` — storia del piano (punti di ripresa e sessioni passate, spostati da `PIANO.md` il 2026-12-07; testo originale invariato)
 - `analisi/difetti-di-terzi.md` — difetti trovati in AOSP e in altri progetti, con le nostre correzioni (segnalazione da valutare)
 
 ## Convenzioni

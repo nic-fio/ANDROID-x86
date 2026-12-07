@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Prova delle fotocamere</title>
+<!--
+Pagina di prova delle fotocamere (binario 5-E, gate 5.5). Una sola pagina, senza librerie e senza rete esterna.
+Si apre su un contesto sicuro (http://localhost, con "adb reverse" sul tablet; sul PC di sviluppo con server.py).
+
+Che cosa fa:
+  - elenca le fotocamere (enumerateDevices) e per ciascuna mostra l'anteprima con la risoluzione ottenuta e i fotogrammi al
+    secondo misurati (requestVideoFrameCallback), l'indicatore del livello del microfono;
+  - permette di scegliere la risoluzione, scattare una foto, registrare 10 s di video+audio (MediaRecorder): foto e video
+    vengono mostrati e inviati al server di prova (POST /salva) e si possono scaricare;
+  - videochiamata locale: due RTCPeerConnection nella stessa pagina (loopback, senza server STUN/TURN), per N minuti,
+    con getStats ogni secondo: fotogrammi al secondo inviati/ricevuti, fotogrammi persi, bitrate, jitter, pacchetti persi;
+  - riepilogo finale (riepilogo.json) con esito SI/NO e i motivi; l'ultima riga del registro e' "FINE PAGINA: SI" o
+    "FINE PAGINA: NO (motivi)".
+
+Parametri nell'URL (tutti facoltativi):
+  auto=1            la prova completa parte da sola (per le prove senza persona); senza, si toccano i bottoni
+  id=nome           etichetta della prova (prefisso dei file)
+  sec=10            secondi di registrazione per fotocamera
+  chiamata=600      secondi di videochiamata locale (dal momento in cui la connessione e' stabilita)
+  ris=a,b,..        risoluzioni provate per ogni fotocamera nella prova completa (predefinito 640x480,1280x720; "auto" = scelta del browser)
+  rischiamata=WxH   risoluzione della videochiamata (predefinita: la prima di ris)
+  camchiamata=N     numero della fotocamera usata per la videochiamata (predefinito 0)
+  mic=auto|no|obbligatorio   auto = prova il microfono e, se manca, va avanti con un avviso; no = niente audio;
+                    obbligatorio = senza microfono l'esito e' NO
+  fpsmin=N          fotogrammi al secondo minimi ricevuti nella videochiamata (predefinito 0 = nessun minimo assoluto)
+  rapporto=0.8      fps ricevuti / fps della fotocamera: sotto questo valore la videochiamata e' NO
+  persi=0.05        quota massima di pacchetti video persi (5 %)
+  guida=1           come senza: le istruzioni in italiano sono sempre mostrate (compatibilita' con pagina-fotocamera.sh)
+  server=URL        dove inviare i file (predefinito: la stessa origine della pagina; aperta da file:// non si invia nulla)
+Soglie dell'esito della videochiamata (oltre a fpsmin, rapporto, persi): connessione entro 20 s; durata uguale a quella chiesta;
+nessun intervallo di 3 s o piu' senza fotogrammi ricevuti; audio arrivato, se inviato; fotogrammi scartati dal ricevitore sotto il 10 %.
+Il jitter sopra 100 ms e' solo un avviso.
+-->
+<style>
+ body { font: 18px sans-serif; margin: 12px; max-width: 1100px; }
+ h1 { font-size: 28px; margin: 4px 0 10px; }
+ h2 { font-size: 22px; margin: 4px 0; }
+ button { font-size: 20px; padding: 12px 20px; margin: 4px 4px 4px 0; }
+ select, input[type=number] { font-size: 20px; padding: 8px; }
+ pre { white-space: pre-wrap; background: #eee; padding: 8px; font-size: 14px; max-height: 18em; overflow: auto; }
+ .scheda { border: 2px solid #888; border-radius: 10px; padding: 10px; margin: 12px 0; }
+ .scheda.assente { opacity: 0.5; }
+ .scheda video { width: 100%; max-width: 480px; background: #222; display: block; }
+ .scheda img { max-width: 160px; margin: 4px 6px 4px 0; border: 1px solid #888; }
+ .info { font-family: monospace; font-size: 16px; margin: 6px 0; white-space: pre-wrap; }
+ .riga { margin: 6px 0; }
+ .avviso { color: #8a5a00; }
+ .errore { color: #b3261e; }
+ .barra { display: inline-block; width: 60%; max-width: 360px; height: 18px; background: #ddd; vertical-align: middle; border-radius: 4px; overflow: hidden; }
+ .barra i { display: block; height: 100%; width: 0; background: #1b8a2e; }
+ #esito { display: none; font-size: 30px; font-weight: bold; text-align: center; padding: 18px 10px; margin: 12px 0; border-radius: 12px; color: #fff; }
+ #esito.ok { background: #1b8a2e; }
+ #esito.ko { background: #b3261e; }
+ #esito.corso { background: #1a5fb4; }
+ #guida { background: #fff8d6; border-radius: 8px; padding: 6px 14px; }
+ #guida li { margin: 4px 0; }
+ .chiamata video { width: 48%; max-width: 360px; background: #222; display: inline-block; }
+ a.scarica { display: inline-block; margin: 4px 8px 4px 0; }
+</style>
+</head>
+<body>
+<h1>Prova delle fotocamere</h1>
+<div id="guida">
+ <ol>
+  <li>Tocca <b>Trova le fotocamere</b> e, se compare la richiesta, <b>consenti</b> fotocamera e microfono.</li>
+  <li>Per ogni fotocamera: <b>Anteprima</b> (vedi l'immagine, la risoluzione e i fotogrammi al secondo), <b>Scatta foto</b>, <b>Registra</b> (parla un po': il video ha anche l'audio).</li>
+  <li>In fondo, <b>Avvia la videochiamata</b>: la pagina chiama se stessa per qualche minuto e misura se regge.</li>
+  <li>Oppure tocca <b>Prova completa</b>: fa tutto da sola, fotocamera dopo fotocamera. Alla fine compare un riquadro <b>verde (SI)</b> o <b>rosso (NO)</b>.</li>
+ </ol>
+</div>
+<p>
+ <button id="btnTrova">Trova le fotocamere</button>
+ <button id="btnCompleta" disabled>Prova completa</button>
+ <button id="btnConcludi" disabled>Concludi e invia il riepilogo</button>
+</p>
+<div id="esito"></div>
+<p id="stato"></p>
+<p>Microfono: <span class="barra"><i id="livello"></i></span> <span id="livelloTxt">spento</span></p>
+<div id="fotocamere"></div>
+<div class="scheda chiamata" id="schedaChiamata">
+ <h2>Videochiamata locale</h2>
+ <div class="riga">
+  Fotocamera <select id="selCamChiamata"></select>
+  risoluzione <select id="selRisChiamata"></select>
+  durata <input type="number" id="minChiamata" min="0.5" step="0.5" style="width:5em"> minuti
+ </div>
+ <div class="riga"><label><input type="checkbox" id="ascolta"> Ascolta l'audio della chiamata (meglio con le cuffie, altrimenti fischia)</label></div>
+ <div class="riga">
+  <button id="btnChiamata" disabled>Avvia la videochiamata</button>
+  <button id="btnFermaChiamata" disabled>Ferma</button>
+ </div>
+ <div><video id="videoLocale" autoplay muted playsinline></video><video id="videoRemoto" autoplay muted playsinline></video></div>
+ <div class="info" id="infoChiamata">Non avviata.</div>
+ <pre id="righeChiamata"></pre>
+</div>
+<h2>Registro</h2>
+<pre id="log"></pre>
+<script>
+"use strict";
+const P = new URLSearchParams(location.search);
+const num = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
+const AUTO = P.get("auto") === "1";
+const ID = (P.get("id") || ("fot-" + new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14))).replace(/[^A-Za-z0-9_-]/g, "");
+const SEC_REG = num(P.get("sec"), 10);
+const CHIAMATA_S = num(P.get("chiamata"), 600);
+const RIS_AUTO = (P.get("ris") || "640x480,1280x720").split(",").filter(Boolean);
+const RIS_CHIAMATA = P.get("rischiamata") || RIS_AUTO[0] || "640x480";
+const CAM_CHIAMATA = Math.max(0, Math.floor(num(P.get("camchiamata"), 0)));
+const FPS_MIN = num(P.get("fpsmin"), 0);
+const RAPPORTO_FPS = num(P.get("rapporto"), 0.8);
+const MAX_PERSI = num(P.get("persi"), 0.05);
+const MAX_SCARTATI = 0.10;
+const MAX_JITTER_MS = 100;
+const SEC_INTERRUZIONE = 3;
+const MIC = P.get("mic") || "auto";
+const SERVER = (P.get("server") || "").replace(/\/$/, "");
+let SENZA_SERVER = location.protocol === "file:" && !P.get("server");
+const RIS_OPZIONI = ["auto", "320x240", "640x480", "1280x720", "1920x1080", "3840x2160"];
+for (const r of RIS_AUTO.concat(RIS_CHIAMATA)) if (!RIS_OPZIONI.includes(r)) RIS_OPZIONI.push(r);
+
+// stato globale della pagina
+const S = {
+  fotocamere: [],      // una voce per fotocamera (anche gli elementi della pagina)
+  problemi: [],        // cose andate storte che fanno dire NO (errori non previsti, microfono obbligatorio assente...)
+  avvisi: [],          // cose da sapere che non cambiano l'esito
+  errori: [],          // errori delle singole operazioni (per la diagnosi)
+  flusso: null, camAttiva: null,
+  mic: { presente: null, picco: -Infinity, somma: 0, n: 0 },
+  micTimer: null, micNodi: null, ac: null,
+  chiamata: null, fermaChiamata: false, occupato: false, wakeLock: null, permessoMic: null,
+};
+
+const $ = id => document.getElementById(id);
+const logEl = $("log");
+function el(tag, attr, ...figli) {
+  const e = document.createElement(tag);
+  for (const k in attr || {}) {
+    if (k === "testo") e.textContent = attr[k];
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), attr[k]);
+    else e.setAttribute(k, attr[k]);
+  }
+  for (const f of figli) e.append(f);
+  return e;
+}
+const msg = e => (e && e.name ? e.name + (e.message ? ": " + e.message : "") : String(e));
+const attesa = ms => new Promise(r => setTimeout(r, ms));
+const fmt1 = x => (Number.isFinite(x) ? x.toFixed(1) : "-");
+function mmss(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+
+function log(m) {
+  const riga = new Date().toISOString().slice(11, 23) + " " + m;
+  logEl.textContent += riga + "\n";
+  logEl.scrollTop = logEl.scrollHeight;
+  if (!SENZA_SERVER) fetch(SERVER + "/log", { method: "POST", body: riga + "\n" }).catch(() => {});
+}
+function stato(t) { $("stato").textContent = t; }
+function aggiungi(lista, m) { if (!lista.includes(m)) { lista.push(m); log((lista === S.problemi ? "PROBLEMA: " : lista === S.avvisi ? "AVVISO: " : "ERRORE: ") + m); } }
+function esito(classe, testo) {
+  const e = $("esito");
+  e.className = classe;
+  e.style.display = "block";
+  e.textContent = testo;
+}
+
+window.addEventListener("error", e => aggiungi(S.problemi, "errore non previsto nella pagina: " + e.message));
+window.addEventListener("unhandledrejection", e => aggiungi(S.problemi, "errore non previsto nella pagina: " + msg(e.reason)));
+
+// ---------------------------------------------------------------- invio al server
+async function invia(nome, blob) { // true = arrivato, false = non arrivato, null = niente server
+  if (SENZA_SERVER) return null;
+  try {
+    const r = await fetch(SERVER + "/salva?nome=" + encodeURIComponent(nome), { method: "POST", body: blob });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return true;
+  } catch (e) {
+    aggiungi(S.errori, "invio di " + nome + " non riuscito (" + msg(e) + "): usare il link per scaricarlo");
+    return false;
+  }
+}
+function linkScarica(blob, nome) {
+  return el("a", { class: "scarica", href: URL.createObjectURL(blob), download: nome, testo: "Scarica " + nome });
+}
+
+// ---------------------------------------------------------------- misura dei fotogrammi al secondo
+// Conta i fotogrammi che il browser presenta davvero (requestVideoFrameCallback; presentedFrames conta anche quelli
+// che la callback non ha fatto in tempo a vedere). Senza rVFC si interroga getVideoPlaybackQuality.
+function misuratore(video) {
+  const m = { conta: 0, tUltimo: 0, base: null, fermo: false, timer: null };
+  const cb = (adesso, meta) => {
+    if (m.fermo) return;
+    if (meta && typeof meta.presentedFrames === "number") {
+      if (m.base === null) m.base = meta.presentedFrames - 1;
+      m.conta = meta.presentedFrames - m.base;
+    } else m.conta++;
+    m.tUltimo = adesso;
+    video.requestVideoFrameCallback(cb);
+  };
+  if (typeof video.requestVideoFrameCallback === "function") video.requestVideoFrameCallback(cb);
+  else m.timer = setInterval(() => {
+    const q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
+    if (q) { m.conta = q.totalVideoFrames; m.tUltimo = performance.now(); }
+  }, 250);
+  m.istante = () => ({ conta: m.conta, t: m.tUltimo });
+  m.fpsDa = s => (m.tUltimo > s.t ? (m.conta - s.conta) / ((m.tUltimo - s.t) / 1000) : 0);
+  m.ferma = () => { m.fermo = true; if (m.timer) clearInterval(m.timer); };
+  return m;
+}
+
+// ---------------------------------------------------------------- microfono: livello
+function fermaMic() {
+  if (S.micTimer) clearInterval(S.micTimer);
+  S.micTimer = null;
+  if (S.micNodi) { try { S.micNodi.src.disconnect(); } catch (e) { /* gia' scollegato */ } S.micNodi = null; }
+  $("livello").style.width = "0";
+  $("livelloTxt").textContent = "spento";
+}
+function azzeraMic() { S.mic.picco = -Infinity; S.mic.somma = 0; S.mic.n = 0; }
+function avviaMic(flusso) {
+  fermaMic();
+  azzeraMic();
+  const tracce = flusso.getAudioTracks();
+  if (!tracce.length) { $("livelloTxt").textContent = "nessun microfono in questo flusso"; return; }
+  try {
+    if (!S.ac) S.ac = new AudioContext();
+    S.ac.resume().catch(() => {});
+    const src = S.ac.createMediaStreamSource(new MediaStream([tracce[0]]));
+    const an = S.ac.createAnalyser();
+    an.fftSize = 1024;
+    src.connect(an); // l'analizzatore non va all'uscita: nessun suono dall'altoparlante
+    S.micNodi = { src, an };
+    const buf = new Float32Array(an.fftSize);
+    S.micTimer = setInterval(() => {
+      an.getFloatTimeDomainData(buf);
+      let s = 0;
+      for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+      const db = s > 0 ? 10 * Math.log10(s / buf.length) : -120;
+      S.mic.picco = Math.max(S.mic.picco, db);
+      S.mic.somma += db; S.mic.n++;
+      $("livello").style.width = Math.max(0, Math.min(100, (db + 80) * 100 / 80)) + "%";
+      $("livelloTxt").textContent = db > -119 ? Math.round(db) + " dB" : "silenzio";
+    }, 100);
+  } catch (e) {
+    aggiungi(S.avvisi, "indicatore del microfono non disponibile: " + msg(e));
+  }
+}
+function datiMic() {
+  return { presente: !!(S.flusso && S.flusso.getAudioTracks().length), picco_db: Number.isFinite(S.mic.picco) ? +S.mic.picco.toFixed(1) : null,
+           medio_db: S.mic.n ? +(S.mic.somma / S.mic.n).toFixed(1) : null };
+}
+
+// ---------------------------------------------------------------- fotocamere
+function parseRis(r) {
+  const m = /^(\d+)x(\d+)$/.exec(r || "");
+  return m ? { w: +m[1], h: +m[2] } : null;
+}
+
+function fermaFlusso() {
+  const cam = S.camAttiva;
+  if (cam) {
+    if (cam.timerInfo) clearInterval(cam.timerInfo);
+    cam.timerInfo = null;
+    if (cam.fpsMon) cam.fpsMon.ferma();
+    cam.fpsMon = null;
+    cam.video.srcObject = null;
+    cam.card.classList.remove("attiva");
+  }
+  if (S.flusso) S.flusso.getTracks().forEach(t => t.stop());
+  S.flusso = null;
+  S.camAttiva = null;
+  fermaMic();
+}
+
+function mostraInfo(cam) {
+  if (S.camAttiva !== cam || !S.flusso) { cam.infoEl.textContent = "Anteprima spenta."; return; }
+  const v = cam.video;
+  const imp = cam.impostazioni || {};
+  const ora = cam.fpsMon ? cam.fpsMon.fpsDa(cam.finestraFps || { conta: 0, t: 0 }) : 0;
+  cam.infoEl.textContent = "Risoluzione: " + v.videoWidth + "x" + v.videoHeight + (cam.risChiesta && cam.risChiesta !== "auto" ? " (chiesta " + cam.risChiesta + ")" : "") +
+    "\nFotogrammi al secondo: " + fmt1(ora) + " (dichiarati dalla fotocamera: " + (imp.frameRate ? fmt1(imp.frameRate) : "?") + ")" +
+    "\nAudio: " + (S.flusso.getAudioTracks().length ? "si" : "no") + (cam.fotogrammiPersi ? "\nFotogrammi scartati dal browser: " + cam.fotogrammiPersi : "");
+}
+
+async function apriFlusso(cam, ris) {
+  fermaFlusso();
+  const video = { deviceId: { exact: cam.deviceId }, frameRate: { ideal: 30 } };
+  const r = parseRis(ris);
+  if (r) { video.width = { ideal: r.w }; video.height = { ideal: r.h }; }
+  let flusso = null;
+  if (MIC !== "no") {
+    try { flusso = await navigator.mediaDevices.getUserMedia({ video, audio: true }); }
+    catch (e) {
+      log("apertura con audio non riuscita (" + msg(e) + "): riprovo solo con il video");
+      if (S.permessoMic !== false) S.permessoMic = false;
+    }
+  }
+  if (!flusso) flusso = await navigator.mediaDevices.getUserMedia({ video });
+  const conAudio = flusso.getAudioTracks().length > 0;
+  if (MIC !== "no" && !conAudio) {
+    aggiungi(S.avvisi, "microfono non disponibile: si va avanti solo con il video");
+    if (MIC === "obbligatorio") aggiungi(S.problemi, "microfono obbligatorio ma non disponibile");
+  }
+  const traccia = flusso.getVideoTracks()[0];
+  S.flusso = flusso;
+  S.camAttiva = cam;
+  cam.risChiesta = ris;
+  cam.impostazioni = traccia.getSettings();
+  try { cam.capacita = traccia.getCapabilities ? traccia.getCapabilities() : null; } catch (e) { cam.capacita = null; }
+  traccia.addEventListener("ended", () => {
+    if (S.flusso === flusso) { aggiungi(S.errori, "la fotocamera " + cam.idx + " si e' disconnessa durante l'uso"); fermaFlusso(); }
+  });
+  cam.video.srcObject = flusso;
+  cam.card.classList.add("attiva");
+  cam.fpsMon = misuratore(cam.video);
+  cam.video.play().catch(() => {});
+  for (let i = 0; i < 100 && !(cam.fpsMon.conta > 0 && cam.video.videoWidth > 0); i++) await attesa(100);
+  if (!(cam.fpsMon.conta > 0)) { fermaFlusso(); throw new Error("nessun fotogramma entro 10 s"); }
+  cam.finestraFps = cam.fpsMon.istante();
+  cam.timerInfo = setInterval(() => {
+    mostraInfo(cam);
+    const q = cam.video.getVideoPlaybackQuality ? cam.video.getVideoPlaybackQuality() : null;
+    cam.fotogrammiPersi = q ? q.droppedVideoFrames : 0;
+    if (cam.fpsMon && cam.fpsMon.tUltimo - cam.finestraFps.t > 2000) cam.finestraFps = cam.fpsMon.istante();
+  }, 500);
+  avviaMic(flusso);
+  log("fotocamera " + cam.idx + " aperta: " + cam.video.videoWidth + "x" + cam.video.videoHeight + " (chiesta " + ris + "), impostazioni " + JSON.stringify(cam.impostazioni) +
+      ", audio " + (conAudio ? "si" : "no") + (cam.capacita ? ", capacita' " + JSON.stringify({ width: cam.capacita.width, height: cam.capacita.height, frameRate: cam.capacita.frameRate }) : ""));
+  mostraInfo(cam);
+  return flusso;
+}
+
+async function anteprimaMisura(cam, ris, ms) {
+  await apriFlusso(cam, ris);
+  const da = cam.fpsMon.istante();
+  await attesa(ms);
+  if (S.camAttiva !== cam) throw new Error("la fotocamera si e' fermata durante la misura");
+  const fps = cam.fpsMon.fpsDa(da);
+  const q = cam.video.getVideoPlaybackQuality ? cam.video.getVideoPlaybackQuality() : null;
+  const a = { richiesta: ris, ottenuta: cam.video.videoWidth + "x" + cam.video.videoHeight, fps: +fps.toFixed(2), fps_dichiarati: cam.impostazioni.frameRate || null,
+              scartati: q ? q.droppedVideoFrames : null, secondi: +(ms / 1000).toFixed(1) };
+  cam.anteprime.push(a);
+  log("misura fotocamera " + cam.idx + ": " + a.ottenuta + " a " + fmt1(fps) + " fotogrammi/s (" + a.secondi + " s)");
+  return a;
+}
+
+function analizzaCanvas(c) { // luminanza media e deviazione su una copia piccola: serve a vedere se la foto e' nera o piatta
+  const t = document.createElement("canvas");
+  t.width = 64;
+  t.height = Math.max(1, Math.round(64 * c.height / c.width));
+  const x = t.getContext("2d", { willReadFrequently: true });
+  x.drawImage(c, 0, 0, t.width, t.height);
+  const d = x.getImageData(0, 0, t.width, t.height).data;
+  let s = 0, s2 = 0;
+  const n = d.length / 4;
+  for (let i = 0; i < d.length; i += 4) {
+    const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    s += l; s2 += l * l;
+  }
+  const media = s / n;
+  return { media: +media.toFixed(1), dev: +Math.sqrt(Math.max(0, s2 / n - media * media)).toFixed(1) };
+}
+
+async function scattaFoto(cam) {
+  if (S.camAttiva !== cam || !S.flusso) throw new Error("avviare prima l'anteprima di questa fotocamera");
+  const v = cam.video;
+  if (!v.videoWidth) throw new Error("nessun fotogramma da fotografare");
+  const c = document.createElement("canvas");
+  c.width = v.videoWidth;
+  c.height = v.videoHeight;
+  c.getContext("2d").drawImage(v, 0, 0);
+  const an = analizzaCanvas(c);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.92));
+  if (!blob) throw new Error("la foto non si e' potuta codificare");
+  const nome = ID + "-c" + cam.idx + "-foto-" + c.width + "x" + c.height + "-" + (cam.foto.length + 1) + ".jpg";
+  const inviata = await invia(nome, blob);
+  const f = { nome, larghezza: c.width, altezza: c.height, byte: blob.size, luminanza: an.media, deviazione: an.dev,
+              valida: blob.size > 1000 && an.media > 10 && an.dev > 4 && inviata !== false, inviata };
+  cam.foto.push(f);
+  const img = el("img", { src: URL.createObjectURL(blob), alt: nome });
+  cam.fotoEl.append(img, linkScarica(blob, nome));
+  log("foto " + nome + ": " + blob.size + " byte, luminanza " + an.media + ", deviazione " + an.dev + (f.valida ? "" : " -> NON VALIDA (nera, piatta o non inviata)"));
+  return f;
+}
+
+async function registra(cam, sec) {
+  if (S.camAttiva !== cam || !S.flusso) throw new Error("avviare prima l'anteprima di questa fotocamera");
+  if (typeof MediaRecorder === "undefined") throw new Error("il browser non ha MediaRecorder");
+  const flusso = S.flusso;
+  const conAudio = flusso.getAudioTracks().length > 0;
+  const tipo = ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm", "video/mp4"].find(t => MediaRecorder.isTypeSupported(t)) || "";
+  const rec = new MediaRecorder(flusso, tipo ? { mimeType: tipo } : undefined);
+  const pezzi = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) pezzi.push(e.data); };
+  const finito = new Promise((ok, ko) => { rec.onstop = ok; rec.onerror = e => ko(e.error || new Error("errore di MediaRecorder")); });
+  azzeraMic();
+  const t0 = performance.now();
+  rec.start(1000);
+  const conto = setInterval(() => { cam.btnReg.textContent = "Registro... " + Math.max(0, Math.ceil(sec - (performance.now() - t0) / 1000)) + " s"; }, 250);
+  try {
+    await attesa(sec * 1000);
+    if (rec.state !== "inactive") rec.stop();
+    await Promise.race([finito, attesa(10000).then(() => { throw new Error("la registrazione non si e' chiusa entro 10 s"); })]);
+  } finally {
+    clearInterval(conto);
+    cam.btnReg.textContent = "Registra " + SEC_REG + " s";
+  }
+  const durata = (performance.now() - t0) / 1000;
+  const mic = datiMic();
+  const blob = new Blob(pezzi, { type: rec.mimeType || tipo || "video/webm" });
+  const est = blob.type.includes("mp4") ? "mp4" : "webm";
+  const nome = ID + "-c" + cam.idx + "-video-" + cam.video.videoWidth + "x" + cam.video.videoHeight + "." + est;
+  const inviato = await invia(nome, blob);
+  // il file deve potersi leggere: lo si carica in un elemento video
+  cam.videoRegEl.style.display = "block";
+  const url = URL.createObjectURL(blob);
+  cam.videoRegEl.src = url;
+  const leggibile = await new Promise(ok => {
+    const t = setTimeout(() => ok(false), 8000);
+    cam.videoRegEl.onloadeddata = () => { clearTimeout(t); ok(true); };
+    cam.videoRegEl.onerror = () => { clearTimeout(t); ok(false); };
+  });
+  const r = { nome, tipo: blob.type, byte: blob.size, durata_s: +durata.toFixed(1), audio: conAudio, microfono: mic, leggibile, inviato,
+              valido: blob.size > 5000 && leggibile && durata >= sec * 0.8 && inviato !== false };
+  cam.video_reg = r;
+  cam.linkVideoEl.replaceChildren(linkScarica(blob, nome));
+  log("video " + nome + ": " + blob.size + " byte, " + fmt1(durata) + " s, audio " + (conAudio ? "si" : "no") + (mic.presente ? ", picco microfono " + mic.picco_db + " dB" : "") +
+      ", leggibile " + (leggibile ? "si" : "NO") + (r.valido ? "" : " -> NON VALIDO"));
+  if (conAudio && mic.picco_db !== null && mic.picco_db < -80) aggiungi(S.avvisi, "fotocamera " + cam.idx + ": il microfono non ha captato nulla durante la registrazione (silenzio assoluto)");
+  if (MIC === "obbligatorio" && !conAudio) aggiungi(S.problemi, "fotocamera " + cam.idx + ": registrazione senza audio, ma il microfono e' obbligatorio");
+  return r;
+}
+
+// esegue un'azione dei bottoni di una scheda: un'operazione alla volta, errori mostrati e registrati
+async function azione(cam, nome, fn) {
+  if (S.occupato) return;
+  S.occupato = true;
+  impostaBottoni();
+  try { await fn(); }
+  catch (e) {
+    aggiungi(S.errori, "fotocamera " + cam.idx + ", " + nome + ": " + msg(e));
+    cam.erroreEl.textContent = nome + ": " + msg(e);
+  } finally {
+    S.occupato = false;
+    impostaBottoni();
+  }
+}
+
+function creaScheda(cam) {
+  cam.video = el("video", { autoplay: "", playsinline: "" });
+  cam.video.muted = true;
+  cam.infoEl = el("div", { class: "info", testo: "Anteprima spenta." });
+  cam.erroreEl = el("div", { class: "errore" });
+  cam.selRis = el("select", {});
+  for (const r of RIS_OPZIONI) cam.selRis.append(el("option", { value: r, testo: r === "auto" ? "risoluzione: scelta del browser" : r }));
+  cam.selRis.value = RIS_AUTO[0] && RIS_OPZIONI.includes(RIS_AUTO[0]) ? RIS_AUTO[0] : "auto";
+  cam.btnAnt = el("button", { testo: "Anteprima", onclick: () => azione(cam, "anteprima", async () => { cam.erroreEl.textContent = ""; await apriFlusso(cam, cam.selRis.value); }) });
+  cam.btnSpegni = el("button", { testo: "Spegni", onclick: () => { if (S.camAttiva === cam) { fermaFlusso(); mostraInfo(cam); impostaBottoni(); } } });
+  cam.btnFoto = el("button", { testo: "Scatta foto", onclick: () => azione(cam, "foto", () => scattaFoto(cam)) });
+  cam.btnReg = el("button", { testo: "Registra " + SEC_REG + " s", onclick: () => azione(cam, "registrazione", () => registra(cam, SEC_REG)) });
+  cam.fotoEl = el("div", {});
+  cam.videoRegEl = el("video", { controls: "", playsinline: "", style: "display:none" });
+  cam.linkVideoEl = el("div", {});
+  cam.card = el("div", { class: "scheda" },
+    el("h2", { testo: "Fotocamera " + cam.idx + ": " + (cam.etichetta || "(senza nome: dare il permesso)") }),
+    el("div", { class: "riga" }, cam.selRis, cam.btnAnt, cam.btnSpegni),
+    cam.video, cam.infoEl,
+    el("div", { class: "riga" }, cam.btnFoto, cam.btnReg),
+    cam.erroreEl, cam.fotoEl, cam.videoRegEl, cam.linkVideoEl);
+  $("fotocamere").append(cam.card);
+}
+
+function impostaBottoni() {
+  const occ = S.occupato || !!(S.chiamata && S.chiamata.inCorso);
+  const hasCam = S.fotocamere.some(c => !c.assente);
+  $("btnTrova").disabled = occ;
+  $("btnCompleta").disabled = occ || !hasCam;
+  $("btnConcludi").disabled = occ || !hasCam;
+  $("btnChiamata").disabled = occ || !hasCam;
+  $("btnFermaChiamata").disabled = !(S.chiamata && S.chiamata.inCorso);
+  for (const c of S.fotocamere) {
+    const attiva = S.camAttiva === c;
+    c.btnAnt.disabled = occ || c.assente;
+    c.btnSpegni.disabled = occ || !attiva;
+    c.btnFoto.disabled = occ || !attiva;
+    c.btnReg.disabled = occ || !attiva;
+    c.selRis.disabled = occ;
+  }
+}
+
+async function aggiornaElenco() {
+  const dev = await navigator.mediaDevices.enumerateDevices();
+  const cams = dev.filter(d => d.kind === "videoinput");
+  const nMic = dev.filter(d => d.kind === "audioinput").length;
+  S.microfoni = nMic;
+  for (const c of S.fotocamere) c.assente = !cams.some(d => d.deviceId === c.deviceId && d.deviceId !== "");
+  for (const d of cams) {
+    let cam = S.fotocamere.find(c => c.deviceId === d.deviceId && d.deviceId !== "");
+    if (cam) { cam.assente = false; if (d.label && !cam.etichetta) { cam.etichetta = d.label; cam.card.querySelector("h2").textContent = "Fotocamera " + cam.idx + ": " + d.label; } continue; }
+    cam = { idx: S.fotocamere.length, deviceId: d.deviceId, etichetta: d.label, assente: false, anteprime: [], foto: [], video_reg: null };
+    S.fotocamere.push(cam);
+    creaScheda(cam);
+  }
+  for (const c of S.fotocamere) c.card.classList.toggle("assente", !!c.assente);
+  // elenco per la videochiamata
+  const sel = $("selCamChiamata");
+  const corrente = sel.value;
+  sel.replaceChildren(...S.fotocamere.filter(c => !c.assente).map(c => el("option", { value: String(c.idx), testo: c.idx + ": " + (c.etichetta || "fotocamera") })));
+  if (corrente && [...sel.options].some(o => o.value === corrente)) sel.value = corrente;
+  else if ([...sel.options].some(o => o.value === String(CAM_CHIAMATA))) sel.value = String(CAM_CHIAMATA);
+  stato(cams.length + (cams.length === 1 ? " fotocamera trovata" : " fotocamere trovate") + ", " + nMic + (nMic === 1 ? " microfono." : " microfoni.") +
+        (cams.length && !cams[0].label ? " (Nomi nascosti finche' non si da il permesso.)" : ""));
+  log("fotocamere: " + JSON.stringify(cams.map(d => ({ id: d.deviceId.slice(0, 8), nome: d.label }))) + "; microfoni: " + nMic);
+  impostaBottoni();
+}
+
+async function trovaFotocamere() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    stato("Questo browser non permette di usare le fotocamere: la pagina va aperta da http://localhost o da https.");
+    throw new Error("mediaDevices non disponibile (contesto non sicuro?)");
+  }
+  // un primo flusso, subito chiuso, serve a ottenere il permesso (cosi' compaiono anche i nomi delle fotocamere)
+  const tentativi = MIC === "no" ? [{ video: true }] : [{ video: true, audio: true }, { video: true }];
+  let ultimo = null, riuscito = false;
+  for (const [i, v] of tentativi.entries()) {
+    try {
+      const f = await navigator.mediaDevices.getUserMedia(v);
+      f.getTracks().forEach(t => t.stop());
+      S.permessoMic = i === 0 && MIC !== "no";
+      riuscito = true;
+      break;
+    } catch (e) { ultimo = e; log("permesso con " + JSON.stringify(v) + ": " + msg(e)); }
+  }
+  if (!riuscito) aggiungi(S.errori, "permesso della fotocamera non ottenuto: " + msg(ultimo));
+  if (riuscito && MIC !== "no" && !S.permessoMic) {
+    aggiungi(S.avvisi, "microfono assente o permesso negato: si va avanti solo con il video");
+    if (MIC === "obbligatorio") aggiungi(S.problemi, "microfono obbligatorio ma non disponibile");
+  }
+  await aggiornaElenco();
+}
+
+// ---------------------------------------------------------------- videochiamata locale
+function leggiStats(r1, r2) { // r1 = statistiche di chi invia, r2 = di chi riceve
+  const tipo = s => s.kind || s.mediaType;
+  const o = { enc: null, ric: null, audInv: 0, audRic: null, rtt: null, codec: null };
+  r1.forEach(s => {
+    if (s.type === "outbound-rtp" && tipo(s) === "video") {
+      o.enc = { frames: s.framesEncoded || 0, bytes: s.bytesSent || 0, w: s.frameWidth || 0, h: s.frameHeight || 0,
+                limite: s.qualityLimitationReason || "none", nack: s.nackCount || 0, pli: s.pliCount || 0 };
+    } else if (s.type === "outbound-rtp" && tipo(s) === "audio") o.audInv = s.packetsSent || 0;
+    else if (s.type === "candidate-pair" && (s.nominated || s.state === "succeeded") && typeof s.currentRoundTripTime === "number") o.rtt = s.currentRoundTripTime * 1000;
+  });
+  r2.forEach(s => {
+    if (s.type === "inbound-rtp" && tipo(s) === "video") {
+      o.ric = { dec: s.framesDecoded || 0, rcv: s.framesReceived || 0, scartati: s.framesDropped || 0, bytes: s.bytesReceived || 0,
+                pacchetti: s.packetsReceived || 0, persi: Math.max(0, s.packetsLost || 0), jitter: (s.jitter || 0) * 1000,
+                blocchi: s.freezeCount || 0, w: s.frameWidth || 0, h: s.frameHeight || 0 };
+      const c = s.codecId && r2.get ? r2.get(s.codecId) : null;
+      if (c && c.mimeType) o.codec = c.mimeType;
+    } else if (s.type === "inbound-rtp" && tipo(s) === "audio") {
+      o.audRic = { pacchetti: s.packetsReceived || 0, persi: Math.max(0, s.packetsLost || 0), jitter: (s.jitter || 0) * 1000, bytes: s.bytesReceived || 0 };
+    }
+  });
+  return o;
+}
+
+// valori cumulativi presi a un istante (ms = orologio vero, cam = fotogrammi mostrati dall'anteprima locale)
+function campione(ms, st, cam) {
+  const e = st.enc || { frames: 0, bytes: 0, w: 0, h: 0, limite: "none" };
+  const r = st.ric || { dec: 0, rcv: 0, scartati: 0, bytes: 0, pacchetti: 0, persi: 0, jitter: 0, blocchi: 0, w: 0, h: 0 };
+  return { ms, enc: e.frames, encBytes: e.bytes, dec: r.dec, rcv: r.rcv, scartati: r.scartati, bytes: r.bytes, pacchetti: r.pacchetti, persi: r.persi,
+           jitter: r.jitter, blocchi: r.blocchi, w: r.w, h: r.h, limite: e.limite, rtt: st.rtt,
+           audInv: st.audInv, audPacchetti: st.audRic ? st.audRic.pacchetti : 0, audPersi: st.audRic ? st.audRic.persi : 0,
+           audJitter: st.audRic ? st.audRic.jitter : 0, cam: cam ? cam.conta : 0, camT: cam ? cam.t : 0 };
+}
+
+// misure fra due campioni (finestra di 10 s o intera chiamata); jitter = massimo dei campioni forniti
+function finestra(a, b, campioni) {
+  const dt = (b.ms - a.ms) / 1000;
+  if (!(dt > 0)) return null;
+  const camDt = (b.camT - a.camT) / 1000;
+  const jitter = Math.max(...(campioni || [a, b]).map(c => c.jitter));
+  const pk = (b.pacchetti - a.pacchetti), pp = (b.persi - a.persi);
+  return {
+    secondi: +dt.toFixed(1),
+    fps_ricevuti: +((b.dec - a.dec) / dt).toFixed(2),
+    fps_inviati: +((b.enc - a.enc) / dt).toFixed(2),
+    fps_fotocamera: camDt > 0 ? +((b.cam - a.cam) / camDt).toFixed(2) : null,
+    kbps: +((b.bytes - a.bytes) * 8 / dt / 1000).toFixed(0),
+    fotogrammi_scartati: b.scartati - a.scartati,
+    pacchetti_persi: pp,
+    pacchetti_persi_quota: pk + pp > 0 ? +(pp / (pk + pp)).toFixed(4) : 0,
+    jitter_max_ms: +jitter.toFixed(1),
+    rtt_ms: b.rtt === null ? null : +b.rtt.toFixed(1),
+    risoluzione: b.w + "x" + b.h,
+    limite_qualita: b.limite,
+  };
+}
+
+// giudizio sulla chiamata: funzione pura sui campioni al secondo (dalla connessione in poi)
+function valutaChiamata(C, campioni, soglie) {
+  const motivi = [], avvisi = [];
+  if (!C.connessa) { motivi.push(C.motivoConnessione || "connessione non stabilita"); return { motivi, avvisi, riassunto: null }; }
+  if (campioni.length < 2) { motivi.push("troppo pochi campioni di statistiche"); return { motivi, avvisi, riassunto: null }; }
+  const a = campioni[0], b = campioni[campioni.length - 1];
+  const tot = finestra(a, b, campioni);
+  if (!tot) { motivi.push("durata della misura nulla"); return { motivi, avvisi, riassunto: null }; }
+  tot.jitter_max_ms = +Math.max(...campioni.map(c => c.jitter)).toFixed(1);
+  if (C.interrotta) motivi.push("fermata prima del tempo dopo " + Math.round(C.durata_s) + " s (chiesti " + Math.round(C.richiesti) + " s)");
+  else if (C.durata_s < C.richiesti - 3) motivi.push("durata " + Math.round(C.durata_s) + " s invece di " + Math.round(C.richiesti) + " s");
+  if (C.statoFinale !== "connected") motivi.push("a fine prova la connessione e' '" + C.statoFinale + "'");
+  if (b.dec - a.dec <= 0) motivi.push("nessun fotogramma ricevuto");
+  // interruzioni: intervalli di almeno SEC_INTERRUZIONE secondi senza nuovi fotogrammi decodificati
+  let fermi = 0, interruzioni = 0, piuLunga = 0, corrente = 0;
+  for (let i = 1; i < campioni.length; i++) {
+    if (campioni[i].dec === campioni[i - 1].dec) { corrente += (campioni[i].ms - campioni[i - 1].ms) / 1000; }
+    else { if (corrente >= soglie.secInterruzione) { interruzioni++; } piuLunga = Math.max(piuLunga, corrente); corrente = 0; }
+  }
+  if (corrente >= soglie.secInterruzione) interruzioni++;
+  piuLunga = Math.max(piuLunga, corrente);
+  fermi = interruzioni;
+  tot.interruzioni = fermi;
+  tot.pausa_piu_lunga_s = +piuLunga.toFixed(1);
+  tot.blocchi_segnalati = b.blocchi - a.blocchi;
+  if (fermi > 0) motivi.push(fermi + (fermi === 1 ? " interruzione" : " interruzioni") + " di almeno " + soglie.secInterruzione + " s senza fotogrammi (la piu' lunga " + tot.pausa_piu_lunga_s + " s)");
+  if (tot.fps_fotocamera !== null && tot.fps_fotocamera > 0) {
+    tot.rapporto = +(tot.fps_ricevuti / tot.fps_fotocamera).toFixed(2);
+    if (tot.rapporto < soglie.rapporto) motivi.push("ricevuti " + tot.fps_ricevuti + " fps contro " + tot.fps_fotocamera + " della fotocamera (rapporto " + tot.rapporto + ", minimo " + soglie.rapporto + ")");
+  } else avvisi.push("fps della fotocamera non misurati durante la chiamata: confronto con quelli ricevuti non possibile");
+  if (soglie.fpsMin > 0 && tot.fps_ricevuti < soglie.fpsMin) motivi.push("ricevuti " + tot.fps_ricevuti + " fps, meno del minimo " + soglie.fpsMin);
+  if (tot.pacchetti_persi_quota > soglie.persi) motivi.push("pacchetti video persi " + (tot.pacchetti_persi_quota * 100).toFixed(1) + " % (massimo " + (soglie.persi * 100).toFixed(0) + " %)");
+  tot.scartati_quota = b.dec - a.dec > 0 ? +(tot.fotogrammi_scartati / (b.dec - a.dec)).toFixed(4) : 0;
+  if (tot.scartati_quota > soglie.scartati) motivi.push("fotogrammi scartati dal ricevitore " + (tot.scartati_quota * 100).toFixed(1) + " % (massimo " + (soglie.scartati * 100).toFixed(0) + " %)");
+  if (b.audInv > 0 && b.audPacchetti - a.audPacchetti <= 0) motivi.push("l'audio e' stato inviato ma non e' arrivato");
+  tot.audio = { inviati: b.audInv, ricevuti: b.audPacchetti, persi: b.audPersi, jitter_max_ms: +Math.max(...campioni.map(c => c.audJitter)).toFixed(1) };
+  if (b.audInv === 0) avvisi.push("nella chiamata non c'era audio (nessun microfono)");
+  if (tot.jitter_max_ms > soglie.jitterMs) avvisi.push("jitter massimo " + tot.jitter_max_ms + " ms (oltre " + soglie.jitterMs + " ms)");
+  if (b.limite && b.limite !== "none") avvisi.push("il codificatore ha ridotto la qualita' per: " + b.limite);
+  return { motivi, avvisi, riassunto: tot };
+}
+
+function righeCompatte(r) {
+  return r.secondi + " s: ricevuti " + fmt1(r.fps_ricevuti) + " fps (inviati " + fmt1(r.fps_inviati) + ", fotocamera " + (r.fps_fotocamera === null ? "?" : fmt1(r.fps_fotocamera)) + "), " +
+    r.kbps + " kbit/s, scartati " + r.fotogrammi_scartati + ", pacchetti persi " + r.pacchetti_persi + ", jitter max " + fmt1(r.jitter_max_ms) + " ms, " + r.risoluzione;
+}
+
+async function videochiamata(cam, ris, secondi, ascolta) {
+  const C = S.chiamata = { fotocamera: cam.idx, risoluzione_chiesta: ris, richiesti: secondi, inCorso: true, connessa: false, interrotta: false, durata_s: 0,
+                           statoFinale: "", righe: [], motivi: [], avvisi: [], esito: null, codec: null };
+  S.fermaChiamata = false;
+  impostaBottoni();
+  $("righeChiamata").textContent = "";
+  let pc1 = null, pc2 = null;
+  try {
+    if (!window.RTCPeerConnection) throw new Error("il browser non ha WebRTC");
+    const flusso = await apriFlusso(cam, ris);
+    $("videoLocale").srcObject = flusso;
+    C.risoluzione_ottenuta = cam.video.videoWidth + "x" + cam.video.videoHeight;
+    C.audio_inviato = flusso.getAudioTracks().length > 0;
+    try { if (navigator.wakeLock) S.wakeLock = await navigator.wakeLock.request("screen"); } catch (e) { S.wakeLock = null; }
+    pc1 = new RTCPeerConnection({ iceServers: [] });
+    pc2 = new RTCPeerConnection({ iceServers: [] });
+    pc1.addEventListener("icecandidate", e => { if (e.candidate) pc2.addIceCandidate(e.candidate).catch(() => {}); });
+    pc2.addEventListener("icecandidate", e => { if (e.candidate) pc1.addIceCandidate(e.candidate).catch(() => {}); });
+    const remoto = $("videoRemoto");
+    remoto.muted = !ascolta;
+    pc2.addEventListener("track", e => {
+      if (!remoto.srcObject) remoto.srcObject = e.streams && e.streams[0] ? e.streams[0] : new MediaStream();
+      if (!(e.streams && e.streams[0])) remoto.srcObject.addTrack(e.track);
+      remoto.play().catch(() => {});
+    });
+    for (const t of flusso.getTracks()) pc1.addTrack(t, flusso);
+    const connessa = new Promise(ok => {
+      const ctrl = () => {
+        if (pc1.connectionState === "connected" && pc2.connectionState === "connected") ok("ok");
+        else if (pc1.connectionState === "failed" || pc2.connectionState === "failed") ok("fallita");
+      };
+      pc1.addEventListener("connectionstatechange", ctrl);
+      pc2.addEventListener("connectionstatechange", ctrl);
+    });
+    const offerta = await pc1.createOffer();
+    await pc1.setLocalDescription(offerta);
+    await pc2.setRemoteDescription(offerta);
+    const risposta = await pc2.createAnswer();
+    await pc2.setLocalDescription(risposta);
+    await pc1.setRemoteDescription(risposta);
+    log("videochiamata: offerta/risposta scambiate, attendo la connessione");
+    const esitoConn = await Promise.race([connessa, attesa(20000).then(() => "tempo")]);
+    if (esitoConn !== "ok") {
+      C.motivoConnessione = esitoConn === "tempo" ? "connessione non stabilita entro 20 s (stato " + pc1.connectionState + ", ICE " + pc1.iceConnectionState + ": c'e' una rete attiva?)"
+                                                    : "connessione fallita (ICE " + pc1.iceConnectionState + ": c'e' una rete attiva?)";
+    } else C.connessa = true;
+    const campioni = [];
+    if (C.connessa) {
+      log("videochiamata connessa, misure per " + Math.round(secondi) + " s");
+      const t0 = performance.now();
+      let inizioFinestra = null, indiceFinestra = 0;
+      const prendi = async () => {
+        const [r1, r2] = await Promise.all([pc1.getStats(), pc2.getStats()]);
+        const st = leggiStats(r1, r2);
+        if (st.codec) C.codec = st.codec;
+        const c = campione(performance.now(), st, cam.fpsMon ? cam.fpsMon.istante() : null);
+        campioni.push(c);
+        return c;
+      };
+      inizioFinestra = await prendi();
+      for (;;) {
+        const trascorsi = (performance.now() - t0) / 1000;
+        if (S.fermaChiamata) { C.interrotta = true; break; }
+        if (trascorsi >= secondi) break;
+        if (pc1.connectionState === "failed" || pc1.connectionState === "closed") { log("videochiamata: connessione " + pc1.connectionState); break; }
+        await attesa(Math.min(1000, (secondi - trascorsi) * 1000));
+        const c = await prendi();
+        const ultimo = campioni[campioni.length - 1];
+        $("infoChiamata").textContent = "In corso: restano " + mmss(secondi - (performance.now() - t0) / 1000) + ". Ultimo secondo: ricevuti " +
+          fmt1((ultimo.dec - campioni[campioni.length - 2].dec) / ((ultimo.ms - campioni[campioni.length - 2].ms) / 1000)) + " fps, " + ultimo.w + "x" + ultimo.h +
+          ", jitter " + fmt1(ultimo.jitter) + " ms, pacchetti persi (totale) " + ultimo.persi + ".";
+        if (c.ms - inizioFinestra.ms >= 10000) {
+          const intervallo = campioni.filter(x => x.ms >= inizioFinestra.ms);
+          const riga = finestra(inizioFinestra, c, intervallo);
+          if (riga) {
+            riga.da_s = +((inizioFinestra.ms - t0) / 1000).toFixed(0);
+            C.righe.push(riga);
+            const testo = "[" + (++indiceFinestra) + "] " + righeCompatte(riga);
+            $("righeChiamata").textContent += testo + "\n";
+            log("chiamata " + testo);
+          }
+          inizioFinestra = c;
+        }
+      }
+      C.durata_s = (performance.now() - t0) / 1000;
+      C.statoFinale = pc1.connectionState;
+    }
+    const v = valutaChiamata(C, campioni, { secInterruzione: SEC_INTERRUZIONE, rapporto: RAPPORTO_FPS, fpsMin: FPS_MIN, persi: MAX_PERSI, scartati: MAX_SCARTATI, jitterMs: MAX_JITTER_MS });
+    C.riassunto = v.riassunto;
+    C.motivi = v.motivi;
+    C.avvisi = v.avvisi;
+  } catch (e) {
+    C.motivi.push("errore nella videochiamata: " + msg(e));
+  } finally {
+    for (const pc of [pc1, pc2]) if (pc) pc.close();
+    $("videoLocale").srcObject = null;
+    $("videoRemoto").srcObject = null;
+    if (S.wakeLock) { S.wakeLock.release().catch(() => {}); S.wakeLock = null; }
+    fermaFlusso();
+    C.inCorso = false;
+  }
+  C.esito = C.motivi.length ? "NO" : "SI";
+  const t = C.riassunto;
+  log("VIDEOCHIAMATA: " + C.esito + (C.motivi.length ? " (" + C.motivi.join("; ") + ")" : "") + (t ? " | " + righeCompatte(t) + ", interruzioni " + t.interruzioni + ", codec " + (C.codec || "?") : ""));
+  for (const a of C.avvisi) aggiungi(S.avvisi, "videochiamata: " + a);
+  $("infoChiamata").textContent = "Videochiamata " + C.esito + (C.motivi.length ? ": " + C.motivi.join("; ") : ".") + (t ? "\nMedia: " + righeCompatte(t) : "");
+  impostaBottoni();
+  return C;
+}
+
+// ---------------------------------------------------------------- esito e riepilogo
+function valutaTutto() {
+  const motivi = [];
+  const cams = S.fotocamere.filter(c => !c.assente);
+  if (!cams.length) motivi.push("nessuna fotocamera trovata");
+  for (const c of cams) {
+    const nome = "fotocamera " + c.idx + (c.etichetta ? " (" + c.etichetta + ")" : "");
+    if (!c.anteprime.some(a => a.fps > 0)) motivi.push(nome + ": nessuna anteprima misurata con fotogrammi");
+    if (!c.foto.some(f => f.valida)) motivi.push(nome + ": nessuna foto valida");
+    if (!c.video_reg || !c.video_reg.valido) motivi.push(nome + ": nessuna registrazione valida");
+  }
+  if (!S.chiamata) motivi.push("videochiamata non eseguita");
+  else if (S.chiamata.esito !== "SI") motivi.push("videochiamata: " + (S.chiamata.motivi.join(", ") || "non riuscita"));
+  return motivi.concat(S.problemi);
+}
+
+async function concludi() {
+  fermaFlusso();
+  const motivi = [...new Set(valutaTutto())];
+  const ok = motivi.length === 0;
+  const riepilogo = {
+    id: ID, quando: new Date().toISOString(), esito: ok ? "SI" : "NO", motivi,
+    browser: navigator.userAgent, contesto_sicuro: window.isSecureContext, microfoni_elencati: S.microfoni,
+    fotocamere: S.fotocamere.map(c => ({ indice: c.idx, etichetta: c.etichetta, scollegata: !!c.assente, anteprime: c.anteprime, foto: c.foto, video: c.video_reg,
+                                         capacita: c.capacita ? { width: c.capacita.width, height: c.capacita.height, frameRate: c.capacita.frameRate } : null })),
+    chiamata: S.chiamata ? { fotocamera: S.chiamata.fotocamera, risoluzione_chiesta: S.chiamata.risoluzione_chiesta, risoluzione_ottenuta: S.chiamata.risoluzione_ottenuta,
+                             richiesti_s: S.chiamata.richiesti, durata_s: +S.chiamata.durata_s.toFixed(1), connessa: S.chiamata.connessa, esito: S.chiamata.esito, motivi: S.chiamata.motivi,
+                             avvisi: S.chiamata.avvisi, audio_inviato: S.chiamata.audio_inviato, codec: S.chiamata.codec, riassunto: S.chiamata.riassunto, righe_10s: S.chiamata.righe } : null,
+    problemi: S.problemi, avvisi: S.avvisi, errori: S.errori,
+  };
+  const blob = new Blob([JSON.stringify(riepilogo, null, 1)], { type: "application/json" });
+  const inviato = await invia("riepilogo.json", blob);
+  $("righeChiamata").parentNode.append(linkScarica(blob, ID + "-riepilogo.json"));
+  log("FINE PAGINA: " + (ok ? "SI" : "NO (" + motivi.join("; ") + ")") + (inviato === false ? " [riepilogo non inviato]" : ""));
+  if (ok) esito("ok", "SI: tutte le prove sono andate bene" + (S.avvisi.length ? " (con " + S.avvisi.length + " avvisi, vedere il registro)" : ""));
+  else esito("ko", "NO: " + motivi.join("; "));
+  impostaBottoni();
+  return ok;
+}
+
+async function provaCompleta() {
+  S.occupato = true;
+  impostaBottoni();
+  esito("corso", "Prova completa in corso: non toccare e non spegnere lo schermo...");
+  try {
+    if (!S.fotocamere.length) await trovaFotocamere();
+    for (const cam of S.fotocamere.filter(c => !c.assente)) {
+      log("--- fotocamera " + cam.idx + ": " + (cam.etichetta || "senza nome"));
+      for (const [i, ris] of RIS_AUTO.entries()) {
+        try {
+          await anteprimaMisura(cam, ris, 4000);
+          await scattaFoto(cam);
+          if (i === 0) await registra(cam, SEC_REG);
+        } catch (e) {
+          aggiungi(S.errori, "fotocamera " + cam.idx + " a " + ris + ": " + msg(e));
+          cam.erroreEl.textContent = ris + ": " + msg(e);
+        }
+      }
+      fermaFlusso();
+    }
+    const lista = S.fotocamere.filter(c => !c.assente);
+    const camCh = lista.find(c => c.idx === CAM_CHIAMATA) || lista[0];
+    if (camCh) {
+      esito("corso", "Videochiamata in corso (" + mmss(CHIAMATA_S) + "): non toccare e non spegnere lo schermo...");
+      S.occupato = false;           // la chiamata gestisce da sola i bottoni
+      await videochiamata(camCh, RIS_CHIAMATA, CHIAMATA_S, false);
+    }
+  } catch (e) {
+    aggiungi(S.errori, "prova completa: " + msg(e));
+  } finally {
+    S.occupato = false;
+  }
+  return concludi();
+}
+
+// ---------------------------------------------------------------- bottoni e avvio
+$("btnTrova").addEventListener("click", async () => {
+  S.occupato = true; impostaBottoni();
+  try { await trovaFotocamere(); } catch (e) { aggiungi(S.errori, "ricerca delle fotocamere: " + msg(e)); }
+  S.occupato = false; impostaBottoni();
+});
+$("btnCompleta").addEventListener("click", () => { provaCompleta(); });
+$("btnConcludi").addEventListener("click", () => { concludi(); });
+$("btnChiamata").addEventListener("click", async () => {
+  const cam = S.fotocamere.find(c => String(c.idx) === $("selCamChiamata").value);
+  if (!cam || S.occupato) return;
+  const min = Math.max(0.5, num($("minChiamata").value, CHIAMATA_S / 60));
+  esito("corso", "Videochiamata in corso (" + mmss(min * 60) + ")...");
+  await videochiamata(cam, $("selRisChiamata").value, min * 60, $("ascolta").checked);
+  $("esito").style.display = "none";
+});
+$("btnFermaChiamata").addEventListener("click", () => { S.fermaChiamata = true; });
+
+for (const r of RIS_OPZIONI) $("selRisChiamata").append(el("option", { value: r, testo: r }));
+$("selRisChiamata").value = RIS_OPZIONI.includes(RIS_CHIAMATA) ? RIS_CHIAMATA : "auto";
+$("minChiamata").value = String(+(CHIAMATA_S / 60).toFixed(2));
+
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+  navigator.mediaDevices.addEventListener("devicechange", () => { aggiornaElenco().catch(e => aggiungi(S.errori, "aggiornamento dell'elenco: " + msg(e))); });
+}
+
+async function inizio() {
+  if (!SENZA_SERVER && location.protocol !== "file:") { // c'e' il server di prova? altrimenti niente invii (nessun errore in console a ogni riga di registro)
+    try { const r = await fetch(SERVER + "/ping"); if (!r.ok || (await r.text()) !== "ok") SENZA_SERVER = true; } catch (e) { SENZA_SERVER = true; }
+  }
+  log("INIZIO PAGINA: id " + ID + (AUTO ? ", automatica" : ", manuale") + (SENZA_SERVER ? ", SENZA server di prova (i file si scaricano a mano)" : "") +
+      "; contesto sicuro " + window.isSecureContext + "; " + navigator.userAgent);
+  log("parametri: sec " + SEC_REG + ", chiamata " + CHIAMATA_S + " s, ris " + RIS_AUTO.join(",") + ", rischiamata " + RIS_CHIAMATA + ", mic " + MIC + ", fpsmin " + FPS_MIN + ", rapporto " + RAPPORTO_FPS + ", persi " + MAX_PERSI);
+  if (!navigator.mediaDevices) { stato("Questo browser non permette di usare le fotocamere: la pagina va aperta da http://localhost o da https."); aggiungi(S.errori, "mediaDevices non disponibile"); impostaBottoni(); if (AUTO) await concludi(); return; }
+  try { await aggiornaElenco(); } catch (e) { aggiungi(S.errori, "elenco delle fotocamere: " + msg(e)); }
+  if (AUTO) await provaCompleta();
+}
+inizio();
+</script>
+</body>
+</html>
