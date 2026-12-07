@@ -73,7 +73,22 @@ fi
 [ -e /dev/vhost-net ] || modprobe vhost_net 2>/dev/null || echo "AVVISO: vhost_net non caricato (non fatale)" >&2
 # Scheda audio Loopback: la usano le prove del microfono (prova-microfono-voce, pagina-microfono-qemu).
 grep -q "Loopback" /proc/asound/cards 2>/dev/null || modprobe snd-aloop 2>/dev/null || echo "AVVISO: snd-aloop non caricato (servono le prove del microfono)" >&2
-for dev in /dev/kvm /dev/vhost-net; do
+# Regola udev: se i nodi vengono ricreati (evento udev) l'ACL si rimette da sola.
+# La radice è in RAM: la regola va riscritta a ogni avvio (idempotente: si sovrascrive).
+setfacl_bin="$(command -v setfacl || true)"
+if [ -n "$setfacl_bin" ]; then
+    regola=/etc/udev/rules.d/70-chuwi-proprietario.rules
+    cat > "$regola" <<EOF_REGOLA
+# Generato da dopo-riavvio.sh: accesso del proprietario a KVM, vhost-net e /dev/snd.
+KERNEL=="kvm", RUN+="$setfacl_bin -m u:$owner:rw \$devnode"
+KERNEL=="vhost-net", RUN+="$setfacl_bin -m u:$owner:rw \$devnode"
+SUBSYSTEM=="sound", ENV{DEVNAME}=="/dev/snd/*", RUN+="$setfacl_bin -m u:$owner:rw \$devnode"
+EOF_REGOLA
+    udevadm control --reload || echo "AVVISO: udevadm control --reload fallito" >&2
+else
+    echo "AVVISO: setfacl non trovato: regola udev non installata" >&2
+fi
+for dev in /dev/kvm /dev/vhost-net /dev/snd/*; do
     if [ -e "$dev" ]; then
         if ! setfacl -m "u:$owner:rw" "$dev"; then
             echo "AVVISO: setfacl su $dev fallito" >&2
@@ -179,6 +194,15 @@ if runuser -u "$owner" -- bash -c 'test -r /dev/kvm && test -w /dev/kvm' 2>/dev/
 else
     printf '%-22s NON accessibile a %s\n' "/dev/kvm" "$owner"
     motivi+=("/dev/kvm non accessibile a $owner")
+fi
+if grep -q "Loopback" /proc/asound/cards 2>/dev/null; then
+    # shellcheck disable=SC2016  # il test gira nella shell dell'utente, non qui
+    if runuser -u "$owner" -- bash -c 'test -r /dev/snd/controlC0 && for n in /dev/snd/pcmC*D*; do test -r "$n" && test -w "$n" || exit 1; done' 2>/dev/null; then
+        printf '%-22s accessibile a %s\n' "/dev/snd" "$owner"
+    else
+        printf '%-22s NON accessibile a %s\n' "/dev/snd" "$owner"
+        motivi+=("/dev/snd non accessibile a $owner")
+    fi
 fi
 if [ "$acl_ok" -eq 0 ]; then
     echo "AVVISO: ACL su /dev/kvm non applicata (le sessioni già aperte non hanno accesso: serve un nuovo login)"
