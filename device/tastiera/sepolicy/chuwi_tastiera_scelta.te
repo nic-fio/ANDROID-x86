@@ -8,6 +8,9 @@ init_daemon_domain(chuwi_tastiera_scelta)
 # chassis_type (/sys/class/dmi/id) e porte serio della i8042 (description, input/inputM/eventK): sola
 # lettura di sysfs generico
 r_dir_file(chuwi_tastiera_scelta, sysfs)
+# /sys/class/dmi/id porta a /sys/devices/virtual/dmi/id, che ha l'etichetta sysfs_chuwi_dmi (genfs_contexts, device/sepolicy):
+# non e' piu' "sysfs" generico, serve search sulla cartella e la lettura di chassis_type
+r_dir_file(chuwi_tastiera_scelta, sysfs_chuwi_dmi)
 
 # evdev (/dev/input/eventK): della tastiera i8042 si cambia la tabella dei tasti (ioctl EVIOCGKEYCODE_V2/
 # EVIOCSKEYCODE_V2); dei dispositivi con l'interruttore SW_TABLET_MODE (convertibili) si leggono gli eventi
