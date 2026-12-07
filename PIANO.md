@@ -676,6 +676,7 @@ Quattro binari insieme.
 - **Rischi**: una regola stretta può rompere una periferica senza errori visibili → prova della periferica dopo ogni modifica.
 - **Proposta da approvare**: i rifiuti di componenti AOSP puri si correggono solo se causati dal nostro hardware o dalla nostra configurazione; gli altri si annotano in `analisi/difetti-di-terzi.md`.
 - **Completamento**: gate della 6.1; resoconto del controllo in `analisi/selinux-6.1.md`.
+- **Decisioni dell'utente (2026-12-07, "sì, sì")**: (1) `chuwi_gpu_scelta` si stringe con etichette in `file_contexts` al posto di `relabelfrom` su tutto `sysfs` e `fowner`, accettando che i domini grafici leggano `vendor`, `device`, `class` e `boot_vga` di tutti i dispositivi PCI; passo separato, dopo la build delle prime correzioni, con `prova-scelta.sh`; (2) `dopo-riavvio.sh` rimette da sé i permessi di `nicfio` su `/dev/kvm` e sulle schede audio quando i dispositivi vengono ricreati (il 2026-12-07 alle 07:28 `/dev/kvm` era stato ricreato senza permessi e le prove in QEMU fallivano).
 
 ### 6.2 Ricostruzione da zero
 
