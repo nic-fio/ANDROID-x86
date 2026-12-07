@@ -1,0 +1,189 @@
+# Controllo statico delle regole SELinux nostre (fase 6.1, binario 6-A, passo 2)
+
+Data: 2026-12-07. Solo lettura e analisi: nessuna `.te` è stata modificata (le correzioni le decide la sessione principale).
+Perimetro: le 39 `.te` del progetto (576 righe in tutto), i loro `file_contexts` / `genfs_contexts` / `property_contexts`, i `.rc`
+che usano `seclabel`, i `frammento-prodotto.mk` dei componenti con servizi di debug. Nessuna `.te` ha `permissive`,
+`typeattribute`, `mlstrustedsubject`, `neverallow`, `allowxperm` o capability di amministratore.
+
+Come si legge: ogni voce ha un codice (A1, B1, C1...), dove sta (`file:riga`), cosa permette e la proposta. "Giustificata" = la regola
+resta, con il motivo già scritto nel commento (o da aggiungere). "Stringere" = esiste un modo per ridurla senza rompere la periferica.
+
+## Riepilogo
+
+| Categoria | Regole | Note |
+|---|---|---|
+| A. Allow su tipi generici (`sysfs`, `device`, `vendor_file`, `system_file`) | 9 | 5 su `sysfs` intero, di cui 1 con `relabelfrom`; 4 stringibili con etichette |
+| B. Attributi larghi come soggetto (`appdomain`, ...) | 3 | tutte su proprietà/file di sola lettura senza dati riservati: giustificate |
+| C. Capability | 2 | `sys_module` (dlkm_loader, provvisoria), `fowner` (chuwi_gpu_scelta, eliminabile) |
+| D. `ioctl` senza `allowxperm` | 3 | tastiera, schermo/sensori/gpu su `gpu_device`, audio |
+| E. `dontaudit` | 15 in 10 file | 3 che nascondono rifiuti potenzialmente veri (`kernel device:*`) |
+| F. `permissive` | 0 nelle nostre `.te` | ma 5 definizioni di servizio girano in `su`, permissive in userdebug/eng (AOSP) |
+| G. `mlstrustedsubject` / attributi di scappatoia | 0 | |
+| H. Domini `su`/debug fuori da `userdebug_or_eng` | 1 problema | la diagnosi (2-C) entra anche nelle build `user` |
+
+## A. Allow su tipi generici
+
+**A1 — `chuwi_tastiera_scelta`: lettura di tutto `sysfs`** (`device/tastiera/sepolicy/chuwi_tastiera_scelta.te:10`, `r_dir_file(..., sysfs)`).
+Permette di leggere ogni attributo di sysfs. Serve per `/sys/class/dmi/id/chassis_type` e per la i8042 (già etichettata `sysfs_chuwi_serio_i8042`,
+riga 20). Proposta: **stringere**. Il solo accesso generico rimasto è DMI; si etichetta `genfscon sysfs /devices/virtual/dmi/id` con un tipo proprio
+(`sysfs_chuwi_dmi`) e si toglie `sysfs` generico. Rischio basso, prova: scelta tastiera su tablet e in QEMU. L'ordine con A4 conviene deciderlo insieme,
+perché anche i sensori leggono `/sys/class/dmi/id/modalias`: lo stesso tipo serve a entrambi.
+
+**A2 — `chuwi_gpu_scelta`: lettura di tutto `sysfs` e `relabelfrom` su ogni file sysfs** (`grafica/sepolicy/chuwi_gpu_scelta.te:12,19`).
+È la regola più larga del progetto: un servizio che parte una volta per avvio, con `relabelfrom` su qualunque file di sysfs (con `fowner` di B2) può
+ri-etichettare file di sysfs a piacere. Il commento dice che è "l'unica regola larga su sysfs" e la motiva col non sapere in anticipo dove sia la scheda.
+Proposta: **stringere eliminando la causa**. `device/sepolicy/file_contexts` usa già il metodo giusto per `discard_max_bytes` (espressione regolare su
+`/sys/devices/.*` + `restorecon` in `init.chuwiandroid.rc`). Si fa lo stesso per `.../drm/card[0-9]+(/.*)?`, `.../boot_vga`, `.../class`, `.../vendor`,
+`.../device` della scheda e si lascia a `init` il `restorecon_recursive /sys/class/drm /sys/devices/pci*`: il servizio non deve più rietichettare né
+leggere `sysfs` generico, e spariscono A2 e B2. Rischio medio (l'etichettatura deve avvenire prima che il servizio legga; ordine in `init.rc`): prova
+con la scheda vera (Intel, AMD) e QEMU. Se la sessione principale preferisce non toccarlo ora: giustificata, ma è la prima da riprendere.
+
+**A3 — `chuwi_sospensione`: lettura di tutto `sysfs` + `lnk_file`** (`hal/sospensione/sepolicy/chuwi_sospensione.te:13,14`).
+Legge `class/input/*/capabilities`, `class/bluetooth`, file cpuidle. Servizio one-shot a `boot_completed`. Proposta: **giustificata**; la
+stringatura è possibile solo con un'etichetta per tutta la famiglia `input`/`bluetooth`, che AOSP non ha. Valutare dopo A1/A2 se un unico tipo
+`sysfs_chuwi_letto` (lettura sola) etichettato da `file_contexts` basta a più servizi: oggi tre servizi nostri (A1, A3, A4) ripetono la stessa regola.
+
+**A4 — `hal_sensors_default`: lettura di tutto `sysfs`** (`hal/sensori/sepolicy/hal_sensors_chuwi.te:5-7`, dir, file, lnk_file).
+HAL sempre in esecuzione che può leggere ogni attributo di sysfs. Serve per `/sys/bus/iio/devices`, gli antenati dei dispositivi per il modalias,
+`/sys/class/dmi/id/modalias`. È la regola larga più grave per esposizione (processo permanente, esposto a input dei sensori). Proposta: **stringere**:
+`file_contexts` per `/sys/bus/iio/devices/...` (`iio:device*`) e per il DMI (insieme ad A1); gli antenati per il modalias si risolvono leggendo
+l'`uevent`/`modalias` dei soli dispositivi IIO. Rischio medio (non è chiaro quanti antenati leggano): prova di raccolta rifiuti in permissive sul tablet.
+
+**A5 — `hal_camera_libcamera` e `libcamera_cam`: lettura di tutto `sysfs`** (`hal/fotocamera/sepolicy/hal_camera_libcamera.te:44`,
+`hal/libcamera/sepolicy/libcamera_cam.te:33`). libcamera percorre `/sys/class/media/devices`, `/sys/dev/char/<maj>:<min>/uevent` e il percorso del
+firmware dei sensori. Proposta: **giustificata, con riserva**: l'enumerazione di libcamera attraversa collegamenti verso `/sys/devices/...` e ogni
+etichetta andrebbe a coprire pezzi diversi per ogni piattaforma. Da riconsiderare solo dopo la prova della periferica: i rifiuti reali (script
+`rifiuti-selinux.sh`) diranno quali tipi servono. Il dominio `libcamera_cam` (strumento `cam`) è per le prove: verificare che entri solo nelle build
+non `user` (vedi H).
+
+**A6 — `kernel`: lettura di `vendor_file` e `firmware_load`** (`device/sepolicy/kernel.te:6-8`). Il kernel carica i firmware da `/vendor/firmware`
+senza ueventd. Le regole sono su tutto `vendor_file`. Proposta: **stringere se si può**: dare a `/vendor/firmware(/.*)?` un tipo proprio
+(`chuwi_vendor_firmware_file`, `vendor_file_type`) con `file_contexts`, e permettere `kernel` solo su quello. AOSP non ha un tipo per `/vendor/firmware`
+(verificato: nessuna riga nei `file_contexts` di `system/sepolicy`). Rischio basso, ma attenzione alla regola `firmware_load` (permesso `system`
+su un file: va dato sul nuovo tipo).
+
+**A7 — `dlkm_loader`: `module_load` su `system_file` e `vendor_file`** (`device/sepolicy-kernel-aosp/dlkm_loader.te:13,14`). Copiate da goldfish.
+Proposta: **giustificata, provvisoria**: il file dice già "sparisce con la fase 1.3" (caricamento dei moduli per hardware trovato; il kernel nostro ha
+3511 moduli non compressi e non passa da questo servizio). Da verificare che nell'immagine finale il servizio sia davvero tolto (vedi anche B1).
+
+**A8 — `chuwi_audio_volumi`: lettura e `watch` della cartella `/dev`** (`hal/audio/sepolicy/chuwi_audio_volumi.te:13`, tipo `device`).
+Permette di elencare `/dev` (già `domain device:dir search` per tutti) e di mettere un controllo inotify. Serve ad aspettare la comparsa di `/dev/snd`.
+Proposta: **stringere eliminando la causa**: attendere `/dev/snd/controlC0` con `wait` in `chuwi-audio-volumi.rc` (init lo fa già senza regole del
+servizio) invece che dal servizio. Rischio basso. Se non si vuole toccare il servizio: giustificata (la lettura di `/dev` non espone nulla di riservato).
+
+**A9 — `chuwi_gpu_scelta`: `vendor_file:dir r_dir_perms`** (`grafica/sepolicy/chuwi_gpu_scelta.te:33`). Serve a caricare il driver Vulkan per la verifica.
+Proposta: **giustificata** (sola lettura di cartelle; i file sono `same_process_hal_file`, specifici).
+
+## B. Attributi larghi come soggetto (giustificate)
+
+**B-1** `get_prop({ ... appdomain -isolated_app_all }, vendor_chuwi_gpu_prop)` (`grafica/sepolicy/hal_graphics.te:19`), **B-2** idem per
+`vendor_chuwi_gfxdbg_prop` (riga 23), **B-3** `r_dir_file({ ... appdomain -isolated_app_all }, proc_i915_perf)` (riga 30). Tutte le app non isolate leggono due
+proprietà e un file sysctl che non contengono dati dell'utente (nome del driver scelto, opzioni di debug di Mesa, un numero 0/1). Servono per far
+caricare il driver Vulkan a ogni app. Proposta: **giustificata**; il commento dice già perché non si usa `gpu_sphal_domain` (isolati esclusi con `-isolated_app_all`).
+
+Tipi AOSP letti da domini AOSP per cause nostre: `platform_app` legge `bluetooth_lea_prop` (`device/sepolicy-system-ext/private/platform_app.te:7`),
+`storaged` legge `sysfs_devices_block` (`.../storaged.te:4`), `system_server` legge `sysfs_chuwi_hid_country` (`device/sepolicy/sysfs.te:15`). Sono
+tre regole mirate, sola lettura, motivate: **giustificate**. La prima è un difetto di AOSP (SystemUI non può leggere la sua proprietà): da
+annotare in `analisi/difetti-di-terzi.md` secondo la regola del piano 6-A.
+
+## C. Capability
+
+**C1 — `dlkm_loader` `sys_module`** (`dlkm_loader.te:9`). Necessaria per caricare i moduli. Giustificata e provvisoria (A7).
+
+**C2 — `chuwi_gpu_scelta` `fowner`** (`chuwi_gpu_scelta.te:21`, dato dal `.rc` con `capabilities FOWNER`). Serve solo a rietichettare gli
+attributi di sysfs (A2). Se A2 viene stretta con `file_contexts`, **la capability sparisce**.
+
+Nessuna `sys_admin`, `dac_override`, `dac_read_search`, `sys_rawio`, `sys_ptrace`, `net_admin`, `setuid` nelle nostre `.te`.
+
+## D. `ioctl` concesso come permesso semplice (senza `allowxperm`)
+
+**D1** `chuwi_tastiera_scelta`: `input_device:chr_file { r_file_perms ioctl }` (`chuwi_tastiera_scelta.te:16`). **D2** `chuwi_schermo_scelta`, `chuwi_gpu_scelta`,
+`hal_sensors_default`: `gpu_device:chr_file rw_file_perms` (che include `ioctl`) su `/dev/dri/*`. **D3** `chuwi_audio_volumi`: `audio_device:chr_file rw_file_perms`.
+Il tipo è specifico, ma `ioctl` senza lista di comandi concede *tutti* gli ioctl del nodo. Proposta: **stringere** con `allowxperm` sulla lista di
+comandi usata (EVIOCGKEYCODE_V2/EVIOCSKEYCODE_V2/EVIOCGBIT/EVIOCGSW per D1; DRM_IOCTL_MODE_GETRESOURCES/GETCONNECTOR/GETPROPERTY per D2; SNDRV_CTL_IOCTL_ELEM_*
+per D3). Non urgente, miglioramento di profondità: la prima sul nodo che può scrivere la mappa dei tasti (D1) e su DRM (D2: un `DRM_IOCTL_MODE_*` di scrittura
+da un servizio di scelta non serve). Rischio: un comando dimenticato rompe silenziosamente la periferica, quindi con prova dopo ognuna.
+
+## E. `dontaudit` (15 regole in 10 file) e cosa nascondono
+
+| # | Dove | Cosa nasconde | Giudizio / proposta |
+|---|---|---|---|
+| E1 | `app/browser/sepolicy/browser.te:8` | `isolated_app app_data_file:file setattr` | il processo isolato di Chromium prova a cambiare attributi a file passati aperti: nessun danno. **Giustificata** (non si apre il permesso per tutte le app isolate) |
+| E2 | `browser.te:9` | `isolated_app content_capture_service find` | ricerca di servizio innocua. **Giustificata** (difetto minore di AOSP/Chromium) |
+| E3 | `app/diagnostica/sepolicy/chuwi_rapporti.te:12` | `installd chuwi_rapporti_file:filesystem quotaget` | misura quote su FS non suo. **Giustificata** |
+| E4 | `app/scatola-nera/sepolicy/chuwi_nera.te:11` | idem per `chuwi_nera_file` | **Giustificata** |
+| E5 | `live/diagnosi/sepolicy/chuwi_diag.te:19` | idem per `chuwi_diag_file` | **Giustificata**; E3-E5 sono la stessa regola ripetuta 3 volte: un solo attributo sui tre tipi toglierebbe la ripetizione |
+| E6 | `device/live/sepolicy/live.te:8` | `vold tmpfs:file getattr` | solo attributi dei file della live. **Giustificata** |
+| E7 | `device/sepolicy/init.te:14` | `init debugfs_bootreceiver_tracing:dir { write add_name }` | init.rc prova a creare un file che il kernel non ha. **Giustificata** (come AOSP per altri tracefs) |
+| E8 | `init.te:20` | `kernel device:dir { write add_name create }` | **NASCONDE POSSIBILI ROTTURE**: il kernel (devtmpfs) non può creare cartelle in `/dev`; i nodi li crea ueventd, "IPOTESI da verificare in enforcing" (commento). Proposta: **togliere il `dontaudit` e guardare i rifiuti veri** nella prova di 6.1; poi o si lascia (con la prova che nessun nodo manca) o si spegne `CONFIG_DEVTMPFS` (già annotato nel commento) |
+| E9 | `init.te:21` | `kernel device:blk_file { create setattr }` | idem E8 |
+| E10 | `init.te:22` | `kernel device:chr_file { create setattr }` | idem E8 |
+| E11 | `device/sepolicy-kernel-aosp/dlkm_loader.te:20` | `dlkm_loader debugfs_bootreceiver_tracing:dir search` | provvisoria con dlkm_loader. **Giustificata** |
+| E12 | `dlkm_loader.te:21` | `dlkm_loader debugfs_mm_events_tracing:dir search` | idem |
+| E13 | `device/sepolicy/shell.te:5` | `shell adbd:tcp_socket { read write }` | la shell eredita il socket; come cuttlefish. **Giustificata** |
+| E14 | `grafica/sepolicy/chuwi_gpu_scelta.te:42` | `chuwi_gpu_scelta default_prop:file read` | il driver Vulkan legge `ro.build.*` senza etichetta (default_prop) e fallisce senza conseguenze. **Giustificata**; si può stringere dando un'etichetta a `ro.build.*` letti, ma è un'etichetta globale |
+| E15 | `hal/fotocamera/sepolicy/hal_camera_libcamera.te:51` | `hal_camera_libcamera default_prop:file read` | lettura di `ro.camera.req.fmq.size` ecc. Nei registri già raccolti ci sono 20 rifiuti di questo tipo (registri prima della regola): da verificare nella prossima raccolta che il rifiuto sia sparito. **Giustificata** (la proprietà vera va però etichettata `ro.camera.*` per non dipendere da `default_prop`, come fa cuttlefish) |
+
+Le "regole `allow` che tacciono un rumore di AOSP" (non `dontaudit`, ma stesso effetto) sono **`vendor_modprobe self:key write`** (ripetuta in
+`hal/bluetooth/.../chuwi_bluetooth.te:12` e `hal/wifi/.../chuwi_wifi.te:8`) e `kernel vendor_modprobe:key search` (`chuwi_wifi.te:9`), `dlkm_loader self:key
+write` (A7). Concedono il portachiavi proprio del processo: innocuo. Proposta: **giustificata**, ma spostare la prima in un solo file (duplicata) e annotare il
+difetto di AOSP (modprobe che prova a scrivere sul proprio keyring) in `difetti-di-terzi.md`.
+
+## F. `permissive` e domini `su`
+
+Nelle `.te` nostre: nessun `permissive`. Ma `su` **è permissive in userdebug/eng** (`system/sepolicy/private/su.te:34`, `permissive su;`, più
+`mlstrustedsubject` e quasi tutto il resto delle autorizzazioni di debug). Cinque definizioni di servizio nostre scelgono `seclabel u:r:su:s0`:
+
+| Servizio | Dove | Gating |
+|---|---|---|
+| `chuwi_nera` (scatola nera) | `app/scatola-nera/init.scatola-nera.rc:17` | `frammento-prodotto.mk`: solo `TARGET_BUILD_VARIANT != user` e `CHUWI_SCATOLA_NERA=1`; `.rc` entra solo allora. OK |
+| `chuwi_diag_raccogli` e `chuwi_diag_chiavetta` (App Diagnostica) | `app/diagnostica/init.diagnostica.rc:21,28` | `frammento-prodotto.mk`: solo non `user` e `CHUWI_DIAGNOSTICA=1`. OK |
+| `chuwi_diag` (diagnosi 2-C) | `live/diagnosi/init.diagnosi.rc:18` | **NO**: vedi H |
+
+Conseguenza per il gate 6.1: finché l'immagine è `userdebug` e questi servizi sono accesi, **il registro conterrà rifiuti `permissive=1` di
+dominio `su` e il "giro senza rifiuti" non vale per quei servizi** (non sono sottoposti a enforcing). Lo script `rifiuti-selinux.sh` li conta
+separatamente (colonna `permissive`). Proposta: il gate si esegue (a) su una build con `CHUWI_SCATOLA_NERA=0 CHUWI_DIAGNOSTICA=0` e senza
+`chuwi.diagnosi=1`, e (b) in ogni caso si elencano separatamente le righe `permissive=1`. Il caso della App Diagnostica in una build `user` (ora il
+servizio non esiste, il commento di `frammento-prodotto.mk` dice "servirà un dominio proprio con permessi stretti, da fare con la 6.1"): **decisione da
+prendere** (dominio proprio con `neverallow` da rispettare — la diagnosi 2-C ne violava 15 — oppure componente solo debuggable, dichiarato nei limiti noti).
+
+Servizi `seclabel u:r:shell:s0` (dominio `shell`, non permissive): `chuwi_mostra_tocchi` (`hal/schermo/chuwi-schermo-scelta.rc:36`, parte solo con `ro.debuggable=1`),
+`chuwi_bt_spegni`/`chuwi_bt_accendi` (`hal/sospensione/chuwi-sospensione.rc:23,30`, **anche in build `user`**: eseguono `cmd bluetooth_manager`
+come la shell, innescati da `vendor.chuwi.sospensione.bt`, proprietà scrivibile solo da `chuwi_sospensione`) e `chuwi_prova_video` (`app/vlc/...`, solo debuggable).
+Proposta: **giustificate**; per i servizi che restano in `user` (`chuwi_bt_*`) annotare nel commento che il dominio `shell` è il minimo che parla col framework, e che la
+catena è: dominio `chuwi_sospensione` → proprietà `vendor_chuwi_sospensione_prop` → `vendor_init` → servizio `shell`.
+
+## G. `mlstrustedsubject`, `typeattribute`, tipi con attributi di scappatoia
+
+Nessuna occorrenza nelle nostre `.te`. I tipi dichiarati usano solo `file_type`, `dev_type`, `fs_type`, `sysfs_type`, `proc_type`, `data_file_type`,
+`exec_type`, `vendor_file_type`, `domain`: sono dichiarazioni, non concessioni. (L'`mlstrustedsubject` di `su` è di AOSP, solo userdebug.)
+
+## H. Diagnosi e scatola nera: esistono solo nelle build debuggable?
+
+- **Scatola nera**: sì. `app/scatola-nera/frammento-prodotto.mk` mette tutto dentro `ifneq ($(TARGET_BUILD_VARIANT),user)` e `ifeq ($(CHUWI_SCATOLA_NERA),1)`;
+  le regole su `su` stanno dentro `userdebug_or_eng(`...`)` (`chuwi_nera.te:15-17`). Resta nella policy anche in `user` solo il tipo `chuwi_nera_file`
+  e `allow init chuwi_nera_file:filesystem unmount`: tipi senza consumatori, innocui.
+- **App Diagnostica**: sì, stessa struttura (`ifneq user` + `CHUWI_DIAGNOSTICA`; `userdebug_or_eng` per le regole `su`). Restano il tipo
+  `chuwi_rapporti_file`, le regole di `init` e le proprietà `chuwi_diagnostica_prop` (lette da `vendor_init`, scrivibili dall'app `platform_app_all`): le proprietà sono
+  nella policy anche in `user`, senza nessuno che le ascolti.
+- **Diagnosi 2-C: NO.** `live/diagnosi/frammento-prodotto.mk` copia `chuwi-diagnosi.sh` e `init.diagnosi.rc` in `/vendor` **senza nessuna condizione** sulla variante.
+  Il commento del `.rc` dice che in `user` "il servizio non parte e va bene così" (init non può passare al dominio `su`), ma lo script (raccoglie kmsg e logcat e li invia a un server in rete, con `chuwi.diagnosi=1` sulla riga di comando) e la regola `start chuwi_diag` stanno comunque
+  nell'immagine `user`. Non è sfruttabile oggi (dominio senza transizione), però è un
+  componente di debug presente in una build di produzione e contraddice il commento del `.rc` e la regola del piano. **Correzione evidente e banale
+  (non applicata, come da istruzioni): avvolgere il blocco `PRODUCT_COPY_FILES` di `live/diagnosi/frammento-prodotto.mk` in `ifneq ($(TARGET_BUILD_VARIANT),user)`**,
+  come negli altri due componenti. Va fatta prima della build di gate; la sessione principale decide.
+
+## Ordine di intervento proposto
+
+1. **H** (diagnosi nelle build `user`): 3 righe, nessun rischio.
+2. **E8-E10** (`dontaudit kernel device:*`): togliere il `dontaudit` e guardare nella prossima prova in enforcing se compaiono rifiuti veri; è l'unica regola che nasconde un possibile guasto.
+3. **A2 + C2** (`chuwi_gpu_scelta`: `sysfs:file relabelfrom` + `fowner`): è la più larga; con `file_contexts` + `restorecon` si toglie insieme alla capability.
+4. **A4** (HAL sensori su tutto `sysfs`): processo permanente, regola larga; etichette IIO/DMI (condivise con A1).
+5. **D1** (`ioctl` sulla tastiera) e **D2** (`gpu_device` rw), poi A6, A8 e il resto.
+
+## Rifiuti nei registri già esistenti (fonte: `script/prove/rifiuti-selinux.sh`)
+
+Eseguita sui registri più recenti sul server (scatola nera di tablet-22/23/24, avvii QEMU e registri di prova del 2026-12-06): 25 rifiuti distinti, 3 nostri.
+I registri di tablet-25..31 non sono sul server (solo `scatola-nera-tablet21..24`): per le ultime prove sul tablet vero serve rileggere la scatola nera
+con `script/leggi-scatola-nera.sh` o raccogliere con `--adb`. Esito completo nel rapporto della sessione e in `log/rifiuti-selinux-2026-12-07-073806.{log,tsv}`
+(sul server).
