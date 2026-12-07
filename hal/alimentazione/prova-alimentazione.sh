@@ -12,7 +12,10 @@
 #      sistema resta in piedi.
 #   B. Con la batteria e l'alimentatore finti del kernel (modulo test_power, kernel/android.config sezione
 #      22; i suoi parametri in /sys/module/test_power/parameters/ lo cambiano a piacere e il kernel manda gli
-#      uevent come un alimentatore vero): si carica il modulo a sistema acceso, poi si scollega e ricollega
+#      uevent come un alimentatore vero): si ferma il servizio health, si carica il modulo a sistema acceso e si
+#      fa ripartire il servizio (batteria e alimentatori gia' presenti all'avvio del servizio, come sul tablet:
+#      l'HAL di AOSP li cerca una volta sola, quelli che compaiono dopo si vedono solo con un nuovo avvio del
+#      servizio, caso aperto per USB-C/UCSI tardivo, da verificare sul tablet), poi si scollega e ricollega
 #      l'alimentatore, si cambiano stato di carica e percentuale, si toglie la batteria; ogni cambiamento
 #      deve comparire in dumpsys battery (e in dumpsys power per "alimentato") entro 10 s, e i valori di
 #      Android devono coincidere con quelli di /sys/class/power_supply. Alla fine si scarica il modulo
@@ -248,6 +251,13 @@ sh "ls /vendor/lib/modules/test_power.ko" >"$D/modulo.txt"
 if ! grep -q '/vendor/lib/modules/test_power.ko$' "$D/modulo.txt"; then
     problema "manca /vendor/lib/modules/test_power.ko (kernel/android.config sezione 22, poi kernel e prepara-per-aosp.sh)"
 else
+    # Il servizio health si ferma PRIMA di caricare il modulo e riparte dopo: cosi' si prova lo scenario reale (batteria e
+    # alimentatori gia' presenti quando il servizio parte, come i moduli ac/battery nel coldboot del tablet). Con il
+    # servizio acceso, l'uevent lo sveglia mentre ueventd non ha ancora applicato l'etichetta sysfs_batteryinfo e il
+    # servizio prende rifiuti SELinux su "type" (gara innocua ma rumorosa); in piu' l'HAL di AOSP cerca batteria e
+    # alimentatori una volta sola all'avvio, quindi a sistema acceso non li vedrebbe comunque.
+    sh "stop vendor.health-default" >>"$D/health-riavvio.txt"
+    sleep 1
     sh "insmod /vendor/lib/modules/test_power.ko" >"$D/insmod.txt"
     sleep 2
     sh "ls /sys/class/power_supply" >"$D/power_supply-1.txt"
@@ -255,11 +265,13 @@ else
     for n in test_ac test_battery test_usb; do
         grep -q "^$n\$" "$D/power_supply-1.txt" || problema "dopo insmod manca /sys/class/power_supply/$n ($(cat "$D/insmod.txt"))"
     done
-    # alimentatore e batteria nuovi a sistema acceso: compaiono in dumpsys battery
+    # il servizio riparte con batteria e alimentatori gia' in sysfs (e gia' etichettati: nessuna gara con ueventd)
+    sh "start vendor.health-default" >>"$D/health-riavvio.txt"
     if attendi_campo present true; then
-        echo "  batteria comparsa in dumpsys battery dopo $LAT s"
+        echo "  batteria vista dal servizio ripartito, in dumpsys battery dopo $LAT s"
     else
-        nota "il servizio health non vede una batteria comparsa a sistema acceso (dopo $ATTESA_MAX s present=$(campo "$(batt)" present)): si riavvia il servizio e si prosegue"
+        # rete di sicurezza informativa: non dovrebbe succedere
+        nota "il servizio health ripartito non vede la batteria di test_power (dopo $ATTESA_MAX s present=$(campo "$(batt)" present)): si riavvia ancora il servizio e si prosegue"
         sh "stop vendor.health-default; sleep 1; start vendor.health-default" >>"$D/health-riavvio.txt"
         attendi_campo present true 20 || problema "nemmeno dopo il riavvio del servizio health dumpsys battery vede la batteria di test_power"
     fi

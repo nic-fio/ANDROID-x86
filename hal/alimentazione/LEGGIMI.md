@@ -22,9 +22,12 @@ passano da EventHub con la mappatura generica `Generic.kl`. Questa cartella cont
 - **Alimentatore e batteria**: una volta letti i file, ogni cambiamento arriva da solo (uevent `power_supply` -> aggiornamento
   immediato: nella prova la latenza e' sotto il secondo). Limite dell'HAL di esempio di AOSP: batteria e alimentatori si
   cercano UNA volta all'avvio del servizio, quelli che compaiono dopo non si vedono finche' il servizio non riparte (nella
-  prova, `test_power` caricato a sistema acceso richiede un riavvio del servizio: e' una NOTA, non un errore). Sul Chuwi e sui
+  prova, `prova-alimentazione.sh` ferma il servizio prima di caricare `test_power` e lo fa ripartire dopo, come sul tablet; con il
+  servizio acceso, l'uevent lo sveglia prima che ueventd etichetti i nodi e si avrebbero rifiuti SELinux su `type`, innocui). Sul Chuwi e sui
   PC i moduli `ac` e `battery` si caricano nel coldboot, prima del servizio; da verificare sul tablet che anche i caricatori
   USB-C (`ucsi`), se esistono, ci siano gia' all'avvio (di solito la porta registra l'alimentatore anche senza cavo).
+  **Caso aperto**: un alimentatore che compare dopo l'avvio del servizio (USB-C/UCSI tardivo) lo vede solo un nuovo avvio del
+  servizio; da verificare sul tablet.
 - **Prova in QEMU**: il modulo `test_power` del kernel (`CONFIG_TEST_POWER=m`, `kernel/android.config` sezione 22) crea
   `test_ac`, `test_battery`, `test_usb`; i parametri in `/sys/module/test_power/parameters/` li cambiano mandando gli uevent,
   con parole precise: `ac_online`/`usb_online` `on`|`off`, `battery_present` `true`|`false`, `battery_status`
