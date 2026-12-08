@@ -1,16 +1,19 @@
 # CHUWI-ANDROID: come si usa
 
-Prima versione, scritta il 2026-12-06 (fase 6.6). Si legge in circa 10 minuti. Descrive il sistema così com'è oggi: dove una cosa non è ancora provata lo dice.
+Prima versione scritta il 2026-12-06 (fase 6.6), aggiornata il 2026-12-08 all'immagine `amici-6` (ramo `integrazione-36`). Si legge in circa 10 minuti. Descrive il sistema così com'è oggi: dove una cosa non è ancora provata lo dice.
+
+**Una sola immagine per tutti i tablet** (Chuwi Hi10 X1 e Hi10 Max): è la variante con adb chiuso, quella che si consegna e si prova sull'hardware.
 
 ## 1. Che cos'è e che cosa non è
 
 CHUWI-ANDROID è Android costruito da noi dai sorgenti AOSP (Android 17) per PC e tablet x86_64. Si avvia da una chiavetta USB, come una distribuzione Linux "live", senza toccare il disco del computer. Il dispositivo su cui è provato e rifinito è il **Chuwi Hi10 X1**.
 
 - **Niente Google**: nessun Play Store, nessun account Google nel sistema, nessuna app Google. Gmail, YouTube e simili si usano dal sito, nel browser.
-- **Browser**: Chromium, compilato da noi. Non sincronizza preferiti, password e cronologia (non c'è l'account Google).
-- **App presenti**: Chromium, Files (gestione dei file), installatore di APK, tastiera a schermo, Impostazioni, schermata iniziale. Nelle chiavette di oggi (build di sviluppo) c'è anche VLC (video e audio) e il riquadro "Segnalibro" (vedi sezione 6). Non ci sono telefono, rubrica, calendario, posta, fotocamera, calcolatrice, musica.
-- **Altre app**: si installano da file APK, a mano, dal file manager. Non c'è uno store e non si aggiornano da sole.
-- **Non è installabile su disco**: oggi esiste solo la versione live. Tutto ciò che fai (app installate, file, impostazioni) sta in memoria e **sparisce allo spegnimento**.
+- **Browser**: Chromium, compilato da noi. Resta questo (decisione dell'utente del 2026-12-08: niente Google Chrome, niente account Google). Non sincronizza preferiti, password e cronologia.
+- **App presenti**: Chromium, Files (gestione dei file), installatore di APK, tastiera a schermo, Impostazioni, **Sfondo e stile**, schermata iniziale, **Diagnostica** (rapporto sull'hardware, vedi sezione 6). Nelle chiavette di oggi (immagine di sviluppo) c'è anche VLC (video e audio) e il riquadro "Segnalibro" (vedi sezione 6). Non ci sono telefono, rubrica, calendario, posta, fotocamera, calcolatrice, musica.
+- **Aspetto**: Android standard di AOSP (launcher Launcher3, caratteri e suoni di AOSP) con le **icone Kora** al posto di quelle originali delle app (le app senza icona Kora tengono la propria). Interfaccia **in italiano** di serie (restano disponibili le altre lingue).
+- **Altre app**: si installano da file APK, a mano (da Files o dal browser, vedi sezione 5). Servono app **x86_64 o universali**. Non c'è uno store e non si aggiornano da sole.
+- **Non è installabile su disco**: oggi esiste solo la versione live. Tutto ciò che fai (app installate, file, impostazioni) sta in memoria (`/data` è in RAM) e **sparisce allo spegnimento** (decisione dell'utente del 2026-12-07: niente persistenza sulla chiavetta, per tenere le cose semplici).
 - **Non esegue app solo per ARM.**
 
 ## 2. Che cosa serve
@@ -78,7 +81,7 @@ Da Windows o macOS non abbiamo provato nulla: l'immagine è un disco intero con 
 
 3. **Come si sceglie**: non fare nulla e dopo circa 3 secondi parte la prima voce. Con la tastiera, freccia su/giù e **Invio**; un tasto qualsiasi ferma il conto alla rovescia. Se il menu non compare, tieni premuta la barra spaziatrice subito dopo il logo del firmware. Sotto le voci può esserci "Reboot Into Firmware Interface": riavvia nelle impostazioni del firmware.
 4. **Quanto dura**: con "dalla chiavetta" il sistema parte subito; con "in RAM" c'è in più la copia in memoria, che dipende dalla velocità della chiavetta. I tempi sul tablet non sono ancora stati misurati e scritti qui.
-5. **Primo avvio, che cosa aspettarsi**: il sistema parte **in inglese** e arriva alla schermata di blocco, che si sblocca scorrendo (nessun PIN). Non c'è ancora una maschera che chiede lingua e fuso orario (esiste ma nella live è spenta). L'orario può essere sbagliato (fuso orario non impostato).
+5. **Primo avvio, che cosa aspettarsi**: il sistema parte **in italiano**, con fuso orario Europe/Rome, e arriva alla schermata di blocco, che si sblocca scorrendo (nessun PIN). Lingua e fuso si cambiano da Impostazioni. Non c'è una maschera di primo avvio (esiste ma è spenta finché il progetto non è definitivo, decisione dell'utente del 2026-12-07). Con la rete l'ora si aggiorna da sola.
 6. **Quando staccare la chiavetta**: solo se hai scelto "in RAM" (o se l'avvio normale ha scelto la RAM), e solo quando compare la schermata iniziale. Con "dalla chiavetta", mai. Il disco interno del computer non viene mai montato né scritto.
 
 ## 5. Uso di tutti i giorni
@@ -87,7 +90,7 @@ Da Windows o macOS non abbiamo provato nulla: l'immagine è un disco intero con 
 
 **Tastiera a schermo.** Compare quando tocchi un campo di testo, anche con la tastiera Bluetooth collegata. Sui portatili convertibili 2-in-1 con la tastiera rivoltata dietro lo schermo, la tastiera interna viene ignorata (modo tablet): provato solo in macchina virtuale.
 
-**Wi-Fi.** Si collega dalle Impostazioni, come su un tablet qualunque. Funziona e dopo le ultime correzioni è molto più stabile; la prova di stabilità lunga non è ancora conclusa.
+**Wi-Fi.** Si collega dalle Impostazioni, come su un tablet qualunque. Funziona (provato su Hi10 X1 e Hi10 Max) e dopo le correzioni è molto più stabile; la prova di stabilità lunga non è ancora conclusa. Il risveglio dalla rete (WoWLAN) è **spento** di proposito: su alcune schede (rtw89 8851BE) bloccava la sospensione. Dopo un sonno lungo il Wi-Fi può quindi impiegare qualche secondo a ricollegarsi da solo (problemi WIF-14 e SOS-08 in `PROBLEMI.md`).
 
 **Bluetooth.** Tastiera e mouse Bluetooth si abbinano e funzionano (provato sul Chuwi). Le cuffie Bluetooth non sono ancora provate.
 
@@ -97,9 +100,15 @@ Da Windows o macOS non abbiamo provato nulla: l'immagine è un disco intero con 
 
 **Sospensione.** Provata in macchina virtuale (20 cicli su 20). Sul tablet la sospensione vera non è ancora validata (mancano i 20 cicli di prova e il consumo di una notte): se qualcosa non si risveglia, segnalalo.
 
-**Installare un'app.** Copia l'APK nella cartella Download, aprilo da Files e conferma gli avvisi. Spariscono allo spegnimento.
+**Sfondo e stile.** Tieni premuto sullo sfondo della schermata iniziale, oppure Impostazioni, voce **Sfondo e stile** (selettore di AOSP, ThemePicker). Da qui si scelgono lo sfondo, i colori del sistema, il modo scuro e la griglia delle icone. Sono preinstallati **Electric Blue** (sfumatura blu scuro, con il suo colore fra le opzioni; selezionabile, non predefinito) e otto sfondi con licenza libera, presi dai fondali di KDE Plasma: Altai (Alesya Khoteeva, CC-BY-SA-4.0), Evening Glow (Ian Hex, LGPL-3.0), Fallen Leaf (Martin Klapetek, LGPL-3.0), Honeywave (Ken Vermette, CC-BY-SA-4.0), Mountain (Andy Betts, CC-BY-SA-4.0), Nuvole (Krystian Zajdel, CC-BY-SA-4.0), Scarlet Tree (axo1otl, CC-BY-SA-4.0) e Odin chiaro (Ryan Gorley su opera di Brendon Porter, CC-BY-SA-4.0); i dettagli e i testi delle licenze sono nel file dei crediti `device/sfondo-stile/sfondi/CREDITI.txt` (nell'immagine in `/product/etc/chuwiandroid/sfondi`). Gli sfondi hanno un solo disegno, senza versione verticale. Niente sfondi animati.
 
-**Terminale.** Sul tablet non c'è nessuna app terminale. Si entra dal computer con adb (sezione 6). Termux, scaricato come APK, è facoltativo.
+**Suoni.** Suonerie, notifiche, sveglie e suoni dell'interfaccia sono quelli standard di AOSP; si scelgono da Impostazioni, Suoni.
+
+**Tasti di navigazione.** I tre tasti (indietro, home, recenti) stanno dove li mette AOSP: sullo schermo del Chuwi (1280x800) appaiono a destra del centro e, a tutto schermo, un po' rialzati. È una scelta (decisione dell'utente del 2026-12-08).
+
+**Installare un'app.** Funziona. Scarica o copia l'APK (cartella Download), aprilo da **Files** o direttamente dal **browser** a fine download, e conferma gli avvisi (la prima volta Android chiede di consentire l'installazione da quella app). Valgono solo app **x86_64 o universali**: quelle solo ARM non si installano o non partono. Le app installate **spariscono allo spegnimento** perché `/data` sta in RAM.
+
+**Terminale.** Sul tablet non c'è nessuna app terminale e adb è chiuso (sezione 6). Termux, scaricato come APK x86_64, è facoltativo.
 
 ## 6. Quando qualcosa non va
 
@@ -115,16 +124,20 @@ Con la chiavetta collegata, sotto Linux (Debian sul tablet): `script/leggi-scato
 
 Per spegnerla: aggiungi `chuwi.scatola_nera=0` alla riga di comando dal menu di avvio (tasto **e** sulla voce, poi Invio).
 
+### Diagnostica
+
+L'app **Diagnostica** prepara un rapporto zip: riepilogo per componente (funziona, driver con errori, nessun driver, non trovato), dati grezzi e registri senza numeri di serie, nomi delle reti Wi-Fi e indirizzi MAC. Lo salva in Download, sulla partizione `RAPPORTI` della chiavetta (si legge anche da Windows) o dove scegli tu. È il modo normale per mandare a chi ti ha consegnato il sistema le informazioni su un problema.
+
 ### adb
 
-adb è attivo fin dall'avvio sulla porta 5555 (build di sviluppo). Dal computer, sulla stessa rete: `adb connect <indirizzo IP del tablet>:5555` (l'indirizzo si vede nelle impostazioni del Wi-Fi o sul router), poi `adb shell` per una shell o `adb logcat` per i messaggi di sistema. Attenzione: **chiunque sulla stessa rete può entrare nel tablet**.
+**adb è chiuso** nell'immagine che si consegna: non c'è accesso dalla rete né dal computer senza autorizzazione sul tablet (`ro.adb.secure=1`). Non serve a chi usa il sistema. Chi sviluppa usa le build con adb aperto, solo in macchina virtuale.
 
 ## 7. Limiti noti oggi
 
 Da `FATTIBILITA.md` (tabella dei limiti) e dal registro dei gate in `PIANO.md`.
 
 - **Fotocamere: non ancora.** Quelle integrate del Chuwi sono previste nel capitolo 5, non ancora fatte. Una webcam USB è provata solo con una finta in macchina virtuale; funziona solo se trasmette in MJPEG (la maggior parte).
-- **Fuso orario e ora**: all'avvio l'ora è in GMT; il fuso si cambia a mano. La lingua parte in inglese.
+- **Lingua e ora**: italiano ed Europe/Rome di serie, provati in macchina virtuale; da guardare sul tablet.
 - **Dati in RAM**: app, file e impostazioni spariscono allo spegnimento. Si risolverà con la versione installabile, non ancora sviluppata.
 - **Hardware non provato**: sicuro solo ciò che è provato (Chuwi Hi10 X1). Parti legate al modello (sospensione, sensori, audio con DSP, fotocamere) variano da un computer all'altro.
 - **Schede Nvidia**: solo con il driver libero, bene dalle serie recenti (indicativamente GTX 16 / RTX 20); supporto incluso ma non provato. Schede senza Vulkan: grafica software, lenta.
@@ -132,7 +145,8 @@ Da `FATTIBILITA.md` (tabella dei limiti) e dal registro dei gate in `PIANO.md`.
 - **Siti**: le notifiche push funzionano solo a sito aperto; le app web "installate" restano collegamenti a tutto schermo; i video protetti (Netflix e simili) non funzionano.
 - **Browser**: nessuna sincronizzazione.
 - **Aggiornamenti**: nessuno store; le app da APK si aggiornano a mano; browser e sistema solo con una nuova immagine.
-- **Accesso remoto aperto**: adb in rete è attivo in partenza, da rivedere prima di distribuire.
 - **Schermata di blocco** senza PIN: si sblocca scorrendo.
-- **Impostazioni**: la voce "System updates" non apre nulla. Altre voci di funzioni assenti sono state tolte.
-- **Ancora da provare sul tablet**: cuffie Bluetooth e con filo, alimentatore, sospensione vera, chiavetta USB di dati, finestre con tastiera e mouse Bluetooth.
+- **Impostazioni**: le voci di funzioni assenti sono state tolte o nascoste; resta "Password e passkey", che non ha un gestore di password da scegliere (decisione dell'utente del 2026-12-08). Il censimento in macchina virtuale non ha trovato altre voci che non aprono nulla.
+- **Wi-Fi dopo un sonno lungo**: può servire qualche secondo per ricollegarsi (WoWLAN spento).
+- **Aspetto**: Sfondo e stile, suoni, icone Kora e tasti di navigazione sono provati in macchina virtuale; il giudizio sul tablet è ancora da dare.
+- **Ancora da provare sul tablet**: cuffie Bluetooth e con filo, sospensione vera, chiavetta USB di dati, finestre con tastiera e mouse Bluetooth.
