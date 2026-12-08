@@ -309,6 +309,10 @@ if [ -f "$D/download.zip" ]; then
     grep -q '\[NESSUN DRIVER' "$Z/RAPPORTO.txt" && grep -q '1b36:0005' "$Z/RAPPORTO.txt" || problema "RAPPORTO.txt non riporta il PCI di prova come NESSUN DRIVER"
     grep -q 'Prova Diagnostica' "$Z/dati/dmi.txt" || problema "dmi.txt senza il modello della VM"
     grep -q 'androidboot.hardware=' "$Z/dati/sistema.txt" || problema "sistema.txt senza la riga di comando del kernel"
+    # proprieta' di riconoscimento e camere USB (R-D1/R-D4/R-D6/R-D5a); la sezione c'e' sempre, anche senza proprieta' o camere
+    grep -q 'riconoscimento hardware (ro.vendor.chuwi.hw' "$Z/dati/sistema.txt" || problema "sistema.txt senza la sezione delle proprieta' di riconoscimento"
+    grep -qE '^\[ro\.vendor\.chuwi\.hw\.' "$Z/dati/sistema.txt" && ok "proprieta' ro.vendor.chuwi.hw.* nel rapporto" || problema "sistema.txt senza proprieta' ro.vendor.chuwi.hw.* (non leggibili dal dominio della Diagnostica?)"
+    grep -q 'fotocamere USB: removable' "$Z/dati/fotocamere.txt" || problema "fotocamere.txt senza la sezione delle camere USB"
     grep -q 'apexd\|init' "$Z/dati/registri/dmesg.txt.letto" 2>/dev/null || problema "dmesg compresso vuoto o illeggibile"
     # riservatezza
     echo "--- riservatezza"
