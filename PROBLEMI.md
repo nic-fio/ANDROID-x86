@@ -17,7 +17,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Kernel e moduli | KER | 31 | 3 |
 | Immagine live e chiavetta | LIV | 21 | 1 |
 | Grafica | GRA | 28 | 10 |
-| Tocco, schermo e finestre | TOC | 26 | 4 |
+| Tocco, schermo e finestre | TOC | 27 | 5 |
 | Wi-Fi | WIF | 12 | 1 |
 | Bluetooth | BLU | 15 | 1 |
 | Audio | AUD | 19 | 1 |
@@ -25,7 +25,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 6 | 2 |
 | Fotocamere | FOT | 37 | 6 |
-| Browser e app | APP | 24 | 4 |
+| Browser e app | APP | 25 | 5 |
 | SELinux | SEL | 35 | 7 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 55 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **390** | **57** |
+| **Totale** | | **392** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -54,8 +54,8 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: il sistema parte in inglese e arriva alla schermata di blocco; l'ora può essere sbagliata (all'avvio fuso UTC/GMT, da cambiare a mano); la maschera che chiede lingua e fuso orario esiste (`PRIMO AVVIO: SI`) ma nella live è spenta (`CHUWI_PRIMO_AVVIO=0`) perché, se accesa, ricomparirebbe a ogni avvio.
 - **Dove**: Chuwi Hi10 X1 (immagini `tablet-22` e precedenti; `tablet-10` per la maschera), immagine live
 - **Causa**: nessun fuso orario predefinito impostato (rimandato alla maschera di primo avvio, voce (p) "rifiniture rimandate"); la live riparte da capo a ogni avvio, quindi la maschera ricomparirebbe sempre.
-- **Soluzione**: fuso predefinito `persist.sys.timezone=Europe/Rome` in `PRODUCT_SYSTEM_PROPERTIES` (binario R2, modificabile dall'utente, incluso in `tablet-23`); maschera pronta ma spenta fino alla versione installabile. La lingua resta l'inglese.
-- **Stato**: aggirato. Fonti discordi sul fuso: `USO.md` (documenti, 2026-12-06) lo dà ancora aperto ("ora in GMT, da cambiare a mano, build di oggi"); piano/storia/git (2026-12-06) lo danno risolto con `Europe/Rome` (verifica finale sul tablet non riportata esplicitamente). AVV-08 (stesso problema) conferma: GMT su `tablet-22`, fuso Europe/Rome su `tablet-23` (soluzione non descritta nella fonte del registro dei gate).
+- **Soluzione**: fuso predefinito `persist.sys.timezone=Europe/Rome` in `PRODUCT_SYSTEM_PROPERTIES` (binario R2, modificabile dall'utente, incluso in `tablet-23`); maschera pronta ma spenta fino alla versione installabile. Lingua italiana di serie (4-H6, 2026-12-08): `PRODUCT_LOCALES := it_IT en_US` in `device/chuwiandroid_x86_64.mk` (prima voce = `ro.product.locale=it-IT`; l'elenco completo delle lingue resta). Il fuso e la lingua restano modificabili da Impostazioni (`persist.sys.timezone`, `persist.sys.locale` in `/data` prevalgono).
+- **Stato**: risolto in QEMU (4-H6, 2026-12-08): su una build del ramo 4-H-rifiniture `ro.product.locale=it-IT`, interfaccia in italiano ("Cerca", ora a 24 ore), `persist.sys.timezone=Europe/Rome`, `auto_time_zone=1`; con la rete (NTP da time.android.com, nessun NITZ) il fuso resta Europe/Rome (`cmd time_zone_detector get_time_zone_state` = Europe/Rome). Resta da vedere sul tablet. La maschera di primo avvio resta spenta (binario 4-H7). Storico: fonti discordi sul fuso: `USO.md` (2026-12-06) lo dava aperto, piano/git lo davano risolto con `Europe/Rome`; AVV-08 confermava GMT su `tablet-22` e Europe/Rome su `tablet-23`.
 - **Date**: 2026-12-04 (maschera); 2026-12-06 (fuso)
 - **Riferimenti**: commit babb614; binario R2; `USO.md` sezioni 4 e 7; `FATTIBILITA.md` "Scelte già prese" (Lingua); storia-piano.md "Dove siamo (2026-12-04, 15:53)", "Decisioni dell'utente del 2026-12-06", "Rifiniture rimandate"; PIANO.md Registro dei gate (tablet-22, tablet-23)
 - **Fonti**: documenti, git, storia, piano
@@ -115,6 +115,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
 ### AVV-08 · Fuso orario UTC/GMT all'avvio
 - **Unita a**: AVV-02 (stesso problema; dettagli nella scheda principale)
+- **Stato**: vedi AVV-02 (verificato in QEMU il 2026-12-08)
 
 ### AVV-09 · Emulatore di riferimento che si blocca saltuariamente all'avvio (GLAsyncSwap)
 - **Unita a**: STR-33 (stesso problema; dettagli nella scheda principale)
@@ -1308,6 +1309,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-11-27 (circa, insieme al chiarimento del touchscreen)
 - **Riferimenti**: `ANALISI-TABLET.md`, "Punti aperti" 4
 - **Fonti**: documenti
+
+### TOC-29 · Tre tasti di navigazione a destra del centro a 1280x800 (e rialzati nella home a tutto schermo)
+- **Sintomo**: a 1280x800 (160 dpi) i tasti indietro, home e recenti stanno fra x=900 e x=1040, cioè a destra del centro e lontani dal bordo; nella home a tutto schermo (solo tocco) stanno inoltre alla quota dell'icona del hotseat, quindi più in alto della barra delle finestre (`prove/1.6-home-enforcing.png`; confronto in `lavoro/4-H-rifiniture/schermate/nav-prima-*.png`).
+- **Dove**: immagine Android, Launcher3QuickStep (taskbar), schermi larghi circa 1280 dp.
+- **Causa**: non è un difetto di configurazione nostro ma il disegno standard di AOSP: lo schermo da 1280x800 a 160 dpi è classificato "tablet" (profilo 6_by_5 di `device_profiles.xml`, `inlineNavButtonsEndSpacing = taskbar_button_margin_6_5`) e in orizzontale quel valore è 219,6 dp (`quickstep/res/values-land/dimens.xml`): pensato per un pannello da 1600 dp, dove i tasti stanno a destra delle icone centrali. Con 1280 dp il margine è troppo grande. Nella home a tutto schermo (nessuna tastiera né mouse) la taskbar è nascosta e i tasti si allineano alla riga dell'hotseat di Launcher3 (taskbar di 56 dp, hotseat sopra), da cui la quota più alta. In QEMU con tastiera e mouse PS/2 il display passa a finestre e la barra è piena e a filo del bordo (tasti comunque a destra del centro).
+- **Soluzione**: proposta, in attesa del giudizio dell'utente: overlay statico `chuwi_overlay_launcher` (`device/overlay-launcher/`) che porta `taskbar_button_margin_6_5` (solo orizzontale) a 48 dp, il valore di `taskbar_button_margin_default`: i tasti vanno vicino al bordo destro. Commit separato, facile da togliere. L'altezza (riga dell'hotseat nella home) è il comportamento di AOSP e non si tocca.
+- **Stato**: proposta pronta (da decidere)
+- **Regola per altri dispositivi**: le dimensioni della taskbar di Launcher3 dipendono dal profilo scelto per larghezza e densità; con schermi diversi da quelli di riferimento di AOSP guardare `dumpsys activity service com.android.launcher3/com.android.quickstep.TouchInteractionService` (`inlineNavButtonsEndSpacingPx`).
+- **Date**: 2026-12-08
+- **Riferimenti**: `device/overlay-launcher/`; `prove/1.6-home-enforcing.png`
+- **Fonti**: prova in QEMU (4-H6)
 
 ## Wi-Fi
 
@@ -2684,6 +2696,16 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-08
 - **Riferimenti**: `app/diagnostica/chuwi-diagnostica.sh`
 - **Fonti**: rapporto dell'amico
+
+### APP-26 · Censimento delle voci di Impostazioni (4-H6): nessuna rotta, tre da decidere
+- **Sintomo**: richiesta di verificare che nessuna voce di Impostazioni non apra nulla o vada in errore.
+- **Dove**: immagine Android in QEMU (prodotti di `tablet-34`), `giro-app.sh` (uiautomator, livelli 1 e 2) su 16 voci di primo livello e 81 di secondo: 93 aprono una pagina, 1 apre una pagina con elenco vuoto legittimo (Dispositivi collegati > Mostra tutto, nessun dispositivo), 1 mostra solo un avviso a comparsa (Archiviazione > Cestino, cestino vuoto), 1 non apre nulla (Password e passkey > Nessun servizio selezionato), 1 non verificabile con uiautomator (secondo livello di Info sul tablet: controllato a mano, si apre). Nessun crash o ANR. Telefonia, SIM e NFC non compaiono (già tolte in 4-C: `device/app-base/`).
+- **Causa**: voci di AOSP che dipendono da servizi assenti: selettore di servizio password (nessun gestore di password installato); "Riepilogo notifiche" e "Organizzatore notifiche" aprono una pagina di spiegazione ma richiedono un servizio di IA sul dispositivo che non c'è.
+- **Soluzione**: nulla nascosto in questo giro; le tre voci sono funzioni visibili che l'utente potrebbe volere (un gestore di password installato dall'utente le farebbe funzionare), quindi la decisione è sua. Ingressi di AOSP per nasconderle: patch a `top_level_settings.xml` o `component-override` (non ancora fatto).
+- **Stato**: da decidere
+- **Date**: 2026-12-08
+- **Riferimenti**: `device/app-base/LEGGIMI.md`; `device/app-base/voci-accettate.txt`; giro `giro-app-2026-12-08-141955`
+- **Fonti**: prova in QEMU (4-H6)
 
 ## SELinux
 
