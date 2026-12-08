@@ -84,7 +84,7 @@ Fonte: scatola nera di `amici-5` (un avvio, 2026-12-08 17:00 → 18:35), archivi
 
 **Rischi**: senza WoWLAN un pacchetto in arrivo non sveglia più il tablet (nessuna app nostra ne ha bisogno: niente push senza servizi Google); dopo un sonno lungo il Wi-Fi può ricollegarsi in qualche secondo. Non tocca il Bluetooth (riavvii dell'HAL e reset `usb 3-10` al risveglio ancora presenti: SN-2, da guardare a parte).
 
-**Stato (2026-12-08, 19:00)**: OK dell'utente al piano. A5-1 e A5-3 fatti nel ramo `binario-A5-wowlan` (`f9f702b`, worktree `lavoro/A5/progetto`; schede WIF-14 e SOS-08), rivisti dalla sessione principale. Il giro di build (`scratchpad/A5/giro-a5.sh`, registro `log/A5-giro.txt`) aspetta la fine del collaudo di `tablet-34`, poi sincronizza dal ramo, compila e lancia `prepara-tablet tablet-35`. A5-2 (APK) in attesa della prova dell'amico; nel collaudo di `tablet-34` `giro-app` installa e avvia già un APK dal file manager (OK).
+**Stato (2026-12-08, 19:00)**: OK dell'utente al piano. A5-1 e A5-3 fatti nel ramo `binario-A5-wowlan` (`f9f702b`, worktree `lavoro/A5/progetto`; schede WIF-14 e SOS-08), rivisti dalla sessione principale. Il giro di build (`scratchpad/A5/giro-a5.sh`, registro `log/A5-giro.txt`) aspetta la fine del collaudo di `tablet-34`, poi sincronizza dal ramo, compila e lancia `prepara-tablet tablet-35`. A5-2 (APK) chiuso: l'utente riferisce "apk a posto" (2026-12-08 sera), nessun difetto; nel collaudo di `tablet-34` `giro-app` installa e avvia già un APK dal file manager (OK).
 
 **Completato quando**: sul tablet dell'utente nessun ciclo di sospensione oltre 1-2 s di ingresso/uscita, schermo acceso in meno di 1 s; sull'Hi10 Max nessun `c2h reg timeout` nella scatola nera di `amici-6`; schede scritte.
 
