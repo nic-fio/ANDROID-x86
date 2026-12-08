@@ -6,6 +6,12 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 
 ## Punto di ripresa
 
+- **Ripresa (2026-12-08, sessione chiusa a metà giornata; si riprende la sera con i log dell'amico)**
+  - **Da fare per primo**: analizzare la scatola nera dell'Hi10 Max (una giornata d'uso con `amici-4`, scatola nera VECCHIA senza LIV-01: se Opera ha ripetuto le righe ashmem i registri vecchi possono mancare). Problemi segnalati: alimentazione e batteria (BAT-01, icona sempre piena). Chiesti all'amico: Segnalibro nei momenti dei problemi, appunti con gli orari, mezz'ora staccato e poi in carica; e l'uscita del comando sulle fotocamere da Zorin (`removable`/`physical_location`, vedi `analisi/fotocamere-usb-verso.md` §3 sul ramo `binario-D5-fotocamere`).
+  - **Integrazione `integrazione-34`** (worktree `lavoro/integrazione-34/progetto`): main + `binario-sincronizza` (STR-56, `bc87f9e`) + R-D1/R-D3 + R-D4 + R-D6 + aggiunte alla Diagnostica; build e `prepara-tablet integrazione-34` fatti (prodotti copiati in `lavoro/integrazione-34/prodotti`). **Il collaudo generale (`collaudo-2026-12-08-111540`) è stato interrotto dalla sessione principale**: girava su `aosp/out` mentre il job D5 ricompilava (`system.img` riscritto alle 11:39), quindi esiti non validi. Rilanciarlo su `lavoro/integrazione-34/prodotti`, non su `aosp/out`. Leggere prima il rapporto dell'agente (esiti delle prove mirate concluse prima).
+  - **R-D5 fase 2** (ramo `binario-D5-fotocamere`, `48e3791`, `dc554c5`, schede FOT-40..43): codice fatto; il suo job sotto `coda-build.sh` (`scratchpad/D5/giro-d5.sh`, log `log/D5-*.txt`) era in corso alla chiusura e prosegue da solo: leggere gli esiti, rivedere, poi unirlo in una `integrazione-35`.
+  - **Regola nuova per gli agenti**: ogni prova che usa i prodotti di `aosp/out` deve stare dentro lo stesso job sotto `coda-build.sh` della build, oppure usare una copia in `lavoro/<nome>/prodotti`.
+
 - **Dove siamo (2026-12-07, sera)**
   - **`amici-4` funziona sui due tablet** (Hi10 X1 dell'utente e Hi10 Max dell'amico; per l'utente "quasi equivalenti"); immagine `lavoro/amici-4/live.img`, sha256 `109c19e0…cfa41b77`, ramo `integrazione-33`. Le prove QEMU di `prepara-tablet` danno NO solo per adb chiuso (console: `sys.boot_completed=1` a 12,6 s), come per `amici-2`.
   - **Confermati sull'hardware vero**: rotazione dell'Hi10 Max (S3, voce hwdb CW132M V2 = identità) e fulmine di ricarica (3-E2, alimentatore dedotto dallo stato della batteria).
