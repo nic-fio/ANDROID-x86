@@ -18,6 +18,9 @@
 #   4. adattatore collegato a caldo: stato ON (dumpsys bluetooth_manager) entro 60 s, con indirizzo;
 #   5. ricerca (classica + BLE, app ProvaBluetooth): parte senza errori, e vede almeno un dispositivo simulato;
 #   6. adattatore scollegato e ricollegato a stack acceso: torna a ON; poi spegnimento e riaccensione;
+#   6b. il controller sparisce e ricompare piu' volte (anche in fretta, come un chip ri-registrato dal
+#      kernel a ogni risveglio): l'HAL non abortisce (nessun "fatal error reading from UART", nessun
+#      crash nativo dell'HAL), chiude in ordine ("controller disappeared") e il Bluetooth torna a ON;
 #   7. nessun rifiuto SELinux (avc) che riguardi i domini hal_bluetooth_default, bluetooth, vendor_modprobe
 #      o l'etichetta di /dev/rfkill;
 #   8. a stack acceso (ON) i profili GATT, HID host, A2DP source, AVRCP target e BATTERY sono avviati
@@ -260,6 +263,33 @@ sh "(nohup /data/local/tmp/ponte 10.0.2.2 $PORTA_HCI >/data/local/tmp/ponte.log 
 grep -q 'hci0' "$D/ponte2.txt" || problema "dopo il ricollegamento il kernel non ha creato hci0"
 attendi_stato ON 120 || problema "dopo lo scollegamento e il ricollegamento il Bluetooth non torna a ON (stato: $(stato_bt))"
 echo "stato: $(stato_bt)"
+
+echo "== 6b. Controller che sparisce e ricompare (piu' volte, anche in fretta)"
+sh "logcat -c" >/dev/null || true
+sh "logcat -b crash -c" >/dev/null || true
+for giro in 1 2 3 4; do
+    HALA=$(pid_di android.hardware.bluetooth-service.chuwi)
+    sh "pkill ponte" >/dev/null || true
+    # giri 1-3: ricompare dopo qualche secondo; giro 4: quasi subito (stack ancora in chiusura)
+    if [ "$giro" = 4 ]; then sleep 1; else sleep 10; fi
+    sh "(nohup /data/local/tmp/ponte 10.0.2.2 $PORTA_HCI >/data/local/tmp/ponte.log 2>&1 &); sleep 4; ls /sys/class/bluetooth" >"$D/ponte-giro$giro.txt"
+    grep -q 'hci' "$D/ponte-giro$giro.txt" || problema "giro $giro: dopo il ritorno il kernel non ha creato un hci"
+    attendi_stato ON 120 || problema "giro $giro: il Bluetooth non torna a ON (stato: $(stato_bt))"
+    HALB=$(pid_di android.hardware.bluetooth-service.chuwi)
+    echo "giro $giro: $(tr '\n' ' ' <"$D/ponte-giro$giro.txt") stato: $(stato_bt); HAL pid $HALA -> $HALB"
+    [ -n "$HALB" ] || problema "giro $giro: l'HAL non gira dopo il ritorno del controller"
+done
+sh "logcat -d -b all" >"$D/logcat-sparizioni.txt" || true
+sh "logcat -d -b crash" >"$D/crash-sparizioni.txt" || true
+if grep -q 'fatal error reading from UART' "$D/logcat-sparizioni.txt"; then
+    problema "l'HAL ha abortito alla sparizione del controller (fatal error reading from UART)"
+fi
+if grep -E 'DEBUG|libc|Fatal signal|F/' "$D/crash-sparizioni.txt" | grep -q 'bluetooth-service'; then
+    problema "crash nativo dell'HAL alla sparizione del controller (vedere crash-sparizioni.txt)"
+fi
+CHIUSURE=$(grep -c 'HCI controller disappeared' "$D/logcat-sparizioni.txt" || true)
+echo "chiusure ordinate dell'HAL: $CHIUSURE"
+[ "$CHIUSURE" -ge 1 ] || problema "l'HAL non ha registrato la sparizione del controller (nessun 'HCI controller disappeared')"
 
 echo "== 6. Spegnimento e riaccensione"
 sh "cmd bluetooth_manager disable" >/dev/null || true

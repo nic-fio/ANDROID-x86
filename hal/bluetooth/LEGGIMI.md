@@ -24,6 +24,10 @@ Il firmware lo carica sempre il **kernel**, non l'HAL, nella fase di "setup" del
 
 Se il firmware manca in `/vendor/firmware` l'adattatore resta inutilizzabile (in `dmesg`: `Bluetooth: hciN: ... firmware ... failed`) e il Bluetooth resta "in accensione". Il rimedio è aggiungere il file al pacchetto firmware (componente `moduli`), non toccare il Bluetooth.
 
+## Sparizione del controller (BLU-16)
+
+Il kernel chiude il canale utente con `EPIPE` quando il controller viene rimosso (scollegato, oppure ri-registrato: i chip Realtek USB perdono il firmware alla sospensione di sistema, `btusb` imposta `reset_resume` e, non avendo `.reset_resume`, il core USB rifa il probe con un nuovo `hciN`; sull'Hi10 Max succede a ogni risveglio). `H4Protocol` di AOSP su `EPIPE` abortisce: il nostro HAL legge il canale con `H4Sicuro::leggi` (stesso pacchettizzatore) e, alla sparizione, chiude in ordine ed esce con 0. L'AIDL non ha una callback "controller perso": il segnale previsto e' la fine del servizio, lo stack riparte pulito e il servizio, riavviato da init, si ri-registra solo quando c'e' un adattatore pronto (qualunque indice). Niente abort, tombstone o busy-loop; le connessioni cadono comunque (sono del controller vecchio). Rimedio kernel noto, non applicato: wakeup USB abilitato sul dispositivo (`/sys/bus/usb/devices/<porta>/power/wakeup`) tiene il firmware ma fa svegliare il tablet dal Bluetooth; da provare sul Max.
+
 ## Limiti noti
 
 - Il caricamento dei firmware e il supporto ai controller non configurati sono verificati sul sorgente del kernel e simulati in QEMU, ma **non provati su adattatori veri** (il Chuwi non è stato usato in questa fase).
@@ -47,6 +51,6 @@ Nessuno dei tre strumenti entra nell'immagine. Uso, sul server:
     prova-bluetooth.sh               # avvia la VM sui prodotti, prova, spegne; ultima riga BLUETOOTH: SI/NO
     prova-bluetooth.sh --gia-avviata --porta 5582   # su una VM già accesa
 
-Controlli: funzioni dichiarate; senza adattatore nessun processo cade e, con il processo Bluetooth ucciso nell'attesa, l'adattatore che arriva dopo lo accende; `/dev/rfkill`; accensione a caldo (stato ON, indirizzo); ricerca che vede un dispositivo simulato; scollegamento e ricollegamento; spegnimento e riaccensione; nessun rifiuto SELinux del Bluetooth. Registri in `/media/CHUWI-ANDROID/log/prova-bluetooth-<data>/`.
+Controlli: funzioni dichiarate; sparizione e ritorno ripetuti del controller (punto 6b: nessun abort dell'HAL, Bluetooth di nuovo ON); senza adattatore nessun processo cade e, con il processo Bluetooth ucciso nell'attesa, l'adattatore che arriva dopo lo accende; `/dev/rfkill`; accensione a caldo (stato ON, indirizzo); ricerca che vede un dispositivo simulato; scollegamento e ricollegamento; spegnimento e riaccensione; nessun rifiuto SELinux del Bluetooth. Registri in `/media/CHUWI-ANDROID/log/prova-bluetooth-<data>/`.
 
 `invia.sh` porta questa cartella nell'albero AOSP del server (il tablet non ha rsync): `bash hal/bluetooth/invia.sh`.
