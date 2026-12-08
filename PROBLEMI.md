@@ -20,7 +20,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Tocco, schermo e finestre | TOC | 26 | 4 |
 | Wi-Fi | WIF | 12 | 1 |
 | Bluetooth | BLU | 15 | 1 |
-| Audio | AUD | 19 | 1 |
+| Audio | AUD | 20 | 1 |
 | Sensori | SEN | 9 | 1 |
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 6 | 2 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 55 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **389** | **56** |
+| **Totale** | | **390** | **56** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -1597,15 +1597,16 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Fonti**: documenti, leggimi, piano, storia
 
 ### AUD-02 · Uscita audio fissa su scheda ALSA 0 dispositivo 0: scelta automatica non fatta
-- **Sintomo**: nell'HAL audio di AOSP scheda e dispositivo ALSA sono fissi nel codice (`kAlsaCard = 0`, `kAlsaDevice = 0`); su un PC dove la scheda 0 è l'HDMI della GPU l'audio non esce dall'altoparlante (effetto su altre macchine dedotto); l'indirizzo è diverso da `CARD_x_DEV_y` del policy XML, che il mixer non legge.
+- **Sintomo**: nell'HAL audio di AOSP scheda e dispositivo ALSA erano fissi nel codice (`kAlsaCard = 0`, `kAlsaDevice = 0`); su un PC dove la scheda 0 è l'HDMI della GPU l'audio non esce dall'altoparlante (effetto su altre macchine dedotto); l'indirizzo è diverso da `CARD_x_DEV_y` del policy XML, che il mixer non legge. La policy offriva sempre il microfono interno, anche con una scheda senza cattura.
 - **Dove**: AOSP `hardware/interfaces/audio/aidl/default/primary/PrimaryMixer.h:27-28`, `include/core-impl/StreamPrimary.h:61-62`, `primary/StreamPrimary.cpp:181,189`; Chuwi Hi10 X1.
 - **Causa**: valori fissi nel codice; scelta di semplicità del passo 3.3-a (disposizione tipica PC).
-- **Soluzione**: decisa una patch (15-25 righe, 3 file): scheda e dispositivo letti da proprietà (default 0/0), impostate all'avvio da uno script init che legge `/proc/asound/cards` e preferisce l'uscita non HDMI; il mixer è un singleton e va creato dopo che la scheda esiste; ripiego: modulo derivato da `ModuleAlsa`. Non ancora fatta: la scelta automatica resta per il resto della 3.3; intanto `snd-pcsp` è in blocklist così la prima scheda reale è la 0 (HAL audio funzionante sul Chuwi, schede HDA semplici).
-- **Stato**: limite noto (scelta automatica non fatta). **Fonti discordi**: analisi e documenti (2026-11-27) dicono "risolto (soluzione decisa)"; leggimi e piano (2026-12-04, più recente) dicono "aperto/limite noto, nessuna soluzione ancora".
-- **Regola per altri dispositivi**: non fidarsi della scheda 0; scegliere la scheda con uscita analogica a ogni avvio; sulle schede HDA semplici funziona, sui portatili con DSP serve lavoro modello per modello.
-- **Date**: 2026-11-27 / 2026-12-04
-- **Riferimenti**: b-hal.md sezione 3 e Verifica 3; FATTIBILITA.md risposta b e "Cosa va costruito"; hal/audio/LEGGIMI.md, sezioni "Configurazione audio" e "Microfono (binario M)"; PIANO.md: 3.3-a; Registro dei gate (Gate M)
-- **Fonti**: analisi, documenti, leggimi, piano
+- **Soluzione**: lavoro R-D4 (decisione D4 dell'utente, 2026-12-08: niente XML generato, scelta dentro l'HAL), patch audio `0005-hal-audio-scheda-alsa-scelta-all-avvio` (nuovi `primary/AlsaSelection.{h,cpp}`, 5 file toccati). La policy resta unica e fissa (sovrainsieme Speaker + Built-In Mic, XML invariato); all'avvio l'HAL legge `/proc/asound` e sceglie: (1) schede escluse USB (hanno il modulo `usb`), Loopback, PC-Speaker, Dummy; (2) PCM di riproduzione HDMI/DisplayPort/DP/iDisp mai come altoparlante, una scheda senza altro PCM di riproduzione non è candidata; (3) fra le candidate prima HDA/SOF, poi il numero più basso; nel PCM "Analog" prima di "Alt Analog", altri, "Digital"/SPDIF; (4) cattura = primo PCM di cattura della stessa scheda, se manca `pruneUnavailablePrimaryPorts` toglie dal modulo la porta Built-In Mic, le rotte e gli ingressi collegati (audioserver prende le porte dall'HAL: `AudioFlinger::getAudioPolicyConfig`, non dall'XML); (5) nessun candidato: 0/0 come prima, policy intatta, avviso nel registro. Il probe HDA è differito (AUD-12): se al primo giro non c'è un candidato l'HAL riprova ogni 100 ms fino a 3 s, solo all'avvio e prima di creare i moduli (i flussi non attendono mai). Esito in `vendor.chuwi.audio.scheda` = `<scheda>:<dev riproduzione>:<dev cattura>[:ripiego]` (`-1` = nessuna cattura), scrivibile da `hal_audio_default` con una sola regola `set_prop` sulla proprietà già `vendor_public_prop`; `proc_asound` era già leggibile da `hal_audio`. L'indirizzo esplicito `CARD_x_DEV_y` resta prioritario. Provato in QEMU con `hal/audio/prova-scelta-scheda.sh` (5 scenari, tono sul wav della scheda scelta, nessun avc): base 0:0:0 con microfono; solo riproduzione 0:0:-1 senza microfono (0 voci "Built-In Mic" in `dumpsys media.audio_policy`); analogica come scheda 1 (`snd_hda_intel.index=1`) 1:0:0; scheda USB come 0 e HDA come 1 → 1:0:0; due HDA → la più bassa. Non provati in QEMU (nessun codec HDMI virtuale): i nomi HDMI/DP/iDisp (regola scritta sui nomi di HDA e SOF, da confermare su una macchina vera con HDMI prima dell'analogica); schede ASoC non HDA/SOF (candidate dopo le HDA/SOF).
+- **Stato**: risolto (da confermare sui due tablet; limiti: SOF con topologie e UCM, vedi AUD-03)
+- **Regola per altri dispositivi**: non fidarsi della scheda 0; la scelta si fa a ogni avvio dentro l'HAL, con la policy fissa come sovrainsieme.
+- **Date**: 2026-11-27 / 2026-12-04 / 2026-12-08
+- **Riferimenti**: b-hal.md sezione 3 e Verifica 3; FATTIBILITA.md risposta b e "Cosa va costruito"; hal/audio/LEGGIMI.md, sezioni "Configurazione audio" e "Microfono (binario M)"; PIANO.md: 3.3-a e "Riconoscimento hardware: lavori D1-D6"; `patch-aosp/audio/0005`; `hal/audio/prova-scelta-scheda.sh`
+- **Fonti**: analisi, documenti, leggimi, piano, git
+- **Vedi anche**: AUD-11, AUD-12, AUD-21
 
 ### AUD-03 · Audio su portatili con DSP (SOF): topologie e UCM non gestiti, punto più debole
 - **Sintomo**: su portatili con DSP SOF servono topologie e UCM che l'HAL non conosce; l'audio è il punto debole: bene le schede HDA semplici, lavoro modello per modello sui portatili con DSP.
@@ -1694,7 +1695,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: macchine con il cicalino del PC; QEMU e tablet.
 - **Causa**: ordine di caricamento dei moduli ALSA.
 - **Soluzione**: `device/moduli/blocklist.txt` esclude `snd-pcsp` (come `snd-aloop` e `pcspkr`), così la prima scheda reale è la 0.
-- **Stato**: risolto (limite: scheda 0 dispositivo 0 per scelta; la selezione automatica è del resto della 3.3)
+- **Stato**: risolto (la selezione automatica della scheda è ora dell'HAL, AUD-02; il cicalino resta in blocklist per sicurezza)
 - **Regola per altri dispositivi**: `snd-pcsp` va messo in blocklist perché prende la scheda 0.
 - **Date**: 2026-12-04
 - **Riferimenti**: hal/audio/LEGGIMI.md, sezione "Scheda 0 = uscita analogica: snd-pcsp in blocklist"; commit cd3726a, c1e1113
@@ -1789,6 +1790,18 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: commit 831ff7c, 5c45e52
 - **Fonti**: git
 - **Vedi anche**: STR-53
+
+### AUD-21 · Policy audio fissa a sovrainsieme: le porte che mancano si tolgono dall'HAL, non dall'XML
+- **Sintomo**: la policy fissa offre Speaker e Built-In Mic; su una macchina la cui scheda scelta non ha cattura il microfono interno risultava comunque presente (provato in QEMU con `hda-output`: 6 voci "Built-In Mic" in `dumpsys media.audio_policy`). Primo tentativo di pulizia senza effetto: il filtro cercava il modulo "primary" ma `AudioPolicyConfigXmlConverter::init` lo chiama "default".
+- **Dove**: AOSP `hardware/interfaces/audio/aidl/default/main.cpp`, `AudioPolicyConfigXmlConverter.cpp:182-196`; `frameworks/av` `AudioFlinger::getAudioPolicyConfig` (`AudioFlinger.cpp:2563-2585`).
+- **Causa**: con l'HAL AIDL audioserver non legge l'XML: costruisce la policy dalle porte e dalle rotte che gli dà l'HAL (`getAudioPorts`/`getAudioRoutes`); togliere voci dall'XML o creare un frammento generato non serve e un XML sbagliato può bloccare audioserver (AUD-05).
+- **Soluzione**: `pruneUnavailablePrimaryPorts` (patch audio 0005) agisce sulla `Module::Configuration` del modulo `default` dopo la lettura dell'XML e prima di `createModule`; l'XML resta unico. Verifica: scenario "senza-mic" di `prova-scelta-scheda.sh` (0 voci "Built-In Mic").
+- **Stato**: risolto
+- **Regola per altri dispositivi**: la policy audio resta il sovrainsieme; ciò che l'hardware non ha si toglie dalla configurazione del modulo nell'HAL (il nome del modulo nella configurazione è `default`, non `primary`); verificare con `dumpsys media.audio_policy`, non con l'XML.
+- **Date**: 2026-12-08
+- **Riferimenti**: `patch-aosp/audio/0005`; `hal/audio/prova-scelta-scheda.sh`; `analisi/riconoscimento-hardware-revisione-fable.md` (riga D4, ramo `binario-arch-hw`)
+- **Fonti**: git, prove QEMU
+- **Vedi anche**: AUD-02, AUD-05
 
 ## Sensori
 
@@ -4266,7 +4279,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 ### Audio
 
 - Su Android i driver dei codec HDA vanno caricati con `softdep` su `snd_hda_intel` (riga `pre:` generica con tutti i `snd_hda_codec_*`, senza elenchi per modello), altrimenti "Cannot probe codecs"; vale per tutti i codec, non solo il Realtek. (AUD-10)
-- Non fidarsi della scheda ALSA 0: `snd-pcsp` (cicalino del PC) va in blocklist perché prende il numero 0, e la scheda con uscita analogica va scelta a ogni avvio perché l'HAL di AOSP ha scheda e dispositivo fissi a 0/0 (su un PC con l'HDMI della GPU come scheda 0 l'audio non esce). (AUD-11, AUD-02)
+- Non fidarsi della scheda ALSA 0: `snd-pcsp` (cicalino del PC) va in blocklist perché prende il numero 0, e la scheda con uscita analogica va scelta a ogni avvio perché l'HAL di AOSP ha scheda e dispositivo fissi a 0/0 (su un PC con l'HDMI della GPU come scheda 0 l'audio non esce). Dal 2026-12-08 la scelta la fa l'HAL (patch audio 0005: analogica HDA/SOF, mai HDMI/DP né USB, cattura della stessa scheda, ripiego 0/0, esito in `vendor.chuwi.audio.scheda`); la policy resta il sovrainsieme e l'HAL toglie le porte assenti (nome del modulo `default`). (AUD-11, AUD-02, AUD-21)
 - Le schede HDA spesso partono mute: serve un servizio che accenda e regoli per nome i comandi standard (Master, Speaker, PCM, Headphone, Capture), senza riferimenti al modello. (AUD-12)
 - Se l'ingresso HDA è solo stereo la policy audio deve offrire solo ingressi stereo a 44100/48000 Hz e il Capture Switch, che può partire muto, va acceso. (AUD-14)
 - Leggere l'hardware prima di scrivere codice (codec, pin, tipo di collegamento, scale dei comandi) e verificare se il microfono interno è digitale (DMIC, "Conn = Digital") o analogico; con un DMIC il Mic Boost satura e si parte da Boost 0 (il microfono analogico delle cuffie potrebbe risultare basso, da verificare). (AUD-14, AUD-15)
