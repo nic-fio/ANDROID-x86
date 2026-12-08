@@ -1885,6 +1885,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: commit 20b60e8
 - **Fonti**: git
 
+### SEN-10 · Rotazione automatica accesa di serie solo con una fonte verificata della matrice (R-D3)
+- **Sintomo**: la rotazione automatica era accesa di serie per tutti (overlay `chuwi_overlay_impostazioni`): su una macchina senza matrice dichiarata si passa da "non ruota" a "ruota storto al primo avvio".
+- **Dove**: progetto, revisione dell'architettura del riconoscimento (D3).
+- **Causa**: la condizione era "e' un tablet", non "la matrice del sensore ha una fonte".
+- **Soluzione**: `init_dev_config` (`hal/riconoscimento`) cerca in early-init, tra i dispositivi ACPI, uno con una `ACCEL_MOUNT_MATRIX` valida nelle voci hwdb (stessa logica `Hwdb`/`Matrice` dell'HAL sensori, chiave `sensor:modalias:acpi:<ID>:<DMI>`) e pubblica `ro.vendor.chuwi.hw.rotazione.auto`; l'overlay ha `requiredSystemPropertyName`/`Value` su quella proprieta'. Senza fonte resta il predefinito di AOSP (rotazione spenta, pulsante di suggerimento). Limite: la matrice del firmware (ROTM) si vede solo a driver caricato, e i sensori HID non sono cercati: restano a rotazione spenta.
+- **Stato**: risolto in QEMU (ID ACPI finto, solo build di sviluppo); da confermare sul tablet
+- **Regola per altri dispositivi**: una scelta che deve valere prima di zygote va decisa dall'identita' (DMI, ID ACPI), non dal dispositivo del driver; l'overlay con `requiredSystemProperty` e' valutato dal package manager all'avvio di system_server (attenzione a cache dei pacchetti persistenti).
+- **Date**: 2026-12-08
+- **Riferimenti**: ramo `binario-init-dev-config`; SEL-37
+- **Fonti**: prova
+
 ## Batteria e alimentazione
 
 ### BAT-01 · Icona della batteria sempre al massimo sull'Hi10 Max
@@ -3055,6 +3066,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Regola per altri dispositivi**: ciò che il riconoscimento precoce deve decidere va scritto in proprietà vendor proprie e tradotto da `vendor_init`; leggere l'identità PCI prima del coldboot o dare le regole per `sysfs_gpu`.
 - **Date**: 2026-12-08
 - **Riferimenti**: ramo `binario-init-dev-config` (`cd4aee5`); `analisi/prova-init-dev-config.md`; `hal/riconoscimento/`
+- **Fonti**: prova
+
+### SEL-37 · Proprietà `vendor_public_prop` illeggibile da `system_server`, `zygote` e `shell`: l'overlay condizionato resta spento
+- **Sintomo**: `ro.vendor.chuwi.hw.rotazione.auto=1` (letta da root) ma l'overlay con `requiredSystemPropertyName` non si applica: logcat `Skipping target and overlay pair ... overlay ignored due to required system property`; `getprop` da `shell` vuoto.
+- **Dove**: QEMU, prova di `init_dev_config` (R-D3), 2026-12-08.
+- **Causa**: `vendor_public_prop(...)` dichiara la proprietà ma non dà il `get_prop` ai domini di sistema: `avc: denied { read } ... vendor_chuwi_hw_prop` per `system_server` (controllo del package manager, `ApkLiteParseUtils`/`FrameworkParsingPackageUtils.checkRequiredSystemProperties`), `zygote` e `shell`. Il controllo vede una proprietà vuota e scarta l'overlay senza errore.
+- **Soluzione**: `get_prop(system_server|zygote|shell, vendor_chuwi_hw_prop)` in `hal/riconoscimento/sepolicy/property.te`.
+- **Stato**: risolto
+- **Regola per altri dispositivi**: una proprietà vendor letta dal framework (condizione di un overlay, regola rc, app) richiede un `get_prop` esplicito per ogni dominio che la legge; con SELinux enforcing la mancanza non dà errori, solo un valore vuoto. Si prova con una scheda in enforcing e `logcat -b all | grep avc`.
+- **Date**: 2026-12-08
+- **Riferimenti**: ramo `binario-init-dev-config`; `hal/riconoscimento/LEGGIMI.md`
 - **Fonti**: prova
 
 ## Sicurezza e aggiornamenti

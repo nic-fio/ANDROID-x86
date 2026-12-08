@@ -1,3 +1,11 @@
 # ro.vendor.chuwi.hw.*: identita' e decisioni di init_dev_config (elenco nel LEGGIMI); leggibili da tutti i
 # processi vendor e dalla shell di adb (la Diagnostica le legge): non c'e' nulla di riservato.
 vendor_public_prop(vendor_chuwi_hw_prop)
+
+# vendor_public_prop non basta a farla leggere ai domini di sistema (provato: denied read da system_server e
+# shell): system_server la legge per decidere l'overlay (requiredSystemPropertyName: PMS la controlla
+# in ApkLiteParseUtils), zygote perche' il suo scorrimento delle aree di proprieta' la incontra, shell per adb/getprop
+# (prove e Diagnostica).
+get_prop(system_server, vendor_chuwi_hw_prop)
+get_prop(zygote, vendor_chuwi_hw_prop)
+get_prop(shell, vendor_chuwi_hw_prop)
