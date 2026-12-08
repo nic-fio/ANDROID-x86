@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Funzioni della fotocamera posteriore (come frameworks/native/data/etc/android.hardware.camera.xml di AOSP:
+     camera + camera.any), in un APEX sempre attivo (funzioni fisse, FOT-44). -->
+<permissions>
+    <feature name="android.hardware.camera" />
+    <feature name="android.hardware.camera.any" />
+</permissions>

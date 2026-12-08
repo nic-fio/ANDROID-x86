@@ -131,11 +131,31 @@ alla volta.
 5. `script/prove/prova-fotocamera-hal.sh [--modulo-vimc <vimc.ko>]` -> `FOTOCAMERA HAL: SI/NO` (in background, `--stato`, `--help`). Serve il client
    `chuwi-webcam-prova` di 5-D (build userdebug).
 
-## Funzioni dichiarate
+## Funzioni dichiarate (R-D5b, dal 2026-12-08)
 
-`android.hardware.camera` (posteriore), `.any` e `.front` sono DICHIARATE di serie (decisione dell'utente, 2026-12-06): i file standard di
-AOSP, installati se `CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=true` (predefinito). Per un prodotto senza fotocamere integrate (solo webcam USB)
-`=false`. `prova-webcam.sh` (5-D) non esige piu' l'assenza di `camera.any`: controlla zero dispositivi esterni senza webcam.
+`android.hardware.camera` (posteriore), `.front` e `.any` non sono file fissi: stanno in due APEX vendor di soli permessi, SEMPRE attivi,
+`com.chuwiandroid.camera.front` (`camera.front` + `camera.any`) e `com.chuwiandroid.camera.back` (`camera` + `camera.any`),
+firmati con la chiave `com.android.hardware` (come gli APEX di AOSP in /vendor/apex; `Android.bp`, `apex/`). SystemConfig legge
+`etc/permissions` di ogni APEX attivo (`SystemConfig.java:827-838`). Quindi le funzioni sono dichiarate fisse (camera + camera.front + any,
+come nello stato di prima, decisione D5), anche se una fotocamera manca. **Perche' non si spengono** (SN-1, FOT-44): la prima versione le
+spegneva con `ro.boot.vendor.apex.<nome>=none` da un servizio in `post-fs`, ma `apexd-bootstrap` (`init.rc:91`, early-init) ha gia' montato
+entrambi; poi `apexd` salta l'APEX "disabled via sysprop", lo trova gia' montato, va in SIGABRT e init riavvia con `reboot,apexd-failed`
+(Android non partiva con una fotocamera mancante). La proprieta' va letta gia' da `apexd-bootstrap` (`apex_file_repository.cpp:85-137`):
+`init_dev_config` potrebbe scriverla in early-init (`apexd_select_prop`), ma in quel momento le camere USB non sono ancora enumerate (xhci
+c'e', ma i dispositivi compaiono dopo ~1-3 s; init non ha timeout e `init_dev_config` e' limitato a 700 ms), quindi per le camere USB la scelta
+non e' possibile; resta possibile solo per i sensori ACPI (statici), da riprendere se servira (decisione D5: "APEX attivabili quando servira'").
+Il servizio `chuwi-camere-funzioni` (`camere_funzioni.cpp`, `chuwi-camere-funzioni.rc`) gira ora in `on boot`, senza bloccare init, e RILEVA soltanto:
+- aspetta che l'USB si assesti (nessun nuovo dispositivo per 500 ms, al massimo 3 s);
+- camere USB interne (stesso codice del provider `external`, `hal/webcam/verso-usb`): frontale e/o posteriore;
+- sensori di immagine ACPI presenti (`/sys/bus/acpi/devices/<HID>/status` bit 0, prefissi di HID in `camere_funzioni.cpp`: INT347x escluso il PMIC INT3472,
+  GCTI, OVTI, HIMX, SONY, ...): uno = frontale, due o piu' = frontale + posteriore;
+- ripiego manuale, riga di comando del kernel `androidboot.chuwi.camere=auto|nessuna|frontale|posteriore|entrambe` (`ro.boot.chuwi.camere`);
+- esito in `vendor.chuwi.camere.frontale`, `.posteriore`, `.fonte`; registro `chuwi-camere` nel logcat (diagnosi, nessun effetto sulle funzioni).
+Una webcam esterna collegata a caldo non cambia le funzioni: resta `camera.external` (`hal/webcam`). `CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=false` toglie
+APEX e servizio (prodotto senza fotocamere). SELinux: dominio `chuwi_camere_funzioni` (`sepolicy/`), `set_prop` solo su `vendor_chuwi_camere_prop`.
+Prove: `script/prove/prova-verso-usb.sh` (host: la scelta automatica su alberi sysfs finti, `camere_funzioni --sys RADICE --stampa`), `prova-camere-funzioni.sh`
+(QEMU, ripiego frontale / posteriore / nessuna: funzioni sempre tutte dichiarate, esito del rilevamento nelle proprieta') e i controlli di `prova-webcam.sh` (rilevamento automatico: nessuna, funzioni dichiarate lo stesso) e `prova-fotocamera-hal.sh` (ripiego entrambe).
+Limite: un sensore con HID non in elenco non viene contato; non provato su tablet (Hi10 X1, Hi10 Max). Schede FOT-41, FOT-44, FOT-15.
 
 ## Limiti e rischi (da sapere prima della prima compilazione)
 

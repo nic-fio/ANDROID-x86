@@ -1,0 +1,65 @@
+CHUWI-ANDROID, R-D5a (fotocamere USB interne): il provider "external camera" di AOSP dichiara sempre le camere EXTERNAL
+(ExternalCameraDevice.cpp, android.lens.facing). Qui una camera USB saldata al dispositivo (sysfs removable=fixed) e' interna:
+verso FRONT o BACK da physical_location/panel (ACPI _PLD) o dal nome, tipo BUILT_IN (android.info.deviceType); una camera
+senza indizi di firmware (removable, unknown) resta EXTERNAL come prima. Il livello hardware resta EXTERNAL.
+La logica sta in vendor/chuwiandroid/webcam/verso-usb (intestazione chuwi/verso_usb.h, modulo chuwi-verso-usb-headers), condivisa
+con il servizio chuwi-camere-funzioni; qui solo la chiamata (la patch tocca 3 file). Vedi analisi/fotocamere-usb-verso.md.
+
+diff -u -r a/hardware/interfaces/camera/device/default/Android.bp b/hardware/interfaces/camera/device/default/Android.bp
+--- a/hardware/interfaces/camera/device/default/Android.bp	2026-12-08 11:24:44.879172505 +0100
++++ b/hardware/interfaces/camera/device/default/Android.bp	2026-12-08 11:24:44.907512303 +0100
+@@ -69,6 +69,7 @@
+         "libaidlcommonsupport",
+     ],
+     header_libs: [
++        "chuwi-verso-usb-headers",
+         "media_plugin_headers",
+     ],
+     export_include_dirs: ["."],
+diff -u -r a/hardware/interfaces/camera/device/default/ExternalCameraDevice.cpp b/hardware/interfaces/camera/device/default/ExternalCameraDevice.cpp
+--- a/hardware/interfaces/camera/device/default/ExternalCameraDevice.cpp	2026-12-08 11:24:44.883777525 +0100
++++ b/hardware/interfaces/camera/device/default/ExternalCameraDevice.cpp	2026-12-08 11:24:44.907603723 +0100
+@@ -21,6 +21,7 @@
+ #include "ExternalCameraDevice.h"
+ 
+ #include <aidl/android/hardware/camera/common/Status.h>
++#include <chuwi/verso_usb.h>  // CHUWI-ANDROID: verso delle camere USB interne (vendor/chuwiandroid/webcam/verso-usb)
+ #include <convert.h>
+ #include <linux/videodev2.h>
+ #include <regex>
+@@ -420,8 +421,23 @@
+     const uint8_t opticalStabilizationMode = ANDROID_LENS_OPTICAL_STABILIZATION_MODE_OFF;
+     UPDATE(ANDROID_LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION, &opticalStabilizationMode, 1);
+ 
+-    const uint8_t facing = ANDROID_LENS_FACING_EXTERNAL;
++    // CHUWI-ANDROID: una camera USB saldata al dispositivo (sysfs removable=fixed) e' interna: verso e tipo dal
++    // firmware (physical_location/panel) o dal nome; le altre restano EXTERNAL come in AOSP. Il livello hardware
++    // resta EXTERNAL (le capacita' sono quelle). Vedi analisi/fotocamere-usb-verso.md.
++    uint8_t facing = ANDROID_LENS_FACING_EXTERNAL;
++    uint8_t deviceType = ANDROID_INFO_DEVICE_TYPE_EXTERNAL;
++    {
++        const auto verso = chuwi::versousb::versoDelNodo(mDevicePath);
++        if (verso.interna) {
++            facing = verso.verso == chuwi::versousb::Verso::Posteriore ? ANDROID_LENS_FACING_BACK
++                                                                     : ANDROID_LENS_FACING_FRONT;
++            deviceType = ANDROID_INFO_DEVICE_TYPE_BUILT_IN;
++        }
++        ALOGI("%s: verso %s (%s)", mDevicePath.c_str(), chuwi::versousb::nomeVerso(verso.verso),
++              verso.motivo.c_str());
++    }
+     UPDATE(ANDROID_LENS_FACING, &facing, 1);
++    UPDATE(ANDROID_INFO_DEVICE_TYPE, &deviceType, 1);
+ 
+     // android.noiseReduction
+     const uint8_t noiseReductionMode = ANDROID_NOISE_REDUCTION_MODE_OFF;
+diff -u -r a/hardware/interfaces/camera/device/default/ExternalCameraDevice.h b/hardware/interfaces/camera/device/default/ExternalCameraDevice.h
+--- a/hardware/interfaces/camera/device/default/ExternalCameraDevice.h	2026-12-08 11:24:44.889836163 +0100
++++ b/hardware/interfaces/camera/device/default/ExternalCameraDevice.h	2026-12-08 11:24:44.907535705 +0100
+@@ -154,6 +154,7 @@
+             ANDROID_CONTROL_AWB_LOCK_AVAILABLE,
+             ANDROID_CONTROL_MAX_REGIONS,
+             ANDROID_FLASH_INFO_AVAILABLE,
++            ANDROID_INFO_DEVICE_TYPE,
+             ANDROID_INFO_SUPPORTED_HARDWARE_LEVEL,
+             ANDROID_JPEG_AVAILABLE_THUMBNAIL_SIZES,
+             ANDROID_LENS_FACING,

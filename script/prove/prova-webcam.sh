@@ -199,10 +199,19 @@ sh "chuwi-webcam-prova --elenco" >"$D/elenco-senza.txt"
 grep -q 'PROVA: ELENCO 0$' "$D/elenco-senza.txt" || problema "senza webcam l'API camera2 non elenca zero fotocamere ($(head -n 1 "$D/elenco-senza.txt"))"
 sh "pm list features" >"$D/funzioni.txt"
 grep -q 'android.hardware.camera.external' "$D/funzioni.txt" || problema "manca la funzione android.hardware.camera.external"
-# camera.any/camera/.front: dichiarate (di serie) dal componente hal/fotocamera se c'e'; qui solo informativo. Non e' un difetto di 5-D.
-if grep -q 'android.hardware.camera.any\|android.hardware.camera$\|android.hardware.camera.front' "$D/funzioni.txt"; then
-    echo "nota: funzioni di fotocamera integrata dichiarate dal componente hal/fotocamera: $(grep -i 'android.hardware.camera' "$D/funzioni.txt" | tr '\n' ' ')"
-fi
+# R-D5b/SN-1: le funzioni camera/.front/.any sono fisse (FOT-44): anche senza fotocamere integrate (nessun sensore ACPI, nessuna camera
+# USB interna) restano dichiarate e i due APEX com.chuwiandroid.camera.* restano attivi; chuwi-camere-funzioni rileva "nessuna".
+for f in android.hardware.camera android.hardware.camera.front android.hardware.camera.any; do
+    grep -qE "^feature:$f( |\$)" "$D/funzioni.txt" || problema "manca la funzione fissa $f ($(grep -i 'android.hardware.camera' "$D/funzioni.txt" | tr '\n' ' '))"
+done
+for _ in $(seq 20); do [ -n "$(sh getprop vendor.chuwi.camere.fonte)" ] && break; sleep 2; done  # il servizio parte in on boot
+sh "ls -d /apex/com.chuwiandroid.camera.* 2>&1; echo fonte=\$(getprop vendor.chuwi.camere.fonte) front=\$(getprop vendor.chuwi.camere.frontale) back=\$(getprop vendor.chuwi.camere.posteriore)" >"$D/apex-funzioni.txt"
+echo "funzioni di fotocamera (R-D5b): $(tr '\n' ' ' <"$D/apex-funzioni.txt")"
+[ "$(grep -c '^/apex/com.chuwiandroid.camera\.\(front\|back\)$' "$D/apex-funzioni.txt")" = 2 ] || problema "i due APEX delle funzioni di fotocamera non sono entrambi attivi ($(grep '^/apex' "$D/apex-funzioni.txt" | tr '\n' ' '))"
+grep -q 'front=0 back=0' "$D/apex-funzioni.txt" || problema "chuwi-camere-funzioni non ha rilevato 'nessuna fotocamera' ($(tail -n 1 "$D/apex-funzioni.txt"))"
+sh "logcat -d -s chuwi-camere:I" >"$D/chuwi-camere-funzioni.txt" || true
+sh "dmesg | grep -i 'chuwi_camere_funzioni'" >"$D/chuwi-camere-funzioni-dmesg.txt" || true
+cat "$D/chuwi-camere-funzioni.txt" "$D/chuwi-camere-funzioni-dmesg.txt" | tail -n 6
 if grep -q 'android.hardware.camera.autofocus' "$D/funzioni.txt"; then
     problema "Android dichiara l'autofocus, che nessun componente fornisce (vedere funzioni.txt)"
 fi
@@ -367,6 +376,44 @@ else
 fi
 scollega neri-fine
 attendi_camere 0 20 || problema "dopo il distacco della webcam nera la fotocamera e' ancora elencata"
+
+echo "== 5b. Verso della camera (R-D5a, livello 1: file di un dispositivo USB finto; il kernel vero non c'e')"
+# <etichetta> <removable> <panel> <nome V4L2> <verso atteso: 0 frontale, 1 posteriore, 2 esterna> <tipo>
+verso_caso() {
+    local et=$1 rem=$2 pan=$3 nome=$4 atteso=$5
+    sh "echo $rem >$SYS/removable; echo $pan >$SYS/physical_location/panel; echo '$nome' >$SYS/nome_v4l2; echo fatto" >"$D/verso-$et-attr.txt"
+    collega ok "verso-$et"
+    if ! attendi_camere 1 30; then
+        scarica_log "verso-$et"
+        problema "verso $et: la webcam finta non compare"
+        scollega "verso-$et-fine"
+        return
+    fi
+    sleep 2
+    local idv
+    idv=$(id_camera)
+    if [ -z "$idv" ]; then problema "verso $et: l'API camera2 non elenca la camera"; else
+        anteprima "$idv" 640x480 "verso-$et" "$D/ok/640x480_1.jpg" >"$D/anteprima-verso-$et.out" 2>&1 \
+            || problema "verso $et: anteprima non valida ($(grep -E 'ESITO' "$D/anteprima-verso-$et.out" | head -n 1))"
+        local letto
+        letto=$(sed -n "s/^PROVA: orientamento dell'obiettivo \([0-9]\).*/\1/p" "$D/client-verso-$et.txt" | head -n 1)
+        echo "verso $et (removable=$rem panel=$pan nome='$nome'): letto '$letto', atteso '$atteso'"
+        [ "$letto" = "$atteso" ] || problema "verso $et: android.lens.facing $letto invece di $atteso"
+        grep -q 'PROVA: livello hardware 4' "$D/client-verso-$et.txt" || problema "verso $et: il livello hardware non e' EXTERNAL"
+    fi
+    scollega "verso-$et-fine"
+    attendi_camere 0 20 || problema "verso $et: dopo il distacco la camera e' ancora elencata"
+}
+verso_caso esterna-unknown unknown unknown 'Webcam Front' 2
+verso_caso esterna-rimovibile removable front 'Webcam Front' 2
+verso_caso fissa-front fixed front 'Camera' 0
+verso_caso fissa-back fixed back 'Camera Front' 1
+verso_caso fissa-nome-front fixed top 'USB Cam: Front Cam' 0
+verso_caso fissa-nome-rear fixed unknown 'USB Cam: Rear Cam' 1
+verso_caso fissa-senza-indizi fixed unknown 'Camera' 0
+sh "echo unknown >$SYS/removable; echo unknown >$SYS/physical_location/panel; echo chuwi_webcam_finta >$SYS/nome_v4l2" >/dev/null
+sh "logcat -d -s ExtCamDev:I | grep verso" >"$D/provider-verso.txt" || true
+tail -n 8 "$D/provider-verso.txt"
 
 echo "== 6. Crash e SELinux sull'intera prova"
 sh "logcat -d -b crash" >"$D/crash.txt" || true

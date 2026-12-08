@@ -7,3 +7,9 @@
 # cercare e chiamare l'allocatore IAllocator il mapper non si carica e il provider termina
 # ("gralloc-mapper is missing", SIGABRT) alla prima richiesta di buffer.
 hal_client_domain(hal_camera_default, hal_graphics_allocator)
+
+# R-D5a (patch-aosp/fotocamere, verso_usb.h): per ogni camera USB il provider legge da sysfs gli attributi del dispositivo USB
+# (removable, physical_location/panel, product, interface, bInterfaceClass), partendo da /sys/class/video4linux e da
+# /sys/bus/usb/devices (collegamenti). Sola lettura.
+r_dir_file(hal_camera_default, sysfs)
+r_dir_file(hal_camera_default, sysfs_usb)

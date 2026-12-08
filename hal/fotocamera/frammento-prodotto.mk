@@ -14,11 +14,21 @@
 
 FOTOCAMERA_PATH := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 
-# Interruttore: dichiarare o no le funzioni android.hardware.camera (posteriore), .any e .front. Sono statiche: DICHIARATE di serie
-# (decisione dell'utente, 2026-12-06: il dispositivo di riferimento, il Chuwi Hi10 X1, ha le due fotocamere e le app che dichiarano
-# "uses-feature camera.front" devono potersi installare). Per un prodotto senza fotocamere integrate (solo webcam USB, funzione
-# "external" di hal/webcam) si costruisce con CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=false.
+# Interruttore: dichiarare o no le funzioni di fotocamera (android.hardware.camera = posteriore, .front, e con loro .any). Sono due APEX
+# vendor di soli permessi, SEMPRE attivi (com.chuwiandroid.camera.front: camera.front + any; com.chuwiandroid.camera.back: camera + any):
+# decisione dell'utente del 2026-12-06 (camera + camera.front dichiarate di serie), confermata per SN-1 (D5: funzioni fisse per ora).
+# Spegnerli all'avvio secondo l'hardware non e' possibile: apexd-bootstrap li monta in early-init, quando le camere USB non sono ancora
+# enumerate (PROBLEMI.md FOT-44). Il servizio chuwi-camere-funzioni rileva le fotocamere presenti e scrive vendor.chuwi.camere.* (diagnosi).
+# Per un prodotto senza fotocamere (solo webcam USB, funzione "external" di hal/webcam) si costruisce con
+# CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=false: nessun APEX, nessun servizio.
 CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI ?= true
+
+ifeq ($(CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI),true)
+PRODUCT_PACKAGES += \
+    com.chuwiandroid.camera.front \
+    com.chuwiandroid.camera.back \
+    chuwi-camere-funzioni
+endif
 
 ifneq ($(wildcard $(FOTOCAMERA_PATH)/../libcamera/prebuilt/src/android/hal/provider/service.cpp),)
 PRODUCT_PACKAGES += \
@@ -33,12 +43,4 @@ PRODUCT_PACKAGES += \
 # camera.libcamera.so.
 PRODUCT_VENDOR_PROPERTIES += ro.hardware.camera=libcamera
 
-ifeq ($(CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI),true)
-# Funzioni dichiarate: i file standard di AOSP (frameworks/native/data/etc), come fanno i prodotti di AOSP.
-# android.hardware.camera.xml = camera (posteriore) + camera.any; .front = camera.any + camera.front. Niente autofocus ne' flash:
-# l'ISP software di libcamera non li pilota.
-PRODUCT_COPY_FILES += \
-    frameworks/native/data/etc/android.hardware.camera.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.xml \
-    frameworks/native/data/etc/android.hardware.camera.front.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.front.xml
-endif
 endif
