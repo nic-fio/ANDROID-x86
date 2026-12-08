@@ -2863,7 +2863,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: AOSP `packages/apps/Launcher3` (`LauncherIconProvider.java`, `quickstep/.../LauncherIconProviderImpl.kt`, `quickstep/.../dagger/Modules.kt:156`), `frameworks/base/packages/SystemUI/shared/.../plugins/PluginActionManager.kt:230`.
 - **Causa**: scelta di progetto di AOSP: le icone vengono dall'APK di ogni app.
 - **Soluzione**: patch `patch-aosp/launcher/0001-launcher3-icone-kora.patch` (una classe): `loadPackageIcon` cerca prima nel pacchetto `org.chuwiandroid.iconekora` (`app/icone-kora/`) l'alias `kora_pkg_<pacchetto>`; vale per app di sistema e installate dopo. Il drawable è avvolto in un'icona adattiva (strato in primo piano rimpicciolito a 72/108, fondo bianco: un fondo trasparente esce nero) perché il PNG pieno non resti piccolo dentro la forma. App senza voce: icona originale.
-- **Stato**: risolto
+- **Stato**: tolto da integrazione-37 su decisione dell'utente (2026-12-08): sfondo bianco intorno alle icone; si usano le icone standard di Android
 - **Regola per altri dispositivi**: un set di icone per tutte le app va cercato per nome di pacchetto nel launcher, non nelle app; i nomi di risorsa vanno ricavati dal pacchetto (minuscolo, `.` in `_`).
 - **Date**: 2026-12-08
 - **Riferimenti**: `app/icone-kora/LEGGIMI.md` (alternative valutate), `PIANO.md` 4.7 (4-H1)
@@ -2874,7 +2874,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: `app/icone-kora/converti-svg.py`, `scarica-kora.sh`
 - **Causa**: YASDE converte dentro un container che installa `librsvg2-bin`; il server no.
 - **Soluzione**: `converti-svg.py` usa `librsvg-2.so.2` e `libcairo.so.2` già presenti, via ctypes (solo libreria standard di Python): nessun pacchetto in più.
-- **Stato**: risolto
+- **Stato**: tolto da integrazione-37 su decisione dell'utente (2026-12-08): sfondo bianco intorno alle icone; si usano le icone standard di Android
 - **Regola per altri dispositivi**: gli script di preparazione non devono richiedere pacchetti non elencati in `dopo-riavvio.sh`.
 - **Date**: 2026-12-08
 - **Riferimenti**: `app/icone-kora/LEGGIMI.md`

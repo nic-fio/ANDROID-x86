@@ -22,7 +22,6 @@ Categorie: **app visibile** (ha un'icona o è ciò che l'utente usa), **servizio
 | `LatinIME` | tastiera a schermo | app visibile | |
 | `Settings` | Impostazioni | app visibile | |
 | `Launcher3QuickStep` | schermata iniziale, con modalità a finestre e schermata dei Recenti | app visibile | è il Launcher3 di AOSP nella variante che gestisce i Recenti: la variante semplice (`Launcher3`) non li ha |
-| `ChuwiIconeKora` | le icone del tema Kora (bikass, GPL-3) per le app di sistema e per quelle note, solo risorse senza codice né attività (cartella `app/icone-kora/`, `org.chuwiandroid.iconekora`) | servizio | nostro, voce `@opz` (lo prepara `scarica-kora.sh`; senza, l'immagine esce con le icone originali); le usa Launcher3 con `patch-aosp/launcher`; decisione dell'utente del 2026-11-27, approvato il 2026-12-08 |
 | `PrimoAvvio` | la nostra maschera di primo avvio (lingua, tastiera, fuso) | app visibile | **non ancora in build** (`app/primo-avvio/`): voce `@opz`; prende il posto di `Provision` |
 | `VLC` | riproduttore multimediale VLC per Android 3.7.1 (VideoLAN, GPL), APK ufficiale x86_64 precompilato (cartella `app/vlc/`) | app visibile | **solo build di sviluppo** (userdebug/eng; `PRODUCT_PACKAGES_DEBUG`): voce `@opz`; deciso dall'utente il 2026-12-04 per provare audio e video sul tablet, insieme a uno spezzone di Big Buck Bunny (CC BY 3.0) che non è un pacchetto |
 
