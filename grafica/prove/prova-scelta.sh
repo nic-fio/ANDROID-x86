@@ -428,6 +428,39 @@ r=$(nuovo); r=$(cd "$r" && pwd -P)
 mkdir -p "$r/devices/platform/vkms/drm/card0"
 for f in uevent vendor; do echo x >"$r/devices/platform/vkms/$f"; done
 etichette_prova "vkms: solo uevent" "$r" "$GPU devices/platform/vkms/uevent" "$GPU devices/platform/vkms/vendor"
+# e2) i915 (Hi10 X1 e Hi10 Max): la retroilluminazione e' figlia del connettore, sotto drm/cardN/cardN-eDP-1/intel_backlight,
+# senza cartella "backlight" nel percorso (SEL-38). Due schede (card0 e card1) come sui tablet; i file del connettore che non
+# sono di retroilluminazione NON devono prendere l'etichetta sysfs_backlight (la voce e' larga sul nome della cartella,
+# ma la limitano i nomi dei file).
+r=$(nuovo); r=$(cd "$r" && pwd -P)
+I=devices/pci0000:00/0000:00:02.0
+mkdir -p "$r/$I/drm/card0/card0-DP-1" "$r/$I/drm/card1/card1-eDP-1/intel_backlight" "$r/$I/drm/card1/card1-eDP-1/ddc"
+for f in status modes enabled edid dpms; do echo x >"$r/$I/drm/card1/card1-eDP-1/$f"; echo x >"$r/$I/drm/card0/card0-DP-1/$f"; done
+for f in brightness actual_brightness max_brightness scale bl_power type power uevent; do echo 1 >"$r/$I/drm/card1/card1-eDP-1/intel_backlight/$f"; done
+mkdir -p "$r/$I/drm/card0/card0-DP-1/intel_backlight"
+for f in brightness bl_power; do echo 1 >"$r/$I/drm/card0/card0-DP-1/intel_backlight/$f"; done
+echo x >"$r/$I/drm/card1/card1-eDP-1/ddc/uevent"
+etichette_prova "i915: retroilluminazione sotto il connettore" "$r" \
+"$RETRO $I/drm/card1/card1-eDP-1/intel_backlight/bl_power
+$RETRO $I/drm/card1/card1-eDP-1/intel_backlight/brightness
+$RETRO $I/drm/card1/card1-eDP-1/intel_backlight/actual_brightness
+$RETRO $I/drm/card1/card1-eDP-1/intel_backlight/max_brightness
+$RETRO $I/drm/card1/card1-eDP-1/intel_backlight/scale
+$RETRO $I/drm/card1/card1-eDP-1/intel_backlight/type
+$RETRO $I/drm/card0/card0-DP-1/intel_backlight/bl_power
+$RETRO $I/drm/card0/card0-DP-1/intel_backlight/brightness
+$GPU $I/drm/card1/card1-eDP-1/status
+$GPU $I/drm/card1/card1-eDP-1/enabled
+$GPU $I/drm/card0/card0-DP-1/status" \
+"$RETRO $I/drm/card1/card1-eDP-1/status
+$RETRO $I/drm/card1/card1-eDP-1/enabled
+$RETRO $I/drm/card1/card1-eDP-1/modes
+$RETRO $I/drm/card1/card1-eDP-1/edid
+$RETRO $I/drm/card1/card1-eDP-1/dpms
+$RETRO $I/drm/card0/card0-DP-1/status
+$RETRO $I/drm/card1/card1-eDP-1/intel_backlight/power
+$RETRO $I/drm/card1/card1-eDP-1/intel_backlight/uevent
+$RETRO $I/drm/card1/card1-eDP-1/ddc/uevent"
 # f) il servizio non etichetta piu' nulla: nessuna riga ETICHETTA e nessuna proprieta' etichette
 r=$(nuovo); r=$(cd "$r" && pwd -P)
 mkdir -p "$r/devices/platform/simple-framebuffer.0/drm/card0" "$r/class/drm"
