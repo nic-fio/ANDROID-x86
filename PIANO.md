@@ -86,6 +86,8 @@ Insieme ai rami già pronti (`binario-bt-risveglio`, `binario-6-A-hw`, `binario-
 
 **Completato quando**: in `amici-7` icone di Android, luminosità regolabile, nessuna barra di ricerca fissa, screenshot intero e di una porzione dal riquadro rapido; nessun rifiuto `avc` su `bl_power` nella scatola nera.
 
+**`amici-7` pronta (2026-12-08, 23:03)**: `lavoro/amici-7/live.img` e `/media/DOWNLOAD/amici-7.img`, sha256 `ef6b8217…0f76d`, ramo `integrazione-37` (`70ff61f`): R-A6 (icone Android, luminosità SEL-38, barra di ricerca TOC-30, screenshot APP-31) + Bluetooth solo Realtek (BLU-16) + SEL-38..41 + STR-57 + USO.md. Prove QEMU sulla build di sviluppo `tablet-35`: `QSB: SI`, `CATTURA: SI`; rete anti-regressione (23 agenti) 7 punti confermati e corretti, delta finale senza regressioni. Da verificare sui tablet: luminosità, home senza barra, screenshot, icona di Chromium con quadrato bianco (icona non adattiva?), Bluetooth senza reset e senza risvegli spuri sull'Hi10 Max.
+
 ## Correzioni dalla prova di `amici-5` sull'Hi10 Max (R-A5, proposta del 2026-12-08 sera, in attesa di OK)
 
 Fonte: scatola nera di `amici-5` (un avvio, 2026-12-08 17:00 → 18:35), archivio `~/log-chiavetta-android-20261208.zip`. Problemi riferiti dall'amico: (1) gli APK non si installano; (2) il Wi-Fi continua a scollegarsi; (3) la ripresa dallo standby è molto lenta.
