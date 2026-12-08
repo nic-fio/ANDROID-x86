@@ -19,7 +19,7 @@ uso: applica-patch.sh [--aosp DIR] [--componente NOME]            applica le pat
      applica-patch.sh --help
 
 Le patch di ogni componente stanno nella sua cartella, <questa cartella>/<componente>/NNNN-nome.patch
-(oggi: grafica = external/minigbm e external/drm_hwcomposer; tastiera = frameworks/base; tocco = frameworks/native e frameworks/base; wifi = external/wpa_supplicant_8; audio = hardware/interfaces/audio e frameworks/av/media/libaaudio; impostazioni = packages/apps/Settings). Formato
+(oggi: fotocamere = hardware/interfaces/camera/device/default; grafica = external/minigbm e external/drm_hwcomposer; tastiera = frameworks/base; tocco = frameworks/native e frameworks/base; wifi = external/wpa_supplicant_8; audio = hardware/interfaces/audio e frameworks/av/media/libaaudio; impostazioni = packages/apps/Settings). Formato
 diff -u con percorsi a/... e b/... relativi alla radice dell'albero, intestazione descrittiva in
 testa a ogni file. Si applicano in ordine (componente, poi nome) con patch -p1 -F0 (nessuna
 tolleranza sulle righe di contesto).

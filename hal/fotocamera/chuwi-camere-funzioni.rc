@@ -1,0 +1,13 @@
+# Funzioni di fotocamera coerenti con l'hardware (R-D5b). Vedi camere_funzioni.cpp e LEGGIMI.md.
+# Gira in post-fs, PRIMA di "post-fs-data", dove init.rc riavvia apexd e questo attiva gli APEX non di bootstrap
+# (system/core/rootdir/init.rc: "restart apexd"): la scelta si fa con ro.boot.vendor.apex.<nome>=none, che apexd legge
+# quando scandisce gli APEX. exec_start blocca init finche' il servizio non finisce; init non ha timeout, quindi il
+# servizio si limita da solo (attesa USB: al massimo 3 s; senza USB non aspetta di piu').
+service chuwi_camere_funzioni /vendor/bin/chuwi-camere-funzioni
+    user system
+    group system
+    oneshot
+    disabled
+
+on post-fs
+    exec_start chuwi_camere_funzioni

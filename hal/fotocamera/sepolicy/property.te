@@ -1,0 +1,3 @@
+# vendor.chuwi.camere.*: scritte dal servizio chuwi-camere-funzioni (esito della scelta), "public" perche' le legga anche la
+# shell di adb nelle build debuggable (prove, diagnosi): non c'e' nulla di riservato.
+vendor_public_prop(vendor_chuwi_camere_prop)

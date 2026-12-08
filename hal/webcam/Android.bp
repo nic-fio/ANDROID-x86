@@ -33,3 +33,13 @@ cc_binary {
         "libnativewindow",
     ],
 }
+
+// R-D5a: classificazione del verso (frontale/posteriore/esterna) delle fotocamere USB dal firmware (sysfs). Solo intestazione
+// (libreria standard di C++17), usata dal provider "external camera" (patch-aosp/fotocamere) e da chuwi-camere-funzioni
+// (hal/fotocamera). Vedi verso-usb/include/chuwi/verso_usb.h.
+cc_library_headers {
+    name: "chuwi-verso-usb-headers",
+    export_include_dirs: ["verso-usb/include"],
+    vendor_available: true,
+    host_supported: true,
+}

@@ -14,6 +14,13 @@
  *   jpg_640x480        scrivere con "cat file.jpg >" il fotogramma MJPEG trasmesso a 640x480
  *   jpg_1280x720       idem a 1280x720
  * Il fotogramma e' sempre lo stesso; a 30 fps (o 15 fps, scelti con VIDIOC_S_PARM).
+ *
+ * R-D5a (verso delle fotocamere USB interne): lo stesso dispositivo mostra, come un dispositivo USB, i file che il provider legge
+ * per decidere il verso della camera (hal/webcam/verso-usb): idVendor (marcatore "dispositivo USB"), product, removable
+ * (fixed | removable | unknown, scrivibile) e physical_location/panel (front | back | top | ..., scrivibile); e nome_v4l2 (scrivibile)
+ * e' il nome del nodo di cattura (di uvcvideo: "<product>: <interfaccia>"). Si scrivono PRIMA di "collegare". Di serie: removable=unknown
+ * (esterna), nessun panel, nome "chuwi_webcam_finta": il comportamento di sempre. Sono i file, non il kernel: il tragitto
+ * firmware -> sysfs lo fa il kernel vero (vedi analisi/fotocamere-usb-verso.md).
  * Scritto da zero per il nostro progetto, sullo schema dei driver di prova del kernel (vivid, vimc).
  */
 #include <linux/atomic.h>
@@ -34,6 +41,11 @@
 #include <media/videobuf2-vmalloc.h>
 
 #define NOME "chuwi_webcam_finta"
+
+/* R-D5a: attributi che imitano quelli di un dispositivo USB (scrivibili solo dalla prova, prima di "collegare") */
+static char attr_removable[16] = "unknown";
+static char attr_panel[16] = "unknown";
+static char attr_nome[32] = NOME;
 #define MAX_JPG (3U << 20)
 
 struct dimensione {
@@ -419,7 +431,7 @@ static int fc_plug(void)
 	if (ret)
 		goto err_dev;
 
-	strscpy(i->cap.name, NOME, sizeof(i->cap.name));
+	strscpy(i->cap.name, attr_nome, sizeof(i->cap.name));
 	i->cap.v4l2_dev = &i->v4l2;
 	i->cap.fops = &fc_fops;
 	i->cap.ioctl_ops = &fc_ioctl_ops;
@@ -533,6 +545,66 @@ static struct bin_attribute jpg_1280x720 = {
 	.private = (void *)1UL,
 };
 
+static ssize_t attr_mostra(const char *v, char *buf)
+{
+	return sysfs_emit(buf, "%s\n", v);
+}
+static ssize_t attr_scrivi(char *dest, size_t max, const char *buf, size_t n)
+{
+	size_t l = strnlen(buf, n);
+
+	while (l && (buf[l - 1] == '\n' || buf[l - 1] == ' '))
+		l--;
+	if (!l || l >= max)
+		return -EINVAL;
+	memcpy(dest, buf, l);
+	dest[l] = 0;
+	return n;
+}
+static ssize_t idVendor_show(struct device *d, struct device_attribute *a, char *buf)
+{
+	return attr_mostra("1bcf", buf);
+}
+static DEVICE_ATTR_RO(idVendor);
+static ssize_t product_show(struct device *d, struct device_attribute *a, char *buf)
+{
+	return attr_mostra("Webcam finta", buf);
+}
+static DEVICE_ATTR_RO(product);
+static ssize_t removable_show(struct device *d, struct device_attribute *a, char *buf)
+{
+	return attr_mostra(attr_removable, buf);
+}
+static ssize_t removable_store(struct device *d, struct device_attribute *a, const char *buf, size_t n)
+{
+	return attr_scrivi(attr_removable, sizeof(attr_removable), buf, n);
+}
+/* nome "removable" come l'attributo del core: lo si crea qui perche' il dispositivo platform non ne ha uno */
+static struct device_attribute dev_attr_removable_finto = __ATTR(removable, 0644, removable_show, removable_store);
+static ssize_t nome_v4l2_show(struct device *d, struct device_attribute *a, char *buf)
+{
+	return attr_mostra(attr_nome, buf);
+}
+static ssize_t nome_v4l2_store(struct device *d, struct device_attribute *a, const char *buf, size_t n)
+{
+	return attr_scrivi(attr_nome, sizeof(attr_nome), buf, n);
+}
+static DEVICE_ATTR_RW(nome_v4l2);
+static ssize_t panel_show(struct device *d, struct device_attribute *a, char *buf)
+{
+	return attr_mostra(attr_panel, buf);
+}
+static ssize_t panel_store(struct device *d, struct device_attribute *a, const char *buf, size_t n)
+{
+	return attr_scrivi(attr_panel, sizeof(attr_panel), buf, n);
+}
+static DEVICE_ATTR_RW(panel);
+static struct attribute *physical_location_attrs[] = { &dev_attr_panel.attr, NULL };
+static const struct attribute_group physical_location_group = {
+	.name = "physical_location",
+	.attrs = physical_location_attrs,
+};
+
 static int __init fc_init(void)
 {
 	int ret;
@@ -545,6 +617,16 @@ static int __init fc_init(void)
 		ret = device_create_bin_file(&pdev->dev, &jpg_640x480);
 	if (!ret)
 		ret = device_create_bin_file(&pdev->dev, &jpg_1280x720);
+	if (!ret)
+		ret = device_create_file(&pdev->dev, &dev_attr_idVendor);
+	if (!ret)
+		ret = device_create_file(&pdev->dev, &dev_attr_product);
+	if (!ret)
+		ret = device_create_file(&pdev->dev, &dev_attr_removable_finto);
+	if (!ret)
+		ret = device_create_file(&pdev->dev, &dev_attr_nome_v4l2);
+	if (!ret)
+		ret = sysfs_create_group(&pdev->dev.kobj, &physical_location_group);
 	if (ret) {
 		platform_device_unregister(pdev);
 		return ret;

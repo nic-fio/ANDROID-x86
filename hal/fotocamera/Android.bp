@@ -17,3 +17,62 @@ prebuilt_etc {
     sub_dir: "libcamera",
     vendor: true,
 }
+
+// ---- R-D5b: funzioni di fotocamera coerenti con l'hardware (vedi LEGGIMI.md, "Funzioni dichiarate") ----
+// Le funzioni camera.front / camera (+ camera.any) stanno in due APEX vendor di soli permessi, attivi di serie; il servizio
+// chuwi-camere-funzioni (post-fs, prima che apexd li attivi) spegne con ro.boot.vendor.apex.<nome>=none quelli senza hardware.
+// SystemConfig legge etc/permissions di ogni APEX attivo (frameworks/base/.../SystemConfig.java, ALLOW_FEATURES).
+prebuilt_etc {
+    name: "chuwi-camera-front.xml",
+    src: "apex/android.hardware.camera.front.xml",
+    filename: "android.hardware.camera.front.xml",
+    sub_dir: "permissions",
+    installable: false,
+}
+
+prebuilt_etc {
+    name: "chuwi-camera-back.xml",
+    src: "apex/android.hardware.camera.xml",
+    filename: "android.hardware.camera.xml",
+    sub_dir: "permissions",
+    installable: false,
+}
+
+apex {
+    name: "com.chuwiandroid.camera.front",
+    file_contexts: "apex/apex_file_contexts",
+    manifest: "apex/apex_manifest_front.json",
+    key: "com.android.hardware.key",
+    certificate: ":com.android.hardware.certificate",
+    updatable: false,
+    vendor: true,
+    prebuilts: ["chuwi-camera-front.xml"],
+}
+
+apex {
+    name: "com.chuwiandroid.camera.back",
+    file_contexts: "apex/apex_file_contexts",
+    manifest: "apex/apex_manifest_back.json",
+    key: "com.android.hardware.key",
+    certificate: ":com.android.hardware.certificate",
+    updatable: false,
+    vendor: true,
+    prebuilts: ["chuwi-camera-back.xml"],
+}
+
+cc_binary {
+    name: "chuwi-camere-funzioni",
+    vendor: true,
+    srcs: ["camere_funzioni.cpp"],
+    shared_libs: [
+        "libbase",
+        "liblog",
+    ],
+    header_libs: ["chuwi-verso-usb-headers"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    init_rc: ["chuwi-camere-funzioni.rc"],
+}
