@@ -445,6 +445,16 @@ caso_d6() {
         ferma
         return
     fi
+    # Il guest si sospende circa 30 s dopo l'avvio (QEMU_SVEGLIO=0: nessun tasto dal monitor) e adb resta "offline":
+    # se il rilevamento dell'avvio arriva tardi (22 s invece di 12 s, visto in integrazione-34) il riavvio di adbd
+    # (root) trova il guest gia' dormiente. Qui lo si sveglia dal monitor con system_wakeup (non e' un tasto: nessun
+    # evento di ingresso) e si accende "stayon" appena adb risponde; poi il resto procede come prima.
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        case "$(monitor_qemu "info status" 2>/dev/null)" in *suspended*) monitor_qemu "system_wakeup" >/dev/null 2>&1 || true ;; esac
+        timeout 10 "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
+        timeout 15 "$ADB" -s "$SERIALE" shell svc power stayon true >/dev/null 2>&1 && break
+        sleep 3
+    done
     timeout 40 "$ADB" -s "$SERIALE" root >/dev/null 2>&1 || true
     timeout 40 "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
     timeout 40 "$ADB" -s "$SERIALE" wait-for-device >/dev/null 2>&1 || true
