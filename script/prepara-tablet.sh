@@ -6,7 +6,7 @@ set -Eeuo pipefail
 LAVORO=/media/CHUWI-ANDROID
 AOSP=$LAVORO/aosp
 LOG=$LAVORO/log
-PROGETTO=$LAVORO/progetto
+PROGETTO=${PROGETTO:-$LAVORO/progetto} # variabile: copia del progetto da cui prendere le prove (es. un worktree)
 NOME=prepara-tablet
 STATO=$LOG/$NOME.stato
 LUCCHETTO=$LOG/$NOME.lock
@@ -37,7 +37,9 @@ Lavora in /media/CHUWI-ANDROID/lavoro/<nome> (il nome non deve esistere già):
      "PREPARA TABLET: SI" oppure "PREPARA TABLET: NO (<prove fallite>)".
 Controlli iniziali: cartella out presente, ultima build finita con FINITO OK (log/compila.stato),
 nessuna build in corso o in coda, nessuna VM sulla porta 5588, nome libero.
-Le prove usano la copia del progetto in /media/CHUWI-ANDROID/progetto (inviarla prima con invia-progetto.sh).
+Le prove usano la copia del progetto in /media/CHUWI-ANDROID/progetto (inviarla prima con invia-progetto.sh), o quella indicata
+nella variabile PROGETTO (per esempio il worktree di un ramo di integrazione). Il nome puo' coincidere con la cartella di un worktree
+(lavoro/<nome>/progetto): conta solo che lavoro/<nome>/prodotti non esista.
 Variabile OUT_DIR come in compila.sh. Uscite delle prove: lavoro/<nome>/prove/<prova>.out
 Registro: /media/CHUWI-ANDROID/log/prepara-tablet-<AAAA-MM-GG-HHMM>.log
 Stato (una riga): /media/CHUWI-ANDROID/log/prepara-tablet.stato
@@ -164,7 +166,7 @@ for f in "$PROGETTO/live/crea-immagine-live.sh" "$PROGETTO/live/prove/prova-live
     "$PROGETTO/script/prove/prova-softdep.sh" "$PROGETTO/hal/bluetooth/prova-bluetooth.sh"; do
     [ -f "$f" ] || fallisci "manca $f (inviare il progetto con invia-progetto.sh)"
 done
-[ ! -e "$LAVORO/lavoro/$nome" ] || fallisci "il nome $nome è già usato ($LAVORO/lavoro/$nome esiste)"
+[ ! -e "$LAVORO/lavoro/$nome/prodotti" ] || fallisci "il nome $nome è già usato ($LAVORO/lavoro/$nome/prodotti esiste)"
 ! porta_occupata || fallisci "la porta $PORTA è occupata (VM ancora accesa?): spegnerla prima"
 
 exec 8>>"$LUCCHETTO"
