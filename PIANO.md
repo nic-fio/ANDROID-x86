@@ -657,7 +657,7 @@ Decisione dell'utente (2026-12-08): "la live deve uscire completa", quindi anche
 
 **Gate 4.7**: prove in QEMU con schermate (icone, tema, sfondo, Impostazioni senza voci vuote) e giudizio dell'utente sul tablet in una seduta di prova; nessun avviso di licenza mancante in `controllo-pacchetti.sh`.
 
-**Domande aperte per l'utente**: tema Electric Blue confermato come predefinito? sfondi: da dove (YASDE, raccolte libere)? altre personalizzazioni volute (caratteri, suoni, animazione d'avvio, launcher diverso)?
+**Domande aperte per l'utente**: tema Electric Blue confermato come predefinito? sfondi: da dove (YASDE, raccolte libere)? altre personalizzazioni volute (caratteri, suoni, animazione d'avvio)? Launcher: resta quello standard di AOSP (Launcher3), decisione dell'utente del 2026-12-08.
 
 ### Check finale del capitolo 4
 
