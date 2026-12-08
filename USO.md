@@ -11,7 +11,7 @@ CHUWI-ANDROID è Android costruito da noi dai sorgenti AOSP (Android 17) per PC 
 - **Niente Google**: nessun Play Store, nessun account Google nel sistema, nessuna app Google. Gmail, YouTube e simili si usano dal sito, nel browser.
 - **Browser**: Chromium, compilato da noi. Resta questo (decisione dell'utente del 2026-12-08: niente Google Chrome, niente account Google). Non sincronizza preferiti, password e cronologia.
 - **App presenti**: Chromium, Files (gestione dei file), installatore di APK, tastiera a schermo, Impostazioni, **Sfondo e stile**, schermata iniziale, **Diagnostica** (rapporto sull'hardware, vedi sezione 6). Nelle chiavette di oggi (immagine di sviluppo) c'è anche VLC (video e audio) e il riquadro "Segnalibro" (vedi sezione 6). Non ci sono telefono, rubrica, calendario, posta, fotocamera, calcolatrice, musica.
-- **Aspetto**: Android standard di AOSP (launcher Launcher3, caratteri e suoni di AOSP) con le **icone Kora** al posto di quelle originali delle app (le app senza icona Kora tengono la propria). Interfaccia **in italiano** di serie (restano disponibili le altre lingue).
+- **Aspetto**: Android standard di AOSP (launcher Launcher3, caratteri e suoni di AOSP) con le icone standard di Android. Interfaccia **in italiano** di serie (restano disponibili le altre lingue).
 - **Altre app**: si installano da file APK, a mano (da Files o dal browser, vedi sezione 5). Servono app **x86_64 o universali**. Non c'è uno store e non si aggiornano da sole.
 - **Non è installabile su disco**: oggi esiste solo la versione live. Tutto ciò che fai (app installate, file, impostazioni) sta in memoria (`/data` è in RAM) e **sparisce allo spegnimento** (decisione dell'utente del 2026-12-07: niente persistenza sulla chiavetta, per tenere le cose semplici).
 - **Non esegue app solo per ARM.**
@@ -98,6 +98,8 @@ Da Windows o macOS non abbiamo provato nulla: l'immagine è un disco intero con 
 
 **Schermo e batteria.** Luminosità regolabile, percentuale della batteria visibile, rotazione automatica nei versi giusti, schermo che si spegne da solo e schermata di blocco. L'alimentatore e il tasto di accensione non sono ancora provati formalmente.
 
+**Screenshot.** Dalle impostazioni rapide (scorri dall'alto) tocca il riquadro **Registra schermo**: si apre la barra di cattura, dove scegli Screenshot o registrazione e, per lo screenshot, schermo intero o porzione. In alternativa tieni premuto il tasto di accensione e tocca **Screenshot**, oppure da tastiera premi Meta+Ctrl+S.
+
 **Sospensione.** Provata in macchina virtuale (20 cicli su 20). Sul tablet la sospensione vera non è ancora validata (mancano i 20 cicli di prova e il consumo di una notte): se qualcosa non si risveglia, segnalalo.
 
 **Sfondo e stile.** Tieni premuto sullo sfondo della schermata iniziale, oppure Impostazioni, voce **Sfondo e stile** (selettore di AOSP, ThemePicker). Da qui si scelgono lo sfondo, i colori del sistema, il modo scuro e la griglia delle icone. Sono preinstallati **Electric Blue** (sfumatura blu scuro, con il suo colore fra le opzioni; selezionabile, non predefinito) e otto sfondi con licenza libera, presi dai fondali di KDE Plasma: Altai (Alesya Khoteeva, CC-BY-SA-4.0), Evening Glow (Ian Hex, LGPL-3.0), Fallen Leaf (Martin Klapetek, LGPL-3.0), Honeywave (Ken Vermette, CC-BY-SA-4.0), Mountain (Andy Betts, CC-BY-SA-4.0), Nuvole (Krystian Zajdel, CC-BY-SA-4.0), Scarlet Tree (axo1otl, CC-BY-SA-4.0) e Odin chiaro (Ryan Gorley su opera di Brendon Porter, CC-BY-SA-4.0); i dettagli e i testi delle licenze sono nel file dei crediti `device/sfondo-stile/sfondi/CREDITI.txt` (nell'immagine in `/product/etc/chuwiandroid/sfondi`). Gli sfondi hanno un solo disegno, senza versione verticale. Niente sfondi animati.
@@ -148,5 +150,5 @@ Da `FATTIBILITA.md` (tabella dei limiti) e dal registro dei gate in `PIANO.md`.
 - **Schermata di blocco** senza PIN: si sblocca scorrendo.
 - **Impostazioni**: le voci di funzioni assenti sono state tolte o nascoste; resta "Password e passkey", che non ha un gestore di password da scegliere (decisione dell'utente del 2026-12-08). Il censimento in macchina virtuale non ha trovato altre voci che non aprono nulla.
 - **Wi-Fi dopo un sonno lungo**: può servire qualche secondo per ricollegarsi (WoWLAN spento).
-- **Aspetto**: Sfondo e stile, suoni, icone Kora e tasti di navigazione sono provati in macchina virtuale; il giudizio sul tablet è ancora da dare.
+- **Aspetto**: Sfondo e stile, suoni, icone e tasti di navigazione sono provati in macchina virtuale; il giudizio sul tablet è ancora da dare.
 - **Ancora da provare sul tablet**: cuffie Bluetooth e con filo, sospensione vera, chiavetta USB di dati, finestre con tastiera e mouse Bluetooth.

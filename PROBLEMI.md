@@ -17,7 +17,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Kernel e moduli | KER | 31 | 3 |
 | Immagine live e chiavetta | LIV | 22 | 1 |
 | Grafica | GRA | 28 | 10 |
-| Tocco, schermo e finestre | TOC | 27 | 4 |
+| Tocco, schermo e finestre | TOC | 28 | 4 |
 | Wi-Fi | WIF | 13 | 2 |
 | Bluetooth | BLU | 16 | 1 |
 | Audio | AUD | 20 | 1 |
@@ -25,7 +25,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 8 | 3 |
 | Fotocamere | FOT | 42 | 6 |
-| Browser e app | APP | 29 | 3 |
+| Browser e app | APP | 30 | 3 |
 | SELinux | SEL | 41 | 8 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 57 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **413** | **58** |
+| **Totale** | | **419** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
