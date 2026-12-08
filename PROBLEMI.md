@@ -18,12 +18,12 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Immagine live e chiavetta | LIV | 23 | 1 |
 | Grafica | GRA | 30 | 10 |
 | Tocco, schermo e finestre | TOC | 28 | 4 |
-| Wi-Fi | WIF | 13 | 1 |
+| Wi-Fi | WIF | 14 | 2 |
 | Bluetooth | BLU | 16 | 1 |
 | Audio | AUD | 21 | 1 |
 | Sensori | SEN | 11 | 1 |
 | Batteria e alimentazione | BAT | 10 | 4 |
-| Sospensione | SOS | 7 | 2 |
+| Sospensione | SOS | 8 | 3 |
 | Fotocamere | FOT | 44 | 6 |
 | Browser e app | APP | 25 | 3 |
 | SELinux | SEL | 37 | 7 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 56 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **419** | **56** |
+| **Totale** | | **421** | **58** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -1445,6 +1445,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: difetti-di-terzi.md voce 1; hi10max.md (registri scatola nera, Wi-Fi); hal/wifi/LEGGIMI.md, sezione "Schede senza P2P Device dedicato"; `patch-aosp/wifi/0002`; `prova-wifi.sh --senza-p2p-device`; commit 6d44d1c, 3b9d2ea, 45a1148, 058a1a9; PIANO.md: Punto di ripresa; storia-piano.md: "2026-12-06, notte — prova dell'amico e app Diagnostica", "Dove siamo (2026-12-07, tarda mattinata)"
 - **Fonti**: analisi, git, leggimi, piano, storia
 
+### WIF-14 · Wi-Fi scollegato di continuo e sospensione bloccata: WoWLAN con rtw89_8851be
+- **Sintomo**: l'amico dice che il Wi-Fi "continua a disconnettersi". Nella cronaca Wi-Fi della scatola nera: beacon loss (CQM) a ogni risveglio, deauth del router con motivo 7 (Class 3 frame received from non-authenticated station), disconnessioni con motivo 2, 3 e 4 (inactivity). Nel kmsg: 112 `rtw89_8851be 0000:02:00.0: c2h reg timeout` (6 per ciclo, uno ogni ~6 s), 19 `Unknown wakeup reason 0`, `wiphy_resume [cfg80211] returns -110`, 20 cicli su 36 con "Some devices failed to suspend". Con il Wi-Fi scollegato (17:42-17:56) nessun timeout.
+- **Dove**: `hal/wifi/etc/wpa_supplicant.conf` (installato in `/vendor/etc/wifi/wpa_supplicant.conf` da `hal/wifi/frammento-prodotto.mk`); Chuwi Hi10 Max dell'amico (RTL8851BE, `rtw89_8851be`), chiave `amici-5`, registri della scatola nera del 2026-12-08 17:00-18:35 (archivio `~/log-chiavetta-android-20261208.zip`).
+- **Causa**: la riga `wowlan_triggers=magic_pkt`, copiata dal modello di AOSP (`external/wpa_supplicant_8/wpa_supplicant/wpa_supplicant_template.conf`), fa entrare la scheda in WoWLAN a ogni sospensione s2idle; il firmware 8851B non risponde ai comandi (c2h), la sospensione e la ripresa durano decine di secondi e il router ci scollega.
+- **Soluzione**: riga tolta, con un commento al suo posto (ramo `binario-A5-wowlan`); `wowlan_disconnect_on_deinit=1` resta (innocuo). Nessun altro punto del ramo attiva WoWLAN.
+- **Stato**: corretto, da confermare con la scatola nera di `amici-6` (nessun `c2h reg timeout`)
+- **Regola per altri dispositivi**: WoWLAN spento di serie: il risveglio dalla rete dipende dal firmware e su alcune schede (rtw89 8851BE) blocca ogni sospensione; Android si ricollega da solo al risveglio.
+- **Date**: 2026-12-08
+- **Riferimenti**: PIANO.md R-A5; WIF-13; SOS-01; SOS-08
+- **Fonti**: registri, sorgenti
+
 ## Bluetooth
 
 ### BLU-01 · Microfono delle cuffie Bluetooth (HFP) spento; porte SCO e policy audio mancanti (binario H in sospeso)
@@ -2110,6 +2121,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-08
 - **Riferimenti**: patch-aosp/sospensione/0001-suspend-senza-wakeup_reasons-niente-errori-ripetuti.patch; PIANO.md SN-4
 - **Fonti**: registri, sorgenti
+
+### SOS-08 · Ripresa dallo standby molto lenta (fino a ~18 s) con il Wi-Fi collegato
+- **Sintomo**: riferito dall'amico. Logcat: `PowerManagerService: Screen on took 18552 ms` (17:18:45) e 8020 ms (17:42:45), `Looper: Slow delivery took 12491ms` in system_server. Ogni ciclo con il Wi-Fi collegato dura ~36 s (≈18 s per entrare, ≈18 s per uscire), mentre senza i timeout il riavvio dei processi richiede 60-100 ms.
+- **Dove**: Chuwi Hi10 Max dell'amico (RTL8851BE, `rtw89_8851be`), chiave `amici-5`, registri della scatola nera del 2026-12-08 17:00-18:35 (archivio `~/log-chiavetta-android-20261208.zip`).
+- **Causa**: la stessa di WIF-14 (WoWLAN con `wowlan_triggers=magic_pkt`: il firmware non risponde ai comandi c2h in sospensione).
+- **Soluzione**: la stessa di WIF-14 (riga tolta da `wpa_supplicant.conf`, ramo `binario-A5-wowlan`).
+- **Stato**: da confermare sul tablet (Hi10 X1 dell'utente e `amici-6`)
+- **Regola per altri dispositivi**: vedi WIF-14 (WoWLAN spento di serie).
+- **Date**: 2026-12-08
+- **Riferimenti**: WIF-14; SOS-01; PIANO.md R-A5
+- **Fonti**: registri
 
 ## Fotocamere
 
@@ -4415,6 +4437,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 - Un chip Wi-Fi senza firmware in `/vendor/firmware` non produce nessuna interfaccia: il firmware va aggiunto al pacchetto del componente moduli. (WIF-04)
 - Con l'HAL generico le funzioni di chip (gscan, RTT, NAN) sono "non supportate" (messaggio normale) e il SoftAP non riceve il country code. (WIF-03, WIF-02)
 - Falsi allarmi da non inseguire: con Ethernet attivo il Wi-Fi non si collega da solo (comportamento standard), e il kernel chiama sempre `wlanN` le interfacce nl80211. (WIF-08, WIF-07)
+- WoWLAN spento di serie: il risveglio dalla rete dipende dal firmware e su alcune schede (rtw89 8851BE) blocca ogni sospensione; Android si ricollega da solo al risveglio. (WIF-14, SOS-08)
 
 ### Rete: Bluetooth
 
