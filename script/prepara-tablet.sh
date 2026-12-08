@@ -13,6 +13,7 @@ LUCCHETTO=$LOG/$NOME.lock
 PORTA=5588
 PRODOTTO=chuwiandroid_x86_64
 FILE_PRODOTTI="kernel kernel_cmdline.txt product.img ramdisk.img super_empty.img system_dlkm.img system_ext.img system.img vendor.img vendor_ramdisk.img"
+FILE_FACOLTATIVI="super.img" # copiati se ci sono (senza super.img il collaudo e avvio-qemu.sh sulla copia non partono)
 USCITA=${OUT_DIR:-out}
 case $USCITA in /*) ;; *) USCITA=$AOSP/$USCITA ;; esac
 CARTELLA_OUT=$USCITA/target/product/$PRODOTTO
@@ -27,7 +28,8 @@ uso: prepara-tablet.sh <nome>      (es. tablet-10)
 Da lanciare sul server dopo una build riuscita. Si stacca in background e ritorna subito.
 Lavora in /media/CHUWI-ANDROID/lavoro/<nome> (il nome non deve esistere già):
   1. copia i prodotti da aosp/${OUT_DIR:-out}/target/product/chuwiandroid_x86_64 in prodotti/
-     (errore se ne manca uno) e scrive SHA256-prodotti.txt;
+     (errore se ne manca uno; super.img e' facoltativo: se manca, avviso e si prosegue; serve al
+     collaudo generale e ad avvio-qemu.sh sulla copia, con cp --sparse=always) e scrive SHA256-prodotti.txt;
   2. crea live.img (+ live.img.sha256) e live-seriale.img (con --console-seriale);
   3. lancia in sequenza, mai in parallelo, tutte sulla porta adb 5588 salvo la bluetooth:
      prova-live (live-seriale.img), prova-live-schermo (live-seriale.img: legge il menu dalla
@@ -81,7 +83,7 @@ porta_occupata() {
 # --- Lavoratore (parte staccato in background) ---
 lavoratore() {
     local nome=$1 D=$LAVORO/lavoro/$1
-    local prod=$D/prodotti fallite="" riepilogo=() f p
+    local prod=$D/prodotti fallite="" riepilogo=() f p elenco
     passo="errore imprevisto"
     finale=0
     trap 'rc=$?; if [ "$rc" -ne 0 ] && [ "$finale" -eq 0 ]; then
@@ -96,7 +98,16 @@ lavoratore() {
         [ -f "$CARTELLA_OUT/$f" ] || fallisci "manca $CARTELLA_OUT/$f"
         cp --reflink=auto "$CARTELLA_OUT/$f" "$prod/$f"
     done
-    (cd "$prod" && sha256sum $FILE_PRODOTTI >"$D/SHA256-prodotti.txt")
+    elenco=$FILE_PRODOTTI
+    for f in $FILE_FACOLTATIVI; do
+        if [ -f "$CARTELLA_OUT/$f" ]; then
+            cp --reflink=auto --sparse=always "$CARTELLA_OUT/$f" "$prod/$f"
+            elenco="$elenco $f"
+        else
+            echo "[$(date +%T)] ATTENZIONE: $CARTELLA_OUT/$f assente, non copiato (il collaudo sulla copia non potra' partire)"
+        fi
+    done
+    (cd "$prod" && sha256sum $elenco >"$D/SHA256-prodotti.txt")
     echo "[$(date +%T)] prodotti copiati in $prod"
 
     passo="creazione di live.img"

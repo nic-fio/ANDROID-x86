@@ -31,9 +31,9 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
 | Compilazione | CMP | 31 | 2 |
 | Server | SRV | 13 | 0 |
-| Strumenti e prove | STR | 56 | 5 |
+| Strumenti e prove | STR | 57 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **412** | **58** |
+| **Totale** | | **413** | **58** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -4382,6 +4382,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: ramo `binario-sincronizza`; PIANO.md "Riconoscimento hardware: lavori D1-D6"
 - **Fonti**: sessione
 - **Vedi anche**: SEL-36, STR-55
+
+### STR-57 · `prepara-tablet.sh` non copiava `super.img`: il collaudo sulla copia dei prodotti non partiva
+- **Sintomo**: `script/prove/collaudo.sh` (e `avvio-qemu.sh`) sulla cartella `lavoro/<nome>/prodotti` si fermava con "non sembra una cartella di prodotti (mancano super.img o kernel)"; la sera dell'8 dicembre `super.img` è stato copiato a mano per `tablet-34`.
+- **Dove**: `script/prepara-tablet.sh`, server.
+- **Causa**: `FILE_PRODOTTI` non contiene `super.img` (le immagini della live non lo usano, ma il collaudo e il banco QEMU sì).
+- **Soluzione**: `super.img` è ora un file facoltativo (`FILE_FACOLTATIVI`): copiato con `cp --reflink=auto --sparse=always` e incluso in `SHA256-prodotti.txt` se c'è; se manca, avviso nel registro e si prosegue (la build ne produce uno solo a fine riuscita, quindi con `FINITO OK` di norma c'è).
+- **Stato**: risolto
+- **Date**: 2026-12-08
+- **Riferimenti**: ramo `binario-prepara-super`; `script/prove/collaudo.sh`
+- **Fonti**: sessione
+- **Vedi anche**: STR-55
 
 ## Altro
 
