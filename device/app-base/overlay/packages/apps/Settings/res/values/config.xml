@@ -20,9 +20,11 @@
     <bool name="config_show_emergency_gesture_settings">false</bool>
     <bool name="config_show_emergency_info_in_device_info">false</bool>
 
-    <!-- "Wallpaper" (livello 1): la voce portava a "Choose wallpaper from", una pagina vuota, perche' non c'e'
-         nessun selettore di sfondi (WallpaperPicker non e' nell'elenco dei pacchetti). Pacchetto e classe vuoti:
-         Impostazioni dichiara la voce non supportata e non la mostra. Lo sfondo fisso e' fra le rifiniture rimandate. -->
-    <string name="config_wallpaper_picker_package" translatable="false"></string>
-    <string name="config_wallpaper_picker_class" translatable="false"></string>
+    <!-- "Sfondo e stile" (livello 1): dal binario 4-H2 c'e' il selettore di AOSP (ThemePicker, pacchetto
+         com.android.wallpaper, device/sfondo-stile). Prima i due valori erano vuoti, perche' la voce portava a una pagina
+         vuota ("Choose wallpaper from") e Impostazioni la nascondeva. Valori come nei prodotti che usano ThemePicker:
+         la classe "stili e sfondo" e' l'activity-alias di ThemePicker, quella dello sfondo l'activity del selettore. -->
+    <string name="config_wallpaper_picker_package" translatable="false">com.android.wallpaper</string>
+    <string name="config_wallpaper_picker_class" translatable="false">com.android.wallpaper.picker.CustomizationPickerActivity</string>
+    <string name="config_styles_and_wallpaper_picker_class" translatable="false">com.android.customization.picker.CustomizationPickerActivity</string>
 </resources>

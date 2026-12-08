@@ -506,6 +506,8 @@ verifica_versioni() {
     confronta "VLC versione" "$VLC_VERSIONE" "$(valore "$PROGETTO/app/vlc/scarica-vlc.sh" VLC_VERSIONE)"
     confronta "VLC sha256" "$VLC_SHA256" "$(valore "$PROGETTO/app/vlc/scarica-vlc.sh" VLC_SHA256)"
     confronta "Big Buck Bunny sha256" "$BBB_ZIP_SHA256" "$(valore "$PROGETTO/app/vlc/scarica-vlc.sh" BBB_ZIP_SHA256)"
+    confronta "Sfondi: commit KDE" "$SFONDI_KDE_COMMIT" "$(valore "$PROGETTO/device/sfondo-stile/prepara-sfondi.sh" KDE_COMMIT)"
+    confronta "Sfondi: commit elementary" "$SFONDI_ELEMENTARY_COMMIT" "$(valore "$PROGETTO/device/sfondo-stile/prepara-sfondi.sh" ELEMENTARY_COMMIT)"
     confronta "Chromium (app/browser/VERSIONE)" "$CHROMIUM_VERSIONE" "$(tr -d '[:space:]' <"$PROGETTO/app/browser/VERSIONE")"
     confronta "manifest AOSP: progetti" "$AOSP_PROGETTI" "$(grep -c '<project ' "$MANIFEST_FISSATO")"
     confronta "manifest AOSP: progetti con sha1 completo" "$AOSP_PROGETTI" "$(grep -c 'revision="[0-9a-f]\{40\}"' "$MANIFEST_FISSATO")"

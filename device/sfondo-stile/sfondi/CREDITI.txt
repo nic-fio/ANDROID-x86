@@ -1,0 +1,65 @@
+CREDITI DEGLI SFONDI PREINSTALLATI - CHUWI-ANDROID
+==================================================
+
+Gli sfondi sotto sono stati convertiti in WebP e ridimensionati (2560 px sul lato lungo al massimo) rispetto agli originali;
+restano sotto la licenza dell'originale (CC-BY-SA-4.0: condivisione allo stesso modo; LGPL-3.0). Il resto del sistema
+e' un'opera separata e non diventa CC-BY-SA. Testi completi delle licenze: vedi i file LICENZA-* accanto a questo file
+(CC-BY-SA-4.0, LGPL-3.0 e GPL-3.0, che l'LGPL-3.0 richiama).
+
+Electric Blue: sfumatura in diagonale #030c1a - #0b3d6b generata per CHUWI-ANDROID (ispirata al tema Electric Blue di YASDE); nessun obbligo di licenza.
+
+Titolo:   Altai
+Autore:   Alesya Khoteeva
+Licenza:  CC-BY-SA-4.0
+Fonte:    KDE Plasma Workspace Wallpapers
+URL:      https://invent.kde.org/plasma/plasma-workspace-wallpapers/-/raw/54645cb11c8e96be3c4bfcf140a8a59a4c9df4a8/Altai/contents/images/5120x2880.jxl
+Modifica: convertito in WebP e ridimensionato
+
+Titolo:   Evening Glow
+Autore:   Ian Hex
+Licenza:  LGPL-3.0
+Fonte:    KDE Plasma Workspace Wallpapers
+URL:      https://invent.kde.org/plasma/plasma-workspace-wallpapers/-/raw/54645cb11c8e96be3c4bfcf140a8a59a4c9df4a8/EveningGlow/contents/images/2560x1600.jxl
+Modifica: convertito in WebP e ridimensionato
+
+Titolo:   Fallen Leaf
+Autore:   Martin Klapetek
+Licenza:  LGPL-3.0
+Fonte:    KDE Plasma Workspace Wallpapers
+URL:      https://invent.kde.org/plasma/plasma-workspace-wallpapers/-/raw/54645cb11c8e96be3c4bfcf140a8a59a4c9df4a8/FallenLeaf/contents/images/2560x1600.jxl
+Modifica: convertito in WebP e ridimensionato
+
+Titolo:   Honeywave
+Autore:   Ken Vermette
+Licenza:  CC-BY-SA-4.0
+Fonte:    KDE Plasma Workspace Wallpapers
+URL:      https://invent.kde.org/plasma/plasma-workspace-wallpapers/-/raw/54645cb11c8e96be3c4bfcf140a8a59a4c9df4a8/Honeywave/contents/images/5120x2880.jxl
+Modifica: convertito in WebP e ridimensionato
+
+Titolo:   Mountain
+Autore:   Andy Betts
+Licenza:  CC-BY-SA-4.0
+Fonte:    KDE Plasma Workspace Wallpapers
+URL:      https://invent.kde.org/plasma/plasma-workspace-wallpapers/-/raw/54645cb11c8e96be3c4bfcf140a8a59a4c9df4a8/Mountain/contents/images/5120x2880.jxl
+Modifica: convertito in WebP e ridimensionato
+
+Titolo:   Nuvole
+Autore:   Krystian Zajdel
+Licenza:  CC-BY-SA-4.0
+Fonte:    KDE Plasma Workspace Wallpapers
+URL:      https://invent.kde.org/plasma/plasma-workspace-wallpapers/-/raw/54645cb11c8e96be3c4bfcf140a8a59a4c9df4a8/Nuvole/contents/images/5120x2880.jxl
+Modifica: convertito in WebP e ridimensionato
+
+Titolo:   Scarlet Tree
+Autore:   axo1otl
+Licenza:  CC-BY-SA-4.0
+Fonte:    KDE Plasma Workspace Wallpapers
+URL:      https://invent.kde.org/plasma/plasma-workspace-wallpapers/-/raw/54645cb11c8e96be3c4bfcf140a8a59a4c9df4a8/ScarletTree/contents/images/5120x2880.jxl
+Modifica: convertito in WebP e ridimensionato
+
+Titolo:   Odin (chiaro)
+Autore:   Ryan Gorley su opera di Brendon Porter
+Licenza:  CC-BY-SA-4.0
+Fonte:    elementary OS wallpapers
+URL:      https://raw.githubusercontent.com/elementary/wallpapers/e5d614c1ad9190c2b2568f88ee9614a787c686ed/backgrounds/odin.jpg
+Modifica: convertito in WebP e ridimensionato

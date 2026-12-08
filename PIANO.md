@@ -8,6 +8,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 
 - **Ripresa (2026-12-08, sessione chiusa a metà giornata; si riprende la sera con i log dell'amico)**
   - **Da fare per primo**: analizzare la scatola nera dell'Hi10 Max (una giornata d'uso con `amici-4`, scatola nera VECCHIA senza LIV-01: se Opera ha ripetuto le righe ashmem i registri vecchi possono mancare). Problemi segnalati: alimentazione e batteria (BAT-01, icona sempre piena). **Batteria: falso allarme (utente, 2026-12-08 sera); BAT-01 chiuso.** Archivio estratto in `lavoro/rapporti-amici/hi10max-20261208-scatola` (un avvio, 2026-12-07 21:34 → 2026-12-08 11:50). Chiesti all'amico: Segnalibro nei momenti dei problemi, appunti con gli orari, mezz'ora staccato e poi in carica; e l'uscita del comando sulle fotocamere da Zorin (`removable`/`physical_location`, vedi `analisi/fotocamere-usb-verso.md` §3 sul ramo `binario-D5-fotocamere`).
+  - **R-SN fatto (2026-12-08 pomeriggio)**: i 4 rami approvati dalla sessione principale e uniti in `integrazione-35` (= `integrazione-34` + main + `binario-D5-fotocamere` 17811fb + `binario-SN2-bluetooth` f8f1bd5 + `binario-SN34-registri` 1e25f9c + `binario-SN5-wifi-nera` 14c1aff; indice di PROBLEMI.md ricalcolato, scheda SN-3 rinumerata SEN-11). Esiti: SN-1 ripiego (funzioni di fotocamera fisse, APEX mai spenti; prove D5 tutte SI); SN-2 HAL che chiude in ordine alla sparizione del controller (prova vhci SI; la riregistrazione al risveglio è voluta da btusb per Realtek: rimedio possibile `power/wakeup` del dispositivo USB, da provare a mano sul Max); SN-3 il registro veniva da `binario-amici3-diag` (in amici-4, non in main), ora interruttore `CHUWI_ROTAZIONE_LOG` spento; SN-4 `/sys/kernel/wakeup_reasons` esiste solo nei kernel ACK: patch che toglie gli errori; il motivo del risveglio ora lo scrive la scatola nera (`pm_wakeup_irq`, `/sys/class/wakeup`); SN-5 cronaca Wi-Fi da `iw event` (prova scatola nera A-F SI). In corso: build, `prepara-tablet tablet-34`, collaudo, poi `amici-5`. Da sistemare: `sincronizza.sh` non toglie da `aosp/vendor/chuwiandroid` le cartelle che il ramo non ha.
   - **Esito dell'analisi (sera)**: trovati 5 difetti, piano R-SN approvato (sezione «Correzioni dalla scatola nera»), SN-1 e SN-2 in corso. Il collaudo D5 è fallito per un difetto vero (SN-1), non per l'interruzione.
   - **Integrazione `integrazione-34`** (worktree `lavoro/integrazione-34/progetto`): main + `binario-sincronizza` (STR-56, `bc87f9e`) + R-D1/R-D3 + R-D4 + R-D6 + aggiunte alla Diagnostica; build e `prepara-tablet integrazione-34` fatti (prodotti copiati in `lavoro/integrazione-34/prodotti`). **Il collaudo generale (`collaudo-2026-12-08-111540`) è stato interrotto dalla sessione principale**: girava su `aosp/out` mentre il job D5 ricompilava (`system.img` riscritto alle 11:39), quindi esiti non validi. Prove mirate concluse prima, tutte SI (su `aosp/out` prima della ricompilazione D5): PREPARA TABLET (live, live-schermo, softdep, bluetooth), PROVA DIAGNOSTICA, PROVA INIT_DEV_CONFIG, SCELTA SCHEDA (5 scenari), PROVA SCATOLA NERA (A-D: chiude le parti QEMU di LIV-01), TASTIERA SCHERMO (prova corretta in `7dc0d72`: il guest si sospende a ~30 s). Commit in più: `7259b5d` Diagnostica (APP-25 risolto, proprietà `ro.vendor.chuwi.hw.*`/audio/tastiera, dati camere USB, tavole ACPI), `a7fabc5` `prepara-tablet.sh` con `PROGETTO=<worktree>`. Impronta `live.img` 93bd70af…. **Per il collaudo**: la copia `lavoro/integrazione-34/prodotti` non ha `super.img`; ricompilare `integrazione-34` (incrementale, ~5 min) e lanciare il collaudo DENTRO lo stesso job sotto `coda-build.sh`.
   - **R-D5 fase 2** (ramo `binario-D5-fotocamere`, `48e3791`, `dc554c5`, schede FOT-40..43): codice fatto; il suo job sotto `coda-build.sh` (`scratchpad/D5/giro-d5.sh`, log `log/D5-*.txt`) era in corso alla chiusura e prosegue da solo: leggere gli esiti, rivedere, poi unirlo in una `integrazione-35`.
@@ -171,6 +172,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 4.4 Maschera di primo avvio | 4-D (anticipato) | ☑ | ☑ | ☐ (spenta nella live) |
 | 4.5 Finestre automatiche | 4-E | ☑ | ☑ | ☐ (5 scelte confermate dall'utente il 2026-12-06, fedeltà ad AOSP sul tasto indietro; manca la prova dell'utente sul Chuwi con tastiera e mouse Bluetooth) |
 | 4.6 Altre app ad hoc | 4-F (anticipabili), 4-G, 4-G2, 4-G3 | ☑ (4-G Diagnostica unita il 2026-12-06; correzioni 4-G2 compilate in `amici-3`/`amici-4` e unite in main il 2026-12-07 (`1ef18ce`, revisore APPROVATO); 4-G3 approfondita approvata per le prossime release) | ☑ (4-G: `PROVA DIAGNOSTICA: SI`; primo rapporto vero dall'Hi10 Max il 2026-12-07) | ☐ (manca un rapporto della Diagnostica nuova dal tablet) |
+| 4.7 Aspetto e personalizzazione | 4-H1..4-H7 (decisioni 2026-12-08) | ☐ | ☐ | ☐ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
@@ -640,6 +642,24 @@ Richiesta dell'utente dopo la prima prova sul tablet di un amico (Chuwi Hi10 Max
 - **Rischi**: l'app cresce (oggi 490 righe Java + 1040 di raccoglitore); i passi attivi (sospensione, luminosità, audio) cambiano lo stato del tablet e vanno sempre riportati come prima; ogni passo deve avere un tempo massimo per non bloccare l'app.
 - **Completamento**: in QEMU il modo completo arriva in fondo con i passi che QEMU permette (gli altri "saltato" con motivo) e `PROVA DIAGNOSTICA: SI`; sul Chuwi Hi10 X1 tutti i passi danno un esito coerente con il collaudo; poi la chiavetta per l'amico.
 - **Subito, prima dell'OK** (già in corso, 4-G2): la sezione rotazione del modo rapido, per la chiavetta `amici-3`.
+
+### 4.7 Aspetto e personalizzazione (decisioni dell'utente del 2026-12-08; contenuto da approvare)
+
+Decisione dell'utente (2026-12-08): "la live deve uscire completa", quindi anche l'aspetto. Predefiniti: tema, caratteri e suoni standard di AOSP; launcher standard (Launcher3). Tutto deve essere personalizzabile dall'utente.
+
+Trovato il 2026-12-08: nell'immagine mancano il selettore "Sfondo e stile" (ThemePicker e WallpaperPicker2 sono nei sorgenti AOSP ma non nel prodotto) e tutti i suoni (nessuna suoneria o suono di notifica; nel logcat dell'Hi10 Max `Effect_Tick.ogg` e `ChargingStarted.ogg` ENOENT).
+
+| Binario | Contenuto |
+|---|---|
+| 4-H1 Icone | Tema Kora (versione fissata, licenza GPL-3 inclusa) alle app di sistema e, con la tabella pacchetto → icona di YASDE (`data/icone-kora.txt`), alle app installate dopo (decisione 2026-11-27) |
+| 4-H2 Sfondo e stile | ThemePicker + WallpaperPicker2 di AOSP nell'immagine: scelta di sfondo, colori Material You, modo scuro, griglia e forma delle icone |
+| 4-H3 Electric Blue preinstallato, non predefinito | sfondo sfumato `#030c1a` → `#0b3d6b` fra gli sfondi e colore `#38c6ff` fra le opzioni di colore, selezionabili da "Sfondo e stile" (niente vetro né aloni di YASDE) |
+| 4-H4 Sfondi | raccolta di sfondi con licenza libera (testi delle licenze inclusi); fonti e selezione da proporre all'utente |
+| 4-H5 Suoni | suoni standard di AOSP (`frameworks/base/data/sounds`): suonerie, notifiche, sveglie, suoni dell'interfaccia; scelta da Impostazioni → Suono |
+| 4-H6 Rifiniture | voci di Impostazioni che non aprono nulla nascoste o funzionanti; posizione dei tre tasti di navigazione (giudizio dell'utente); lingua italiana e fuso orario dal primo avvio (AVV-02, AVV-08) |
+| 4-H7 Primo avvio | maschera di primo avvio (4.4) accesa nella versione di consegna |
+
+**Gate 4.7**: prove in QEMU con schermate (icone, Sfondo e stile con Electric Blue selezionabile, suoni presenti e riproducibili, Impostazioni senza voci vuote) e giudizio dell'utente sul tablet; nessun avviso di licenza mancante in `controllo-pacchetti.sh`.
 
 ### Check finale del capitolo 4
 

@@ -81,6 +81,11 @@ apk:chuwi_overlay_impostazioni         # nostro: rotazione automatica accesa di 
 apk:ScatolaNeraSegnalibro       @opz   # nostro: riquadro Segnalibro della scatola nera (spenta con CHUWI_SCATOLA_NERA=0)
 apk:chuwi_overlay_scatola_nera_qs @opz # nostro: mette il riquadro Segnalibro nelle impostazioni rapide
 
+# ---------------------------------------------------------------- 4-H2/4-H3 (Sfondo e stile): PROPOSTA DA APPROVARE (sessione aspetto, 2026-12-08, richiesta dall'utente: decisioni sulla fase 4.7)
+apk:ThemePicker                     # com.android.wallpaper: "Sfondo e stile" di AOSP (include WallpaperPicker2, come aosp_product.mk), sorgenti in packages/apps/ThemePicker
+apk:ChuwiSfondi                     # nostro (device/sfondo-stile/sfondi): sfondi preinstallati, per ora Electric Blue (partner customization di AOSP)
+apk:ChuwiTemiStub                   # nostro (device/sfondo-stile/temi): copia di ThemesStub di AOSP con in piu' il colore Electric Blue (#38c6ff)
+
 # ---------------------------------------------------------------- APK: telefonia che non si riesce a togliere con certezza
 # Seconda ondata (vedi ELENCO.md): si provano a togliere con CHUWI_SECONDA_ONDATA=true quando
 # la prova d'avvio in QEMU sarà disponibile. Finché non si prova, restano.

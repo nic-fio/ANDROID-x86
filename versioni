@@ -153,6 +153,15 @@ RASPBERRY_VANILLA_URL="https://github.com/raspberry-vanilla/android_external_lib
 RASPBERRY_VANILLA_COMMIT="793e81e7733acb008e1e96ca67d95f1bcc7a6bf6"
 MESON_LIBCAMERA_URL="https://github.com/mesonbuild/meson.git"
 
+# --- Sfondi preinstallati (binario 4-H4) ------------------------------------------------------------
+# Otto sfondi scelti dall'utente il 2026-12-08, scaricati da device/sfondo-stile/prepara-sfondi.sh a revisione fissa
+# (commit del repository sorgente, sha256 di ogni file scritto nello script [script]) e convertiti in WebP con ffmpeg
+# (libjxl, libwebp). KDE: https://invent.kde.org/plasma/plasma-workspace-wallpapers ; elementary:
+# https://github.com/elementary/wallpapers. Licenze: CC-BY-SA-4.0 e LGPL-3.0, testi in device/sfondo-stile/sfondi/licenze/.
+# FISSATO. Verifica: sha256sum /media/CHUWI-ANDROID/scaricati/sfondi/*
+SFONDI_KDE_COMMIT="54645cb11c8e96be3c4bfcf140a8a59a4c9df4a8"
+SFONDI_ELEMENTARY_COMMIT="e5d614c1ad9190c2b2568f88ee9614a787c686ed"
+
 # --- Applicazioni esterne preinstallate (build userdebug) ------------------------------------------
 # VLC per Android 3.7.1 x86_64 (VideoLAN) e spezzone di prova di Big Buck Bunny (Blender Foundation):
 # versione e sha256 FISSATI in app/vlc/scarica-vlc.sh [script]. Il ritaglio richiede ffmpeg (Debian 7.1.5-0+deb13u1).
