@@ -8,6 +8,8 @@
 #   logcat-NNN.log   logcat di tutti i buffer, con anno e fuso
 #   foto-NNN.txt     una fotografia ogni 60 s: Wi-Fi, rete, audio, ingressi, batteria, temperature, memoria
 #   nera-NNN.txt     gli eventi di questo script
+#   wifi-NNN.txt     Wi-Fi (SN-5): eventi nl80211 di connessione e disconnessione con il motivo (iw event) e una riga
+#                    di stato di wlan0 a ogni risveglio dalla sospensione (stesse righe anche in kmsg, "chuwi-nera: WIFI")
 #   segnalibro-N/    cosa si e' registrato al tocco del riquadro (vedi gestisci_marcatore)
 # Tutto va prima in RAM (/dev/chuwi-nera), poi per aggiunta sulla partizione GPT "chuwi-log" della chiavetta
 # in avvio-<contatore>-<data>-<ora>/, a pezzi di 8 MiB, con sync ogni 15 s.
@@ -276,6 +278,156 @@ fotografia() {
     done
 ) &
 
+# --- Wi-Fi: eventi e stato al risveglio (SN-5) ----------------------------------------------------------
+# Due righe di cronaca, entrambe in $RAM/wifi.txt (poi wifi-NNN.txt sulla partizione) e, per quanto il kernel lo
+# permette (devkmsg ha un limite di scrittura), in kmsg come "chuwi-nera: WIFI ..." (le righe "chuwi-nera:" non si
+# filtrano mai: LIV-01). Nessun wakelock e nessun risveglio periodico in piu': lettori fermi su un socket o su kmsg.
+#  - EVENTO: "iw event -t" ascolta i messaggi nl80211 del kernel (connected, disconnected con "by AP"/"local request" e
+#    reason, deauth/disassoc con reason, auth/assoc, roamed, beacon loss). Non tocca wpa_supplicant ne' il framework.
+#  - STATO: a ogni "PM: suspend exit" di kmsg (al massimo una riga ogni 5 s) lo stato di wlan0: collegato/no, BSSID,
+#    frequenza, segnale, IP; la stessa riga esce una volta dopo ogni connessione.
+# >>> wifi
+WIFI=$RAM/wifi.txt
+WIFI_ULTIMO=$RAM/wifi.ultimo # "<bssid> <frequenza>" dell'ultimo collegamento visto
+riga_wifi() {
+    echo "$(date '+%F %T') [$(cut -d' ' -f1 /proc/uptime)] $*" >>$WIFI
+    echo "chuwi-nera: WIFI $*" >/dev/kmsg 2>/dev/null
+}
+wifi_if() { iw dev 2>/dev/null | sed -n 's/^[[:space:]]*Interface //p' | grep -v '^p2p-dev' | head -n 1; }
+stato_wifi() { # $1 = etichetta (avvio, risveglio=N, dopo-connessione)
+    sw_if=$(wifi_if)
+    if [ -z "$sw_if" ]; then
+        riga_wifi "STATO $1 interfaccia assente"
+        return 0
+    fi
+    sw_l=$(esegui iw dev $sw_if link)
+    sw_ip=$(ip -o -4 addr show dev $sw_if 2>/dev/null | sed -n 's/.* inet \([0-9.]*\).*/\1/p' | head -n 1)
+    case "$sw_l" in
+        "Connected to "*)
+            sw_b=$(echo "$sw_l" | sed -n 's/^Connected to \([0-9a-fA-F:]*\).*/\1/p' | head -n 1)
+            sw_f=$(echo "$sw_l" | sed -n 's/^[[:space:]]*freq: *\([0-9]*\).*/\1/p' | head -n 1)
+            sw_s=$(echo "$sw_l" | sed -n 's/^[[:space:]]*signal: *\(-*[0-9]*\).*/\1/p' | head -n 1)
+            echo "$sw_b ${sw_f:-?}" >$WIFI_ULTIMO
+            riga_wifi "STATO $1 $sw_if collegato bssid=$sw_b freq=${sw_f:-?} segnale=${sw_s:-?} ip=${sw_ip:--}"
+            ;;
+        *"Not connected"*) riga_wifi "STATO $1 $sw_if scollegato ip=${sw_ip:--}" ;;
+        *) riga_wifi "STATO $1 $sw_if non leggibile: $(echo "$sw_l" | head -n 1 | cut -c1-80)" ;;
+    esac
+}
+# Eventi nl80211. Si tengono solo quelli utili alla diagnosi (niente scansioni); al massimo 40 righe ogni 60 s (il resto
+# si conta). L'ora di "iw event -t" e' quella della lettura: se il tablet era sospeso gli eventi arrivano al risveglio.
+wifi_eventi() {
+    while :; do
+        iw event -t 2>/dev/null | {
+            we_fin=0
+            we_n=0
+            we_sc=0
+            while IFS= read -r we_r; do
+                we_t=${we_r%%: *}
+                case "$we_t" in '' | *[!0-9.]*) continue ;; esac
+                we_c=${we_r#*: }
+                we_ifc=${we_c%% *}
+                we_e=${we_c#*): }
+                case "$we_e" in
+                    "connected to "* | "failed to connect"* | "roamed"* | "disconnected"* | "deauth "* | "disassoc "* | "unprotected "* | "auth "* | "assoc"* | *"eacon loss"* | "timed out"*) ;;
+                    *) continue ;;
+                esac
+                case "$we_e" in "auth "*"status: 0:"*) continue ;; esac # autenticazione riuscita: la dice gia' assoc
+                we_s=${we_t%%.*}
+                if [ $((we_s - we_fin)) -ge 60 ] || [ $((we_s - we_fin)) -lt 0 ]; then
+                    [ $we_sc -eq 0 ] || riga_wifi "EVENTO scartati $we_sc eventi oltre il limite di 40 ogni 60 s"
+                    we_fin=$we_s
+                    we_n=0
+                    we_sc=0
+                fi
+                if [ $we_n -ge 40 ]; then
+                    we_sc=$((we_sc + 1))
+                    continue
+                fi
+                we_n=$((we_n + 1))
+                we_da=
+                we_bs=
+                we_mo=
+                we_conn=0
+                # motivo: "reason 3: testo" (deauth, disassoc) oppure "reason: 3: testo" (disconnected)
+                case "$we_e" in
+                    *"reason"*)
+                        we_m=${we_e#*reason}
+                        we_m=${we_m#:}
+                        we_m=${we_m# }
+                        we_mo="${we_m%%:*} (${we_m#*: })"
+                        ;;
+                esac
+                set -- $we_e
+                case "$we_e" in
+                    "disconnected"*)
+                        case "$we_e" in *"(by AP)"*) we_da=ap ;; *) we_da=locale ;; esac
+                        ;;
+                    "unprotected "* | "deauth "* | "disassoc "* | "auth "* | "assoc "*)
+                        [ "$1" != unprotected ] || shift
+                        # "<tipo> <mittente> -> <destinatario> ...": l'AP e' il mittente se non siamo noi
+                        if [ "$3" = "->" ]; then
+                            we_own=$(cat /sys/class/net/$we_ifc/address 2>/dev/null)
+                            if [ "$2" = "$we_own" ]; then
+                                we_da=locale
+                                we_bs=$4
+                            else
+                                we_da=ap
+                                we_bs=$2
+                            fi
+                        fi
+                        case "$we_e" in "assoc "*"status: 0:"*) we_conn=1 ;; esac
+                        ;;
+                    "connected to "* | "roamed to "*)
+                        we_bs=${we_e##* to }
+                        we_bs=${we_bs%%[ ,]*}
+                        we_conn=1
+                        ;;
+                esac
+                we_f=?
+                if read -r we_lb we_lf 2>/dev/null <$WIFI_ULTIMO; then
+                    if [ -z "$we_bs" ] || [ "$we_bs" = "$we_lb" ]; then
+                        we_f=$we_lf
+                        [ -n "$we_bs" ] || we_bs=$we_lb
+                    fi
+                fi
+                riga_wifi "EVENTO $we_ifc ${we_e%% *} ${we_da:+da=$we_da }${we_mo:+motivo=$we_mo }${we_bs:+bssid=$we_bs }freq=$we_f | $(echo "$we_e" | cut -c1-120) | iw=$we_t"
+                if [ $we_conn = 1 ]; then
+                    (
+                        sleep 2
+                        stato_wifi dopo-connessione
+                    ) </dev/null &
+                fi
+            done
+        }
+        ev "wifi: iw event terminato, riprendo"
+        sleep 2
+    done
+}
+# Stato a ogni risveglio: "dmesg -W" (toybox, solo righe nuove) e' un lettore fermo che non tiene sveglio il tablet.
+wifi_risvegli() {
+    stato_wifi avvio
+    while :; do
+        dmesg -W 2>/dev/null | {
+            wk_n=0
+            wk_prec=0
+            while IFS= read -r wk_r; do
+                case "$wk_r" in *"PM: suspend exit"*) ;; *) continue ;; esac
+                wk_n=$((wk_n + 1))
+                wk_ora=$(cut -d. -f1 /proc/uptime)
+                [ $((wk_ora - wk_prec)) -ge 5 ] || continue
+                wk_prec=$wk_ora
+                stato_wifi "risveglio=$wk_n"
+            done
+        }
+        ev "wifi: dmesg -W terminato, riprendo"
+        sleep 2
+    done
+}
+# <<< wifi
+wifi_eventi &
+wifi_risvegli &
+
 # --- partizione e copia ---------------------------------------------------------------------------------
 # Aggiunge a <dest>/<nome>-NNN.<ext> i byte [$4, $4+$5) di un file RAM ($3); passa al pezzo successivo oltre gli 8 MiB.
 appendi() { # $1 = nome, $2 = estensione, $3 = file RAM, $4 = da (offset), $5 = quanti byte
@@ -337,6 +489,8 @@ limita_ram() {
             lr_v=$((lr_v - 1))
         done
     done
+    # la cronaca del Wi-Fi e' piccola: se la partizione manca non cresce oltre 4 MiB
+    [ "$(stat -c %s $RAM/wifi.txt 2>/dev/null || echo 0)" -lt 4194304 ] || : >$RAM/wifi.txt
 }
 # Spazio, in due passi. 1) L'avvio in corso non puo' usare piu' di meta' tetto: oltre, si tolgono i suoi pezzi piu'
 # vecchi (mai i segnalibri). 2) Poi, se gli avvii in totale superano il tetto (o c'e' poco spazio libero), si
@@ -354,7 +508,7 @@ potatura() {
     while [ "${pt_cur:-0}" -gt $pt_meta ] && [ $pt_giri -lt 20 ]; do
         pt_giri=$((pt_giri + 1))
         pt_tolto=0
-        for pt_n in logcat kmsg foto nera; do
+        for pt_n in logcat kmsg foto wifi nera; do
             pt_p=$(ls "$pt_d" 2>/dev/null | grep "^$pt_n-[0-9]*\." | sort | head -n 2)
             [ "$(echo "$pt_p" | wc -l)" -ge 2 ] || continue
             pt_p=$(echo "$pt_p" | head -n 1)
@@ -479,6 +633,7 @@ potatura() {
             copia_pezzi kmsg log
             copia_pezzi logcat log
             copia_file foto txt
+            copia_file wifi txt
             copia_file nera txt
             [ $((giro % 3)) -ne 0 ] || sync
             [ $((giro % 12)) -ne 0 ] || potatura

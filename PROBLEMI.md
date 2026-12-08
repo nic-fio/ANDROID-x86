@@ -15,7 +15,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 |---|---|:-:|:-:|
 | Avvio | AVV | 12 | 1 |
 | Kernel e moduli | KER | 31 | 3 |
-| Immagine live e chiavetta | LIV | 21 | 1 |
+| Immagine live e chiavetta | LIV | 22 | 2 |
 | Grafica | GRA | 28 | 10 |
 | Tocco, schermo e finestre | TOC | 26 | 4 |
 | Wi-Fi | WIF | 12 | 1 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 55 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **390** | **57** |
+| **Totale** | | **391** | **58** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -723,6 +723,16 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: non indicata
 - **Riferimenti**: app/vlc/LEGGIMI.md, sezione "Come entra nella build"
 - **Fonti**: leggimi
+
+### LIV-23 · Hi10 Max: Wi-Fi trovato scollegato al mattino e nessuna traccia del perché nella scatola nera
+- **Sintomo**: al mattino (2026-12-08) il tablet dell'amico aveva il Wi-Fi scollegato. Nei registri c'è solo il riavvio di `wpa_supplicant` alle 07:06 (kmsg: `rtw89_8851be: Update probe request failed`, `WARNING ieee80211_del_chanctx`), ricollegato in 9 s; nessun `CTRL-EVENT-DISCONNECTED` né `reason=`; di notte il tablet si è sospeso 777 volte e non si sa se il Wi-Fi fosse collegato (le fotografie ogni 60 s non ci sono nelle sospensioni e vengono potate).
+- **Dove**: Chuwi Hi10 Max dell'amico (`amici-4`, scheda `rtw89` 8851BE), scatola nera.
+- **Causa**: del Wi-Fi scollegato: non nota. Della mancanza di tracce: la scatola nera non registrava né gli eventi di connessione e disconnessione (con il motivo) né lo stato del Wi-Fi ai risvegli.
+- **Soluzione**: nessuna correzione del Wi-Fi (SN-5, 2026-12-08). La scatola nera (`chuwi-scatola-nera.sh`) scrive ora una cronaca compatta `wifi-NNN.txt` (stesse righe anche in kmsg come `chuwi-nera: WIFI ...`, quindi mai filtrate da LIV-01): 1) `EVENTO`: `iw event -t` ascolta i messaggi nl80211 del kernel (connected, disconnected con "by AP"/"local request" e reason, deauth/disassoc con reason, assoc, roamed, beacon loss) e scrive tipo, chi l'ha causato (`da=ap|locale`), `motivo=<codice> (<testo>)`, BSSID, frequenza; fonte scelta perché indipendente da `wpa_supplicant` e dal framework (si vede anche se il supplicante muore o viene riavviato), senza canali di controllo di `wpa_supplicant` né modifiche al suo comportamento; `iw` è già nell'immagine e il dominio `su` (permissive) può aprire il socket nl80211; al massimo 40 righe ogni 60 s, scarti contati; 2) `STATO`: a ogni `PM: suspend exit` di kmsg (lettore fermo `dmesg -W`, nessun wakelock, nessun risveglio periodico; al massimo una riga ogni 5 s) lo stato di wlan0 (collegato o no, BSSID, frequenza, segnale, IP), più una riga 2 s dopo ogni connessione. Limite: l'ora di `iw event` è quella della lettura, quindi un evento avvenuto durante la sospensione porta l'ora del risveglio. Le righe `CTRL-EVENT-DISCONNECTED reason=... locally_generated=` di `wpa_supplicant` restano nel logcat (livello I) quando il supplicante vive; la `onDisconnected` del framework con il reason si scrive solo a log verboso, per questo non è la fonte. Prove: `prova-scatola-nera.sh --solo F` (funzioni con un `iw` finto, senza VM) e `--solo E` (QEMU con `mac80211_hwsim`: disconnessione locale e dall'AP provocate, motivo letto dalla partizione).
+- **Stato**: aperto (strumento di registrazione pronto; causa del Wi-Fi da trovare con la prossima registrazione dell'amico)
+- **Date**: 2026-12-08
+- **Riferimenti**: `app/scatola-nera/chuwi-scatola-nera.sh` (blocco `wifi`), `app/scatola-nera/LEGGIMI.md`, `script/prove/prova-scatola-nera.sh` (parti E e F); PIANO.md "Correzioni dalla scatola nera" (SN-5); LIV-01; WIF-13
+- **Fonti**: analisi
 
 ## Grafica
 
