@@ -78,6 +78,7 @@ apk:*__auto_generated_*      @opz   # overlay che la build genera da sola per il
 apk:chuwi_overlay_desktop             # nostro: impostazioni delle finestre automatiche (fase 4.5)
 apk:chuwi_overlay_wifi                # nostro: impostazioni del Wi-Fi per l'hardware generico
 apk:chuwi_overlay_impostazioni         # nostro: rotazione automatica accesa di serie (device/overlay-impostazioni, SettingsProvider); decisione dell'utente 2026-12-07
+apk:chuwi_overlay_launcher             # nostro: distanza dei tre tasti di navigazione dal bordo (device/overlay-launcher, Launcher3); PROPOSTA 4-H6 da approvare dall'utente
 apk:ScatolaNeraSegnalibro       @opz   # nostro: riquadro Segnalibro della scatola nera (spenta con CHUWI_SCATOLA_NERA=0)
 apk:chuwi_overlay_scatola_nera_qs @opz # nostro: mette il riquadro Segnalibro nelle impostazioni rapide
 

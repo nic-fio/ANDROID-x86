@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Distanza dei tre tasti di navigazione (indietro, home, recenti) dal bordo destro della taskbar, in
+         orizzontale. Il profilo "tablet" di Launcher3 (res/xml/device_profiles.xml, grid 6_by_5) usa
+         taskbar_button_margin_6_5, che in orizzontale vale 219.6dp (quickstep/res/values-land/dimens.xml): e'
+         pensato per un pannello da 1600dp di larghezza, dove i tasti stanno a destra delle icone centrali.
+         A 1280x800 (160 dpi = 1280dp) i tasti finiscono fra 880dp e 1060dp, cioe' a destra del centro e
+         lontani dal bordo (prove/1.6-home-enforcing.png). Qui 48dp, il valore di taskbar_button_margin_default
+         (quello dei profili da telefono e quello di riserva): i tasti stanno vicino al bordo destro. Vale anche
+         nella taskbar delle finestre. In verticale resta il valore di AOSP. Proposta: decide l'utente. -->
+    <dimen name="taskbar_button_margin_6_5">48dp</dimen>
+</resources>
