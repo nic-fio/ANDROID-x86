@@ -45,6 +45,12 @@ per quanto il kernel lo permette, in kmsg come `chuwi-nera: WIFI ...`, righe che
 - `STATO <etichetta> <interfaccia> collegato bssid=... freq=... segnale=... ip=...` oppure `... scollegato ip=...`: a ogni riga
   `PM: suspend exit` di kmsg (lettore `dmesg -W`; al massimo una riga ogni 5 s; l'etichetta e' `risveglio=N`), una volta
   all'accensione della scatola nera (`avvio`) e 2 s dopo ogni connessione (`dopo-connessione`).
+  Nelle righe `risveglio=N` in coda ci sono due campi sul motivo del risveglio, da fonti generiche del kernel (il nostro kernel non
+  ha `/sys/kernel/wakeup_reasons`, che e' solo di Android), lette solo in quel momento, senza wakelock: `irq=<n>(<nome>)` da
+  `/sys/power/pm_wakeup_irq` (l'IRQ dell'ultimo risveglio) col nome preso da `/proc/interrupts`, e `fonti=<a,b,c>` con le
+  sorgenti di `/sys/class/wakeup/*` (campo `name`) il cui `event_count` e' cresciuto dal risveglio precedente (al massimo 3, poi
+  `+N`; la prima lettura fa da riferimento). `-` dove non c'e' nulla (IRQ non noto, nessuna sorgente cresciuta). Il dominio `su`
+  e' permissive, quindi nessuna regola SELinux in piu'.
 Esempio: `EVENTO wlan0 deauth da=ap motivo=4 (Disassociated due to inactivity) bssid=e2:08:55:03:5f:c0 freq=5500 | deauth ... | iw=...`.
 
 Tetto di spazio: 400 MiB per gli avvii (`chuwi.scatola_nera.tetto=<MiB>` sulla riga di comando per cambiarlo). La

@@ -285,7 +285,8 @@ fotografia() {
 #  - EVENTO: "iw event -t" ascolta i messaggi nl80211 del kernel (connected, disconnected con "by AP"/"local request" e
 #    reason, deauth/disassoc con reason, auth/assoc, roamed, beacon loss). Non tocca wpa_supplicant ne' il framework.
 #  - STATO: a ogni "PM: suspend exit" di kmsg (al massimo una riga ogni 5 s) lo stato di wlan0: collegato/no, BSSID,
-#    frequenza, segnale, IP; la stessa riga esce una volta dopo ogni connessione.
+#    frequenza, segnale, IP e il motivo del risveglio (irq=, fonti=: vedi motivo_risveglio); la stessa riga, senza il motivo,
+#    esce una volta dopo ogni connessione.
 # >>> wifi
 WIFI=$RAM/wifi.txt
 WIFI_ULTIMO=$RAM/wifi.ultimo # "<bssid> <frequenza>" dell'ultimo collegamento visto
@@ -293,11 +294,48 @@ riga_wifi() {
     echo "$(date '+%F %T') [$(cut -d' ' -f1 /proc/uptime)] $*" >>$WIFI
     echo "chuwi-nera: WIFI $*" >/dev/kmsg 2>/dev/null
 }
-wifi_if() { iw dev 2>/dev/null | sed -n 's/^[[:space:]]*Interface //p' | grep -v '^p2p-dev' | head -n 1; }
-stato_wifi() { # $1 = etichetta (avvio, risveglio=N, dopo-connessione)
-    sw_if=$(wifi_if)
+# L'interfaccia da guardare: la prima di tipo "managed" (le altre, AP o p2p-dev, non ci interessano); in mancanza, la prima non p2p-dev.
+wifi_if() {
+    wi_l=$(iw dev 2>/dev/null)
+    wi_i=$(echo "$wi_l" | awk '/Interface/ {i = $2} /type managed/ {print i; exit}')
+    [ -n "$wi_i" ] || wi_i=$(echo "$wi_l" | sed -n 's/^[[:space:]]*Interface //p' | grep -v '^p2p-dev' | head -n 1)
+    echo "$wi_i"
+}
+# Perche' il tablet si e' svegliato (fonti generiche del kernel, lette solo al risveglio, niente wakelock): /sys/power/pm_wakeup_irq
+# (l'IRQ dell'ultimo risveglio, col nome da /proc/interrupts) e le sorgenti di /sys/class/wakeup il cui event_count e' cresciuto
+# dal risveglio precedente (al massimo 3 nomi, poi "+N"; la prima lettura fa da riferimento). Stampa "irq=<n>(<nome>) fonti=<a,b,c>",
+# con "-" dove non c'e' nulla. (/sys/kernel/wakeup_reasons dei kernel Android non esiste nel nostro kernel.)
+motivo_risveglio() {
+    mr_irq=$(cat ${WAKEUP_IRQ:-/sys/power/pm_wakeup_irq} 2>/dev/null | head -n 1)
+    case "$mr_irq" in '' | *[!0-9]*) mr_irq= ;; esac
+    mr_in=
+    [ -z "$mr_irq" ] || mr_in=$(awk -v n="$mr_irq" '$1 == n ":" {print $NF; exit}' ${WAKEUP_INTERRUPTS:-/proc/interrupts} 2>/dev/null)
+    mr_s=
+    mr_k=0
+    : >$RAM/wake.nuovo
+    for mr_d in ${WAKEUP_DIR:-/sys/class/wakeup}/*; do
+        [ -r "$mr_d/event_count" ] || continue
+        read -r mr_c 2>/dev/null <"$mr_d/event_count" || continue
+        case "$mr_c" in '' | *[!0-9]*) continue ;; esac
+        mr_id=${mr_d##*/}
+        echo "$mr_id $mr_c" >>$RAM/wake.nuovo
+        mr_p=$(awk -v k="$mr_id" '$1 == k {print $2; exit}' $RAM/wake.prec 2>/dev/null)
+        if [ -n "$mr_p" ] && [ "$mr_c" -gt "$mr_p" ]; then
+            if [ $mr_k -lt 3 ]; then
+                read -r mr_nm 2>/dev/null <"$mr_d/name"
+                mr_s="$mr_s${mr_s:+,}$(echo "${mr_nm:-$mr_id}" | tr ' ' '_')"
+            fi
+            mr_k=$((mr_k + 1))
+        fi
+    done
+    mv $RAM/wake.nuovo $RAM/wake.prec 2>/dev/null
+    [ $mr_k -le 3 ] || mr_s="$mr_s,+$((mr_k - 3))"
+    echo "irq=${mr_irq:--}${mr_in:+($mr_in)} fonti=${mr_s:--}"
+}
+stato_wifi() { # $1 = etichetta (avvio, risveglio=N, dopo-connessione); $2 = interfaccia (se no, quella managed)
+    sw_if=${2:-$(wifi_if)}
     if [ -z "$sw_if" ]; then
-        riga_wifi "STATO $1 interfaccia assente"
+        riga_wifi "STATO $1 interfaccia assente${SW_EXTRA:+ $SW_EXTRA}"
         return 0
     fi
     sw_l=$(esegui iw dev $sw_if link)
@@ -308,10 +346,10 @@ stato_wifi() { # $1 = etichetta (avvio, risveglio=N, dopo-connessione)
             sw_f=$(echo "$sw_l" | sed -n 's/^[[:space:]]*freq: *\([0-9]*\).*/\1/p' | head -n 1)
             sw_s=$(echo "$sw_l" | sed -n 's/^[[:space:]]*signal: *\(-*[0-9]*\).*/\1/p' | head -n 1)
             echo "$sw_b ${sw_f:-?}" >$WIFI_ULTIMO
-            riga_wifi "STATO $1 $sw_if collegato bssid=$sw_b freq=${sw_f:-?} segnale=${sw_s:-?} ip=${sw_ip:--}"
+            riga_wifi "STATO $1 $sw_if collegato bssid=$sw_b freq=${sw_f:-?} segnale=${sw_s:-?} ip=${sw_ip:--}${SW_EXTRA:+ $SW_EXTRA}"
             ;;
-        *"Not connected"*) riga_wifi "STATO $1 $sw_if scollegato ip=${sw_ip:--}" ;;
-        *) riga_wifi "STATO $1 $sw_if non leggibile: $(echo "$sw_l" | head -n 1 | cut -c1-80)" ;;
+        *"Not connected"*) riga_wifi "STATO $1 $sw_if scollegato ip=${sw_ip:--}${SW_EXTRA:+ $SW_EXTRA}" ;;
+        *) riga_wifi "STATO $1 $sw_if non leggibile: $(echo "$sw_l" | head -n 1 | cut -c1-80)${SW_EXTRA:+ $SW_EXTRA}" ;;
     esac
 }
 # Eventi nl80211. Si tengono solo quelli utili alla diagnosi (niente scansioni); al massimo 40 righe ogni 60 s (il resto
@@ -395,7 +433,7 @@ wifi_eventi() {
                 if [ $we_conn = 1 ]; then
                     (
                         sleep 2
-                        stato_wifi dopo-connessione
+                        stato_wifi dopo-connessione $we_ifc
                     ) </dev/null &
                 fi
             done
@@ -417,7 +455,9 @@ wifi_risvegli() {
                 wk_ora=$(cut -d. -f1 /proc/uptime)
                 [ $((wk_ora - wk_prec)) -ge 5 ] || continue
                 wk_prec=$wk_ora
+                SW_EXTRA=$(motivo_risveglio)
                 stato_wifi "risveglio=$wk_n"
+                SW_EXTRA=
             done
         }
         ev "wifi: dmesg -W terminato, riprendo"

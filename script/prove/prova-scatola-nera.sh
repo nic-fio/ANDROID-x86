@@ -22,7 +22,7 @@
 #   D  (come C) potatura (tra "# >>> potatura" e "# <<< potatura") su una cartella finta: l'avvio in corso e'
 #      limitato a meta' tetto e gli avvii vecchi si salvano; si tolgono solo se il totale supera il tetto.
 #   E  (SN-5, QEMU) Wi-Fi simulato (mac80211_hwsim, un punto d'accesso aperto con hostapd e dnsmasq, come prova-wifi.sh):
-#      Android si collega; poi una disconnessione locale (iw dev wlan0 disconnect) e una dall'AP (iw station del con
+#      Android si collega; poi una disconnessione locale (Wi-Fi spento da Android) e una dall'AP (iw station del con
 #      reason-code 4): la cronaca Wi-Fi della scatola nera (wifi-NNN.txt sulla partizione, e "chuwi-nera: WIFI" in kmsg)
 #      deve avere l'evento con il motivo, chi l'ha causata, BSSID e frequenza, e la riga di stato al risveglio.
 #   F  (solo sul server, nessuna VM) funzioni Wi-Fi (tra "# >>> wifi" e "# <<< wifi") con un iw finto: eventi filtrati,
@@ -728,23 +728,28 @@ EOS
     wifi_ram >"$CART/wifi-ram-1.txt"
     echo "--- cronaca Wi-Fi dopo il collegamento:"
     grep -E 'EVENTO|STATO' "$CART/wifi-ram-1.txt" | tail -n 8 | sed 's/^/    /'
-    grep -q 'EVENTO wlan0 assoc .*bssid=[0-9a-f:]\{17\}' "$CART/wifi-ram-1.txt" || problema "E: nessun evento di collegamento (assoc con BSSID)"
+    grep -q 'EVENTO wlan0 \(assoc\|connected\) .*bssid=[0-9a-f:]\{17\}' "$CART/wifi-ram-1.txt" || problema "E: nessun evento di collegamento (assoc con BSSID)"
     grep -q 'STATO [^ ]* wlan0 collegato bssid=[0-9a-f:]\{17\} freq=2437 ' "$CART/wifi-ram-1.txt" || problema "E: nessuna riga di stato 'collegato' con BSSID e freq=2437"
     MAC_AP=$(sh "cat /sys/class/net/wlan1/address" | head -n 1)
     MAC_STA=$(sh "cat /sys/class/net/wlan0/address" | head -n 1)
     echo "wlan1 (AP) $MAC_AP, wlan0 (Android) $MAC_STA"
-    # 4) disconnessione locale
-    sh "date +%s" >"$CART/t-locale.txt"
-    sh "iw dev wlan0 disconnect" >"$CART/disconnect.txt" 2>&1 || true
-    attendi_e 30 "grep -E 'EVENTO wlan0 (deauth|disconnected) da=locale motivo=3' /dev/chuwi-nera/wifi.txt" || problema "E: la disconnessione locale (motivo 3) non compare in wifi.txt"
-    # 5) di nuovo collegati (Android si ricollega da solo), poi disconnessione dall'AP
-    for k in $(seq 1 60); do collegato && break; sleep 2; done
+    # 4) disconnessione locale: "iw dev wlan0 disconnect" non e' permesso (la connessione e' di wpa_supplicant), quindi si
+    #    spegne il Wi-Fi da Android: il supplicante chiude il collegamento (deauth dal nostro indirizzo)
+    sh "iw dev wlan0 link" >"$CART/link-prima-locale.txt" 2>&1 || true
+    sh "cmd wifi set-wifi-enabled disabled" >/dev/null || true
+    attendi_e 30 "grep -E 'EVENTO wlan0 (deauth|disassoc|disconnected) da=locale motivo=[0-9]' /dev/chuwi-nera/wifi.txt" || problema "E: la disconnessione locale (Wi-Fi spento da Android) non compare in wifi.txt con il motivo"
+    # 5) Wi-Fi riacceso: Android si ricollega da solo; poi disconnessione dall'AP
+    sh "cmd wifi set-wifi-enabled enabled" >/dev/null || true
+    for k in $(seq 1 90); do collegato && break; sleep 2; done
     if collegato; then
-        sleep 4
+        sleep 6
+        sh "iw dev wlan0 link" >"$CART/link-prima-ap.txt" 2>&1 || true
+        sh "iw dev wlan1 station dump" >"$CART/stazioni-ap.txt" 2>&1 || true
         sh "iw dev wlan1 station del $MAC_STA subtype 0xC reason-code 4" >"$CART/station-del.txt" 2>&1 || true
-        attendi_e 30 "grep -E 'EVENTO wlan0 (deauth|disconnected) da=ap motivo=4' /dev/chuwi-nera/wifi.txt" || problema "E: la disconnessione dall'AP (motivo 4) non compare in wifi.txt ($(tr '\n' ' ' <"$CART/station-del.txt"))"
+        attendi_e 30 "grep -E 'EVENTO wlan0 (deauth|disassoc|disconnected) da=ap motivo=4' /dev/chuwi-nera/wifi.txt" || problema "E: la disconnessione dall'AP (motivo 4) non compare in wifi.txt ($(tr '\n' ' ' <"$CART/station-del.txt"))"
+        sh "iw dev wlan0 link" >"$CART/link-dopo-ap.txt" 2>&1 || true
     else
-        problema "E: dopo la disconnessione locale Android non si ricollega (non si puo' provare la disconnessione dall'AP)"
+        problema "E: dopo aver riacceso il Wi-Fi Android non si ricollega (non si puo' provare la disconnessione dall'AP)"
     fi
     # 6) riga di stato al risveglio: una riga "PM: suspend exit" iniettata in kmsg (la sospensione vera, se c'e', e' informativa)
     sleep 6
@@ -768,11 +773,13 @@ EOS
         [ -s "$AV/wifi-001.txt" ] || problema "E: manca wifi-001.txt sulla partizione"
         echo "--- wifi-001.txt sulla partizione (EVENTO/STATO):"
         grep -E 'EVENTO|STATO' "$AV"/wifi-001.txt | cut -c1-230 | sed 's/^/    /' | head -n 20
-        grep -qE 'EVENTO wlan0 (deauth|disconnected) da=locale motivo=3 \(' "$AV"/wifi-001.txt || problema "E: wifi-001.txt senza la disconnessione locale con motivo"
-        grep -qE 'EVENTO wlan0 (deauth|disconnected) da=ap motivo=4 \(.*bssid=[0-9a-f:]{17} freq=2437' "$AV"/wifi-001.txt || problema "E: wifi-001.txt senza la disconnessione dall'AP con motivo, BSSID e frequenza"
+        grep -qE 'EVENTO wlan0 (deauth|disassoc|disconnected) da=locale motivo=[0-9]+ \(' "$AV"/wifi-001.txt || problema "E: wifi-001.txt senza la disconnessione locale con motivo"
+        grep -qE 'EVENTO wlan0 (deauth|disassoc|disconnected) da=ap motivo=4 \(.*bssid=[0-9a-f:]{17} freq=2437' "$AV"/wifi-001.txt || problema "E: wifi-001.txt senza la disconnessione dall'AP con motivo, BSSID e frequenza"
         grep -q 'STATO risveglio=' "$AV"/wifi-001.txt || problema "E: wifi-001.txt senza la riga di stato al risveglio"
+        grep -qE 'STATO risveglio=[0-9]+ .* irq=(-|[0-9]+)(\(.*\))? fonti=[^ ]+' "$AV"/wifi-001.txt || problema "E: la riga di stato al risveglio non ha i campi irq= e fonti="
+        echo "--- motivo del risveglio (QEMU):"; grep 'STATO risveglio=' "$AV"/wifi-001.txt | sed 's/.* \(irq=.*\)$/    \1/' | head -n 5
         # le stesse righe sono anche in kmsg (passano dal filtro: sono "chuwi-nera:")
-        grep -qE 'chuwi-nera: WIFI EVENTO wlan0 (deauth|disconnected) da=' "$AV"/kmsg-*.log || problema "E: kmsg senza le righe 'chuwi-nera: WIFI EVENTO'"
+        grep -qE 'chuwi-nera: WIFI EVENTO wlan0 (deauth|disassoc|disconnected) da=' "$AV"/kmsg-*.log || problema "E: kmsg senza le righe 'chuwi-nera: WIFI EVENTO'"
         grep -q 'chuwi-nera: WIFI STATO ' "$AV"/kmsg-*.log || problema "E: kmsg senza le righe 'chuwi-nera: WIFI STATO'"
         n=$(wc -l <"$AV/wifi-001.txt")
         echo "righe in wifi-001.txt: $n"
@@ -801,7 +808,7 @@ if [ -z "$SOLO" ] || [ "$SOLO" = F ]; then
 #!/bin/sh
 case "\$1" in
     event) if [ ! -e "\$RAM/gia" ]; then touch "\$RAM/gia"; cat "\$WIFI_EVENTI"; else sleep 8; fi ;;
-    dev) if [ "\$2" = wlan0 ]; then cat "$FF/link.txt"; else printf 'phy#0\n\tInterface wlan0\n\t\tifindex 3\nphy#1\n\tInterface p2p-dev-wlan0\n'; fi ;;
+    dev) if [ "\$2" = wlan0 ]; then cat "$FF/link.txt"; else printf 'phy#0\n\tInterface wlan0\n\t\tifindex 3\n\t\ttype managed\nphy#1\n\tInterface p2p-dev-wlan0\n'; fi ;;
 esac
 EOS
     chmod +x "$FF/bin/iw"
@@ -829,6 +836,9 @@ EOS
             esegui() { timeout 15 "$@" 2>&1; }
             . "$1"
             # wifi_eventi gira 5 s (il finto iw event da gli eventi una volta sola)
+            motivo_risveglio >"$RAM/motivo.txt"
+            motivo_risveglio >>"$RAM/motivo.txt"
+            SW_EXTRA="irq=7 fonti=x" stato_wifi prova-extra
             stato_wifi prova
             ( wifi_eventi ) &
             sleep 5
@@ -852,6 +862,21 @@ EOS
         grep -q 'EVENTO wlan0 connected bssid=e2:08:55:03:5f:c0' "$F" || problema "$T: evento connected non registrato"
         grep -q 'EVENTO wlan0 assoc ' "$F" || problema "$T: evento assoc non registrato"
         ! grep -qE 'EVENTO wlan0 auth |scan|regulatory' "$F" || problema "$T: eventi inutili (auth riuscito, scansioni, regdom) registrati"
+        # motivo del risveglio (SN-5, aggiunta): formato sempre valido, anche con i campi vuoti; sul server legge sysfs vero
+        [ "$(grep -cE '^irq=(-|[0-9]+)(\(.*\))? fonti=[^ ]+$' "$W/motivo.txt")" = 2 ] || problema "$T: motivo_risveglio: formato inatteso ($(tr '\n' '|' <"$W/motivo.txt"))"
+        grep -q 'STATO prova-extra wlan0 collegato .* ip=- irq=7 fonti=x$' "$F" || problema "$T: il motivo del risveglio non e' in coda alla riga STATO"
+        echo "    motivo_risveglio qui: $(tail -n 1 "$W/motivo.txt")"
+        # crescita delle sorgenti di /sys/class/wakeup e IRQ: sysfs finto (le variabili WAKEUP_* sono solo per la prova)
+        X=$FF/sysfs-$sh_
+        rm -rf "$X"
+        mkdir -p "$X/w/wakeup0" "$X/w/wakeup1" "$X/w/wakeup2" "$X/w/wakeup3" "$X/w/wakeup4" "$X/w/wakeup5"
+        for i in 0 1 2 3 4 5; do echo "fonte$i x" >"$X/w/wakeup$i/name"; echo 5 >"$X/w/wakeup$i/event_count"; done
+        printf '           CPU0\n  9:   10  IR-IO-APIC 9-fasteoi   acpi\n 135:  4  IR-PCI-MSIX-0000:02:00.0 0-edge rtw89_pci\n' >"$X/interrupts"
+        echo 135 >"$X/irq"
+        env RAM="$X" WAKEUP_DIR="$X/w" WAKEUP_IRQ="$X/irq" WAKEUP_INTERRUPTS="$X/interrupts" PATH="$FF/bin:$PATH" "$sh_" -c '. "$1"; motivo_risveglio >"$RAM/m1.txt"; for i in 0 1 2 3 4; do echo 6 >"$RAM/w/wakeup$i/event_count"; done; motivo_risveglio >"$RAM/m2.txt"; echo 9 >"$RAM/w/wakeup1/event_count"; motivo_risveglio >"$RAM/m3.txt"' x "$FF/wifi.sh" 2>"$X/err.txt" || true
+        [ "$(cat "$X/m1.txt")" = "irq=135(rtw89_pci) fonti=-" ] || problema "$T: motivo_risveglio: prima lettura inattesa ($(cat "$X/m1.txt"))"
+        [ "$(cat "$X/m2.txt")" = "irq=135(rtw89_pci) fonti=fonte0_x,fonte1_x,fonte2_x,+2" ] || problema "$T: motivo_risveglio: crescita di 5 sorgenti inattesa ($(cat "$X/m2.txt"))"
+        [ "$(cat "$X/m3.txt")" = "irq=135(rtw89_pci) fonti=fonte1_x" ] || problema "$T: motivo_risveglio: crescita di una sorgente inattesa ($(cat "$X/m3.txt"))"
         grep -q 'STATO dopo-connessione' "$F" || problema "$T: nessuna riga di stato dopo la connessione"
         # raffica: al massimo 40 righe in una finestra, il resto contato, poi la finestra dopo passa
         prova_wifi $sh_ "$FF/eventi-raffica.txt" "$W-raffica"
