@@ -67,6 +67,25 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Icone (decisione dell'utente del 2026-11-27): set predefinito = tema Kora, quello di YASDE; dettagli in `FATTIBILITA.md`. Da inserire nel piano come fase del capitolo 4 (testo e gate da far approvare all'utente all'apertura del capitolo).
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 
+## Correzioni dalla prova di `amici-5` sull'Hi10 Max (R-A5, proposta del 2026-12-08 sera, in attesa di OK)
+
+Fonte: scatola nera di `amici-5` (un avvio, 2026-12-08 17:00 → 18:35), archivio `~/log-chiavetta-android-20261208.zip`. Problemi riferiti dall'amico: (1) gli APK non si installano; (2) il Wi-Fi continua a scollegarsi; (3) la ripresa dallo standby è molto lenta.
+
+**Causa comune di (2) e (3)**: la sospensione con il Wi-Fi collegato fa entrare la scheda Realtek in WoWLAN (risveglio da rete), perché il nostro `hal/wifi/etc/wpa_supplicant.conf` (copiato dal modello di AOSP) contiene `wowlan_triggers=magic_pkt`. Il firmware della RTL8851BE (`rtw89_8851be`) non risponde: 6 `c2h reg timeout` da ~6 s per ogni ciclo (112 in tutto), cioè ~18 s per entrare e ~18 s per uscire, poi spesso "Some devices failed to suspend" e `Unknown wakeup reason 0`. Con il Wi-Fi scollegato i cicli non hanno timeout (17:42-17:56). Effetti: tasto di accensione premuto durante un ciclo → `Screen on took 18552 ms`; intanto il router non riceve risposte e scollega il tablet (beacon loss, deauth motivo 7 "Class 3 frame", "disassociated due to inactivity", `wiphy_resume returns -110`).
+
+**(1) APK**: nei registri non c'è nessun tentativo di installazione (né PackageInstaller né file `.apk` aperti fra le 17:00 e le 18:35). PackageInstaller, DocumentsUI e il permesso `REQUEST_INSTALL_PACKAGES` di Chromium ci sono. Servono dall'amico: come ha provato (da Chromium o da File), quale app e il messaggio che compare.
+
+| Passo | Cosa | Dove |
+|---|---|---|
+| A5-1 | Togliere `wowlan_triggers=magic_pkt` da `wpa_supplicant.conf`, per tutte le schede (come fanno le distribuzioni Linux: niente WoWLAN di serie). In sospensione la scheda si spegne davvero; al risveglio, se il router ha scollegato il tablet, Android si ricollega da solo in pochi secondi | ramo `binario-A5-wowlan` da `integrazione-35` |
+| A5-2 | Prova in QEMU dell'installazione di un APK x86_64/universale scaricato con Chromium e aperto da Chromium e da File; se fallisce si corregge | prova nuova o a mano, rapporto in `lavoro/A5` |
+| A5-3 | Schede in `PROBLEMI.md` nello stesso commit: WIF-14 (WoWLAN e firmware rtw89), SOS-07 (ripresa lenta, stessa causa), APP per gli APK quando la causa è nota; regola per altri dispositivi (WoWLAN spento di serie) | `PROBLEMI.md` |
+| A5-4 | Build, `prepara-tablet`, collaudo; prova sul tablet dell'utente (Hi10 X1, Intel): sospensioni, risveglio rapido, Wi-Fi che resta o si ricollega; poi una sola immagine `amici-6` per l'amico | server, tablet |
+
+**Rischi**: senza WoWLAN un pacchetto in arrivo non sveglia più il tablet (nessuna app nostra ne ha bisogno: niente push senza servizi Google); dopo un sonno lungo il Wi-Fi può ricollegarsi in qualche secondo. Non tocca il Bluetooth (riavvii dell'HAL e reset `usb 3-10` al risveglio ancora presenti: SN-2, da guardare a parte).
+
+**Completato quando**: sul tablet dell'utente nessun ciclo di sospensione oltre 1-2 s di ingresso/uscita, schermo acceso in meno di 1 s; sull'Hi10 Max nessun `c2h reg timeout` nella scatola nera di `amici-6`; schede scritte.
+
 ## Correzioni dalla scatola nera dell'Hi10 Max (R-SN, approvate dall'utente il 2026-12-08)
 
 Fonte: scatola nera di `amici-4` (un avvio, 2026-12-07 21:34 → 2026-12-08 11:50), in `lavoro/rapporti-amici/hi10max-20261208-scatola`; esiti D5 in `log/D5-*.txt`. Nessun crash di app o di sistema, nessun riavvio, nessun rifiuto SELinux.
