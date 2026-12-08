@@ -5,7 +5,8 @@
 # non disponibile, valore non valido); risvegli abilitati su tasto di accensione, coperchio, tastiera USB
 # (con tutta la catena di antenati) e NON su mouse e touch; dispositivo comparso dopo; guardia del Bluetooth
 # (nessun adattatore -> spegni, adattatore che arriva dopo -> accendi, adattatore gia' presente -> niente,
-# chuwi.sospensione.bt=0 -> niente).
+# chuwi.sospensione.bt=0 -> niente); power/wakeup del dispositivo USB dei controller Bluetooth btusb (presente,
+# assente, comparso dopo, spento con chuwi.bt_risveglio=0, driver diverso da btusb, senza power/wakeup).
 # Ultima riga: PROVA HOST SOSPENSIONE: SI oppure PROVA HOST SOSPENSIONE: NO (<motivo>).
 set -Eeuo pipefail
 
@@ -209,5 +210,62 @@ mkdir -p "$R/sys/class/bluetooth/hci0:1" # solo una connessione, nessun adattato
 PID=$(bt_prova "$R" 1.2)
 kill -TERM "$PID" 2>/dev/null; wait "$PID" 2>/dev/null || true
 [ "$(prop "$T/d5.out" vendor.chuwi.sospensione.bt)" = spegni ] || problema "D5 voce hci0:1 scambiata per un adattatore"
+
+# ---- E. risveglio del dispositivo USB del controller Bluetooth (btusb) --------------------------------
+echo "== E. risveglio del controller Bluetooth USB =="
+# nuovo_hci <radice> <hciN> <usbdev> <driver> [senza-wakeup]: controller hciN sotto l'interfaccia <usbdev>:1.0 (con il suo
+# collegamento "driver"), dispositivo USB con power/wakeup disabled
+nuovo_hci() {
+    local r=$1 hci=$2 u=pci0000:00/0000:00:14.0/usb3/$3 drv=$4
+    mkdir -p "$r/sys/devices/$u/$3:1.0/bluetooth/$hci" "$r/sys/devices/$u/$3:1.0/power" "$r/sys/bus/usb/drivers/$drv"
+    ln -sfn "../../../../../../../bus/usb/drivers/$drv" "$r/sys/devices/$u/$3:1.0/driver"
+    if [ "${5:-}" != senza-wakeup ]; then mkdir -p "$r/sys/devices/$u/power"; echo disabled >"$r/sys/devices/$u/power/wakeup"; fi
+    echo disabled >"$r/sys/devices/$u/$3:1.0/power/wakeup"
+    ln -sfn "../../devices/$u/$3:1.0/bluetooth/$hci" "$r/sys/class/bluetooth/$hci"
+}
+UBT=pci0000:00/0000:00:14.0/usb3
+R=$(nuova_radice e1 "s2idle [deep]")
+nuovo_hci "$R" hci0 3-10 btusb
+mkdir -p "$R/sys/class/bluetooth/hci0:1" # connessione: ignorata
+esegui "$R" --una-volta >"$T/e1.out"
+[ "$(wake "$R" "$UBT/3-10")" = enabled ] || problema "E1 controller btusb: power/wakeup del dispositivo USB non abilitato"
+[ "$(wake "$R" "$UBT/3-10/3-10:1.0")" = disabled ] || problema "E1 abilitata anche l'interfaccia (solo il dispositivo)"
+[ "$(prop "$T/e1.out" vendor.chuwi.sospensione.btrisveglio)" = 1 ] || problema "E1 proprieta' btrisveglio diversa da 1 ($(prop "$T/e1.out" vendor.chuwi.sospensione.btrisveglio))"
+esegui "$R" --una-volta >"$T/e1b.out"  # gia' abilitato: resta 1, nessuna scrittura
+[ "$(prop "$T/e1b.out" vendor.chuwi.sospensione.btrisveglio)" = 1 ] || problema "E1 secondo giro: btrisveglio diversa da 1"
+grep -q "risveglio del dispositivo Bluetooth USB abilitato" "$T/e1b.out" && problema "E1 secondo giro: riscritto un file gia' abilitato"
+
+R=$(nuova_radice e2 "s2idle [deep]")
+esegui "$R" --una-volta >"$T/e2.out"
+[ "$(prop "$T/e2.out" vendor.chuwi.sospensione.btrisveglio)" = nessuno ] || problema "E2 nessun controller: btrisveglio diversa da nessuno"
+
+R=$(nuova_radice e3 "s2idle [deep]")
+nuovo_hci "$R" hci0 3-10 btusb
+echo "quiet chuwi.bt_risveglio=0" >"$R/proc/cmdline"
+esegui "$R" --una-volta >"$T/e3.out"
+[ "$(wake "$R" "$UBT/3-10")" = disabled ] || problema "E3 chuwi.bt_risveglio=0: il dispositivo e' stato abilitato"
+[ "$(prop "$T/e3.out" vendor.chuwi.sospensione.btrisveglio)" = spento ] || problema "E3 btrisveglio diversa da spento"
+
+R=$(nuova_radice e4 "s2idle [deep]")
+echo "chuwi.sospensione.bt=0" >"$R/proc/cmdline"
+( CHUWI_SYSFS=$R CHUWI_INTERVALLO_MS=100 exec "$T/chuwi-sospensione" ) >"$T/e4.out" &
+PID=$!
+sleep 0.5
+nuovo_hci "$R" hci0 3-10 btusb
+sleep 0.8
+kill -TERM "$PID" 2>/dev/null; wait "$PID" 2>/dev/null || true
+[ "$(wake "$R" "$UBT/3-10")" = enabled ] || problema "E4 controller comparso dopo: power/wakeup non abilitato"
+[ "$(prop "$T/e4.out" vendor.chuwi.sospensione.btrisveglio)" = 1 ] || problema "E4 btrisveglio finale diversa da 1"
+
+R=$(nuova_radice e5 "s2idle [deep]")
+nuovo_hci "$R" hci0 3-11 hci_uart
+esegui "$R" --una-volta >"$T/e5.out"
+[ "$(wake "$R" "$UBT/3-11")" = disabled ] || problema "E5 controller non btusb: abilitato"
+[ "$(prop "$T/e5.out" vendor.chuwi.sospensione.btrisveglio)" = nessuno ] || problema "E5 btrisveglio diversa da nessuno"
+
+R=$(nuova_radice e6 "s2idle [deep]")
+nuovo_hci "$R" hci0 3-10 btusb senza-wakeup
+esegui "$R" --una-volta >"$T/e6.out"
+[ "$(prop "$T/e6.out" vendor.chuwi.sospensione.btrisveglio)" = non-supportato ] || problema "E6 senza power/wakeup: btrisveglio diversa da non-supportato"
 
 finale
