@@ -33,9 +33,13 @@ Copia con rsync dal progetto ai sorgenti AOSP (cartella-progetto predefinita:
   kernel/<cartella>/    ->  /media/CHUWI-ANDROID/kernel/<cartella>/  (patch/, prova/: specchio)
                             NON si toccano src/, out/, esterni/ (sorgenti, prodotti e cache del kernel)
 
+Le cartelle di aosp/vendor/chuwiandroid/ che il progetto non ha (rimaste da un altro ramo, per esempio
+riconoscimento/) vengono tolte: la copia è esatta per le cartelle gestite dal progetto, e --prova le elenca
+("ORFANA") senza toccarle. Di una cartella orfana si lascia sempre prebuilt/ (generato sul server, non in git).
+
 Ogni destinazione è uno specchio della sua sorgente (rsync --delete limitato a quella
 cartella): ciò che manca nel progetto sparisce da lì, ma nessun'altra cartella di
-aosp/vendor/chuwiandroid/ o dell'albero AOSP viene toccata. Le cartelle assenti nel progetto
+aosp/vendor/chuwiandroid/ o dell'albero AOSP viene toccata (a parte le orfane qui sopra). Le cartelle assenti nel progetto
 vengono saltate (e la loro destinazione resta com'è). Un <nome> deve essere unico tra hal/ e app/
 e diverso da "grafica", "avvio" e "patch-aosp". Il resto del progetto (analisi/, prove/, i documenti) non si copia.
 Le copie in uso sul server (sopra) devono sempre coincidere con la copia del progetto: --verifica lo controlla.
@@ -84,6 +88,34 @@ aggiungi() {
     fi
     viste[$destinazione]=$etichetta
     coppie+=("$sorgente|$destinazione|$modo")
+}
+
+# Cartelle di aosp/vendor/chuwiandroid/ che il progetto non ha (rimaste da un altro ramo, es. riconoscimento/):
+# se restano, Soong e la sepolicy le compilano lo stesso. Stampa una riga per cartella; con prova=0 le toglie.
+# Non si toglie mai prebuilt/ (generato sul server, non in git): di una cartella orfana col suo prebuilt/ si
+# toglie tutto il resto e si avvisa. Usa le variabili globali coppie. Imposta ORFANE (quante cartelle).
+rimuovi_orfane() {
+    local prova=$1 coppia destinazione cartella nome gestite=" "
+    ORFANE=0
+    for coppia in "${coppie[@]}"; do
+        destinazione=${coppia#*|}
+        destinazione=${destinazione%%|*}
+        case $destinazione in "$DEST_VENDOR"/*) gestite+="${destinazione#"$DEST_VENDOR"/} " ;; esac
+    done
+    for cartella in "$DEST_VENDOR"/*/; do
+        [ -d "$cartella" ] || continue
+        cartella=${cartella%/}
+        nome=${cartella##*/}
+        case $gestite in *" $nome "*) continue ;; esac
+        ORFANE=$((ORFANE + 1))
+        if [ -d "$cartella/prebuilt" ]; then
+            echo "   ORFANA (assente nel progetto), tolgo tutto tranne prebuilt/: $nome/"
+            [ "$prova" -eq 1 ] || find "$cartella" -mindepth 1 -maxdepth 1 ! -name prebuilt -exec rm -rf {} +
+        else
+            echo "   ORFANA (assente nel progetto), tolgo: $nome/"
+            [ "$prova" -eq 1 ] || rm -rf "$cartella"
+        fi
+    done
 }
 
 # Costruisce l'elenco delle coppie secondo le regole di usage.
@@ -165,6 +197,11 @@ copia() {
         echo "   cambiati: $cambiati"
         totale=$((totale + cambiati))
     done
+    echo "== cartelle orfane in aosp/vendor/chuwiandroid/"
+    passo="cartelle orfane di vendor/chuwiandroid"
+    rimuovi_orfane "$prova"
+    echo "   orfane: $ORFANE"
+    totale=$((totale + ORFANE))
     echo "== Totale cambiati: $totale"
     TOTALE=$totale
 }

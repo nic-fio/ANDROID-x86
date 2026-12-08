@@ -31,9 +31,9 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
 | Compilazione | CMP | 31 | 2 |
 | Server | SRV | 13 | 0 |
-| Strumenti e prove | STR | 55 | 5 |
+| Strumenti e prove | STR | 56 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **390** | **57** |
+| **Totale** | | **391** | **57** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -4145,6 +4145,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: commit 7f2f766; storia-piano.md: "Dove siamo (2026-12-04, primo pomeriggio)", "Esito M3", "Esiti della notte", "2026-12-06, pomeriggio"
 - **Fonti**: storia
 - **Vedi anche**: SRV-12
+
+### STR-56 · `sincronizza.sh` non toglieva da `aosp/vendor/chuwiandroid` le cartelle assenti dal ramo
+- **Sintomo**: dopo aver compilato un ramo con `hal/riconoscimento/`, passando a un altro ramo la cartella `aosp/vendor/chuwiandroid/riconoscimento/` restava e rompeva la sepolicy della build successiva.
+- **Dove**: `script/sincronizza.sh`, server.
+- **Causa**: ogni destinazione era uno specchio (`rsync --delete`) solo del proprio contenuto; le cartelle intere assenti dal ramo non erano più la destinazione di nessuna coppia e nessuno le toccava.
+- **Soluzione**: `sincronizza.sh` toglie ora le cartelle di primo livello di `aosp/vendor/chuwiandroid/` che il progetto non gestisce (`--prova` e `--verifica` le elencano come "ORFANA" e le contano come differenze). Di una cartella orfana si lascia sempre `prebuilt/` (Mesa, libcamera, Chromium, VLC: generati sul server, non in git).
+- **Stato**: risolto
+- **Date**: 2026-12-08
+- **Riferimenti**: ramo `binario-sincronizza`; PIANO.md "Riconoscimento hardware: lavori D1-D6"
+- **Fonti**: sessione
+- **Vedi anche**: SEL-36, STR-55
 
 ## Altro
 
