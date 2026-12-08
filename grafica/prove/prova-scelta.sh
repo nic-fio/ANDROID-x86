@@ -332,10 +332,12 @@ fi
 # dispositivi sotto devices/, card/device e' un collegamento al dispositivo PCI (o virtio).
 # etichette_prova <nome> <radice> <attesi: "<contesto> <percorso relativo>", uno per riga> <vietati>
 FC=$DIR/../sepolicy/file_contexts
+FC_DEV=$DIR/../../device/sepolicy/file_contexts # voci di sistema (rete, SEL-38)
+FCS=$FC # file_contexts caricati da etichette_prova (separati da spazio)
 etichette_prova() {
     local nome=$1 r=$2 atteso=$3 vietato=$4 out riga mancanti="" presenti=""
     TOTALE=$((TOTALE + 1))
-    out=$(python3 "$DIR/etichette-prova.py" "$FC" "$r")
+    out=$(python3 "$DIR/etichette-prova.py" $FCS "$r")
     while IFS= read -r riga; do
         [ -z "$riga" ] || grep -qxF "$riga" <<<"$out" || mancanti="$mancanti [$riga]"
     done <<<"$atteso"
@@ -343,7 +345,7 @@ etichette_prova() {
         [ -z "$riga" ] || ! grep -qxF "$riga" <<<"$out" || presenti="$presenti [$riga]"
     done <<<"$vietato"
     if [ -z "$mancanti" ] && [ -z "$presenti" ]; then
-        printf 'OK     %-58s %s file etichettati\n' "$nome" "$(grep -c . <<<"$out")"
+        printf 'OK     %-58s %s elementi etichettati\n' "$nome" "$(grep -c . <<<"$out")"
     else
         printf 'FALLITO %-57s mancano:%s non attese:%s\n' "$nome" "${mancanti:- nessuna}" "${presenti:- nessuna}"
         sed 's/^/        etichette: /' <<<"$out"
@@ -461,6 +463,26 @@ $RETRO $I/drm/card0/card0-DP-1/status
 $RETRO $I/drm/card1/card1-eDP-1/intel_backlight/power
 $RETRO $I/drm/card1/card1-eDP-1/intel_backlight/uevent
 $RETRO $I/drm/card1/card1-eDP-1/ddc/uevent"
+# e3) la cartella drm del dispositivo (SEL-39): sysfs_gpu, per poterla elencare; le cartelle delle schede (drm/card1) no
+r=$(nuovo); r=$(cd "$r" && pwd -P)
+mkdir -p "$r/$I/drm/card0" "$r/$I/drm/card1"
+etichette_prova "cartella drm del dispositivo PCI (SEL-39)" "$r" \
+"$GPU $I/drm" \
+"$GPU $I/drm/card0
+$GPU $I/drm/card1"
+# e4) MTU delle interfacce di rete (SEL-38, voce in device/sepolicy/file_contexts): solo il file mtu diventa sysfs_net
+FCS="$FC $FC_DEV"
+NET=u:object_r:sysfs_net:s0
+r=$(nuovo); r=$(cd "$r" && pwd -P)
+W=devices/pci0000:00/0000:00:14.3/net/wlan0
+mkdir -p "$r/$W"
+for f in mtu address operstate; do echo x >"$r/$W/$f"; done
+etichette_prova "rete: mtu dell'interfaccia Wi-Fi (SEL-38)" "$r" \
+"$NET $W/mtu" \
+"$NET $W/address
+$NET $W/operstate
+$NET $W"
+FCS=$FC
 # f) il servizio non etichetta piu' nulla: nessuna riga ETICHETTA e nessuna proprieta' etichette
 r=$(nuovo); r=$(cd "$r" && pwd -P)
 mkdir -p "$r/devices/platform/simple-framebuffer.0/drm/card0" "$r/class/drm"
