@@ -25,7 +25,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 6 | 2 |
 | Fotocamere | FOT | 37 | 6 |
-| Browser e app | APP | 23 | 3 |
+| Browser e app | APP | 24 | 4 |
 | SELinux | SEL | 35 | 7 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 55 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **389** | **56** |
+| **Totale** | | **390** | **57** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -2673,6 +2673,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-04
 - **Riferimenti**: b6d3b0a
 - **Fonti**: git
+
+### APP-25 · Diagnostica: il filtro degli indirizzi IPv6 cancella nomi di dispositivi (`TP738200:00`)
+- **Sintomo**: nel rapporto dell'Hi10 Max il touchscreen compare come `TP738200:00 <ipv6>` invece del suo nome I2C.
+- **Dove**: app Diagnostica, rapporto `hi10max-20261207-0759/dati/ingressi.txt` (Hi10 Max dell'amico)
+- **Causa**: il filtro della privacy riconosce come IPv6 sequenze esadecimali separate da due punti; i nomi ACPI/I2C del tipo `XXXX0000:00` ci cadono dentro.
+- **Soluzione**: da correggere (filtro IPv6 più stretto: almeno tre gruppi, o esclusione dei nomi `HID:NN`).
+- **Stato**: aperto
+- **Regola per altri dispositivi**: i filtri dei dati personali vanno provati su nomi di dispositivi reali (ACPI `ABCD1234:00`, MAC, UUID) per non cancellare informazioni utili.
+- **Date**: 2026-12-08
+- **Riferimenti**: `app/diagnostica/chuwi-diagnostica.sh`
+- **Fonti**: rapporto dell'amico
 
 ## SELinux
 
