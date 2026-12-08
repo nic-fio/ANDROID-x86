@@ -26,7 +26,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Sospensione | SOS | 8 | 3 |
 | Fotocamere | FOT | 42 | 6 |
 | Browser e app | APP | 29 | 3 |
-| SELinux | SEL | 37 | 7 |
+| SELinux | SEL | 41 | 8 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
 | Compilazione | CMP | 31 | 2 |
@@ -3068,7 +3068,8 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Soluzione**: tolti i tre `dontaudit` (entrato con la 6-A); da verificare in enforcing se compaiono rifiuti veri o solo rumore; eventualmente spegnere `CONFIG_DEVTMPFS`.
 - **Stato**: aggirato (da verificare nel giro completo di `rifiuti-selinux.sh`)
 - **Regola per altri dispositivi**: non usare `dontaudit` larghi: nascondono guasti veri.
-- **Date**: 2026-12-07
+- **Date**: 2026-12-07 (rifiuti veri visti sul Max, 2026-12-08: SEL-41)
+- **Vedi anche**: SEL-41
 - **Riferimenti**: selinux-6.1.md E8-E10, Correzioni applicate; commit della 6-A
 - **Fonti**: analisi, git
 
@@ -3184,6 +3185,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Soluzione**: "da trattare in 6.1"; regole strette 6-A unite in main (`4f4b9f8`). Nelle fonti non c'è una regola puntuale per `system_app` binder e `kernel` perf_event.
 - **Stato**: risolto (in blocco dal piano; verifica puntuale non riportata, da riverificare nel giro completo di `rifiuti-selinux.sh`)
 - **Date**: 2026-12-06
+- **Vedi anche**: SEL-40 (`system_app` binder sul Max: rumore AOSP)
 - **Riferimenti**: `log/avc-tablet23-uso.txt`, `log/scatola-nera-tablet23/`; PIANO.md: Registro dei gate (tablet-22, 23), Stato (6.1)
 - **Fonti**: piano
 
@@ -3205,6 +3207,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Stato**: risolto
 - **Regola per altri dispositivi**: etichettare con espressione generica `power_supply` in `file_contexts`; i percorsi sysfs variano da macchina a macchina. L'HAL di salute deve poter leggere i nodi etichettati `sysfs_batteryinfo`.
 - **Date**: 2026-12-04
+- **Vedi anche**: sul Max (2026-12-08) un solo `read type` rifiutato a `hal_health_default` (3 righe, 17:00:46) per `hidpp_battery_0` (batteria di una periferica HID++ comparsa dopo l'avvio): è la corsa descritta sopra fra uevent e restorecon; la batteria `BAT1` si legge e `healthd` riporta il livello.
 - **Riferimenti**: hal/alimentazione/LEGGIMI.md, sezione "Che cosa si e' trovato" (Difetto trovato e corretto: SELinux); commit 2c5ab96, 651efb3, 9c96f67, fccb8ad
 - **Fonti**: leggimi, git
 
@@ -3282,6 +3285,52 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-08
 - **Riferimenti**: ramo `binario-init-dev-config`; `hal/riconoscimento/LEGGIMI.md`
 - **Fonti**: prova
+
+### SEL-38 · Hi10 Max (amici-5): `chuwi_gpu_scelta` non legge la cartella `drm` del dispositivo, `drm_hwcomposer` non legge `bl_power`
+- **Sintomo**: nel registro in enforcing del Max 600 righe `avc: denied { read } ... name="drm" ... tcontext=sysfs tclass=dir` (comm `chuwi-gpu-scelt`, 404 + 202 nei due registri), 33 `{ read } name="status" ... tcontext=sysfs tclass=file` e 6 `{ read } name="bl_power"` di `hal_graphics_composer_default`. Conseguenze nel logcat: `chuwi-gpu: status di card1-HDMI-A-1 non leggibile (EACCES): considerato non collegato`, `nodi DRM della card1: mancano renderD* dopo 10038 ms (presenti: card1)`, `diagnosi: sysfs della card1 dichiara: (niente)` (il nodo `renderD128` c'era, e `open` riuscita), `drmhwc: Could not read power from /sys/class/backlight/intel_backlight/bl_power`.
+- **Dove**: Chuwi Hi10 Max dell'amico (Intel, `card1`, `intel_backlight`), immagine amici-5, avvio 2026-12-08.
+- **Causa**: il servizio apre `/sys/class/drm/card1/device/drm` (`grafica/scelta/gpu_scelta.c`, elenco dei nodi render e diagnosi) e il collegamento porta al percorso vero `/sys/devices/pci.../drm`, che nessuna voce etichettava: `genfs_contexts` copre solo `/class/drm`, le voci di `file_contexts` solo file. Ogni controllo costava un tentativo fino alla scadenza di 10 s. La retroilluminazione di i915 (e amdgpu) è figlia del connettore (`.../drm/card1/card1-eDP-1/intel_backlight/bl_power`), senza cartella `backlight` nel percorso: la voce `/sys/devices/.*/backlight/...` non la prendeva. Letto da AOSP (`system/sepolicy`): nessun neverallow su `sysfs_gpu` e `sysfs_backlight` (tipi nostri); `r_dir_file(chuwi_gpu_scelta, sysfs_gpu)` e le regole di `hal_graphics.te` c'erano già.
+- **Soluzione**: due voci in `grafica/sepolicy/file_contexts`: `/sys/devices/.*/drm` come `sysfs_gpu` (solo la cartella) e `/sys/devices/.*/drm/card[0-9]+/card[0-9]+-[^/]+/[^/]+/(brightness|actual_brightness|max_brightness|scale|bl_power|type)` come `sysfs_backlight`; nessuna regola `allow` nuova. Espressioni provate con Python e sintassi con `sefcontext_compile` dell'host; l'esistenza dei tipi si verifica alla prossima build. NON risolto in modo certo: `status` di `card1-HDMI-A-1` non letto pur essendo la voce già presente (le altre letture di `status` andarono a buon fine, un solo inode, 57490): ipotesi, ueventd non ha ancora fatto il restorecon dell'evento `add` del connettore quando il servizio parte (il servizio ritenta fino alla scadenza e poi dichiara "non collegato"; la scelta finale è comunque corretta, `card1 ... collegata, boot_vga`).
+- **Effetto visibile all'utente**: su entrambi i tablet Intel (Hi10 X1 e Hi10 Max) il cursore della luminosità non regola lo schermo. `drm_hwcomposer` (`SysfsBacklightController.cpp`, `HasBacklight` in `ComposerClient.cpp`) non legge `bl_power` (`avc` scontext=`hal_graphics_composer_default` tcontext=`sysfs`, `drmhwc: Could not read power from /sys/class/backlight/intel_backlight/bl_power`), quindi non dichiara la capability Brightness e Android non mostra/applica la regolazione. Il difetto c'era già in amici-5 e si vede nei registri di entrambi i tablet (`avvio-0001-20261208-211450` del X1, `avvio-0001-20261208-170029` del Max).
+- **Prova**: `grafica/prove/prova-scelta.sh`, caso «i915: retroilluminazione sotto il connettore» (struttura vera `.../0000:00:02.0/drm/card1/card1-eDP-1/intel_backlight/*`, anche card0): i sei file sono `sysfs_backlight`, `status`/`enabled`/`modes`/`edid`/`dpms` del connettore, `power`/`uevent` della retroilluminazione e `ddc/uevent` no. La voce resta larga sul nome della cartella (`[^/]+/`), ma la limitano i nomi dei file: sotto un connettore non esistono altri file con quei nomi.
+- **Stato**: aggirato (regola scritta nel ramo `binario-6-A-hw`; da verificare in enforcing: `renderD*` trovato subito, nessun rifiuto su `drm`, `bl_power` letto, nella scatola nera di amici-7 la riga `drmhwc: Backlight ... (powered=yes ...)` e il cursore che regola lo schermo; cercare l'origine del `status` di HDMI se resta negato)
+- **Regola per altri dispositivi**: un collegamento in `/sys/class/...` porta a un percorso sotto il dispositivo: etichettare anche quel percorso (cartelle comprese), non basta `genfscon` sulla classe; i dispositivi figli di un connettore DRM (retroilluminazione) non stanno sotto `backlight/`.
+- **Date**: 2026-12-08
+- **Riferimenti**: SEL-18, GRA-* (scelta della grafica); registro `avvio-0001-20261208-170029` (logcat-001...004, kmsg-001)
+- **Fonti**: registro, codice
+
+### SEL-39 · Hi10 Max (amici-5): `netd` non scrive l'MTU delle interfacce (`/sys/devices/.../net/wlan0/mtu`)
+- **Sintomo**: 29 righe in enforcing (netd, thread binder, `{ write } name="mtu" ... tcontext=sysfs tclass=file`) e nessuna scrittura riuscita dell'MTU di `wlan0`.
+- **Dove**: Chuwi Hi10 Max, Wi-Fi `wlan0`, amici-5.
+- **Causa**: `netd` scrive `/sys/class/net/<if>/mtu`. AOSP etichetta `sysfs_net` solo `/class/net` e `/devices/virtual/net` (`private/genfs_contexts`) e dà a `netd` `w_file_perms` su `sysfs_net` (`private/netd.te:96`); per un'interfaccia vera (PCI/USB/SDIO) il percorso vero sta sotto il bus e resta `sysfs` generico. Non è rumore: il vendor deve etichettare il percorso (come AOSP lascia fare alle schede dei produttori). Nessun neverallow tocca l'etichetta (solo `netd sysfs_net:dir` in scrittura, `netd.te:214`).
+- **Soluzione**: `/sys/devices/.*/net/[^/]+/mtu` come `sysfs_net` in `device/sepolicy/file_contexts` (applicata da ueventd alla comparsa dell'interfaccia). Nessun `allow`.
+- **Stato**: aggirato (regola scritta nel ramo `binario-6-A-hw`; da verificare sul Max con un MTU diverso da quello predefinito: il caso si presenta con DHCP/rete che impone l'MTU)
+- **Regola per altri dispositivi**: le interfacce di rete vere hanno il file `mtu` sotto il bus: servono etichette `sysfs_net` per percorso generico, non per modello.
+- **Date**: 2026-12-08
+- **Riferimenti**: SEL-30 (stesso meccanismo di etichetta generica)
+- **Fonti**: registro, sorgenti AOSP
+
+### SEL-40 · Settings (`system_app`) a ogni apertura chiede a tutti i servizi: `call` verso HAL e `find` di servizi esclusi da AOSP
+- **Sintomo**: in un secondo (17:02:49) 15 `{ call }` binder di `system_app` verso `hal_audio_default`, `hal_bluetooth_default`, `hal_authsecret_default` e 3 `{ find }` di `tracing.proxy`, `suspend_control`, `suspend_control_internal`. Mai più nei tre registri successivi (circa due ore).
+- **Dove**: Chuwi Hi10 Max, processo `com.android.settings` (pid 1753, uid 1000), thread `AsyncTask #4`, subito dopo l'apertura di Settings dalla ricerca.
+- **Causa**: difetto/abitudine di AOSP, non nostro: la regola `system_app` ottiene `find` su quasi tutti i `service_manager_type` ("TODO: scope this down? Too broad?", `private/system_app.te:107`) ma esclude di proposito `tracingproxy_service` e i due `system_suspend_control_*`; Settings li enumera comunque e prova a contattare ogni HAL. I rifiuti sono quelli che AOSP stesso si aspetta (i servizi esclusi non vanno aperti); nessuna funzione visibile si rompe nel registro.
+- **Soluzione**: nessuna regola (consentire `call` a HAL audio/bluetooth/authsecret da un'app di sistema allargherebbe senza motivo; i `find` esclusi sono voluti da AOSP). Si segnala fra i difetti di terzi se il rumore disturba.
+- **Stato**: limite noto
+- **Regola per altri dispositivi**: non scrivere regole per i rifiuti di `system_app` verso HAL e servizi di tracciamento/sospensione: sono rumore AOSP. (vedi anche SEL-16, SEL-28)
+- **Date**: 2026-12-08
+- **Riferimenti**: SEL-28
+- **Fonti**: registro, sorgenti AOSP
+
+### SEL-41 · Hi10 Max (amici-5): `kernel` (kdevtmpfs) rifiutato su `device` per nodi `input` e `hidraw`
+- **Sintomo**: 16 righe nei registri: `{ write }` su `device:dir` (`/` e `input`) e `{ setattr }` su `device:chr_file` (`event3`, `event5`, `hidraw1`), comm `kdevtmpfs`, all'avvio e a ogni nodo nuovo (tastiera/dispositivi HID collegati).
+- **Dove**: Chuwi Hi10 Max, tutte le immagini con `CONFIG_DEVTMPFS=y`.
+- **Causa**: il thread del kernel `kdevtmpfs` crea i nodi nella sua istanza di devtmpfs, mentre Android monta un proprio `tmpfs` su `/dev` e i nodi veri li crea `ueventd`: il rifiuto è quello che SEL-17 prevedeva ("da verificare in enforcing"). Non c'è nessun nodo mancante: tastiera, tocco e `hidraw` funzionano (registri del Max). `CONFIG_DEVTMPFS` serve solo alla fase zero della live (`live/stadio-zero/chuwi-live-init.c`, `kernel/prova/init-minimo.c`), quindi non si può spegnere senza rifare la fase zero.
+- **Soluzione**: nessuna regola (concedere `kernel device:*` darebbe al kernel scrittura sui nodi veri, e un `dontaudit` largo è escluso dalle regole del progetto); resta rumore documentato. Opzione futura: spegnere `CONFIG_DEVTMPFS` per l'immagine Android (non per la live) con un kernel separato; SELinux non filtra per nome del thread, quindi un `dontaudit` coprirebbe anche rifiuti veri del kernel.
+- **Stato**: aperto (innocuo; decisione fra rumore accettato e kernel senza devtmpfs per la build installata)
+- **Regola per altri dispositivi**: i rifiuti `kernel device` di kdevtmpfs sono innocui dove `ueventd` crea i nodi; non coprirli con `dontaudit`.
+- **Date**: 2026-12-08
+- **Riferimenti**: SEL-17
+- **Fonti**: registro, codice
 
 ## Sicurezza e aggiornamenti
 
@@ -4590,6 +4639,9 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 - Una regola usata da più componenti va messa fuori dai componenti, così escluderne uno non la fa mancare agli altri. (SEL-09)
 - Un trigger `on property:` in `/vendor` richiede una proprietà leggibile da `vendor_init`, e le proprietà che le app di piattaforma scrivono devono essere di sistema, non vendor. (SEL-31)
 - Le proprietà `system_restricted_prop` (come `persist.wm.debug.*`) si scrivono da un `.rc` in `system_ext`, non da `vendor_init`. (SEL-32)
+- Un collegamento in `/sys/class/...` porta al percorso vero sotto il dispositivo: etichettare anche quel percorso (cartelle comprese) in `file_contexts`; `genfscon` sulla classe non basta, e la retroilluminazione dei driver DRM sta sotto il connettore, non sotto `backlight/`. (SEL-38, SEL-39)
+- Le etichette sysfs di `file_contexts` si provano sulla struttura vera di ogni driver (i915: retroilluminazione sotto il connettore, amdgpu: `backlight/amdgpu_bl0`), non su una struttura immaginata, e ogni voce larga ha un controllo negativo. (SEL-38)
+- Non scrivere regole per i rifiuti `system_app` verso HAL e servizi di tracciamento/sospensione, né coprire con `dontaudit` quelli di `kdevtmpfs`: sono rumore noto. (SEL-40, SEL-41)
 - Un dominio vendor dedicato per i servizi di diagnosi non passa i neverallow: si usa il dominio `su` (solo userdebug); per una build `user` serve un dominio proprio con permessi stretti. (SEL-07)
 - Il gate SELinux va eseguito su un'immagine senza servizi nel dominio `su` (permissive), elencando a parte le righe `permissive=1`. (SEL-11)
 - I componenti di debug vanno copiati nell'immagine solo se la variante non è `user`. (SEL-22)
