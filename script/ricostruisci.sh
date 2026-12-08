@@ -230,6 +230,13 @@ definisci_passi() {
     CMD[$p]="$VENDOR/vlc/scarica-vlc.sh"
     PRE[$p]=pre_ffmpeg
 
+    p=icone-kora
+    passo_def $p "icone del tema Kora (commit $KORA_COMMIT, GPL-3) per il launcher" SCRIPT
+    SCR[$p]=app/icone-kora/scarica-kora.sh
+    USO[$p]=$VENDOR/icone-kora/scarica-kora.sh
+    ATTESI[$p]="--stato ICONE KORA:"
+    CMD[$p]="$VENDOR/icone-kora/scarica-kora.sh"
+
     p=immagine
     passo_def $p "compila l'immagine ($BERSAGLIO, OUT_DIR=$USCITA, $LAVORI_AOSP lavori)" SCRIPT
     SCR[$p]=script/compila.sh
@@ -508,6 +515,7 @@ verifica_versioni() {
     confronta "Big Buck Bunny sha256" "$BBB_ZIP_SHA256" "$(valore "$PROGETTO/app/vlc/scarica-vlc.sh" BBB_ZIP_SHA256)"
     confronta "Sfondi: commit KDE" "$SFONDI_KDE_COMMIT" "$(valore "$PROGETTO/device/sfondo-stile/prepara-sfondi.sh" KDE_COMMIT)"
     confronta "Sfondi: commit elementary" "$SFONDI_ELEMENTARY_COMMIT" "$(valore "$PROGETTO/device/sfondo-stile/prepara-sfondi.sh" ELEMENTARY_COMMIT)"
+    confronta "Kora commit" "$KORA_COMMIT" "$(valore "$PROGETTO/app/icone-kora/scarica-kora.sh" KORA_COMMIT)"
     confronta "Chromium (app/browser/VERSIONE)" "$CHROMIUM_VERSIONE" "$(tr -d '[:space:]' <"$PROGETTO/app/browser/VERSIONE")"
     confronta "manifest AOSP: progetti" "$AOSP_PROGETTI" "$(grep -c '<project ' "$MANIFEST_FISSATO")"
     confronta "manifest AOSP: progetti con sha1 completo" "$AOSP_PROGETTI" "$(grep -c 'revision="[0-9a-f]\{40\}"' "$MANIFEST_FISSATO")"

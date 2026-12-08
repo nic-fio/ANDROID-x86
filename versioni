@@ -10,7 +10,7 @@
 #
 # Riepilogo dello stato di fissaggio:
 #   FISSATO    kernel (tag; scaricato da kernel/scarica-sorgenti.sh), linux-firmware (versione + sha256), Chromium (tag + commit), Mesa (commit del
-#              manifest AOSP), meson, mako, pip, pyyaml, packaging e markupsafe di Mesa, libcamera (tag + commit; meson per generare il codice: tag + commit), provider AIDL della HAL fotocamera di Raspberry Vanilla (commit), VLC, spezzone Big Buck Bunny, patch nostre, manifest AOSP
+#              manifest AOSP), meson, mako, pip, pyyaml, packaging e markupsafe di Mesa, libcamera (tag + commit; meson per generare il codice: tag + commit), provider AIDL della HAL fotocamera di Raspberry Vanilla (commit), VLC, spezzone Big Buck Bunny, tema di icone Kora (commit), patch nostre, manifest AOSP
 #              (solo dopo il passo "aosp-fissa" di ricostruisci.sh: scarica.sh da solo segue il ramo)
 #   SEGUE UN RAMO / NON FISSATO
 #              ramo AOSP android17-release (scarica.sh), depot_tools (clone del ramo principale), strumento
@@ -169,6 +169,14 @@ SFONDI_ELEMENTARY_COMMIT="e5d614c1ad9190c2b2568f88ee9614a787c686ed"
 VLC_VERSIONE="3.7.1"
 VLC_SHA256="4646633ede40c4784c5584087cffc5c60cc45b16966ae0b36cedd784d7c4a11e"
 BBB_ZIP_SHA256="e320fef389ec749117d0c1583945039266a40f25483881c2ff0d33207e62b362"
+
+# --- Icone (binario 4-H1) ----------------------------------------------------------------------------
+# Tema di icone Kora (bikass, GPL-3): https://github.com/bikass/kora, commit FISSATO in app/icone-kora/scarica-kora.sh [script]
+# (stesso commit di YASDE; ultimo del ramo master al 24 nov 2026, commit del 19 nov 2026). Copia sul server in
+# /media/CHUWI-ANDROID/scaricati/kora. Il commit e' il solo controllo: git non ha una somma del contenuto separata.
+# Verifica: git -C /media/CHUWI-ANDROID/scaricati/kora rev-parse HEAD
+KORA_REPO="https://github.com/bikass/kora"
+KORA_COMMIT="ff8ee3ce96b7a7a27fb9db8a2c872840bb05a96e"
 
 # --- Repository esterni (fotocamere) --------------------------------------------------------------
 # https://github.com/nic-fio/chuwi-hi10x1-cameras, copia sul server in /media/CHUWI-ANDROID/kernel/esterni/
