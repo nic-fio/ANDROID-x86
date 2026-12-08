@@ -15,7 +15,6 @@ set_prop(init_dev_config, vendor_chuwi_initdev_prop)
 # modo di prova: androidboot.chuwi.initdev dalla riga di comando del kernel (ro.boot.*)
 get_prop(init_dev_config, bootloader_prop)
 
-# SKU ammessa da AOSP: ro.boot.product.vendor.sku e' etichettata exported_default_prop
-# (system/sepolicy/private/property_contexts). Non si puo' etichettare diversamente (il file di
-# AOSP vince): l'unica via e' permettere la scrittura del tipo.
-set_prop(init_dev_config, exported_default_prop)
+# NIENTE set_prop su exported_default_prop (ro.boot.product.vendor.sku): in AOSP 17 due neverallow lo
+# vietano a init_dev_config (system/sepolicy/private/property.te:299 e domain.te:849, "domain -init
+# -vendor_init"); provato, la policy non compila. La SKU passa per vendor_init (vendor_init.te e .rc).

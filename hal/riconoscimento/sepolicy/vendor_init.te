@@ -1,0 +1,4 @@
+# Il ponte della SKU (chuwi-init-dev-config.rc) gira in vendor_init: legge la proprieta' di prova scritta
+# da init_dev_config e imposta ro.boot.product.vendor.sku (exported_default_prop, che vendor_init puo'
+# scrivere per regola di AOSP).
+get_prop(vendor_init, vendor_chuwi_initdev_prop)

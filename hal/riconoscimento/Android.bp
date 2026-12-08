@@ -11,5 +11,6 @@ cc_binary {
     shared_libs: ["libbase"],
     bootstrap: true,
     vendor: true,
+    init_rc: ["chuwi-init-dev-config.rc"],
     cflags: ["-Wall", "-Werror"],
 }

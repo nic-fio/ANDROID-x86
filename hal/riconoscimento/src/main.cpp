@@ -119,7 +119,7 @@ int main() {
     const std::string sku = hi10max ? "hi10max-v2" : "generico";
     log_kmsg("SKU scelta: %s", sku.c_str());
 
-    imposta("ro.boot.product.vendor.sku", sku);          // SKU ammessa da AOSP (VintfObject)
+    imposta("ro.boot.product.vendor.sku", sku);          // prova diretta: attesa RIFIUTATA (neverallow di AOSP)
     imposta("ro.vendor.chuwi.initdev.sku", sku);         // proprieta' vendor nostra di prova
     imposta("ro.boot.vendor.apex.com.chuwi.prova", "none");  // scelta di APEX (nome inesistente)
 
