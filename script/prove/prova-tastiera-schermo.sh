@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prova della tastiera a schermo sui tablet e dei tasti del volume (binari T e V, device/tastiera). Su una
-# cartella di prodotti avvia QUATTRO volte la nostra immagine nel banco QEMU (avvio-qemu.sh), sempre con la
+# cartella di prodotti avvia CINQUE volte la nostra immagine nel banco QEMU (avvio-qemu.sh), sempre con la
 # tastiera PS/2 di QEMU (i8042) e con SELinux Enforcing, ma con due diversi "chassis" dichiarati dal firmware
 # (tabella SMBIOS tipo 3, passata con "-smbios file=": QEMU non ha un'opzione per il tipo di chassis):
 #   - tablet (chassis_type 30): la tastiera i8042 c'e' ma e' "ridotta" ai soli tasti di sistema (nel suo
@@ -13,7 +13,12 @@
 #     il tasto volume della PS/2 deve funzionare;
 #   - portatile (chassis_type 10) e convertibile (31, come gli Yoga: la tastiera interna e' la i8042): la
 #     tastiera i8042 e' completa (nel bitmap c'e' il Q) e conta come fisica (Android vede "keyboard=2"), la
-#     tastiera a schermo non compare, show_ime_with_hard_keyboard non e' 1.
+#     tastiera a schermo non compare, show_ime_with_hard_keyboard non e' 1;
+#   - convertibile (chassis_type 31) con un touchscreen (virtio-multitouch-pci) e senza SW_TABLET_MODE (R-D6,
+#     Hi10 Max col dock staccato): la i8042 parte "ridotta" in modo provvisorio (vendor.chuwi.tastiera.provvisoria=1),
+#     la tastiera a schermo compare; un tasto di sistema (volume) dalla PS/2 NON la ripristina; il primo tasto
+#     vero (monitor: sendkey a) la ripristina completa (bitmap con le lettere, provvisoria=0, Android vede
+#     keyboard=2 e la tastiera a schermo sparisce).
 # Il campo di testo e' dell'app ProvaTastiera (device/tastiera/prova), da compilare con "m ProvaTastiera"
 # (--apk FILE, oppure la si cerca sotto aosp/<OUT_DIR>/soong). Da lanciare sul server come utente nicfio;
 # si stacca in background. Usa la porta adb 5591 (--porta) e non tocca le VM sulle altre porte.
@@ -39,7 +44,7 @@ uso: prova-tastiera-schermo.sh <cartella dei prodotti> [--porta P] [--apk FILE] 
      prova-tastiera-schermo.sh --stato
      prova-tastiera-schermo.sh --help
 
-Su <cartella dei prodotti> (<uscita>/target/product/<nome>) avvia quattro volte l'immagine in QEMU
+Su <cartella dei prodotti> (<uscita>/target/product/<nome>) avvia cinque volte l'immagine in QEMU
 (avvio-qemu.sh, porta adb <porta>, predefinita 5591; SELinux Enforcing, tastiera PS/2 di QEMU sempre
 presente) cambiando solo il tipo di chassis nella tabella SMBIOS (-smbios file=, tipo 3):
 
@@ -67,6 +72,14 @@ presente) cambiando solo il tipo di chassis nella tabella SMBIOS (-smbios file=,
     4. show_ime_with_hard_keyboard non e' 1
     5. ProvaTastiera: keyboard=2 (tastiera fisica) e la tastiera a schermo NON e' mostrata
   chassis 31 (convertibile): gli stessi controlli del chassis 10 (la tastiera i8042 resta e conta come fisica)
+  chassis 31 con un touchscreen (-device virtio-multitouch-pci), senza SW_TABLET_MODE (R-D6)
+    1. chassis_type vale 31
+    2. vendor.chuwi.tastiera.provvisoria=1 e ridotte>=1 (entro 30 s dall'avvio)
+    3. i8042 ridotta (volume si', lettere no); ProvaTastiera: keyboard=1 e tastiera a schermo mostrata
+    4. "sendkey volumeup" dalla PS/2: la i8042 resta ridotta, provvisoria=1 (un tasto di sistema non conta)
+    5. "sendkey a": la i8042 torna completa (lettere=1), provvisoria=0, ridotte=0; ProvaTastiera:
+       keyboard=2 e tastiera a schermo NON mostrata
+    6. nessun rifiuto SELinux per chuwi_tastiera
 Prima di ogni avvio si spegne eventuale QEMU rimasto sulla stessa porta (solo quella).
 
   --porta P    porta adb locale della VM (predefinita QEMU_PORTA_ADB oppure 5591)
@@ -221,6 +234,34 @@ sys.stdout.write(leggi().decode("utf-8", "replace"))
 # gli stream. Non basta "streamVolume:": non segue il dispositivo di uscita attivo.
 volumi() {
     sh "dumpsys audio" | grep -E '^   Current:'
+}
+
+# Avvia ProvaTastiera, legge keyboard=<n> e mIsInputViewShown e li lascia in $kb e $mostrata (variabili del
+# chiamante); poi disinstalla l'app. <etichetta> <cartella>
+prova_app() {
+    local etichetta=$1 d=$2 p
+    kb=; mostrata=
+    if [ -z "$APK" ] || [ ! -f "$APK" ]; then
+        problema "$etichetta: APK di ProvaTastiera non trovato"
+        return
+    fi
+    if ! { A uninstall $PACCHETTO >/dev/null 2>&1; A install -r "$APK" >"$d/install-$etichetta.txt" 2>&1; }; then
+        problema "$etichetta: installazione di ProvaTastiera non riuscita"
+        return
+    fi
+    sh "input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME" >/dev/null || true
+    sleep 1
+    sh "logcat -c" >/dev/null || true
+    sh "am start -W -n $PACCHETTO/.ProvaTastieraActivity" >/dev/null || true
+    sleep 5
+    p=$(in_primo_piano)
+    echo "in primo piano: ${p:-?}"
+    case "$p" in *provatastiera*) ;; *) problema "$etichetta: ProvaTastiera non e' in primo piano (${p:-?})" ;; esac
+    sh "logcat -d -s ProvaTastiera:I" >"$d/app-$etichetta.txt" 2>&1 || true
+    sh "dumpsys input_method" >"$d/dumpsys-input_method-$etichetta.txt" 2>&1 || true
+    mostrata=$(sed -n 's/.*mIsInputViewShown=\(true\|false\).*/\1/p' "$d/dumpsys-input_method-$etichetta.txt" | head -n 1)
+    kb=$(sed -n 's/.*FUOCO keyboard=\([0-9]*\).*/\1/p' "$d/app-$etichetta.txt" | head -n 1)
+    A uninstall $PACCHETTO >/dev/null 2>&1 || true
 }
 
 # caso <nome> <chassis> <1 = tablet, 0 = portatile> [usb = aggiunge una tastiera USB di QEMU]
@@ -384,12 +425,120 @@ caso() {
     ferma
 }
 
+# Caso R-D6: chassis 31 + touchscreen senza SW_TABLET_MODE. La i8042 parte ridotta in modo provvisorio e torna
+# completa al primo tasto vero. Un tasto di sistema (volume) non la ripristina.
+caso_d6() {
+    local nome=convertibile-touch chassis=31 d smbios riga v t s p i mostrata kb
+    d=$D/$nome
+    mkdir -p "$d"
+    smbios=$d/chassis-$chassis.bin
+    crea_smbios "$chassis" "$smbios"
+    echo
+    echo "=================== caso $nome (chassis $chassis + touchscreen) ($(date +%T)) ==================="
+    ferma
+    # QEMU_SVEGLIO=0: il banco, in attesa dell'avvio, manda "sendkey shift" ogni 5 s sulla PS/2: sarebbe un tasto vero
+    QEMU_SVEGLIO=0 QEMU_EXTRA="-smbios file=$smbios -device virtio-multitouch-pci" timeout $((ATTESA + 120)) "$BANCO" "$PRODOTTI" "$ATTESA" >"$d/avvio.log" 2>&1
+    riga=$(grep -v '^[[:space:]]*$' "$d/avvio.log" | tail -n 1)
+    echo "avvio: $riga"
+    if [ "$riga" != "AVVIO: SI" ]; then
+        problema "$nome: l'avvio non e' riuscito ($riga)"
+        ferma
+        return
+    fi
+    timeout 40 "$ADB" -s "$SERIALE" root >/dev/null 2>&1 || true
+    timeout 40 "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
+    timeout 40 "$ADB" -s "$SERIALE" wait-for-device >/dev/null 2>&1 || true
+    sleep 2
+    v=$(sh getenforce 2>/dev/null)
+    echo "SELinux: ${v:-?}"
+    [ "$v" = Enforcing ] || problema "$nome: SELinux non e' Enforcing (${v:-?})"
+
+    echo "-- 1. chassis e touchscreen"
+    v=$(sh "cat /sys/class/dmi/id/chassis_type 2>&1")
+    echo "chassis_type: $v"
+    [ "$v" = "$chassis" ] || problema "$nome: chassis_type e' '$v', atteso $chassis"
+    sh "cat /proc/bus/input/devices" >"$d/input-devices-0.txt" 2>&1 || true
+    grep -E '^(N|B: PROP|B: ABS)' "$d/input-devices-0.txt" | head -n 30 || true
+    if grep -q 'SW=' "$d/input-devices-0.txt"; then
+        problema "$nome: nella VM c'e' un dispositivo con interruttori (SW=): il caso non e' valido"
+    fi
+
+    echo "-- 2. riduzione provvisoria (attesa fino a 30 s)"
+    t=; s=
+    for i in $(seq 1 15); do
+        t=$(sh "getprop vendor.chuwi.tastiera.provvisoria")
+        s=$(sh "getprop vendor.chuwi.tastiera.ridotte")
+        [ "$t" = 1 ] && break
+        sleep 2
+    done
+    echo "vendor.chuwi.tastiera.provvisoria=$t ridotte=$s"
+    sh "logcat -d -s chuwi-tastiera:I" >"$d/servizio.txt" 2>&1 || true
+    cat "$d/servizio.txt"
+    [ "$t" = 1 ] || problema "$nome: vendor.chuwi.tastiera.provvisoria e' '$t', atteso 1 (il touchscreen e' riconosciuto? vedi $d/servizio.txt)"
+    { [[ "$s" =~ ^[0-9]+$ ]] && [ "$s" -ge 1 ]; } || problema "$nome: vendor.chuwi.tastiera.ridotte e' '$s', atteso almeno 1"
+
+    echo "-- 3. i8042 ridotta e tastiera a schermo"
+    sh "cat /proc/bus/input/devices" >"$d/input-devices.txt" 2>&1 || true
+    v=$(bitmap_tastiera "$d/input-devices.txt")
+    echo "bitmap tasti della i8042: $v"
+    case "$v" in *vol=1*lettere=0*) ;; *) problema "$nome: la i8042 non e' ridotta all'inizio ($v)" ;; esac
+    prova_app "$nome-inizio" "$d"
+    echo "keyboard (Android) = ${kb:-?}; mIsInputViewShown = ${mostrata:-?}"
+    [ "$kb" = 1 ] || problema "$nome: all'inizio Android vede una tastiera fisica (keyboard=${kb:-?}, atteso 1)"
+    [ "$mostrata" = true ] || problema "$nome: all'inizio la tastiera a schermo non e' mostrata (mIsInputViewShown=${mostrata:-?})"
+
+    echo "-- 4. tasto di sistema (volume) dalla PS/2: non deve ripristinare"
+    sh "input keyevent KEYCODE_HOME" >/dev/null || true
+    monitor_qemu "sendkey volumeup" >/dev/null 2>&1 || problema "$nome: monitor di QEMU non raggiungibile (sendkey volumeup)"
+    sleep 4
+    sh "cat /proc/bus/input/devices" >"$d/input-devices-vol.txt" 2>&1 || true
+    v=$(bitmap_tastiera "$d/input-devices-vol.txt")
+    t=$(sh "getprop vendor.chuwi.tastiera.provvisoria")
+    echo "dopo volumeup: bitmap $v, provvisoria=$t"
+    case "$v" in *vol=1*lettere=0*) ;; *) problema "$nome: un tasto di sistema ha ripristinato la i8042 ($v)" ;; esac
+    [ "$t" = 1 ] || problema "$nome: provvisoria e' '$t' dopo il volume, atteso 1"
+
+    echo "-- 5. primo tasto vero (a): deve ripristinare"
+    monitor_qemu "sendkey a" >/dev/null 2>&1 || problema "$nome: monitor di QEMU non raggiungibile (sendkey a)"
+    v=; t=
+    for i in $(seq 1 10); do
+        sleep 2
+        sh "cat /proc/bus/input/devices" >"$d/input-devices-a.txt" 2>&1 || true
+        v=$(bitmap_tastiera "$d/input-devices-a.txt")
+        case "$v" in *lettere=1*) break ;; esac
+    done
+    t=$(sh "getprop vendor.chuwi.tastiera.provvisoria")
+    s=$(sh "getprop vendor.chuwi.tastiera.ridotte")
+    echo "dopo 'a': bitmap $v, provvisoria=$t, ridotte=$s"
+    case "$v" in *lettere=1*) ;; *) problema "$nome: dopo il primo tasto vero la i8042 non e' tornata completa ($v)" ;; esac
+    [ "$t" = 0 ] || problema "$nome: provvisoria e' '$t' dopo il primo tasto, atteso 0"
+    [ "$s" = 0 ] || problema "$nome: ridotte e' '$s' dopo il primo tasto, atteso 0"
+    sh "logcat -d -s chuwi-tastiera:I" >"$d/servizio-dopo.txt" 2>&1 || true
+    grep 'R-D6' "$d/servizio-dopo.txt" || true
+    prova_app "$nome-dopo" "$d"
+    echo "keyboard (Android) = ${kb:-?}; mIsInputViewShown = ${mostrata:-?}"
+    [ "$kb" = 2 ] || problema "$nome: dopo il primo tasto Android non vede la tastiera fisica (keyboard=${kb:-?}, atteso 2)"
+    [ "$mostrata" = false ] || problema "$nome: dopo il primo tasto la tastiera a schermo e' ancora mostrata (mIsInputViewShown=${mostrata:-?})"
+
+    echo "-- 6. rifiuti SELinux"
+    sh "dmesg" >"$d/dmesg.txt" 2>&1 || true
+    sh "logcat -d" >"$d/logcat.txt" 2>&1 || true
+    if grep -hE 'avc: +denied.*chuwi_tastiera' "$d/dmesg.txt" "$d/logcat.txt" >"$d/avc.txt" 2>&1 && [ -s "$d/avc.txt" ]; then
+        head -n 5 "$d/avc.txt"
+        problema "$nome: rifiuti SELinux per chuwi_tastiera (vedi $d/avc.txt)"
+    else
+        echo "nessun rifiuto SELinux per chuwi_tastiera"
+    fi
+    ferma
+}
+
 echo "=== prova-tastiera-schermo.sh: prodotti $PRODOTTI, porta $PORTA, inizio $(date '+%F %T') ==="
 echo "Tracce in $D"
 caso tablet 30 1
 caso tablet-usb 30 1 usb
 caso portatile 10 0
 caso convertibile 31 0
+caso_d6
 
 echo "FINITO OK" >"$STATO"
 if [ "${#PROBLEMI[@]}" -eq 0 ]; then
