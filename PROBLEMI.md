@@ -13,19 +13,19 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 
 | Area | Codice | Schede | Aperte |
 |---|---|:-:|:-:|
-| Avvio | AVV | 15 | 1 |
-| Kernel e moduli | KER | 32 | 3 |
-| Immagine live e chiavetta | LIV | 23 | 1 |
-| Grafica | GRA | 30 | 10 |
-| Tocco, schermo e finestre | TOC | 28 | 4 |
-| Wi-Fi | WIF | 14 | 2 |
+| Avvio | AVV | 12 | 1 |
+| Kernel e moduli | KER | 31 | 3 |
+| Immagine live e chiavetta | LIV | 22 | 1 |
+| Grafica | GRA | 28 | 10 |
+| Tocco, schermo e finestre | TOC | 27 | 4 |
+| Wi-Fi | WIF | 13 | 2 |
 | Bluetooth | BLU | 16 | 1 |
-| Audio | AUD | 21 | 1 |
+| Audio | AUD | 20 | 1 |
 | Sensori | SEN | 11 | 1 |
-| Batteria e alimentazione | BAT | 10 | 4 |
+| Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 8 | 3 |
-| Fotocamere | FOT | 44 | 6 |
-| Browser e app | APP | 25 | 3 |
+| Fotocamere | FOT | 42 | 6 |
+| Browser e app | APP | 29 | 3 |
 | SELinux | SEL | 37 | 7 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 56 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **421** | **58** |
+| **Totale** | | **412** | **58** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -2858,7 +2858,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-08
 - **Riferimenti**: PIANO.md 4.7 (4-H5)
 - **Fonti**: prove in QEMU
-### APP-26 · Launcher3 non ha un punto di configurazione per un set di icone (tema Kora)
+### APP-28 · Launcher3 non ha un punto di configurazione per un set di icone (tema Kora)
 - **Sintomo**: nessuna risorsa o classe di configurazione per un icon pack; `grayscale_icon_map` tocca solo le icone a tema; `IconProcessorPlugin` non gira nelle build non debuggable.
 - **Dove**: AOSP `packages/apps/Launcher3` (`LauncherIconProvider.java`, `quickstep/.../LauncherIconProviderImpl.kt`, `quickstep/.../dagger/Modules.kt:156`), `frameworks/base/packages/SystemUI/shared/.../plugins/PluginActionManager.kt:230`.
 - **Causa**: scelta di progetto di AOSP: le icone vengono dall'APK di ogni app.
@@ -2869,7 +2869,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: `app/icone-kora/LEGGIMI.md` (alternative valutate), `PIANO.md` 4.7 (4-H1)
 - **Fonti**: sorgenti AOSP, prova in QEMU
 
-### APP-27 · Conversione degli SVG di Kora: né `rsvg-convert` né sudo a disposizione
+### APP-29 · Conversione degli SVG di Kora: né `rsvg-convert` né sudo a disposizione
 - **Sintomo**: sul server c'è `librsvg2-2` (libreria) ma non `rsvg-convert`; installare pacchetti richiede sudo, e un programma scaricato a mano non è un metodo ripetibile.
 - **Dove**: `app/icone-kora/converti-svg.py`, `scarica-kora.sh`
 - **Causa**: YASDE converte dentro un container che installa `librsvg2-bin`; il server no.
@@ -2879,7 +2879,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-08
 - **Riferimenti**: `app/icone-kora/LEGGIMI.md`
 - **Fonti**: prova
-### APP-26 · Censimento delle voci di Impostazioni (4-H6): nessuna rotta, tre da decidere
+### APP-30 · Censimento delle voci di Impostazioni (4-H6): nessuna rotta, tre da decidere
 - **Sintomo**: richiesta di verificare che nessuna voce di Impostazioni non apra nulla o vada in errore.
 - **Dove**: immagine Android in QEMU (prodotti di `tablet-34`), `giro-app.sh` (uiautomator, livelli 1 e 2) su 16 voci di primo livello e 81 di secondo: 93 aprono una pagina, 1 apre una pagina con elenco vuoto legittimo (Dispositivi collegati > Mostra tutto, nessun dispositivo), 1 mostra solo un avviso a comparsa (Archiviazione > Cestino, cestino vuoto), 1 non apre nulla (Password e passkey > Nessun servizio selezionato), 1 non verificabile con uiautomator (secondo livello di Info sul tablet: controllato a mano, si apre). Nessun crash o ANR. Telefonia, SIM e NFC non compaiono (già tolte in 4-C: `device/app-base/`).
 - **Causa**: voci di AOSP che dipendono da servizi assenti: selettore di servizio password (nessun gestore di password installato); "Riepilogo notifiche" e "Organizzatore notifiche" aprono una pagina di spiegazione ma richiedono un servizio di IA sul dispositivo che non c'è.

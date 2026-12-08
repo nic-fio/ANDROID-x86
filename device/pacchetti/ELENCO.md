@@ -22,7 +22,7 @@ Categorie: **app visibile** (ha un'icona o è ciò che l'utente usa), **servizio
 | `LatinIME` | tastiera a schermo | app visibile | |
 | `Settings` | Impostazioni | app visibile | |
 | `Launcher3QuickStep` | schermata iniziale, con modalità a finestre e schermata dei Recenti | app visibile | è il Launcher3 di AOSP nella variante che gestisce i Recenti: la variante semplice (`Launcher3`) non li ha |
-| `ChuwiIconeKora` | le icone del tema Kora (bikass, GPL-3) per le app di sistema e per quelle note, solo risorse senza codice né attività (cartella `app/icone-kora/`, `org.chuwiandroid.iconekora`) | servizio | nostro, voce `@opz` (lo prepara `scarica-kora.sh`; senza, l'immagine esce con le icone originali); le usa Launcher3 con `patch-aosp/launcher`; decisione dell'utente del 2026-11-27 |
+| `ChuwiIconeKora` | le icone del tema Kora (bikass, GPL-3) per le app di sistema e per quelle note, solo risorse senza codice né attività (cartella `app/icone-kora/`, `org.chuwiandroid.iconekora`) | servizio | nostro, voce `@opz` (lo prepara `scarica-kora.sh`; senza, l'immagine esce con le icone originali); le usa Launcher3 con `patch-aosp/launcher`; decisione dell'utente del 2026-11-27, approvato il 2026-12-08 |
 | `PrimoAvvio` | la nostra maschera di primo avvio (lingua, tastiera, fuso) | app visibile | **non ancora in build** (`app/primo-avvio/`): voce `@opz`; prende il posto di `Provision` |
 | `VLC` | riproduttore multimediale VLC per Android 3.7.1 (VideoLAN, GPL), APK ufficiale x86_64 precompilato (cartella `app/vlc/`) | app visibile | **solo build di sviluppo** (userdebug/eng; `PRODUCT_PACKAGES_DEBUG`): voce `@opz`; deciso dall'utente il 2026-12-04 per provare audio e video sul tablet, insieme a uno spezzone di Big Buck Bunny (CC BY 3.0) che non è un pacchetto |
 
@@ -51,9 +51,10 @@ Nient'altro di visibile: nessun telefono, SMS, rubrica, calendario, e-mail, musi
 | `PacProcessor`, `ProxyHandler` | proxy di rete automatico e manuale | servizio | |
 | `MtpService` | trasferimento file via USB | servizio | USB: sì |
 | `SoundPicker` | scelta dei suoni per le Impostazioni | servizio | `Settings` lo richiama |
-| `ThemePicker` | "Sfondo e stile" di AOSP (include WallpaperPicker2): sfondo, colori, modo scuro, griglia (4-H2, da approvare) | app | `Settings` e Launcher3 (pressione lunga) lo richiamano |
-| `ChuwiSfondi` | sfondi preinstallati, per ora Electric Blue (4-H3, da approvare) | app senza codice, nostra | `ThemePicker` ne legge le risorse |
-| `ChuwiTemiStub` | colori predefiniti del selettore, con Electric Blue (4-H3, da approvare) | app senza codice, nostra | `ThemePicker` ne legge le risorse |
+| `ThemePicker` | "Sfondo e stile" di AOSP (include WallpaperPicker2): sfondo, colori, modo scuro, griglia (4-H2, approvato dall'utente il 2026-12-08) | app | `Settings` e Launcher3 (pressione lunga) lo richiamano |
+| `ChuwiSfondi` | sfondi preinstallati, per ora Electric Blue (4-H3, approvato dall'utente il 2026-12-08) | app senza codice, nostra | `ThemePicker` ne legge le risorse |
+| `ChuwiTemiStub` | colori predefiniti del selettore, con Electric Blue (4-H3, approvato dall'utente il 2026-12-08) | app senza codice, nostra | `ThemePicker` ne legge le risorse |
+| `Diagnostica` | app con l'elenco dei componenti, il loro esito e il rapporto in zip (`app/diagnostica/`, binario 4-G) | app, nostra | voce `@opz`: solo build di sviluppo (userdebug/eng), spenta con `CHUWI_DIAGNOSTICA=0`; approvata il 2026-12-08 |
 | `StorageManager` | gestione dello spazio | servizio | `Settings`, pagina Memoria |
 | `CredentialManager` | gestione di password e chiavi d'accesso | servizio | il sistema lo dichiara (`android.software.credentials`) |
 | `IntentResolver` | il selettore «apri con» | nucleo | `base_system.mk:143` |

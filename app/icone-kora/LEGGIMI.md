@@ -49,7 +49,7 @@ Per aggiungere un'app: una riga nella tabella, rilanciare `scarica-kora.sh`, ric
 ## Limiti
 
 - Il PNG di Kora non è un'icona adattiva: la patch lo avvolge in una `AdaptiveIconDrawable` (primo piano rimpicciolito a 72/108,
-  fondo bianco: con fondo trasparente Launcher3 lo disegna nero; vedi `PROBLEMI.md` APP-26). Le icone a tema monocromatiche non si applicano alle icone Kora.
+  fondo bianco: con fondo trasparente Launcher3 lo disegna nero; vedi `PROBLEMI.md` APP-28). Le icone a tema monocromatiche non si applicano alle icone Kora.
 - Le icone di altri punti dell'interfaccia che non passano da Launcher3 (per esempio Recenti di SystemUI, notifiche, Impostazioni
   → App) restano quelle originali delle app.
 - Nome di risorsa: pacchetti che differiscono solo per maiuscole, o per `.` contro `_` nello stesso punto, darebbero lo stesso alias
