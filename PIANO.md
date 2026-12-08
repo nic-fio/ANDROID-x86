@@ -33,6 +33,8 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
   - **In attesa dell'utente**: cuffie Bluetooth (fra qualche giorno); risposta "prove non fatte alla consegna: limiti noti o bloccanti"; 20 cicli di sospensione quando il tablet resta su Android ~40 min.
   - **Rami aperti**: `binario-amici3-diag` (escluso da main), `binario-arch-hw`, `integrazione-amici-3`, `integrazione-32`, `integrazione-33` (6-A, 3-E2, S3, 4-G2 già in main).
 
+- **Decisione dell'utente (2026-12-08 sera)**: resta Chromium; niente Google Chrome (senza servizi Google non darebbe l'accesso con l'account né la sincronizzazione, la licenza non ne permette l'inclusione nell'immagine e non si aggiornerebbe: "cambierebbe nulla").
+
 - **Decisioni dell'utente (2026-12-08) sull'architettura del riconoscimento hardware**: approvate D1-D6 come raccomandate dopo la prova di `init_dev_config` (D1 `init_dev_config` per ciò che dipende dall'identità + servizi `scelta` per ciò che nasce dai driver, niente libreria nostra; D2 hwdb prima del kernel; D3 rotazione automatica accesa solo con matrice da fonte verificata; D4 scheda audio risolta dentro l'HAL; D5 funzioni dichiarate fisse per ora, APEX attivabili quando servirà; D6 prova in QEMU della tastiera `i8042` "ridotta" fino al primo tasto vero). SKU con il ponte `vendor_init` (SEL-36). D7 resta all'utente.
 
 - **Decisioni dell'utente (2026-12-07)**: niente persistenza sulla chiavetta ("teniamo le cose semplici"); rotazione automatica accesa di serie (overlay di `def_accelerometer_rotation`, binario `rotazione-default`); cuffie Bluetooth in arrivo fra qualche giorno (binario H e gate 3.2 restano in attesa).
