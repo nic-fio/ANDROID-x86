@@ -63,8 +63,11 @@ static void imposta(const char* nome, const std::string& valore) {
 
 int main() {
     const long t0 = ms_monotonico();
-    kmsg_fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
-    log_kmsg("avvio (uid=%d, t=%ld ms)", getuid(), t0);
+    // /dev/kmsg e' 0600 root: init_dev_config gira come utente system, quindi solo /dev/kmsg_debug
+    // (0622, esiste nelle build debuggable). Senza, niente kmsg: restano le proprieta' e il registro di init.
+    kmsg_fd = open("/dev/kmsg_debug", O_WRONLY | O_CLOEXEC);
+    const int kmsg_errno = kmsg_fd < 0 ? errno : 0;
+    log_kmsg("avvio (uid=%d, t=%ld ms, kmsg_errno=%d)", getuid(), t0, kmsg_errno);
 
     const std::string modo = android::base::GetProperty("ro.boot.chuwi.initdev", "");
     log_kmsg("modo di prova: '%s'", modo.c_str());
@@ -123,6 +126,11 @@ int main() {
     imposta("ro.vendor.chuwi.initdev.sku", sku);         // proprieta' vendor nostra di prova
     imposta("ro.boot.vendor.apex.com.chuwi.prova", "none");  // scelta di APEX (nome inesistente)
 
+    // Le stesse informazioni anche in proprieta' (ogni valore ro. al massimo 91 caratteri): leggibili con getprop.
+    imposta("ro.vendor.chuwi.initdev.dmi", sys_vendor.substr(0, 30) + "|" + product_name + "|" + board_name + "|" + board_version);
+    imposta("ro.vendor.chuwi.initdev.acpi", std::to_string(acpi_tot) + acpi_primi);
+    imposta("ro.vendor.chuwi.initdev.pci", std::to_string(pci_tot) + pci_primi);
+    imposta("ro.vendor.chuwi.initdev.t", std::to_string(t0) + "+" + std::to_string(ms_monotonico() - t0) + "ms kmsg_errno=" + std::to_string(kmsg_errno));
     log_kmsg("fine, durata %ld ms", ms_monotonico() - t0);
     if (kmsg_fd >= 0) close(kmsg_fd);
     return 0;

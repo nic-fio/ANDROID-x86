@@ -7,8 +7,9 @@ r_dir_file(init_dev_config, sysfs_chuwi_dmi)
 # ID ACPI e PCI: elenco dei dispositivi e attributi vendor/device, sysfs generico
 r_dir_file(init_dev_config, sysfs)
 
-# scrittura in kmsg (logd non c'e' ancora)
-allow init_dev_config kmsg_device:chr_file w_file_perms;
+# scrittura in kmsg (logd non c'e' ancora): /dev/kmsg e' 0600 root, per l'utente system c'e' solo
+# /dev/kmsg_debug (0622, build debuggable)
+userdebug_or_eng(`allow init_dev_config kmsg_debug_device:chr_file w_file_perms;')
 
 # proprieta' vendor di prova
 set_prop(init_dev_config, vendor_chuwi_initdev_prop)
