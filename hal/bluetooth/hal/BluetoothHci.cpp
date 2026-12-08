@@ -22,6 +22,8 @@
 
 #include <stdlib.h>
 
+#include <thread>
+
 #include "log/log.h"
 
 using namespace ::android::hardware::bluetooth::hci;
@@ -99,7 +101,7 @@ void BluetoothHci::initialize(const std::shared_ptr<hal::IBluetoothHciCallbacks>
         return;
     }
 
-    mH4 = std::make_shared<H4Protocol>(
+    mH4 = std::make_shared<H4Sicuro>(
             mFd,
             [](const std::vector<uint8_t>& raw_command) {
                 ALOGE("Unexpected command from the controller (%d bytes), discarded",
@@ -109,11 +111,10 @@ void BluetoothHci::initialize(const std::shared_ptr<hal::IBluetoothHciCallbacks>
             [this](const std::vector<uint8_t>& raw_sco) { mCb->scoDataReceived(raw_sco); },
             [this](const std::vector<uint8_t>& raw_event) { mCb->hciEventReceived(raw_event); },
             [this](const std::vector<uint8_t>& raw_iso) { mCb->isoDataReceived(raw_iso); },
-            [this]() {
-                ALOGI("HCI socket device disconnected");
-                mFdWatcher.StopWatchingFileDescriptors();
-            });
-    mFdWatcher.WatchFdForNonBlockingReads(mFd, [this](int) { mH4->OnDataReady(); });
+            [this]() {});  // non usata: la lettura e' di H4Sicuro::leggi, che segnala la sparizione
+    mFdWatcher.WatchFdForNonBlockingReads(mFd, [this](int fd) {
+        if (!mH4->leggi(fd)) controllerSparito();
+    });
 
     {
         std::lock_guard<std::mutex> guard(mStateMutex);
@@ -121,6 +122,31 @@ void BluetoothHci::initialize(const std::shared_ptr<hal::IBluetoothHciCallbacks>
     }
     ALOGI("initialization complete");
     mCb->initializationComplete(Status::SUCCESS);
+}
+
+// Il kernel chiude il canale utente (EPIPE o fine del flusso) quando il controller viene
+// rimosso: succede, ad esempio, quando btusb lo ri-registra al risveglio da sospensione (nuovo hciN,
+// firmware ricaricato). L'interfaccia AIDL non ha un modo per dire "controller perso" (le callback
+// sono solo initializationComplete e i pacchetti): lo stato dello stack (controller gia' inizializzato,
+// handle, connessioni) non e' comunque valido per il controller nuovo. L'unico segnale previsto e'
+// quindi la fine del servizio: il death recipient dello stack termina il suo processo, che
+// system_server riavvia, e initialize() riparte da zero. Qui si chiude in ordine (watcher fermo,
+// descrittori chiusi) e si esce con 0, senza abort ne' tombstone; init riavvia il servizio, che
+// (service.cpp) si ri-registra solo quando il kernel ha un adattatore pronto, con qualunque indice.
+// La chiusura gira in un thread a parte perche' StopWatchingFileDescriptors() fa il join del
+// watcher, che e' il thread che ci ha chiamato.
+void BluetoothHci::controllerSparito() {
+    {
+        std::lock_guard<std::mutex> guard(mStateMutex);
+        if (mState != HalState::ONE_CLIENT) return;  // gia' in chiusura: ci pensa chi l'ha iniziata
+        mState = HalState::CLOSING;
+    }
+    ALOGW("HCI controller disappeared (re-registered or unplugged): closing, the service will exit");
+    std::thread([this]() {
+        closeSession();
+        ALOGW("closed; exiting so that the stack restarts cleanly and the service reopens the adapter");
+        std::_Exit(0);
+    }).detach();
 }
 
 void BluetoothHci::close() {
@@ -176,7 +202,7 @@ void BluetoothHci::send(PacketType type, const std::vector<uint8_t>& v) {
     }
 
     std::lock_guard<std::mutex> guard(mStateMutex);
-    if (mH4 == nullptr) {
+    if (mH4 == nullptr || mState != HalState::ONE_CLIENT) {
         ALOGE("Illegal State: packet sent while the HAL is not initialized, discarded");
         return;
     }
