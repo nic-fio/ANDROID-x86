@@ -69,6 +69,23 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Icone (decisione dell'utente del 2026-11-27): set predefinito = tema Kora, quello di YASDE; dettagli in `FATTIBILITA.md`. Da inserire nel piano come fase del capitolo 4 (testo e gate da far approvare all'utente all'apertura del capitolo).
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 
+## Correzioni dalla prova di `amici-6` (R-A6, proposta del 2026-12-08 sera, in attesa di OK)
+
+Problemi riferiti dall'utente, uguali sui due tablet: (1) sfondo bianco intorno alle icone; (2) il cursore della luminosità non regola lo schermo; (3) barra di ricerca della home fissa e non eliminabile; (4) manca lo screenshot (intero o di una porzione): c'è solo la registrazione. Sfondi OK. Registri: Hi10 Max (`amici-5`) e Hi10 X1 (`amici-6`, `lavoro/x1-scatola-20261208`).
+
+| Passo | Causa | Correzione |
+|---|---|---|
+| A6-1 icone | decisione dell'utente: per ora icone di Android | togliere da `integrazione-37` il ramo `binario-4-H-icone` (pacchetto ChuwiIconeKora e patch `patch-aosp/launcher/0001`); schede APP-28/29 aggiornate |
+| A6-2 luminosità | la voce SELinux del 2026-12-07 prevede `.../backlight/<nome>/`; con i915 `intel_backlight` sta sotto il connettore (`.../drm/cardN/cardN-eDP-1/intel_backlight/`): i file restano `sysfs`, drm_hwcomposer non legge `bl_power` (rifiuto `avc` sui due tablet, `drmhwc: Could not read power`), non dichiara la luminosità e il cursore non fa nulla. C'era già in `amici-5` | già corretta in `binario-6-A-hw` (SEL-38); in più la prova `grafica/prove/prova-scelta.sh` con la struttura i915 |
+| A6-3 barra di ricerca | QSB standard di Launcher3 nella fila in basso (`Hotseat.java:112`, `OseWidgetView`): senza servizi Google è una pillola che apre il browser e non si può togliere; c'era anche prima | overlay di risorse su Launcher3 con altezza 0 (`qsb_widget_height`, `qsb_shadow_height`, `qsb_default_widget_height`); se lascia un vuoto, patch minima che usa il QSB vuoto già previsto (`NoOpQsbFactory`) |
+| A6-4 screenshot | il riquadro "Registra schermo" di Android 17 apre la barra unificata (screenshot o registrazione, schermo intero / porzione / finestra) solo con `config_enableLargeScreenScreencapture` = true, che AOSP accende per i desktop e non per i tablet; i flag sono già accesi | overlay di SystemUI con quella risorsa a true; in più restano la voce "Screenshot" del menu del tasto di accensione e Meta+Ctrl+S / Stamp da tastiera |
+
+Insieme ai rami già pronti (`binario-bt-risveglio`, `binario-6-A-hw`, `binario-prepara-super`, `binario-uso`) in `integrazione-37`. Verifica: build di sviluppo per QEMU (foto della home senza barra, barra di cattura con "Screenshot" e "Porzione", etichette della retroilluminazione con la prova), poi una sola immagine `amici-7` per i due tablet.
+
+**Rischi**: con la barra a altezza 0 può restare uno spazio vuoto in basso (si vede in QEMU); la barra di cattura per schermi grandi è nuova e va provata anche a schermo bloccato. Nota sul Wi-Fi dell'Hi10 X1: senza WoWLAN la scheda Intel si scollega a ogni standby e si ricollega in 1-2 s dal risveglio (atteso, WIF-14).
+
+**Completato quando**: in `amici-7` icone di Android, luminosità regolabile, nessuna barra di ricerca fissa, screenshot intero e di una porzione dal riquadro rapido; nessun rifiuto `avc` su `bl_power` nella scatola nera.
+
 ## Correzioni dalla prova di `amici-5` sull'Hi10 Max (R-A5, proposta del 2026-12-08 sera, in attesa di OK)
 
 Fonte: scatola nera di `amici-5` (un avvio, 2026-12-08 17:00 → 18:35), archivio `~/log-chiavetta-android-20261208.zip`. Problemi riferiti dall'amico: (1) gli APK non si installano; (2) il Wi-Fi continua a scollegarsi; (3) la ripresa dallo standby è molto lenta.
