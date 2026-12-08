@@ -1332,6 +1332,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: `device/overlay-launcher/`; `prove/1.6-home-enforcing.png`
 - **Fonti**: prova in QEMU (4-H6)
 
+### TOC-30 · Barra di ricerca fissa nella fila in basso della home, non eliminabile
+- **Sintomo**: nella home di Launcher3 compare sempre una pillola di ricerca sopra o accanto alle icone della fila in basso; senza servizi Google apre solo il browser e le impostazioni del launcher non permettono di toglierla (segnalata dall'utente sui due tablet con `amici-6`, R-A6; c'era anche prima).
+- **Dove**: immagine Android, Launcher3QuickStep (`com.android.launcher3`), profilo tablet `6_by_5`.
+- **Causa**: `Hotseat.java` crea sempre la vista con `QsbWidgetFactory.createView` (layout `qsb_container_hotseat.xml`, `OseWidgetView`); l'altezza viene da `qsb_widget_height` (63 dp), con `qsb_shadow_height` (6 dp) e `qsb_default_widget_height` (52 dp, barra di riserva). `DeviceProfile` e `HotseatProfileInitialValues.kt` prevedono già altezza 0 (`canQsbInline && qsbHeight > 0`; `qsbVisualHeight = qsbHeight - 2 * qsbShadowHeight`; altezza della fila = icone + `qsbSpace` + spazio sotto): con 0 la barra non occupa spazio. Nel profilo `6_by_5` `hotseatQsbSpace` non è dichiarato (vale 0), quindi non resta un vuoto sopra le icone.
+- **Soluzione**: overlay statico `chuwi_overlay_launcher` (`device/overlay-launcher/`, `isStatic`, priorità 2, `targetPackage` `com.android.launcher3`, senza `targetName` perché Launcher3 non ha `<overlayable>`, come l'overlay vecchio di TOC-29) che porta a 0dp `qsb_widget_height`, `qsb_shadow_height` e `qsb_default_widget_height` (valori di default, valgono in ogni orientamento: Launcher3 non li ridefinisce in altre cartelle). Nessuna patch ad AOSP. Voce nell'elenco approvato dei pacchetti. Prova: `script/prove/prova-qsb.sh <prodotti>` (`QSB: SI/NO`).
+- **Stato**: da provare in QEMU (prova scritta, non ancora lanciata)
+- **Regola per altri dispositivi**: per togliere la barra di ricerca di Launcher3 senza toccare il codice basta azzerare con un overlay `qsb_widget_height`, `qsb_shadow_height` e `qsb_default_widget_height`; controllare con `dumpsys activity service com.android.launcher3/com.android.quickstep.TouchInteractionService` (`hotseatQsbHeight`) e con la foto della home che non resti uno spazio vuoto (profili con `hotseatQsbSpace` diverso da 0). Se serve un vuoto zero garantito, `NoOpQsbFactory` è il punto di patch.
+- **Date**: 2026-12-08
+- **Riferimenti**: `device/overlay-launcher/`; `script/prove/prova-qsb.sh`; `device/pacchetti/elenco-approvato.txt`; TOC-29
+- **Fonti**: Launcher3 in `packages/apps/Launcher3` (Hotseat.java, DeviceProfile.java, HotseatProfileInitialValues.kt)
+
 ## Wi-Fi
 
 ### WIF-01 · Wi-Fi instabile: cadute ogni 1-2 minuti, lentezza, Chromium "offline" (Beacon Request 802.11k, scansioni fuori canale)

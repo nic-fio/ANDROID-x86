@@ -1,0 +1,11 @@
+// Dimensioni del launcher (Launcher3QuickStep, com.android.launcher3) proprie del dispositivo, come overlay
+// statico (RRO) nella partizione vendor. Vedi res/values/dimens.xml per i valori e il perche'.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+runtime_resource_overlay {
+    name: "chuwi_overlay_launcher",
+    soc_specific: true,
+    sdk_version: "current",
+}

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Barra di ricerca (QSB) della fila in basso della home. Senza servizi Google e' solo una pillola che apre il
+         browser e non si puo' togliere dalle impostazioni (Hotseat.java crea sempre la vista con
+         QsbWidgetFactory.createView, layout qsb_container_hotseat.xml, OseWidgetView).
+         Altezza 0: DeviceProfile e HotseatProfileInitialValues leggono qsb_widget_height e, con 0, non mettono la
+         barra in linea (canQsbInline && qsbHeight > 0), calcolano qsbVisualHeight = 0 e l'altezza della fila
+         diventa icone + qsbSpace + spazio sotto. Nel profilo tablet 6_by_5 hotseatQsbSpace non e' dichiarato
+         (vale 0), quindi non resta nessun vuoto sopra le icone. Le tre altezze vanno insieme: la visuale e'
+         qsb_widget_height - 2 * qsb_shadow_height (con ombra 6dp e altezza 0 verrebbe negativa); qsb_default_
+         widget_height e' l'altezza della barra "OSE" di riserva (ose_default_bubbletext_layout, bg_ose_default). -->
+    <dimen name="qsb_widget_height">0dp</dimen>
+    <dimen name="qsb_shadow_height">0dp</dimen>
+    <dimen name="qsb_default_widget_height">0dp</dimen>
+</resources>
