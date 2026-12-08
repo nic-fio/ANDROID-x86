@@ -5,7 +5,8 @@
 # ai soli tasti di sistema (volume, accensione, ...) cambiandone la tabella dei tasti: Android non la conta
 # piu' come tastiera alfabetica e mostra LatinIME, mentre i tasti del volume (che sul Chuwi arrivano dalla
 # i8042) continuano a funzionare. Imposta vendor.chuwi.tastiera.tablet (1 o 0) e .ridotte (numero di
-# tastiere ridotte). Parte presto (on init) e non e' atteso da init: Android apre i dispositivi di ingresso
+# tastiere ridotte). Sul 31 con touchscreen e senza SW_TABLET_MODE (R-D6) la riduzione e' provvisoria fino al
+# primo tasto vero (vendor.chuwi.tastiera.provvisoria). Parte presto (on init) e non e' atteso da init: Android apre i dispositivi di ingresso
 # diversi secondi dopo, quando la tabella e' gia' cambiata.
 service chuwi_tastiera_scelta /vendor/bin/chuwi-tastiera-scelta
     user root
