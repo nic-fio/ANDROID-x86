@@ -172,7 +172,9 @@ sleep 3
 
 # 1 - overlay attivo
 sh "cmd overlay list --user 0" >"$D/overlay-list.txt" 2>&1 || true
-if awk '/^com.android.systemui/{s=1;next} /^[^ \[]/{s=0} s' "$D/overlay-list.txt" | grep -q '^\[x\] org.chuwiandroid.overlay.cattura'; then
+# (niente grep -q in pipeline con pipefail: STR-35)
+overlay_attivi=$(awk '/^com.android.systemui/{s=1;next} /^[^ \[]/{s=0} s' "$D/overlay-list.txt" | grep -c '^\[x\] org.chuwiandroid.overlay.cattura' || true)
+if [ "${overlay_attivi:-0}" -gt 0 ]; then
     echo "overlay chuwi_overlay_cattura: attivo"
 else
     echo "elenco degli overlay (SystemUI):"; grep -A8 '^com.android.systemui' "$D/overlay-list.txt" | sed 's/^/   /' || true
@@ -261,8 +263,9 @@ else
 fi
 
 # nessun crash di SystemUI
-if sh "logcat -d -b crash" 2>/dev/null | grep -q 'Process: com.android.systemui'; then
-    sh "logcat -d -b crash" >"$D/crash.txt" 2>&1 || true
+sh "logcat -d -b crash" >"$D/crash.txt" 2>&1 || true
+crash_ui=$(grep -c 'Process: com.android.systemui' "$D/crash.txt" || true)
+if [ "${crash_ui:-0}" -gt 0 ]; then
     problema "SystemUI in crash (vedi $D/crash.txt)"
 fi
 fine
