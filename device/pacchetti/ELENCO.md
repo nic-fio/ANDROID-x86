@@ -50,6 +50,9 @@ Nient'altro di visibile: nessun telefono, SMS, rubrica, calendario, e-mail, musi
 | `PacProcessor`, `ProxyHandler` | proxy di rete automatico e manuale | servizio | |
 | `MtpService` | trasferimento file via USB | servizio | USB: sì |
 | `SoundPicker` | scelta dei suoni per le Impostazioni | servizio | `Settings` lo richiama |
+| `ThemePicker` | "Sfondo e stile" di AOSP (include WallpaperPicker2): sfondo, colori, modo scuro, griglia (4-H2, da approvare) | app | `Settings` e Launcher3 (pressione lunga) lo richiamano |
+| `ChuwiSfondi` | sfondi preinstallati, per ora Electric Blue (4-H3, da approvare) | app senza codice, nostra | `ThemePicker` ne legge le risorse |
+| `ChuwiTemiStub` | colori predefiniti del selettore, con Electric Blue (4-H3, da approvare) | app senza codice, nostra | `ThemePicker` ne legge le risorse |
 | `StorageManager` | gestione dello spazio | servizio | `Settings`, pagina Memoria |
 | `CredentialManager` | gestione di password e chiavi d'accesso | servizio | il sistema lo dichiara (`android.software.credentials`) |
 | `IntentResolver` | il selettore «apri con» | nucleo | `base_system.mk:143` |

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Sfondi CHUWI-ANDROID</string>
+    <!-- Ogni voce X ha il disegno X (sfondo) e X_small (miniatura). Electric Blue: sfumatura in diagonale
+         #030c1a (alto a sinistra) -> #0b3d6b (basso a destra), dal tema di YASDE; generata da genera-sfondo.py. -->
+    <string-array name="partner_wallpapers" translatable="false">
+        <item>electric_blue</item>
+    </string-array>
+</resources>
