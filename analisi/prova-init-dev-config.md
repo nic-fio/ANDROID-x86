@@ -94,3 +94,28 @@ il comando viene registrato come fallito e init prosegue, senza riavvio.
   app/diagnostica: LEGGIMI.md, chuwi-diagnostica.sh, DiagnosticaActivity.java), cioe' main piu' modifiche di sensori e Diagnostica di un altro ramo.
   Ora in uso: `binario-init-dev-config` (da main) - per tornare allo stato precedente ricopiare da quel ramo.
 - Tempi di build: policy-only fallita 3 min; build vendor incrementale 3-4 min.
+
+## R-D1 + R-D3 (servizio vero e rotazione con fonte verificata, 2026-12-08)
+
+Il prototipo e' diventato servizio: proprieta' `ro.vendor.chuwi.hw.*` documentate in `hal/riconoscimento/LEGGIMI.md`, tempo limitato
+(controllo a 500 ms + timer a 700 ms), niente kmsg in produzione, scenari di prova solo con `CHUWI_SVILUPPO` (`debuggable`), rotazione
+automatica decisa da hwdb (stessa logica dell'HAL sensori, `libchuwisensorilogica`) e overlay `chuwi_overlay_impostazioni` condizionato
+da `ro.vendor.chuwi.hw.rotazione.auto=1`. Giro unico sotto `coda-build.sh` (sincronizza dal ramo + `m` + prove): log `/media/CHUWI-ANDROID/log/prova-init-dev-config-2026-12-08-081814/<scenario>/`.
+
+| scenario | esito (`PROVA INIT_DEV_CONFIG: SI`) |
+|---|---|
+| hi10max-acpi (DMI Hi10 Max V2 + ID ACPI finto MXC6655) | stato=ok, fonte=hwdb, auto=1, SKU hi10max-v2 (anche `ro.boot.product.vendor.sku`), `settings get system accelerometer_rotation`=1, init: 0,008 s |
+| hi10max (stesso DMI, senza accelerometro) | auto=0, impostazione 0 |
+| generico (DMI QEMU) | SKU generico, auto=0, impostazione 0 |
+| generico-acpi (MXC6655 finto, DMI QEMU) | auto=0 (la voce vale solo per quel DMI) |
+| fallisci / crash | avvio SI, nessuna proprieta' (stato assente = interrotto) |
+| lento (sleep 3 s) / blocca (ciclo senza fine) | `received SIGALRM waiting took 0.703/0.704 seconds`: il timer li termina, avvio SI, nessun ritardo di 3 s |
+
+`boot_progress_enable_screen` 6,6-7,0 s in tutti gli scenari. Nessun rifiuto avc di `init_dev_config` o sulle proprieta' nuove.
+Regressioni: `hal/sensori/prova/logica.sh` 103 controlli, 0 errori (`LOGICA SENSORI: SI`); `prova-tastiera-schermo.sh` `TASTIERA SCHERMO: SI`
+(`prova-tastiera-schermo-2026-12-08-082208.log`); avvio normale (scenario generico) SI.
+
+Scoperta (SEL-37): `vendor_public_prop` non basta a farla leggere a `system_server`, `zygote`, `shell`; il controllo
+`requiredSystemPropertyName` del package manager la vedeva vuota e scartava l'overlay in silenzio (logcat "overlay ignored due to
+required system property"). Servono i `get_prop` espliciti (fatti). Limiti: l'accelerometro in QEMU non c'e' (si simula con
+`androidboot.chuwi.initdev.acpi`, solo build di sviluppo); la matrice del firmware (ROTM) e i sensori HID non sono fonti decidibili in early-init.
