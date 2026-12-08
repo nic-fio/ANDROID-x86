@@ -1,0 +1,21 @@
+# Regole del nostro init_dev_config (dominio di AOSP, public/init_dev_config.te). Ereditato da AOSP:
+# set_prop su apexd_select_prop (ro.boot.vendor.apex.*), media_variant_prop, telephony_config_prop.
+# Qui solo il minimo che serve al prototipo, una riga per riga con il motivo.
+
+# DMI: /sys/class/dmi/id -> /sys/devices/virtual/dmi/id, etichetta sysfs_chuwi_dmi (device/sepolicy/genfs_contexts)
+r_dir_file(init_dev_config, sysfs_chuwi_dmi)
+# ID ACPI e PCI: elenco dei dispositivi e attributi vendor/device, sysfs generico
+r_dir_file(init_dev_config, sysfs)
+
+# scrittura in kmsg (logd non c'e' ancora)
+allow init_dev_config kmsg_device:chr_file w_file_perms;
+
+# proprieta' vendor di prova
+set_prop(init_dev_config, vendor_chuwi_initdev_prop)
+# modo di prova: androidboot.chuwi.initdev dalla riga di comando del kernel (ro.boot.*)
+get_prop(init_dev_config, bootloader_prop)
+
+# SKU ammessa da AOSP: ro.boot.product.vendor.sku e' etichettata exported_default_prop
+# (system/sepolicy/private/property_contexts). Non si puo' etichettare diversamente (il file di
+# AOSP vince): l'unica via e' permettere la scrittura del tipo.
+set_prop(init_dev_config, exported_default_prop)

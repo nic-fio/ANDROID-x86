@@ -1,0 +1,3 @@
+# ro.vendor.chuwi.initdev.*: scritta da init_dev_config (prototipo di prova); leggibile da tutti i
+# processi vendor e dalla shell di adb nelle build debuggable.
+vendor_public_prop(vendor_chuwi_initdev_prop)

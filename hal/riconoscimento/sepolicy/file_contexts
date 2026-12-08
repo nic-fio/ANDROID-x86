@@ -1,0 +1,2 @@
+# Binario di init_dev_config: etichetta pubblica di AOSP (system/sepolicy/public/init_dev_config.te).
+/vendor/bin/chuwi_init_dev_config    u:object_r:init_dev_config_exec:s0
