@@ -1,13 +1,12 @@
-// chuwi-camere-funzioni (R-D5b): sceglie all'avvio quali funzioni hardware di fotocamera dichiarare
-// (android.hardware.camera = posteriore, android.hardware.camera.front, e con loro camera.any), in modo che
-// siano coerenti con le fotocamere che la macchina ha davvero. Vedi LEGGIMI.md e analisi/fotocamere-usb-verso.md.
+// chuwi-camere-funzioni (R-D5b, SN-1): rileva quali fotocamere la macchina ha davvero (USB interne, sensori MIPI/IPU) e ne scrive
+// l'esito in vendor.chuwi.camere.*. Vedi LEGGIMI.md e analisi/fotocamere-usb-verso.md.
 //
-// Le funzioni sono file letti una volta da system_server (SystemConfig), quindi la scelta va fatta prima che
-// apexd attivi gli APEX non di bootstrap (restart apexd in post-fs-data): le funzioni stanno in due APEX di soli
-// permessi, com.chuwiandroid.camera.front e .back, e qui si spengono con ro.boot.vendor.apex.<nome>=none
-// (system/apex/apexd/apex_file_repository.cpp, StorePreInstalledApex). Se il servizio non gira o fallisce, nessuna
-// proprieta' e gli APEX restano accesi: lo stato di prima (camera + camera.front dichiarate). Una webcam esterna
-// collegata a caldo non cambia nulla qui: resta camera.external (hal/webcam).
+// NON spegne piu' gli APEX com.chuwiandroid.camera.front/.back: le funzioni (android.hardware.camera, .front, .any) sono dichiarate
+// fisse, sempre. Lo spegnimento via ro.boot.vendor.apex.<nome>=none e' letto da apexd-bootstrap (early-init) e da apexd, e deve
+// valere gia' al primo montaggio: spegnerlo dopo (come faceva la prima versione, in post-fs) lascia apexd con un APEX gia' montato che
+// deve saltare e lo porta in SIGABRT (PROBLEMI.md FOT-44). In early-init le camere USB non sono ancora enumerate (la verso e la
+// presenza dipendono da sysfs USB che si assesta dopo ~1-3 s), quindi la scelta prima di apexd-bootstrap non e' possibile. Il servizio
+// parte a sistema avviato (on boot, senza bloccare init). Una webcam esterna collegata a caldo resta camera.external (hal/webcam).
 //
 // Fotocamere cercate:
 //  - USB interne (removable=fixed), con il verso di chuwi/verso_usb.h (lo stesso codice del provider "external"):
@@ -156,11 +155,6 @@ int main(int argc, char** argv) {
     LOGI("funzioni: frontale=%d posteriore=%d fonte=%s", davanti, dietro, fonte.c_str());
     if (soloStampa) return 0;
 
-    // Spegne l'APEX di cio' che non c'e'; quello che c'e' resta com'e' (acceso di serie).
-    if (!davanti && !impostaProp("ro.boot.vendor.apex.com.chuwiandroid.camera.front", "none"))
-        LOGI("impossibile spegnere com.chuwiandroid.camera.front");
-    if (!dietro && !impostaProp("ro.boot.vendor.apex.com.chuwiandroid.camera.back", "none"))
-        LOGI("impossibile spegnere com.chuwiandroid.camera.back");
     impostaProp("vendor.chuwi.camere.frontale", davanti ? "1" : "0");
     impostaProp("vendor.chuwi.camere.posteriore", dietro ? "1" : "0");
     impostaProp("vendor.chuwi.camere.fonte", fonte);

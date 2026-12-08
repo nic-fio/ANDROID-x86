@@ -1,6 +1,6 @@
-# Servizio di scelta delle funzioni di fotocamera (chuwi-camere-funzioni, hal/fotocamera/camere_funzioni.cpp). Parte da init
-# (exec_start in post-fs, chuwi-camere-funzioni.rc): legge sysfs (dispositivi USB e dispositivi ACPI) e spegne gli APEX delle
-# funzioni senza hardware impostando ro.boot.vendor.apex.<nome>=none.
+# Servizio di rilevamento delle fotocamere (chuwi-camere-funzioni, hal/fotocamera/camere_funzioni.cpp). Parte da init
+# (on boot, chuwi-camere-funzioni.rc): legge sysfs (dispositivi USB e dispositivi ACPI) e scrive l'esito in vendor.chuwi.camere.*.
+# Non spegne piu' gli APEX delle funzioni (apexd-bootstrap li monta prima, PROBLEMI.md FOT-44).
 type chuwi_camere_funzioni, domain;
 type chuwi_camere_funzioni_exec, exec_type, vendor_file_type, file_type;
 init_daemon_domain(chuwi_camere_funzioni)
@@ -12,6 +12,5 @@ r_dir_file(chuwi_camere_funzioni, sysfs_usb)
 # ripiego androidboot.chuwi.camere (ro.boot.*)
 get_prop(chuwi_camere_funzioni, bootloader_prop)
 
-# scelta degli APEX (come init_dev_config, system/sepolicy/private/init_dev_config.te) ed esito per la diagnosi
-set_prop(chuwi_camere_funzioni, apexd_select_prop)
+# esito per la diagnosi
 set_prop(chuwi_camere_funzioni, vendor_chuwi_camere_prop)

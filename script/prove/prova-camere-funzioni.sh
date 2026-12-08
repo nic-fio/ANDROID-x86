@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Prova in QEMU di R-D5b (funzioni di fotocamera coerenti con l'hardware: servizio chuwi-camere-funzioni e due APEX di soli permessi
-# com.chuwiandroid.camera.front / .back). Da lanciare sul server come nicfio, senza root. Parte in background (--primo-piano per
-# restare in primo piano). Ultima riga: "CAMERE FUNZIONI: SI" oppure "CAMERE FUNZIONI: NO (<motivo>)".
+# Prova in QEMU di R-D5b/SN-1 (funzioni di fotocamera fisse, servizio di rilevamento chuwi-camere-funzioni e due APEX di soli permessi
+# com.chuwiandroid.camera.front / .back sempre attivi). Da lanciare sul server come nicfio, senza root. Parte in background
+# (--primo-piano per restare in primo piano). Ultima riga: "CAMERE FUNZIONI: SI" oppure "CAMERE FUNZIONI: NO (<motivo>)".
 #
 # In QEMU non ci sono sensori ACPI ne' camere USB interne: la scelta automatica da' "nessuna" (provata da prova-webcam.sh) e
 # "entrambe" e' provata da prova-fotocamera-hal.sh. Qui si provano con il ripiego androidboot.chuwi.camere=<valore> (riga di comando
-# del kernel -> ro.boot.chuwi.camere) i casi rimasti, un avvio per caso:
-#   frontale     -> camera.front + camera.any, NON camera; APEX front attivo, APEX back spento
-#   posteriore   -> camera + camera.any, NON camera.front; APEX back attivo, APEX front spento
-#   nessuna      -> nessuna delle tre; nessun APEX; camera.external sempre presente
-# Controlla anche l'ordine: gli APEX spenti non compaiono in /apex (apexd li ha saltati per ro.boot.vendor.apex.*=none), l'esito sta
-# in vendor.chuwi.camere.*, il servizio ha finito e, dal dmesg di init, il tempo che ha fatto aspettare init (< 3,5 s; con il
-# ripiego non aspetta l'USB).
+# del kernel -> ro.boot.chuwi.camere) i casi rimasti, un avvio per caso. In OGNI caso (SN-1, FOT-44) l'avvio deve riuscire, entrambi gli
+# APEX devono essere attivi, camera + camera.front + camera.any dichiarate, nessun "disabled via sysprop" e nessun reboot apexd-failed;
+# cambia solo l'esito del rilevamento in vendor.chuwi.camere.frontale/posteriore:
+#   frontale     -> front=1 back=0
+#   posteriore   -> front=0 back=1
+#   nessuna      -> front=0 back=0; camera.external sempre presente
+# Controlla anche che il servizio abbia finito (esito scritto) e che nessuna proprieta' ro.boot.vendor.apex.* sia impostata.
 # La logica di scelta automatica (USB interne, MIPI) e' provata sull'host da prova-verso-usb.sh.
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin
@@ -89,7 +89,7 @@ caso() { # <valore> <front 0|1> <back 0|1>
     timeout 40 "$ADB" -s "$SERIALE" root >/dev/null 2>&1 || true
     timeout 40 "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
     timeout 40 "$ADB" -s "$SERIALE" wait-for-device >/dev/null 2>&1 || true
-    sleep 3
+    for _ in $(seq 20); do [ -n "$(sh getprop vendor.chuwi.camere.fonte)" ] && break; sleep 2; done  # il servizio parte in on boot
     sh "pm list features" >"$d/funzioni.txt"
     sh "ls -d /apex/com.chuwiandroid.camera.* 2>&1; getprop ro.boot.chuwi.camere; getprop vendor.chuwi.camere.fonte; getprop vendor.chuwi.camere.frontale; getprop vendor.chuwi.camere.posteriore; getprop ro.boot.vendor.apex.com.chuwiandroid.camera.front; getprop ro.boot.vendor.apex.com.chuwiandroid.camera.back" >"$d/apex.txt"
     sh "dmesg | grep -i 'chuwi_camere_funzioni\\|chuwiandroid.camera'" >"$d/dmesg-servizio.txt" || true
@@ -98,20 +98,18 @@ caso() { # <valore> <front 0|1> <back 0|1>
     echo "apex.txt: $(tr '\n' ' ' <"$d/apex.txt")"
     tiene() { grep -qE "^feature:$1( |\$)" "$d/funzioni.txt"; }
     tiene android.hardware.camera.external || problema "caso $v: manca camera.external"
-    local atteso_any=$(( f | b ))
-    if [ "$f" = 1 ]; then tiene android.hardware.camera.front || problema "caso $v: manca camera.front"; else ! tiene android.hardware.camera.front || problema "caso $v: camera.front dichiarata"; fi
-    if [ "$b" = 1 ]; then tiene android.hardware.camera || problema "caso $v: manca camera (posteriore)"; else ! tiene android.hardware.camera || problema "caso $v: camera (posteriore) dichiarata"; fi
-    if [ "$atteso_any" = 1 ]; then tiene android.hardware.camera.any || problema "caso $v: manca camera.any"; else ! tiene android.hardware.camera.any || problema "caso $v: camera.any dichiarata"; fi
-    for n in front back; do
-        local voluto=$f; [ "$n" = back ] && voluto=$b
-        if [ "$voluto" = 1 ]; then grep -qx "/apex/com.chuwiandroid.camera.$n" "$d/apex.txt" || problema "caso $v: APEX $n non attivo"
-        else ! grep -qx "/apex/com.chuwiandroid.camera.$n" "$d/apex.txt" || problema "caso $v: APEX $n attivo ma doveva essere spento"; fi
+    for x in android.hardware.camera.front android.hardware.camera android.hardware.camera.any; do
+        tiene "$x" || problema "caso $v: manca la funzione $x (funzioni fisse, devono esserci sempre)"
     done
+    for n in front back; do
+        grep -qx "/apex/com.chuwiandroid.camera.$n" "$d/apex.txt" || problema "caso $v: APEX $n non attivo (devono esserlo sempre)"
+    done
+    ! grep -q 'disabled via sysprop' "$d/logcat-servizio.txt" "$d/dmesg-servizio.txt" 2>/dev/null || problema "caso $v: apexd ha saltato un APEX 'disabled via sysprop'"
+    sh "getprop | grep 'ro.boot.vendor.apex'" >"$d/prop-apex.txt" || true
+    [ ! -s "$d/prop-apex.txt" ] || problema "caso $v: impostata una proprieta' ro.boot.vendor.apex.* ($(tr '\n' ' ' <"$d/prop-apex.txt"))"
+    sh "dmesg" | grep -qE 'apexd-failed|apexd.*SIGABRT|apexd.*abort' && problema "caso $v: apexd e' andato in crash (reboot,apexd-failed)"
     local fr; fr=$(sed -n '/^[01]$/p' "$d/apex.txt" | head -n 2 | tr '\n' ' ')
-    [ "$fr" = "$f $b " ] || problema "caso $v: proprieta' vendor.chuwi.camere.frontale/posteriore '$fr' invece di '$f $b'"
-    # tempo che il servizio ha fatto aspettare init (dmesg di init: "... took X seconds")
-    local t; t=$(grep -o "chuwi_camere_funzioni.*took [0-9.]* seconds\|exited with status.*waiting took [0-9.]* seconds" "$d/dmesg-servizio.txt" | grep -o '[0-9.]* seconds' | head -n 1 || true)
-    echo "tempo nel dmesg: '${t:-non trovato}'"
+    [ "$fr" = "$f $b " ] || problema "caso $v: esito del rilevamento vendor.chuwi.camere.frontale/posteriore '$fr' invece di '$f $b'"
     # nessun crash, nessun rifiuto SELinux del servizio
     sh "logcat -d -b crash" >"$d/crash.txt" || true
     [ ! -s "$d/crash.txt" ] || problema "caso $v: crash durante l'avvio (crash.txt)"

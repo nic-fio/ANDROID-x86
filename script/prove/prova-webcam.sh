@@ -199,15 +199,16 @@ sh "chuwi-webcam-prova --elenco" >"$D/elenco-senza.txt"
 grep -q 'PROVA: ELENCO 0$' "$D/elenco-senza.txt" || problema "senza webcam l'API camera2 non elenca zero fotocamere ($(head -n 1 "$D/elenco-senza.txt"))"
 sh "pm list features" >"$D/funzioni.txt"
 grep -q 'android.hardware.camera.external' "$D/funzioni.txt" || problema "manca la funzione android.hardware.camera.external"
-# R-D5b: senza fotocamere integrate (nessun sensore ACPI, nessuna camera USB interna) le funzioni camera.any/.front/camera NON si
-# dichiarano: chuwi-camere-funzioni spegne i due APEX com.chuwiandroid.camera.*; resta solo camera.external.
-if grep -qE '^feature:android.hardware.camera(\.any|\.front)?( |$)' "$D/funzioni.txt"; then
-    problema "senza fotocamere integrate sono dichiarate funzioni di fotocamera integrata: $(grep -i 'android.hardware.camera' "$D/funzioni.txt" | tr '\n' ' ')"
-fi
+# R-D5b/SN-1: le funzioni camera/.front/.any sono fisse (FOT-44): anche senza fotocamere integrate (nessun sensore ACPI, nessuna camera
+# USB interna) restano dichiarate e i due APEX com.chuwiandroid.camera.* restano attivi; chuwi-camere-funzioni rileva "nessuna".
+for f in android.hardware.camera android.hardware.camera.front android.hardware.camera.any; do
+    grep -qE "^feature:$f( |\$)" "$D/funzioni.txt" || problema "manca la funzione fissa $f ($(grep -i 'android.hardware.camera' "$D/funzioni.txt" | tr '\n' ' '))"
+done
+for _ in $(seq 20); do [ -n "$(sh getprop vendor.chuwi.camere.fonte)" ] && break; sleep 2; done  # il servizio parte in on boot
 sh "ls -d /apex/com.chuwiandroid.camera.* 2>&1; echo fonte=\$(getprop vendor.chuwi.camere.fonte) front=\$(getprop vendor.chuwi.camere.frontale) back=\$(getprop vendor.chuwi.camere.posteriore)" >"$D/apex-funzioni.txt"
 echo "funzioni di fotocamera (R-D5b): $(tr '\n' ' ' <"$D/apex-funzioni.txt")"
-grep -q '^/apex/com.chuwiandroid.camera' "$D/apex-funzioni.txt" && problema "senza fotocamere integrate un APEX delle funzioni di fotocamera e' attivo ($(grep '^/apex' "$D/apex-funzioni.txt" | tr '\n' ' '))"
-grep -q 'front=0 back=0' "$D/apex-funzioni.txt" || problema "chuwi-camere-funzioni non ha deciso 'nessuna fotocamera' ($(tail -n 1 "$D/apex-funzioni.txt"))"
+[ "$(grep -c '^/apex/com.chuwiandroid.camera\.\(front\|back\)$' "$D/apex-funzioni.txt")" = 2 ] || problema "i due APEX delle funzioni di fotocamera non sono entrambi attivi ($(grep '^/apex' "$D/apex-funzioni.txt" | tr '\n' ' '))"
+grep -q 'front=0 back=0' "$D/apex-funzioni.txt" || problema "chuwi-camere-funzioni non ha rilevato 'nessuna fotocamera' ($(tail -n 1 "$D/apex-funzioni.txt"))"
 sh "logcat -d -s chuwi-camere:I" >"$D/chuwi-camere-funzioni.txt" || true
 sh "dmesg | grep -i 'chuwi_camere_funzioni'" >"$D/chuwi-camere-funzioni-dmesg.txt" || true
 cat "$D/chuwi-camere-funzioni.txt" "$D/chuwi-camere-funzioni-dmesg.txt" | tail -n 6

@@ -1,13 +1,14 @@
-# Funzioni di fotocamera coerenti con l'hardware (R-D5b). Vedi camere_funzioni.cpp e LEGGIMI.md.
-# Gira in post-fs, PRIMA di "post-fs-data", dove init.rc riavvia apexd e questo attiva gli APEX non di bootstrap
-# (system/core/rootdir/init.rc: "restart apexd"): la scelta si fa con ro.boot.vendor.apex.<nome>=none, che apexd legge
-# quando scandisce gli APEX. exec_start blocca init finche' il servizio non finisce; init non ha timeout, quindi il
-# servizio si limita da solo (attesa USB: al massimo 3 s; senza USB non aspetta di piu').
+# Rilevamento delle fotocamere presenti (R-D5b, SN-1). Vedi camere_funzioni.cpp e LEGGIMI.md.
+# Il servizio NON decide piu' quali funzioni dichiarare: gli APEX com.chuwiandroid.camera.front/.back restano sempre accesi (funzioni
+# camera, camera.front, camera.any fisse). Scegliere gli APEX dopo l'avvio e' impossibile: apexd-bootstrap li monta in early-init,
+# prima di qualunque nostro servizio, e spegnerli dopo con ro.boot.vendor.apex.*=none manda apexd in SIGABRT (reboot,apexd-failed,
+# PROBLEMI.md FOT-44). Qui il servizio gira a sistema avviato, senza bloccare init (attesa USB fino a 3 s), e scrive solo l'esito in
+# vendor.chuwi.camere.*.
 service chuwi_camere_funzioni /vendor/bin/chuwi-camere-funzioni
     user system
     group system
     oneshot
     disabled
 
-on post-fs
-    exec_start chuwi_camere_funzioni
+on boot
+    start chuwi_camere_funzioni

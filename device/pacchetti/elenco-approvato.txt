@@ -145,7 +145,7 @@ apex:com.android.hardware.contexthub       @opz
 apex:com.android.hardware.rebootescrow     @opz
 apex:com.android.hardware.authsecret       @opz
 apex:com.android.hardware.neuralnetworks   @opz
-apex:com.chuwiandroid.camera.front                # funzioni camera.front + camera.any, solo permessi, acceso o spento all avvio da chuwi-camere-funzioni (hal/fotocamera, R-D5b, decisione 2026-12-08)
+apex:com.chuwiandroid.camera.front                # funzioni camera.front + camera.any, solo permessi, sempre acceso (funzioni fisse, FOT-44), chuwi-camere-funzioni rileva soltanto (hal/fotocamera, R-D5b, decisione 2026-12-08)
 apex:com.chuwiandroid.camera.back                 # funzioni camera + camera.any, idem
 
 # ---------------------------------------------------------------- HAL: servizi in */bin/hw/
