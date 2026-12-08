@@ -1,0 +1,11 @@
+// Barra di cattura dello schermo di SystemUI (screenshot intero o di una porzione, registrazione), come overlay statico
+// (RRO) nella partizione vendor. Vedi res/values/config.xml per il valore e il perche'.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+runtime_resource_overlay {
+    name: "chuwi_overlay_cattura",
+    soc_specific: true,
+    sdk_version: "current",
+}

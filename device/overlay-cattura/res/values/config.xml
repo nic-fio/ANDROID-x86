@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Barra di cattura dello schermo per schermi grandi (Android 17, SystemUI/screencapture): toccando il riquadro
+         "Registra schermo" compare la barra con screenshot o registrazione e, per ciascuno, schermo intero, porzione o
+         finestra. SystemUI la mostra solo se i flag large_screen_screencapture, large_screen_recording e
+         new_screen_record_toolbar sono accesi (lo sono: build/release/aconfig/cp2a/com.android.systemui) E questa
+         risorsa e' vera (ScreenCaptureDeviceStateRepositoryImpl -> isLargeScreen). In SystemUI/res-product/values/config.xml
+         AOSP la accende solo per product="desktop" (default e tablet: false); il nostro prodotto e' PRODUCT_CHARACTERISTICS
+         := tablet, quindi senza questo overlay c'e' solo la vecchia registrazione senza screenshot. SystemUI non dichiara
+         <overlayable>: nessun gruppo o politica da rispettare per un RRO statico. -->
+    <bool name="config_enableLargeScreenScreencapture" translatable="false">true</bool>
+</resources>

@@ -2889,6 +2889,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: `device/app-base/LEGGIMI.md`; `device/app-base/voci-accettate.txt`; giro `giro-app-2026-12-08-141955`
 - **Fonti**: prova in QEMU (4-H6)
 
+### APP-31 · Nessuno screenshot: la barra di cattura di Android 17 è accesa solo per i desktop
+- **Sintomo**: sui due tablet (`amici-6`) il riquadro "Registra schermo" registra soltanto; non c'è modo di fare lo screenshot, intero o di una porzione, dal pannello rapido.
+- **Dove**: SystemUI (`ScreenRecordTile`, `ScreenCaptureRecordFeaturesInteractor`, `ScreenCaptureDeviceStateRepositoryImpl`), risorsa `config_enableLargeScreenScreencapture` (`SystemUI/res-product/values/config.xml`).
+- **Causa**: il riquadro apre la barra di cattura unificata (screenshot o registrazione; schermo intero, porzione, finestra) solo se i flag `large_screen_screencapture`, `large_screen_recording`, `new_screen_record_toolbar` (tutti ENABLED, sola lettura, in `build/release/aconfig/cp2a/com.android.systemui/`) e la risorsa sono veri. AOSP la mette a true solo per `product="desktop"`; per default e tablet è false, e il nostro prodotto è `PRODUCT_CHARACTERISTICS := tablet`. Con la risorsa falsa resta la sola registrazione.
+- **Soluzione**: overlay statico `chuwi_overlay_cattura` (`device/overlay-cattura`, partizione vendor, bersaglio `com.android.systemui`) con la risorsa a true. SystemUI non dichiara `<overlayable>`, quindi nessun gruppo o politica da rispettare (stessa via di `chuwi_overlay_scatola_nera_qs`). Verificato sui sorgenti: la voce "Screenshot" del menu del tasto di accensione (`config_globalActionsList` del framework) non è tolta da nessun nostro overlay; `screenrecord` è fra i riquadri predefiniti di AOSP (le due liste di `quick_settings_tiles_default*`, riprese anche dall'overlay della scatola nera). Restano anche Meta+Ctrl+S e il tasto Stamp da tastiera. Prova: `script/prove/prova-cattura.sh <prodotti>` (`CATTURA: SI/NO`).
+- **Stato**: in prova (overlay scritto; build e prova in QEMU da fare)
+- **Regola per altri dispositivi**: le risorse di `res-product` di SystemUI scelgono per tipo di prodotto (`tablet`, `desktop`): un tablet non ottiene le funzioni "per schermi grandi" accese per i desktop; si accendono con un overlay statico.
+- **Date**: 2026-12-08
+- **Riferimenti**: `device/overlay-cattura/res/values/config.xml`; `script/prove/prova-cattura.sh`; STR-25 (tocco sul riquadro)
+- **Fonti**: sorgenti AOSP (android17-release), `PIANO.md` R-A6 (passo A6-4)
+
 ## SELinux
 
 ### SEL-01 · Regole SELinux troppo larghe (binario 6-A / gate 6.1): sysfs generico, dontaudit, relabelfrom, capability
