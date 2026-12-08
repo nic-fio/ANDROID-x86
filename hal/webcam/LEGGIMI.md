@@ -37,7 +37,7 @@ La cartella viene copiata sul server in `aosp/vendor/chuwiandroid/webcam/`; il p
   e non legge la sezione `<Device>`; per questo il file ha `<ignore/>` vuoto.
 - Nodi dei dispositivi: ueventd li crea `root:root 0600`, e il provider (utente `cameraserver`, gruppo `camera`) non
   potrebbe aprirli: da qui `ueventd.rc`. L'etichetta SELinux `video_device` la da gia' `system/sepolicy/private/file_contexts`.
-- Funzioni: questo componente dichiara solo `android.hardware.camera.external` ("si possono collegare fotocamere esterne"), non
+- Funzioni (vedi `hal/fotocamera/LEGGIMI.md`, R-D5b): questo componente dichiara solo `android.hardware.camera.external` ("si possono collegare fotocamere esterne"), non
   `camera.any`/`.front`/`.back`. Quelle delle fotocamere integrate le dichiara, di serie, il componente `hal/fotocamera` (5-C; decisione
   dell'utente, 2026-12-06); un prodotto con solo webcam USB le spegne con `CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=false`.
 
@@ -52,6 +52,24 @@ La cartella viene copiata sul server in `aosp/vendor/chuwiandroid/webcam/`; il p
   `libcamera/N` e nessuno `external/N`; `prova-webcam.sh` controlla che senza webcam non ci siano dispositivi esterni.
 - File propri: `ueventd.rc` e' installato in `/odm/etc/ueventd.rc` e contiene anche le regole dei nodi di libcamera (`/dev/media*`,
   `/dev/v4l-subdev*`, decisione di 5-B); il 5-C non ne ha aggiunte.
+
+## Verso delle camere USB interne (R-D5a, 2026-12-08)
+
+Il provider `external` di AOSP dichiara sempre le camere EXTERNAL (`ExternalCameraDevice.cpp:423-424`). Una patch di tre file
+(`patch-aosp/fotocamere/0001-...`, componente `fotocamere` di `applica-patch.sh`) chiama `chuwi::versousb::versoDelNodo()` di
+`verso-usb/include/chuwi/verso_usb.h` (solo libreria standard di C++17, `cc_library_headers` `chuwi-verso-usb-headers` in `Android.bp`,
+condiviso con il servizio `chuwi-camere-funzioni` di `hal/fotocamera`). Dal nodo `/dev/videoN` sale al dispositivo USB in sysfs e decide:
+1. `removable` (`fixed` = camera interna; `removable`, `unknown`, assente = esterna: un hub esterno comune dà `unknown`);
+2. se interna, `physical_location/panel` (`front` / `back`, dal `_PLD` ACPI);
+3. altrimenti il nome (V4L2, `product`, `interface`): parola che comincia per `front`, oppure `rear` / `back`;
+4. interna senza indizi = FRONTALE; fra esattamente due camere interne, se una è indicata esplicitamente e l'altra no, l'altra è l'opposta.
+Per le interne `android.lens.facing` è FRONT o BACK e `android.info.deviceType` BUILT_IN; il livello hardware resta EXTERNAL. Le altre
+restano come in AOSP (EXTERNAL). Se la funzione non trova nulla il risultato è "esterna": nessuna regressione. SELinux: `hal_camera_default`
+legge `sysfs` e `sysfs_usb`. Analisi e scelte in `analisi/fotocamere-usb-verso.md`; schede FOT-40, FOT-42, FOT-43.
+Prove: `script/prove/prova-verso-usb.sh` (host, alberi sysfs finti, 14 casi) e la sezione 5b di `script/prove/prova-webcam.sh` (QEMU: il
+modulo finto espone `idVendor`, `product`, `removable`, `physical_location/panel` e `nome_v4l2` scrivibili prima di "collegare"; sono i file,
+non il kernel: la catena `_UPC`/`_PLD` -> sysfs la produce il kernel vero). Non provato: una tavola ACPI vera in QEMU (livello 2: serve `iasl`,
+non installato sul server) e l'Hi10 Max (il suo BIOS potrebbe dare `unknown`).
 
 ## Prova (`script/prove/prova-webcam.sh`)
 

@@ -24,7 +24,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Sensori | SEN | 9 | 1 |
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 6 | 2 |
-| Fotocamere | FOT | 37 | 6 |
+| Fotocamere | FOT | 41 | 6 |
 | Browser e app | APP | 24 | 4 |
 | SELinux | SEL | 35 | 7 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 55 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **390** | **57** |
+| **Totale** | | **394** | **57** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -2194,8 +2194,8 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: prodotto/build.
 - **Causa**: le funzioni (`android.hardware.camera`, `.any`, `.front`) sono file statici, dichiarati di serie per decisione dell'utente (2026-12-06).
 - **Soluzione**: `CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=false` per un prodotto senza fotocamere integrate; `prova-webcam.sh` non esige più l'assenza di `camera.any`.
-- **Stato**: aggirato
-- **Date**: 2026-12-06
+- **Stato**: aggirato; dal 2026-12-08 superata da FOT-41 (funzioni in due APEX accesi o spenti all'avvio secondo l'hardware; l'interruttore resta per i prodotti senza fotocamere)
+- **Date**: 2026-12-06 / 2026-12-08
 - **Riferimenti**: hal/fotocamera/LEGGIMI.md "Funzioni dichiarate"; hal/webcam/LEGGIMI.md
 - **Fonti**: leggimi
 
@@ -2431,6 +2431,48 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
 ### FOT-39 · Fotocamera posteriore morta dopo la sospensione
 - **Unita a**: FOT-28 (stesso problema; dettagli nella scheda principale)
+
+### FOT-40 · Camere USB interne dichiarate EXTERNAL dal provider `external` (nessun verso frontale/posteriore)
+- **Sintomo**: sull'Hi10 Max le due fotocamere sono USB UVC interne ("HY QSXGA 8908 Camera: Front Cam" e "HY USB2.0 2MIC: HY 8M 8058 Came"); Android le vede come due camere "esterne" 100 e 102 (rapporto dell'amico 2026-12-07, `dati/fotocamere.txt`). Un'app non può sapere quale è frontale; `camera.front` e `camera` erano dichiarate fisse, ma nessuna camera aveva verso FRONT o BACK.
+- **Dove**: AOSP `hardware/interfaces/camera/device/default/ExternalCameraDevice.cpp:423-424` (`ANDROID_LENS_FACING_EXTERNAL` per tutte le camere del provider).
+- **Causa**: il provider `external` non legge nessuna informazione del firmware: ogni nodo UVC è "esterno". Gli indizi esistono in sysfs: `removable` del dispositivo USB (da `_UPC`+`_PLD` ACPI o dall'hub, `drivers/usb/core/hub.c:2580-2632`, `usb-acpi.c:203-243`), `physical_location/panel` (da `_PLD`, `drivers/base/physical_location.c:14-34`) e il nome del nodo ("Front Cam").
+- **Soluzione**: R-D5a (decisione dell'utente del 2026-12-08): intestazione `hal/webcam/verso-usb/include/chuwi/verso_usb.h` (solo libreria standard, radice di sysfs come parametro) e patch di 3 file al provider (`patch-aosp/fotocamere/0001-...`, `facing` e `android.info.deviceType`); ordine degli indizi `removable` -> `physical_location/panel` -> nome; solo `removable=fixed` vale come interna (`removable`, `unknown` o assente = esterna, come fa libcamera); interna senza indizi = FRONTALE; fra esattamente due camere interne, se una è indicata esplicitamente e l'altra no, l'altra è l'opposta (caso Hi10 Max: "Front Cam" + "8M"). Il livello hardware resta EXTERNAL; `deviceType` BUILT_IN per le interne, EXTERNAL per le altre. SELinux: `hal_camera_default` legge `sysfs` e `sysfs_usb`. Provato sull'host su 14 alberi sysfs finti (`script/prove/prova-verso-usb.sh`) e in QEMU con il modulo finto esteso (file `idVendor`, `removable`, `physical_location/panel`, `nome_v4l2`; sezione 5b di `script/prove/prova-webcam.sh`).
+- **Stato**: risolto nel codice e provato in QEMU a livello 1 (la catena firmware -> kernel -> sysfs non è provata: servirebbe una tavola ACPI vera); **da confermare sull'Hi10 Max** (non sappiamo ancora se il BIOS dia `fixed`/`panel` per HS08 e HS09: dati in arrivo dalla Diagnostica, ramo `integrazione-34`)
+- **Regola per altri dispositivi**: una camera USB è interna solo se il firmware lo dice (`removable=fixed`); se il BIOS non compila `_UPC`/`_PLD` la camera resta esterna (nessun danno, ma niente verso).
+- **Date**: 2026-12-08
+- **Riferimenti**: `analisi/fotocamere-usb-verso.md`; `hal/webcam/LEGGIMI.md`; FOT-11, FOT-13, FOT-41
+- **Fonti**: analisi, git
+
+### FOT-41 · Funzioni `camera`, `camera.front`, `camera.any` fisse, non coerenti con le fotocamere presenti
+- **Sintomo**: le funzioni di fotocamera erano file fissi in `/vendor/etc/permissions` (decisione del 2026-12-06): un tablet senza fotocamere dichiarava `camera` e `camera.front`, uno con la sola frontale dichiarava anche la posteriore.
+- **Dove**: `hal/fotocamera/frammento-prodotto.mk`; `SystemConfig.java:745-760, 827-838` (le funzioni si leggono una volta all'avvio di `system_server`, da `etc/permissions` di vendor/odm, dalla cartella `sku_<valore>` unica e da ogni APEX attivo).
+- **Causa**: le funzioni sono statiche; le cartelle SKU hanno una sola dimensione; l'USB può non essere enumerata in early-init (quindi niente decisione in `init_dev_config`).
+- **Soluzione**: R-D5b: due APEX vendor di soli permessi, `com.chuwiandroid.camera.front` (camera.front + camera.any) e `com.chuwiandroid.camera.back` (camera + camera.any), con chiave e certificato di `com.android.hardware`; accesi di serie. Il servizio `chuwi-camere-funzioni` (`hal/fotocamera/camere_funzioni.cpp`, `exec_start` in `on post-fs`, prima del `restart apexd` di `post-fs-data`, `init.rc:750-751`) aspetta che l'USB si assesti (nessun nuovo dispositivo per 500 ms, al massimo 3 s), conta le camere USB interne con lo stesso codice del provider e i sensori di immagine ACPI presenti (`_STA` bit 0: uno = frontale, due o più = frontale e posteriore) e spegne gli APEX senza hardware con `ro.boot.vendor.apex.<nome>=none` (`apex_file_repository.cpp:85-137`; il dominio ha `set_prop(..., apexd_select_prop)` come `init_dev_config`). Se il servizio non gira restano accesi (stato di prima). Ripiego manuale: `androidboot.chuwi.camere=auto|nessuna|frontale|posteriore|entrambe`. Esito in `vendor.chuwi.camere.*`. Le MIPI del Hi10 X1 (due sensori ACPI) restano `camera` + `camera.front`. La webcam esterna collegata a caldo non cambia nulla: `camera.external` fissa. Provato: host (`prova-verso-usb.sh`) e QEMU con il ripiego (`prova-camere-funzioni.sh`, `prova-webcam.sh`, `prova-fotocamera-hal.sh`).
+- **Stato**: risolto nel codice, provato in QEMU; **da confermare** sul Hi10 X1 (stesse funzioni di prima) e sull'Hi10 Max (camera USB interne)
+- **Regola per altri dispositivi**: il costo è fino a 3 s di avvio solo se l'USB è lenta ad assestarsi; l'elenco dei sensori ACPI è un elenco di prefissi di HID (`camere_funzioni.cpp`): un sensore con HID nuovo non viene contato (funzioni spente) finché non lo si aggiunge.
+- **Date**: 2026-12-08
+- **Riferimenti**: `analisi/fotocamere-usb-verso.md` §5; `hal/fotocamera/LEGGIMI.md`; FOT-15
+- **Fonti**: analisi, git
+
+### FOT-42 · Camere USB con libcamera (pipeline `uvcvideo`): scartata
+- **Sintomo**: la revisione proponeva di accendere la pipeline `uvcvideo` di libcamera per distinguere interne ed esterne.
+- **Dove**: `hal/libcamera/prepara-libcamera.sh:338-339` (`-Dpipelines=simple,vimc`, `-Dudev=disabled`); `libcamera/pipeline/uvcvideo/uvcvideo.cpp:573-598`.
+- **Causa**: la pipeline conosce solo frontale (`fixed`) ed esterna, mai posteriore (`\todo` nel sorgente); le UVC danno YUYV/MJPEG e la HAL vuole NV12 (FOT-18: servirebbero 200-300 righe di conversione YUY2/MJPEG verso NV12); senza udev l'enumerazione è unica e una webcam collegata a caldo non comparirebbe; il provider `external` andrebbe comunque patchato per non vedere le stesse camere.
+- **Soluzione**: nessuna: scelta la strada con il provider `external` (FOT-40). Resta come progetto a parte se servisse supportare le webcam solo-YUYV (FOT-11).
+- **Stato**: limite noto (strada scartata)
+- **Date**: 2026-12-08
+- **Riferimenti**: `analisi/fotocamere-usb-verso.md` §4.b; FOT-11, FOT-13, FOT-18
+- **Fonti**: analisi
+
+### FOT-43 · Camere USB interne: `removable=unknown`, niente rotazione del sensore
+- **Sintomo**: se il BIOS non compila `_UPC`/`_PLD` per la porta della camera (o l'hub la nasconde), `removable` è `unknown` e la camera resta esterna; `physical_location` non porta la rotazione del sensore (`_PLD` ha il campo, il kernel espone solo panel, posizione, dock, lid).
+- **Dove**: `drivers/base/physical_location.c:14-34`; `hal/webcam/external_camera_config.xml` (`<Orientation>`, uno per tutte le webcam).
+- **Causa**: qualità del firmware dei produttori; limite dell'interfaccia sysfs.
+- **Soluzione**: nessuna per ora: la camera funziona come esterna. Se serve, eccezione per `vid:pid` in un file di configurazione (non generica) e orientamento da misurare sul tablet.
+- **Stato**: limite noto
+- **Date**: 2026-12-08
+- **Riferimenti**: `analisi/fotocamere-usb-verso.md` §2, §8; FOT-40
+- **Fonti**: analisi
 
 ## Browser e app
 
@@ -4326,7 +4368,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 - Le webcam USB funzionano solo se trasmettono in MJPEG (l'external HAL di AOSP accetta solo MJPEG e Z16); gli id `/dev/videoN` non sono stabili, quindi non basare liste `ignore` sugli id. (FOT-11, FOT-12, FOT-13)
 - I nodi `/dev/video*` (e `/dev/media*`, `/dev/v4l-subdev*`) devono essere `0660 system camera` con una regola ueventd, altrimenti il provider non può aprirli; l'external HAL ha bisogno dell'accesso all'allocatore grafico (`hal_client_domain`) e `external_camera_config.xml` vuole `<ignore/>`. (FOT-37, AVV-15, FOT-34, FOT-36)
 - Con gralloc in-process, cameraserver e `hal_camera_default` devono poter leggere le proprietà della grafica (`vendor.chuwi.gpu.*`, `vendor.minigbm.*`), e le proprietà della HAL camera non etichettate vanno etichettate (`ro.camera.*`). (FOT-35, SEL-10)
-- Un prodotto senza fotocamere integrate (solo webcam USB) deve spegnere le funzioni camera dichiarate di serie (`CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=false`). (FOT-15)
+- Un prodotto senza fotocamere integrate (solo webcam USB) deve spegnere le funzioni camera dichiarate di serie (`CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=false`). (FOT-15) Dal 2026-12-08 le funzioni sono in due APEX accesi o spenti all avvio secondo le fotocamere presenti (FOT-41); una camera USB è interna solo se il firmware dà `removable=fixed` (FOT-40).
 - Il firmware IPU6 Intel proprietario (`ipu6epadln_fw.bin`) è necessario al probe del driver e va incluso nell'immagine. (FOT-33)
 
 ### Firmware e quirk dei produttori
