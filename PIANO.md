@@ -659,6 +659,8 @@ Trovato il 2026-12-08: nell'immagine mancano il selettore "Sfondo e stile" (Them
 | 4-H6 Rifiniture | voci di Impostazioni che non aprono nulla nascoste o funzionanti; posizione dei tre tasti di navigazione (giudizio dell'utente); lingua italiana e fuso orario dal primo avvio (AVV-02, AVV-08) |
 | 4-H7 Primo avvio | maschera di primo avvio (4.4) accesa nella versione di consegna |
 
+**Stato (2026-12-08 sera)**: rami `binario-4-H-aspetto` (ThemePicker, ChuwiSfondi con Electric Blue + 8 sfondi scelti dall'utente: KDE Altai, Evening Glow, Fallen Leaf, Honeywave, Mountain, Nuvole, Scarlet Tree, elementary Odin; ChuwiTemiStub col colore #38c6ff; suoni AOSP), `binario-4-H-icone` (patch di una classe di Launcher3, pacchetto ChuwiIconeKora, Kora ff8ee3c), `binario-4-H-rifiniture` (italiano di serie; censimento di 97 voci di Impostazioni, nessun crash) approvati dalla sessione principale. Decisioni dell'utente: pacchetti ThemePicker, ChuwiSfondi, ChuwiTemiStub, ChuwiIconeKora e Diagnostica approvati nell'elenco; tasti di navigazione come in AOSP (overlay scartato); "Password e passkey" resta; "Riepilogo notifiche" e "Organizzatore notifiche" nascosti (servizio IA assente). Da unire in `integrazione-36` (attenzione: APP-26/APP-27 creati da tre rami diversi, da rinumerare).
+
 **Gate 4.7**: prove in QEMU con schermate (icone, Sfondo e stile con Electric Blue selezionabile, suoni presenti e riproducibili, Impostazioni senza voci vuote) e giudizio dell'utente sul tablet; nessun avviso di licenza mancante in `controllo-pacchetti.sh`.
 
 ### Check finale del capitolo 4
