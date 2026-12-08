@@ -18,6 +18,8 @@
 #   4. l'app di prova suona il tono (AudioTrack inizializzata, campioni scritti, nessun errore);
 #   5. il file wav registrato NON e' silenzio: picco e RMS misurati a finestre di 100 ms; e il tono e'
 #      quello suonato (circa 440 Hz, dal conteggio dei passaggi per lo zero nella finestra piu' forte);
+#   3b. (patch audio 0005) l'HAL ha scelto la scheda attesa (vendor.chuwi.audio.scheda) e la policy espone o no il
+#      microfono interno come atteso; le varianti si danno con PROVA_AUDIO_* (vedere sotto e prova-scelta-scheda.sh);
 #   6. nessun rifiuto SELinux (avc) per il servizio dei volumi ne' per i nodi /dev/snd di HAL e audioserver.
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin
@@ -29,6 +31,16 @@ STATO=$LOG/$NOME.stato
 PRODOTTI_PREDEFINITI=$LAVORO/aosp/out/target/product/chuwiandroid_x86_64
 STRUMENTI=$LAVORO/lavoro/3-C/strumenti
 PORTA=${QEMU_PORTA_ADB:-5588}
+# Varianti per prova-scelta-scheda.sh (patch audio 0005, scelta della scheda ALSA nell'HAL); i predefiniti sono la prova di sempre.
+#   PROVA_AUDIO_DISPOSITIVI  dispositivi QEMU del guest ("@WAV@" = file wav dell'uscita); predefinito: intel-hda + hda-output
+#   PROVA_AUDIO_SCHEDA       numero della scheda ALSA che l'HAL deve scegliere (predefinito 0)
+#   PROVA_AUDIO_ATTESO       valore atteso di vendor.chuwi.audio.scheda (<scheda>:<dev riproduzione>:<dev cattura>); predefinito 0:0:-1
+#   PROVA_AUDIO_MIC          si | no: la policy deve offrire (si) o no il microfono interno "Built-In Mic"; predefinito no
+#   QEMU_CMDLINE             parametri in piu' per il kernel (es. snd_hda_intel.index=1)
+DISPOSITIVI=${PROVA_AUDIO_DISPOSITIVI:--device intel-hda,id=chuwihda -device hda-output,bus=chuwihda.0,audiodev=chuwiwav}
+SCHEDA=${PROVA_AUDIO_SCHEDA:-0}
+ATTESO=${PROVA_AUDIO_ATTESO:-0:0:-1}
+MIC=${PROVA_AUDIO_MIC:-no}
 AVVIO_QEMU=${AVVIO_QEMU:-$LAVORO/script/prove/avvio-qemu.sh}
 ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
 [ -x "$ADB" ] || ADB=$(command -v adb 2>/dev/null || true)
@@ -112,7 +124,7 @@ problema() { PROBLEMI+=("$1"); echo "PROBLEMA: $1"; }
 
 echo "== 0. VM con scheda HDA virtuale registrata su $WAV"
 PRIMA_ACCESA=1
-QEMU_PORTA_ADB=$PORTA QEMU_EXTRA="-audiodev wav,id=chuwiwav,path=$WAV -device intel-hda,id=chuwihda -device hda-output,bus=chuwihda.0,audiodev=chuwiwav" \
+QEMU_PORTA_ADB=$PORTA QEMU_EXTRA="-audiodev wav,id=chuwiwav,path=$WAV ${DISPOSITIVI//@WAV@/$WAV}" \
     "$AVVIO_QEMU" "$PRODOTTI" 600 >"$D/avvio-qemu.txt" 2>&1 || true
 if ! tail -n 1 "$D/avvio-qemu.txt" | grep -q '^AVVIO: SI'; then
     finale "NO (la VM non si avvia: $(tail -n 1 "$D/avvio-qemu.txt"))"
@@ -134,16 +146,16 @@ sh getenforce | grep -q Enforcing || problema "SELinux non e' in enforcing"
 echo "== 1. Scheda e codec nel kernel"
 sh "dmesg" >"$D/dmesg.txt"
 sh "cat /proc/asound/cards" >"$D/asound-cards.txt"
-sh "cat /proc/asound/card0/codec#0 | head -n 12" >"$D/codec0.txt"
+sh "cat /proc/asound/card$SCHEDA/codec#0 | head -n 12" >"$D/codec0.txt"
 sh "ls -lZ /dev/snd" >"$D/dev-snd.txt"
 grep -i -E 'snd_hda_intel|hda' "$D/dmesg.txt" | head -n 20 >"$D/dmesg-hda.txt" || true
 if grep -q 'Cannot probe codecs' "$D/dmesg.txt"; then
     problema "il kernel dice 'Cannot probe codecs, giving up' (il controller HDA e' partito prima dei driver dei codec)"
 fi
-grep -E '^ *0 ' "$D/asound-cards.txt" >/dev/null 2>&1 || problema "la scheda 0 non e' in /proc/asound/cards ($(tr '\n' ' ' <"$D/asound-cards.txt"))"
-grep -q '^Codec:' "$D/codec0.txt" || problema "/proc/asound/card0/codec#0 senza codec"
-grep -q 'controlC0' "$D/dev-snd.txt" || problema "manca /dev/snd/controlC0"
-grep -q 'pcmC0D0p' "$D/dev-snd.txt" || problema "manca /dev/snd/pcmC0D0p (uscita analogica sulla scheda 0)"
+grep -E "^ *$SCHEDA " "$D/asound-cards.txt" >/dev/null 2>&1 || problema "la scheda $SCHEDA non e' in /proc/asound/cards ($(tr '\n' ' ' <"$D/asound-cards.txt"))"
+grep -q '^Codec:' "$D/codec0.txt" || problema "/proc/asound/card$SCHEDA/codec#0 senza codec"
+grep -q "controlC$SCHEDA" "$D/dev-snd.txt" || problema "manca /dev/snd/controlC$SCHEDA"
+grep -q "pcmC${SCHEDA}D0p" "$D/dev-snd.txt" || problema "manca /dev/snd/pcmC${SCHEDA}D0p (uscita analogica sulla scheda $SCHEDA)"
 cat "$D/asound-cards.txt"
 head -n 3 "$D/codec0.txt"
 
@@ -167,14 +179,31 @@ VOLUMI=$(sh "getprop vendor.chuwi.audio.volumi")
 echo "vendor.chuwi.audio.volumi = '$VOLUMI'"
 echo "$VOLUMI" >"$D/volumi.txt"
 sh "logcat -d -b all -s chuwi-audio-volumi:V" | grep -v '^---' >"$D/volumi-logcat.txt" || true
-SCHEDA0=$(echo "$VOLUMI" | tr ' ' '\n' | sed -n 's/^0://p' | head -n 1)
+SCHEDA0=$(echo "$VOLUMI" | tr ' ' '\n' | sed -n "s/^$SCHEDA://p" | head -n 1)
 if [ -z "$SCHEDA0" ]; then
-    problema "il servizio non ha pubblicato nessun esito per la scheda 0 (proprieta' vendor.chuwi.audio.volumi = '$VOLUMI')"
+    problema "il servizio non ha pubblicato nessun esito per la scheda $SCHEDA (proprieta' vendor.chuwi.audio.volumi = '$VOLUMI')"
 else
     SCRITTI0=${SCHEDA0%%/*}
     CONFERMATI0=${SCHEDA0##*/}
-    [ "$SCRITTI0" -ge 2 ] 2>/dev/null || problema "scheda 0: il servizio ha impostato solo $SCRITTI0 comandi (attesi almeno un Playback Switch e un Playback Volume)"
-    [ "$SCRITTI0" = "$CONFERMATI0" ] || problema "scheda 0: $SCRITTI0 comandi scritti ma solo $CONFERMATI0 confermati alla rilettura"
+    [ "$SCRITTI0" -ge 2 ] 2>/dev/null || problema "scheda $SCHEDA: il servizio ha impostato solo $SCRITTI0 comandi (attesi almeno un Playback Switch e un Playback Volume)"
+    [ "$SCRITTI0" = "$CONFERMATI0" ] || problema "scheda $SCHEDA: $SCRITTI0 comandi scritti ma solo $CONFERMATI0 confermati alla rilettura"
+fi
+
+echo "== 3b. Scelta della scheda nell'HAL (patch audio 0005)"
+# l'HAL pubblica la sua scelta in vendor.chuwi.audio.scheda; la policy e' fissa ma l'HAL toglie il microfono se la scheda non ha cattura
+SCELTA=$(sh "getprop vendor.chuwi.audio.scheda")
+echo "vendor.chuwi.audio.scheda = '$SCELTA' (atteso '$ATTESO')"
+echo "$SCELTA" >"$D/scelta-scheda.txt"
+sh "logcat -d -b all -s AHAL_AlsaSelection:V" | grep -v '^---' >"$D/scelta-logcat.txt" || true
+cat "$D/scelta-logcat.txt"
+[ "$SCELTA" = "$ATTESO" ] || problema "l'HAL ha scelto '$SCELTA' invece di '$ATTESO' (vendor.chuwi.audio.scheda)"
+sh "dumpsys media.audio_policy" >"$D/audio-policy.txt" || true
+NMIC=$(grep -c 'Built-In Mic' "$D/audio-policy.txt" || true)
+echo "voci 'Built-In Mic' in dumpsys media.audio_policy: $NMIC (microfono atteso: $MIC)"
+if [ "$MIC" = si ]; then
+    [ "$NMIC" -gt 0 ] || problema "il microfono interno doveva essere esposto e non lo e'"
+else
+    [ "$NMIC" -eq 0 ] || problema "il microfono interno non doveva essere esposto (scheda senza cattura) e c'e'"
 fi
 
 echo "== 4. Suono"

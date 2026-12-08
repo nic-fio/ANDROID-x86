@@ -3,7 +3,7 @@
 #
 # L'esistenza di questo frammento spegne audio-stub.mk nel prodotto principale (test chuwi-ha-frammento
 # audio): qui lo si eredita per intero, cosi' HAL audio (APEX com.android.hardware.audio, modulo primary su
-# ALSA, scheda 0 dispositivo 0 se l'indirizzo non e' "CARD_x_DEV_y"), policy audio e audio Bluetooth restano
+# ALSA, scheda e dispositivo scelti all'avvio dall'HAL: patch audio 0005; 0/0 solo come ripiego), policy audio e audio Bluetooth restano
 # quelli di prima, definiti in un solo posto. Resta fuori il solo test di presenza.
 #
 # In piu': chuwi-audio-volumi, il servizio che accende e regola i comandi del mixer di ogni scheda. Il
