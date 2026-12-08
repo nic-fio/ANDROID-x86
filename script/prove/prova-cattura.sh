@@ -208,7 +208,7 @@ dump barra
 schermata barra
 sh "logcat -d" >"$D/logcat-barra.txt" 2>&1 || true
 SHOT=$(centro_nodo barra 'screenshot|schermata|cattura')
-PORZ=$(centro_nodo barra 'partial|porzione|region|regione|portion')
+PORZ=$(centro_nodo barra 'partial|porzione|region|regione|portion|area selezionata|selected area')
 echo "voce Screenshot: ${SHOT:-assente}; voce porzione: ${PORZ:-assente}"
 [ -n "$SHOT" ] || problema "nella barra di cattura manca la voce Screenshot (vedi $D/barra.xml)"
 [ -n "$PORZ" ] || problema "nella barra di cattura manca la voce di una porzione (vedi $D/barra.xml)"
@@ -240,7 +240,7 @@ sh "cmd statusbar expand-settings" >/dev/null || true
 sleep 3
 if [ -n "$RIQ" ]; then sh "input tap $RIQ" >/dev/null || true; sleep 4; fi
 dump barra2
-PORZ2=$(centro_nodo barra2 'partial|porzione|region|regione|portion')
+PORZ2=$(centro_nodo barra2 'partial|porzione|region|regione|portion|area selezionata|selected area')
 if [ -n "$PORZ2" ]; then
     PRIMA=$(n_file_shot)
     sh "input tap $PORZ2" >/dev/null || true
