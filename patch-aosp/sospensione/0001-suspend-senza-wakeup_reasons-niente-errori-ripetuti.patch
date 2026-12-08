@@ -1,0 +1,50 @@
+Patch 0001 (sospensione) - system/hardware/interfaces/suspend: niente errori a ogni risveglio se il kernel non ha /sys/kernel/wakeup_reasons
+===========================================================================================================================================
+File toccati: system/hardware/interfaces/suspend/aidl/default/SystemSuspend.cpp
+Si applica con patch-aosp/applica-patch.sh (--componente sospensione); per toglierla: --componente sospensione --togli.
+
+Problema (registri dell'Hi10 Max, immagine amici-4, 2026-12-08): `android.system.suspend-service` scriveva 778 volte
+"failed to read wakeup reasons: Bad file descriptor" (con "failed to read suspend time", "Re-opening wakeup_reason file" e
+"Error opening file, using path: /proc/self/fd/-1"), tre-quattro righe E/I a ogni risveglio. Causa: main.cpp apre
+/sys/kernel/wakeup_reasons/last_resume_reason e last_suspend_time; quei file li crea kernel/power/wakeup_reason.c, che c'e'
+solo nel ramo Android del kernel (Android Common Kernel), non nel kernel di Linux che usiamo: open() fallisce una volta
+all'avvio (errore atteso), poi il servizio tiene fd = -1 e a ogni risveglio lo legge (EBADF) e prova a riaprirlo da /proc/self/fd/-1.
+
+Soluzione (generica): con fd non valido si restituisce subito "motivo sconosciuto" / tempi a zero, senza leggere e senza
+riaprire. Nessun cambiamento di comportamento (prima il risultato era lo stesso), solo gli errori ripetuti spariscono; con un
+kernel che ha i file nulla cambia. Il motivo vero del risveglio resta non disponibile: per averlo servirebbe portare nel nostro
+kernel wakeup_reason.c (non e' in Linux e dipende da ganci in kernel/irq).
+
+--- a/system/hardware/interfaces/suspend/aidl/default/SystemSuspend.cpp
++++ b/system/hardware/interfaces/suspend/aidl/default/SystemSuspend.cpp
+@@ -98,6 +98,10 @@
+     std::vector<std::string> wakeupReasons;
+     std::string reasonlines;
+ 
++    // Kernel without /sys/kernel/wakeup_reasons (only in the Android Common Kernel): invalid fd,
++    // unknown reason, no error logged at every resume.
++    if (fd < 0) return {kUnknownWakeup};
++
+     lseek(fd, 0, SEEK_SET);
+ 
+     bool ret = ReadFdToString(fd, &reasonlines);
+@@ -131,6 +135,9 @@
+ static struct SuspendTime readSuspendTime(int fd) {
+     std::string content;
+ 
++    // Kernel without /sys/kernel/wakeup_reasons/last_suspend_time: invalid fd, zero times.
++    if (fd < 0) return {0ns, 0ns};
++
+     lseek(fd, 0, SEEK_SET);
+     if (!ReadFdToString(fd, &content)) {
+         LOG(ERROR) << "failed to read suspend time";
+@@ -432,7 +439,8 @@
+             updateSleepTime(success, suspendTime);
+ 
+             std::vector<std::string> wakeupReasons = readWakeupReasons(mWakeupReasonsFd);
+-            if (wakeupReasons == std::vector<std::string>({kUnknownWakeup})) {
++            if (mWakeupReasonsFd >= 0 &&
++                wakeupReasons == std::vector<std::string>({kUnknownWakeup})) {
+                 LOG(INFO) << "Unknown/empty wakeup reason. Re-opening wakeup_reason file.";
+ 
+                 mWakeupReasonsFd = reopenFileUsingFd(mWakeupReasonsFd.get(), O_CLOEXEC | O_RDONLY);
