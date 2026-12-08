@@ -79,7 +79,7 @@ Fonte: scatola nera di `amici-5` (un avvio, 2026-12-08 17:00 → 18:35), archivi
 |---|---|---|
 | A5-1 | Togliere `wowlan_triggers=magic_pkt` da `wpa_supplicant.conf`, per tutte le schede (come fanno le distribuzioni Linux: niente WoWLAN di serie). In sospensione la scheda si spegne davvero; al risveglio, se il router ha scollegato il tablet, Android si ricollega da solo in pochi secondi | ramo `binario-A5-wowlan` da `integrazione-35` |
 | A5-2 | Prova in QEMU dell'installazione di un APK x86_64/universale scaricato con Chromium e aperto da Chromium e da File; se fallisce si corregge | prova nuova o a mano, rapporto in `lavoro/A5` |
-| A5-3 | Schede in `PROBLEMI.md` nello stesso commit: WIF-14 (WoWLAN e firmware rtw89), SOS-07 (ripresa lenta, stessa causa), APP per gli APK quando la causa è nota; regola per altri dispositivi (WoWLAN spento di serie) | `PROBLEMI.md` |
+| A5-3 | Schede in `PROBLEMI.md` nello stesso commit: WIF-14 (WoWLAN e firmware rtw89), SOS-08 (ripresa lenta, stessa causa), APP per gli APK quando la causa è nota; regola per altri dispositivi (WoWLAN spento di serie) | `PROBLEMI.md` |
 | A5-4 | Build, `prepara-tablet`, collaudo; prova sul tablet dell'utente (Hi10 X1, Intel): sospensioni, risveglio rapido, Wi-Fi che resta o si ricollega; poi una sola immagine `amici-6` per l'amico | server, tablet |
 
 **Rischi**: senza WoWLAN un pacchetto in arrivo non sveglia più il tablet (nessuna app nostra ne ha bisogno: niente push senza servizi Google); dopo un sonno lungo il Wi-Fi può ricollegarsi in qualche secondo. Non tocca il Bluetooth (riavvii dell'HAL e reset `usb 3-10` al risveglio ancora presenti: SN-2, da guardare a parte).
