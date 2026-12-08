@@ -2,7 +2,7 @@
 # Prova in QEMU della scatola nera (binario S, app/scatola-nera/). Da lanciare sul server come nicfio, senza root,
 # in background: nohup script/prove/prova-scatola-nera.sh > /dev/null 2>&1 &  (circa 15 minuti).
 # Ultima riga: "PROVA SCATOLA NERA: SI" oppure "PROVA SCATOLA NERA: NO (<motivo>)". Uscita 0 = si', 1 = no, 2 = uso errato.
-# Opzioni: --stato, --help, --prodotti <cartella>, --solo A|B.
+# Opzioni: --stato, --help, --prodotti <cartella>, --solo A|B|C|D.
 #
 # Metodo (come prova-diagnosi.sh e prova-microfono.sh): la VM parte dai prodotti della build (SELinux enforcing),
 # con la chiavetta virtuale (GPT: ESP + partizione "chuwi-log" in ext4, USB) e, per provare la potatura, tre avvii
@@ -14,6 +14,13 @@
 #      riconosciuto in app-hal e diretto; app-comunicazione valido) e la fotografia completa, contatore di avvio, disco esca intatto, nessun nuovo rifiuto avc.
 #   B  con chuwi.scatola_nera=0 sulla riga di comando: nulla parte, la partizione non cambia (rifiuti avc di
 #      riferimento per il confronto con A).
+#   C  (solo sul server, nessuna VM, pochi secondi) filtro delle ripetizioni (LIV-01): la funzione filtra_ripetizioni
+#      si estrae dallo script (tra "# >>> filtro" e "# <<< filtro") e si prova con ogni awk trovato (awk, mawk, gawk
+#      --posix, busybox awk, piu' quelli in PROVA_NERA_AWK="nome=percorso ..." come l'awk di AOSP compilato a mano)
+#      e con bash e dash: raffica di righe uguali -> poche righe + riepilogo, righe diverse e segnalibro intatti,
+#      finestre, kmsg, riga subito in uscita.
+#   D  (come C) potatura (tra "# >>> potatura" e "# <<< potatura") su una cartella finta: l'avvio in corso e'
+#      limitato a meta' tetto e gli avvii vecchi si salvano; si tolgono solo se il totale supera il tetto.
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin
 
@@ -37,15 +44,16 @@ TILE=$PACCHETTO/$PACCHETTO.SegnalibroTile
 
 usage() {
     cat <<'EOS'
-uso: prova-scatola-nera.sh [--prodotti <cartella>] [--solo A|B]
+uso: prova-scatola-nera.sh [--prodotti <cartella>] [--solo A|B|C|D]
      prova-scatola-nera.sh --stato
      prova-scatola-nera.sh --help
 
 Prova in QEMU della scatola nera: A = accesa (fotografie periodiche, riquadro Segnalibro, due WAV con il tono
 iniettato, potatura con tetto di 60 MiB, contatore di avvio, nessun nuovo rifiuto SELinux, disco esca intatto);
-B = spenta con chuwi.scatola_nera=0 sulla riga di comando (nulla parte). Vedere l'intestazione dello script.
+B = spenta con chuwi.scatola_nera=0 sulla riga di comando (nulla parte); C = filtro delle ripetizioni e D = potatura
+(solo shell e awk sul server, senza VM, pochi secondi). Vedere l'intestazione dello script.
   --prodotti DIR  prodotti della build (predefinito: aosp/out/target/product/chuwiandroid_x86_64), in sola lettura
-  --solo A|B      una sola delle due parti
+  --solo A|B|C|D  una sola parte (C e D non servono ne' prodotti ne' adb)
 Porta adb della VM: 5594 (QEMU_PORTA_ADB). Registro e dati letti dalla partizione:
 /media/CHUWI-ANDROID/log/prova-scatola-nera-<data>/. Stato: log/prova-scatola-nera.stato.
 Ultima riga: "PROVA SCATOLA NERA: SI" oppure "PROVA SCATOLA NERA: NO (<motivo>)".
@@ -58,11 +66,11 @@ while [ $# -gt 0 ]; do
         -h | --help) usage; exit 0 ;;
         --stato) cat "$STATO" 2>/dev/null || echo "mai eseguita"; exit 0 ;;
         --prodotti) [ $# -ge 2 ] || { echo "prova-scatola-nera.sh: manca il valore di --prodotti" >&2; exit 2; }; PRODOTTI=$2; shift 2 ;;
-        --solo) [ $# -ge 2 ] || { echo "prova-scatola-nera.sh: --solo richiede A o B" >&2; exit 2; }; SOLO=$2; shift 2 ;;
+        --solo) [ $# -ge 2 ] || { echo "prova-scatola-nera.sh: --solo richiede A, B, C o D" >&2; exit 2; }; SOLO=$2; shift 2 ;;
         *) echo "prova-scatola-nera.sh: argomento sconosciuto: $1 (vedere --help)" >&2; exit 2 ;;
     esac
 done
-case "$SOLO" in '' | A | B) ;; *) echo "prova-scatola-nera.sh: --solo richiede A o B" >&2; exit 2 ;; esac
+case "$SOLO" in '' | A | B | C | D) ;; *) echo "prova-scatola-nera.sh: --solo richiede A, B, C o D" >&2; exit 2 ;; esac
 
 mkdir -p "$LOG"
 TS=$(date +%Y-%m-%d-%H%M%S)
@@ -80,11 +88,15 @@ fine() { # $1 = SI | NO, $2 = motivo
     echo "PROVA SCATOLA NERA: NO ($2)"
     exit 1
 }
-[ -n "$ADB" ] || fine NO "adb non trovato"
-[ -f "$PRODOTTI/super.img" ] || fine NO "mancano i prodotti in $PRODOTTI"
+USA_VM=0
+case "$SOLO" in '' | A | B) USA_VM=1 ;; esac
+if [ $USA_VM = 1 ]; then
+    [ -n "$ADB" ] || fine NO "adb non trovato"
+    [ -f "$PRODOTTI/super.img" ] || fine NO "mancano i prodotti in $PRODOTTI"
+fi
 
 ferma_tutto() { QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" --ferma >/dev/null 2>&1 || true; }
-trap ferma_tutto EXIT
+[ $USA_VM = 0 ] || trap ferma_tutto EXIT
 
 A() { timeout 90 "$ADB" -s "$SERIALE" "$@"; }
 sh() { A shell "$@" 2>&1 | tr -d '\r' || true; }
@@ -438,6 +450,201 @@ if [ -z "$SOLO" ] || [ "$SOLO" = A ]; then
         grep -E 'chuwi|scatola|Segnalibro|chuwi_nera' "$CART/avc-A.txt" | head -n 5 | sed 's/^/    /' || true
     fi
     chiudi_parte A
+fi
+
+# --- C e D: parti estratte dallo script, senza VM ------------------------------------------------------------
+QUI=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT_NERA=${SCRIPT_NERA:-$QUI/../../app/scatola-nera/chuwi-scatola-nera.sh}
+estrai() { # $1 = nome del blocco (filtro, potatura): stampa le righe tra "# >>> nome" e "# <<< nome"
+    sed -n "/^# >>> $1\$/,/^# <<< $1\$/p" "$SCRIPT_NERA"
+}
+ora_str() { printf '%02d:%02d:%02d' $(($1 / 3600)) $((($1 % 3600) / 60)) $(($1 % 60)); }
+riga_lc() { # $1 = secondo, $2 = indice, $3 = priorita', $4 = etichetta, $5 = testo
+    printf '2026-12-07 %s.%03d +0100 %5d %5d %s %-8s: %s\n' "$(ora_str "$1")" $(($2 % 1000)) $((1000 + $2)) $((2000 + $2)) "$3" "$4" "$5"
+}
+conta() { grep -cF -- "$1" "$2" || true; } # righe di $2 che contengono la stringa fissa $1
+
+if [ -z "$SOLO" ] || [ "$SOLO" = C ]; then
+    echo "=== C: filtro delle ripetizioni (nessuna VM) ==="
+    PROBLEMI=()
+    C=$D/C
+    mkdir -p "$C/shim"
+    estrai filtro >"$C/filtro.sh"
+    [ -s "$C/filtro.sh" ] || problema "C: blocco 'filtro' non trovato in $SCRIPT_NERA"
+    # awk da provare: nome=comando
+    AWKS=()
+    # (percorsi interi: la scorciatoia "awk" nella cartella shim non deve richiamare se stessa)
+    # mawk legge lo standard input a blocchi: per provare la prontezza ("nessun ritardo") serve -W interactive (awk di
+    # Android, gawk e busybox leggono quel che arriva)
+    for a in awk mawk; do
+        command -v $a >/dev/null 2>&1 || continue
+        if [ "$(basename "$(readlink -f "$(command -v $a)")")" = mawk ]; then
+            [ "$a" = mawk ] && AWKS+=("mawk=$(command -v mawk) -W interactive")
+        else
+            AWKS+=("$a=$(command -v $a)")
+        fi
+    done
+    command -v gawk >/dev/null 2>&1 && AWKS+=("gawk-posix=$(command -v gawk) --posix")
+    command -v busybox >/dev/null 2>&1 && busybox awk 'BEGIN{}' >/dev/null 2>&1 && AWKS+=("busybox=$(command -v busybox) awk")
+    for extra in ${PROVA_NERA_AWK:-}; do AWKS+=("$extra"); done
+    [ ${#AWKS[@]} -gt 0 ] || problema "C: nessun awk trovato"
+    echo "awk provati: ${AWKS[*]}"
+    # dati di prova (una volta sola)
+    # 1) raffica: 1000 righe ashmem uguali in 30 s (priorita' alternata, pid/tid/ms diversi) con 5 righe diverse in mezzo
+    : >"$C/raffica.in"
+    : >"$C/diverse.attese"
+    for ((i = 0; i < 1000; i++)); do
+        pr=I
+        [ $((i % 2)) = 0 ] || pr=W
+        riga_lc $((36000 + i * 30 / 1000)) $i $pr ashmem "Pinning memory region /dev/ashmem/dalvik-main space (region space) failed: -22" >>"$C/raffica.in"
+        if [ $((i % 200)) = 100 ]; then
+            riga_lc $((36000 + i * 30 / 1000)) $i D MioTag "evento diverso numero $i" | tee -a "$C/raffica.in" >>"$C/diverse.attese"
+        fi
+    done
+    # 2) segnalibro: 100 righe identiche, mai filtrate
+    : >"$C/segnalibro.in"
+    for ((i = 0; i < 100; i++)); do
+        riga_lc 36100 $i I ChuwiSegnalibro "SEGNALIBRO 1 INIZIO" >>"$C/segnalibro.in"
+    done
+    # 3) finestre: 30 righe uguali a 10:00:00-10:00:10, intestazione, 30 uguali a 10:01:30 (altra finestra); stessa
+    #    etichetta con testo uguale ma altra etichetta -> chiave diversa
+    : >"$C/finestre.in"
+    echo "--------- beginning of main" >>"$C/finestre.in"
+    for ((i = 0; i < 30; i++)); do riga_lc $((36000 + i / 3)) $i I Uno "stesso testo" >>"$C/finestre.in"; done
+    for ((i = 0; i < 30; i++)); do riga_lc $((36000 + 10 + i / 3)) $i I Due "stesso testo" >>"$C/finestre.in"; done
+    for ((i = 0; i < 30; i++)); do riga_lc $((36090 + i / 3)) $i I Uno "stesso testo" >>"$C/finestre.in"; done
+    # 4) tante chiavi diverse (supera il tetto di 20000 della tabella): passano tutte
+    for ((i = 0; i < 25000; i++)); do riga_lc $((36200 + i / 1000)) $i I Tag "messaggio unico $i"; done >"$C/uniche.in"
+    # 5) kmsg: raffica di 100 righe uguali, continuazioni, righe "chuwi-nera:" uguali
+    : >"$C/kmsg.in"
+    for ((i = 0; i < 100; i++)); do printf '6,%d,%d,-;hub 1-1:1.0: unable to enumerate USB device\n' $((100 + i)) $((5000000 + i * 1000)) >>"$C/kmsg.in"; done
+    for ((i = 0; i < 40; i++)); do printf ' SUBSYSTEM=usb\n' >>"$C/kmsg.in"; done
+    for ((i = 0; i < 40; i++)); do printf '6,%d,%d,-;chuwi-nera: ORA 2026-12-07 10:00:00 CET epoch=1\n' $((300 + i)) $((6000000 + i * 1000)) >>"$C/kmsg.in"; done
+    printf '6,500,7000000,-;riga diversa del kernel\n' >>"$C/kmsg.in"
+
+    filtra() { # $1 = shell, $2 = cartella shim (awk scelto), $3 = modo; stdin -> stdout
+        env PATH="$2:$PATH" TAG=ChuwiSegnalibro FILTRO_SOGLIA=20 FILTRO_FINESTRA=60 "$1" -c '. "$1"; filtra_ripetizioni "$2"' x "$C/filtro.sh" "$3"
+    }
+    for voce in "${AWKS[@]}"; do
+        nome=${voce%%=*}
+        cmd=${voce#*=}
+        shim=$C/shim/$nome
+        mkdir -p "$shim"
+        printf '#!/bin/sh\nexec %s "$@"\n' "$cmd" >"$shim/awk"
+        chmod +x "$shim/awk"
+        for sh_ in bash dash; do
+            command -v $sh_ >/dev/null 2>&1 || continue
+            T="C/$nome/$sh_"
+            O=$C/out-$nome-$sh_
+            mkdir -p "$O"
+            echo "--- $T"
+            # 1) raffica
+            filtra $sh_ "$shim" logcat <"$C/raffica.in" >"$O/raffica.out" 2>"$O/raffica.err" || problema "$T: il filtro e' fallito sulla raffica ($(head -n 2 "$O/raffica.err" | tr '\n' ' '))"
+            n=$(conta 'Pinning memory region' "$O/raffica.out")
+            # 20 passate + 1 riepilogo (che contiene lo stesso testo)
+            [ "$n" = 21 ] || problema "$T: raffica: attese 21 righe ashmem (20 + riepilogo), trovate $n"
+            grep -q 'chuwi-nera: scartate 980 righe uguali a: ashmem *: Pinning memory region' "$O/raffica.out" || problema "$T: raffica: riepilogo 'scartate 980' mancante"
+            [ "$(conta 'chuwi-nera: scartate' "$O/raffica.out")" = 1 ] || problema "$T: raffica: attesa una sola riga di riepilogo"
+            grep -vF 'Pinning memory region' "$O/raffica.out" | cmp -s - "$C/diverse.attese" || problema "$T: raffica: le righe diverse non sono intatte"
+            # 2) segnalibro
+            filtra $sh_ "$shim" logcat <"$C/segnalibro.in" >"$O/segnalibro.out" 2>&1 || problema "$T: il filtro e' fallito sul segnalibro"
+            cmp -s "$O/segnalibro.out" "$C/segnalibro.in" || problema "$T: le righe ChuwiSegnalibro non sono passate intatte"
+            # 3) finestre
+            filtra $sh_ "$shim" logcat <"$C/finestre.in" >"$O/finestre.out" 2>&1 || problema "$T: il filtro e' fallito sulle finestre"
+            [ "$(head -n 1 "$O/finestre.out")" = "--------- beginning of main" ] || problema "$T: finestre: l'intestazione di logcat non e' passata intatta"
+            # Uno e Due: 20 + 20 passate nella prima finestra, 20 di Uno nella seconda; riepiloghi: 10 + 10 + 10
+            [ "$(grep -v scartate "$O/finestre.out" | grep -c ' Uno *: stesso testo' || true)" = 40 ] || problema "$T: finestre: attese 40 righe di Uno"
+            [ "$(grep -v scartate "$O/finestre.out" | grep -c ' Due *: stesso testo' || true)" = 20 ] || problema "$T: finestre: attese 20 righe di Due (chiave diversa da Uno)"
+            [ "$(grep -c 'scartate 10 righe uguali a: ' "$O/finestre.out" || true)" = 3 ] || problema "$T: finestre: attesi 3 riepiloghi da 10"
+            # il riepilogo della prima finestra esce prima delle righe della seconda finestra (tabella svuotata a ogni finestra)
+            ult=$(grep -n 'scartate' "$O/finestre.out" | head -n 1 | cut -d: -f1)
+            prima2=$(grep -n '10:01:30' "$O/finestre.out" | head -n 1 | cut -d: -f1)
+            [ "${ult:-0}" -lt "${prima2:-0}" ] 2>/dev/null || problema "$T: finestre: il riepilogo non precede la finestra successiva"
+            # 4) tante chiavi
+            filtra $sh_ "$shim" logcat <"$C/uniche.in" >"$O/uniche.out" 2>&1 || problema "$T: il filtro e' fallito su 25000 chiavi diverse"
+            cmp -s "$O/uniche.out" "$C/uniche.in" || problema "$T: righe tutte diverse: l'uscita non e' uguale all'ingresso"
+            # 5) kmsg
+            filtra $sh_ "$shim" kmsg <"$C/kmsg.in" >"$O/kmsg.out" 2>&1 || problema "$T: il filtro e' fallito su kmsg"
+            [ "$(conta 'unable to enumerate' "$O/kmsg.out")" = 21 ] || problema "$T: kmsg: attese 21 righe (20 + riepilogo)"
+            grep -q '^6,0,[0-9]*,-;chuwi-nera: scartate 80 righe uguali a: hub 1-1:1.0: unable to enumerate USB device$' "$O/kmsg.out" || problema "$T: kmsg: riepilogo in formato kmsg mancante"
+            [ "$(conta ' SUBSYSTEM=usb' "$O/kmsg.out")" = 40 ] || problema "$T: kmsg: le righe di continuazione non sono tutte passate"
+            [ "$(conta 'chuwi-nera: ORA' "$O/kmsg.out")" = 40 ] || problema "$T: kmsg: le righe chuwi-nera: ORA non sono tutte passate"
+            grep -q 'riga diversa del kernel' "$O/kmsg.out" || problema "$T: kmsg: manca la riga diversa"
+            echo "    raffica $(wc -l <"$C/raffica.in") -> $(wc -l <"$O/raffica.out") righe; kmsg $(wc -l <"$C/kmsg.in") -> $(wc -l <"$O/kmsg.out")"
+        done
+        # nessun ritardo: la prima riga esce subito, senza aspettare altre righe o la fine del flusso
+        if ! { riga_lc 36000 1 I Tag "prima"; sleep 4; } | filtra bash "$shim" logcat | { read -r -t 2 _riga; }; then
+            problema "C/$nome: il filtro trattiene le righe (nessuna uscita entro 2 s)"
+        fi
+    done
+    chiudi_parte C
+fi
+
+if [ -z "$SOLO" ] || [ "$SOLO" = D ]; then
+    echo "=== D: potatura (nessuna VM) ==="
+    PROBLEMI=()
+    DD=$D/D
+    mkdir -p "$DD"
+    estrai potatura >"$DD/potatura.sh"
+    [ -s "$DD/potatura.sh" ] || problema "D: blocco 'potatura' non trovato in $SCRIPT_NERA"
+    mb() { head -c $(($2 * 1048576)) /dev/zero >"$1"; } # file pieno (non sparso: du lo conta)
+    prepara_potatura() { # $1 = cartella di lavoro; poi: vecchi (MiB l'uno), pezzi del corrente, tetto
+        R=$1
+        rm -rf "${R:?}"
+        mkdir -p "$R/ram" "$R/mnt"
+        echo "$R/mnt" >"$R/ram/monte"
+    }
+    esegui_potatura() { # $1 = shell, $2 = cartella di lavoro, $3 = tetto MiB, $4 = cartella dell'avvio in corso
+        echo "$4" >"$2/ram/dest"
+        env RAM="$2/ram" TETTO_MB="$3" "$1" -c '. "$1"; ev() { echo "$*" >>"$RAM/nera.txt"; }; dest() { cat "$RAM/dest"; }; potatura' x "$DD/potatura.sh"
+    }
+    for sh_ in bash dash; do
+        command -v $sh_ >/dev/null 2>&1 || continue
+        # 1) LIV-01: tetto 40 MiB, due avvii vecchi da 10 MiB, avvio in corso da 42 MiB (5 pezzi di logcat da 8 MiB,
+        #    kmsg 1 MiB, segnalibro 1 MiB): il corrente scende a meta' tetto (20 MiB) e i vecchi restano
+        R=$DD/1-$sh_
+        prepara_potatura "$R"
+        for i in 1 2; do mkdir "$R/mnt/avvio-000$i-20200101-120000"; mb "$R/mnt/avvio-000$i-20200101-120000/logcat-001.log" 10; done
+        cur=$R/mnt/avvio-0003-20200103-120000
+        mkdir -p "$cur/segnalibro-1"
+        for i in 1 2 3 4 5; do mb "$cur/logcat-00$i.log" 8; done
+        mb "$cur/kmsg-001.log" 1
+        mb "$cur/segnalibro-1/diretto.wav" 1
+        echo ok >"$cur/nera-001.txt"
+        esegui_potatura $sh_ "$R" 40 "$cur" || problema "D/$sh_/1: potatura fallita"
+        for i in 1 2; do [ -d "$R/mnt/avvio-000$i-20200101-120000" ] || problema "D/$sh_/1: l'avvio vecchio $i e' stato cancellato (LIV-01)"; done
+        dim=$(du -sk "$cur" | cut -f1)
+        echo "$sh_/1: corrente $dim KiB (meta' tetto 20480); vecchi presenti: $(ls "$R/mnt" | tr '\n' ' ')"
+        [ "$dim" -le 20480 ] || problema "D/$sh_/1: l'avvio in corso e' ancora di $dim KiB (oltre meta' tetto)"
+        [ -f "$cur/segnalibro-1/diretto.wav" ] || problema "D/$sh_/1: segnalibro toccato"
+        [ -f "$cur/logcat-005.log" ] || problema "D/$sh_/1: il pezzo piu' recente e' stato tolto"
+        [ ! -f "$cur/logcat-001.log" ] || problema "D/$sh_/1: il pezzo piu' vecchio non e' stato tolto"
+        grep -q "supera meta' del tetto" "$R/ram/nera.txt" || problema "D/$sh_/1: nessun evento di potatura in nera.txt"
+        # 2) tre vecchi da 15 MiB (45 > 40), corrente piccolo: si toglie solo il piu' vecchio
+        R=$DD/2-$sh_
+        prepara_potatura "$R"
+        for i in 1 2 3; do mkdir "$R/mnt/avvio-000$i-20200101-120000"; mb "$R/mnt/avvio-000$i-20200101-120000/logcat-001.log" 15; done
+        cur=$R/mnt/avvio-0004-20200104-120000
+        mkdir -p "$cur"
+        mb "$cur/logcat-001.log" 1
+        esegui_potatura $sh_ "$R" 40 "$cur" || problema "D/$sh_/2: potatura fallita"
+        [ ! -d "$R/mnt/avvio-0001-20200101-120000" ] || problema "D/$sh_/2: l'avvio piu' vecchio non e' stato tolto"
+        for i in 2 3; do [ -d "$R/mnt/avvio-000$i-20200101-120000" ] || problema "D/$sh_/2: l'avvio $i e' stato tolto ma non serviva"; done
+        [ -f "$cur/logcat-001.log" ] || problema "D/$sh_/2: l'avvio in corso e' stato toccato"
+        echo "$sh_/2: restano $(ls "$R/mnt" | tr '\n' ' ')"
+        # 3) tutto sotto il tetto: non si tocca nulla
+        R=$DD/3-$sh_
+        prepara_potatura "$R"
+        mkdir "$R/mnt/avvio-0001-20200101-120000"; mb "$R/mnt/avvio-0001-20200101-120000/logcat-001.log" 5
+        cur=$R/mnt/avvio-0002-20200102-120000
+        mkdir -p "$cur"
+        mb "$cur/logcat-001.log" 5
+        mb "$cur/logcat-002.log" 5
+        esegui_potatura $sh_ "$R" 40 "$cur" || problema "D/$sh_/3: potatura fallita"
+        [ -d "$R/mnt/avvio-0001-20200101-120000" ] && [ -f "$cur/logcat-001.log" ] && [ -f "$cur/logcat-002.log" ] || problema "D/$sh_/3: tolto qualcosa sotto il tetto"
+        [ ! -s "$R/ram/nera.txt" ] || problema "D/$sh_/3: eventi di potatura inattesi"
+    done
+    chiudi_parte D
 fi
 
 fine SI

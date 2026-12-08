@@ -21,9 +21,20 @@ I file crescono a pezzi di 8 MiB (`kmsg-001.log`, `kmsg-002.log`, ...). Le scrit
 15 s: se si spegne di colpo si perdono al piu' gli ultimi secondi. Se tra una fotografia e la successiva passa molto
 piu' di 60 s (sospensione o sistema bloccato) la fotografia lo segnala con `ATTENZIONE`.
 
-Tetto di spazio: 400 MiB per gli avvii (`chuwi.scatola_nera.tetto=<MiB>` sulla riga di comando per cambiarlo). Oltre il
-tetto (o con meno di 40 MiB liberi) si cancella l'avvio piu' vecchio; se l'avvio in corso da solo supera il tetto si
-tolgono i suoi pezzi piu' vecchi (mai i segnalibri).
+Ripetizioni (LIV-01): prima di tagliare in pezzi, kmsg e logcat passano da un filtro (`filtra_ripetizioni`, awk). Due
+righe sono "uguali" se coincidono etichetta e testo (kmsg: il testo); data, ora, pid, tid e priorita' non contano.
+Per ogni chiave passano le prime 20 righe di ogni finestra di 60 s (misurata sull'ora delle righe); le altre si
+scartano e, alla fine della finestra, resta una riga `chuwi-nera: scartate N righe uguali a: <etichetta>: <testo>`
+(testo troncato a 200 caratteri; in kmsg e' una riga in formato kmsg). Il riepilogo esce quando arriva la prima riga
+della finestra dopo (o a fine flusso). La tabella delle chiavi si svuota a ogni finestra. Non si filtrano mai le righe
+`ChuwiSegnalibro`, quelle senza il formato atteso e le righe `chuwi-nera:` del kmsg. Le righe passano subito (un
+`fflush` per riga).
+
+Tetto di spazio: 400 MiB per gli avvii (`chuwi.scatola_nera.tetto=<MiB>` sulla riga di comando per cambiarlo). La
+potatura (ogni 60 s) ha due passi: 1) l'avvio in corso non puo' usare piu' di meta' tetto (200 MiB): oltre, si
+tolgono i suoi pezzi piu' vecchi (mai i segnalibri); 2) poi, se gli avvii in totale superano il tetto (o con meno di
+40 MiB liberi), si cancella l'avvio vecchio piu' vecchio. Cosi' un avvio che scrive troppo non cancella da solo tutti
+i precedenti: agli avvii vecchi resta sempre almeno meta' tetto.
 
 Sicurezza: la scatola nera scrive solo in RAM (`/dev/chuwi-nera`) e sulla partizione `chuwi-log` del **disco di
 avvio** (quello con la ESP, `androidboot.boot_part_uuid`). Non cerca e non monta nient'altro, mai il disco interno.
@@ -81,7 +92,7 @@ risponde, in `/media/CHUWI-ANDROID/log/scatola-nera-<data>/`, smonta e stampa un
 `kmsg-datato.log` (righe del kernel con data e ora). Ultima riga `SCATOLA NERA: SI/NO`.
 
 ## Prova
-`script/prove/prova-scatola-nera.sh` (server, in background, circa 10 minuti, ultima riga `PROVA SCATOLA NERA: SI/NO`): QEMU con la chiavetta virtuale e il tono iniettato; A = accesa (fotografie, riquadro, tre WAV: il tono nei due `app-hal` e `diretto`, `app-comunicazione` presente e valido, potatura, nessun nuovo rifiuto SELinux rispetto a B), B = spenta da riga di comando. Il riquadro si tocca con `input tap` a pannello aperto: `cmd statusbar click-tile` non arriva al servizio (SystemUI scarta i tocchi senza gesto). In QEMU `tinycap` registra piu' di 10 s di audio perche' l'ingresso virtuale scorre piu' in fretta del tempo reale: sul tablet sono 10 s.
+`script/prove/prova-scatola-nera.sh` (server, in background, circa 10 minuti, ultima riga `PROVA SCATOLA NERA: SI/NO`): QEMU con la chiavetta virtuale e il tono iniettato; A = accesa (fotografie, riquadro, tre WAV: il tono nei due `app-hal` e `diretto`, `app-comunicazione` presente e valido, potatura, nessun nuovo rifiuto SELinux rispetto a B), B = spenta da riga di comando. Le parti C (filtro delle ripetizioni, con ogni awk disponibile) e D (potatura a meta' tetto) non usano la VM: `--solo C`, `--solo D`, pochi secondi. Il riquadro si tocca con `input tap` a pannello aperto: `cmd statusbar click-tile` non arriva al servizio (SystemUI scarta i tocchi senza gesto). In QEMU `tinycap` registra piu' di 10 s di audio perche' l'ingresso virtuale scorre piu' in fretta del tempo reale: sul tablet sono 10 s.
 
 ## Limiti
 - Solo build di sviluppo (dominio `su`).

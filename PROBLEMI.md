@@ -511,10 +511,10 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: la potatura ha cancellato i registri della mattina dopo che il browser ha scritto ~390 MB di righe identiche in 1,5 h.
 - **Dove**: Chuwi Hi10 Max dell'amico (`amici-2`), scatola nera
 - **Causa**: la potatura per spazio cancella i registri più vecchi anche quando la mole è dovuta a righe ripetute.
-- **Soluzione**: da correggere (scartare le righe ripetute invece di sacrificare il resto).
-- **Stato**: aperto
-- **Date**: 2026-12-07
-- **Riferimenti**: `app/scatola-nera/`; storia-piano.md "2026-12-07, mezzogiorno - scatola nera dell'amico analizzata"
+- **Soluzione**: due correzioni in `chuwi-scatola-nera.sh` (2026-12-08). 1) Filtro delle ripetizioni su logcat e kmsg prima dei pezzi (`filtra_ripetizioni`, awk POSIX): righe con stessa etichetta e stesso testo (data, ora, pid, tid, priorità ignorati) passano al massimo 20 per finestra di 60 s; le altre si scartano e a fine finestra resta `chuwi-nera: scartate N righe uguali a: <etichetta>: <testo>`; mai filtrate le righe `ChuwiSegnalibro`, quelle senza il formato atteso e le `chuwi-nera:` del kmsg; tabella svuotata a ogni finestra (e oltre 20000 chiavi); un `fflush` per riga. 2) Potatura in due passi: l'avvio in corso non può superare metà tetto (200 MiB; oltre si tolgono i suoi pezzi più vecchi), poi gli avvii vecchi si tolgono solo se il totale supera il tetto: un avvio che scrive troppo non cancella più da solo i precedenti. Prove: `prova-scatola-nera.sh --solo C` (filtro, con ogni awk disponibile, anche l'awk di AOSP compilato a mano, e con bash e dash) e `--solo D` (potatura), senza VM.
+- **Stato**: risolto, da confermare sul tablet
+- **Date**: 2026-12-07; 2026-12-08 (correzione)
+- **Riferimenti**: `app/scatola-nera/chuwi-scatola-nera.sh` (intestazione, `filtra_ripetizioni`, `potatura`), `app/scatola-nera/LEGGIMI.md`, `script/prove/prova-scatola-nera.sh` (parti C e D); storia-piano.md "2026-12-07, mezzogiorno - scatola nera dell'amico analizzata"
 - **Fonti**: storia
 
 ### LIV-02 · La chiavetta cade sulla porta USB 3 "2-9" del server durante le scritture
@@ -4399,3 +4399,5 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 - Nelle immagini per amici (adb chiuso) le prove QEMU danno NO solo per adb: è atteso. (STR-17)
 - I parametri di `test_power` vogliono parole precise (`on`/`off`, `true`/`false`, `charging`), non 0/1. (STR-22)
 - Usare tmux per le sessioni di lavoro sul server e controllare `pgrep -a claude` prima di lavorare. (STR-31)
+- Un registratore continuo (scatola nera) deve scartare le righe ripetute (soglia per chiave e finestra, con riepilogo) e limitare ogni avvio a una quota del tetto: un solo sorgente rumoroso non deve poter cancellare gli avvii precedenti. (LIV-01)
+- Gli script awk per il dispositivo vanno provati con più awk (almeno `mawk` e l'awk di AOSP, one-true-awk) e senza `systime`, `gensub` o `delete` di array interi. (LIV-01)

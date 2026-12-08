@@ -10,9 +10,14 @@
 #   nera-NNN.txt     gli eventi di questo script
 #   segnalibro-N/    cosa si e' registrato al tocco del riquadro (vedi gestisci_marcatore)
 # Tutto va prima in RAM (/dev/chuwi-nera), poi per aggiunta sulla partizione GPT "chuwi-log" della chiavetta
-# in avvio-<contatore>-<data>-<ora>/, a pezzi di 8 MiB, con sync ogni 15 s. Tetto di spazio per gli avvii
-# vecchi (400 MiB, chuwi.scatola_nera.tetto=<MiB>): oltre, si cancella l'avvio piu' vecchio (l'ordine e' quello
-# del contatore, non della data: l'orologio puo' essere sbagliato).
+# in avvio-<contatore>-<data>-<ora>/, a pezzi di 8 MiB, con sync ogni 15 s.
+# Ripetizioni: prima dei pezzi, kmsg e logcat passano da un filtro (filtra_ripetizioni): oltre 20 righe con la
+# stessa etichetta e lo stesso testo (data, ora, pid e tid ignorati) in 60 s, le altre si scartano e a fine
+# finestra resta una riga "chuwi-nera: scartate N righe uguali a: ..." (LIV-01: 3,5 milioni di righe ashmem in 1,5 h).
+# Tetto di spazio (400 MiB, chuwi.scatola_nera.tetto=<MiB>): l'avvio in corso non puo' usare piu' di meta' tetto
+# (oltre, si tolgono i suoi pezzi piu' vecchi, mai i segnalibri); poi, se gli avvii in totale superano il tetto,
+# si cancella l'avvio vecchio piu' vecchio (l'ordine e' quello del contatore, non della data: l'orologio puo'
+# essere sbagliato). Cosi' un avvio che scrive troppo non cancella da solo tutti i precedenti.
 # SICUREZZA: si scrive solo in RAM e sulla partizione chuwi-log del disco di avvio (quello con la ESP,
 # PARTUUID = androidboot.boot_part_uuid). Mai sul disco interno del tablet. Senza la partizione resta la RAM.
 # Parametri della riga di comando del kernel:
@@ -26,6 +31,8 @@ TAG=ChuwiSegnalibro
 TETTO_MB=400
 PEZZO_DISCO=8388608
 PEZZO_RAM=1048576
+FILTRO_SOGLIA=20   # righe uguali ammesse per chiave in ogni finestra
+FILTRO_FINESTRA=60 # secondi
 
 cmdline=" $(cat /proc/cmdline) "
 case "$cmdline" in
@@ -55,6 +62,63 @@ esegui() { timeout 15 "$@" 2>&1; }    # mai bloccarsi su un comando che non risp
 ev "scatola nera accesa: tetto ${TETTO_MB} MiB, kernel $(cut -d' ' -f1-3 /proc/version)"
 
 # --- flussi in RAM -------------------------------------------------------------------------------------
+# >>> filtro
+# Filtro delle ripetizioni (stdin -> stdout). $1 = logcat | kmsg. Chiave = etichetta + testo (logcat) o solo testo
+# (kmsg): data, ora, pid, tid e priorita' non contano. Per ogni chiave passano le prime $FILTRO_SOGLIA righe di
+# ogni finestra di $FILTRO_FINESTRA s (misurata sull'ora delle righe stesse, non sull'orologio: awk di Android non
+# ha systime); le altre si contano e a fine finestra (alla prima riga della finestra dopo, o a fine flusso) esce
+# "chuwi-nera: scartate N righe uguali a: <chiave, 200 caratteri>". La tabella si svuota a ogni finestra (e se
+# supera 20000 chiavi). Si scrive e si svuota il buffer riga per riga. Non si filtrano mai: le righe
+# ChuwiSegnalibro, quelle che non hanno il formato atteso (intestazioni "--------- beginning of", seguiti di
+# kmsg) e le righe "chuwi-nera:" del kmsg. Solo awk POSIX (niente systime, gensub, delete di array interi).
+filtra_ripetizioni() {
+    awk -v modo="$1" -v tag="$TAG" -v soglia="$FILTRO_SOGLIA" -v finestra="$FILTRO_FINESTRA" '
+    function scarica(   i, k) {
+        for (i = 1; i <= nord; i++) {
+            k = ordine[i]
+            print prefisso "chuwi-nera: scartate " scartate[k] " righe uguali a: " substr(k, 1, 200)
+        }
+        if (nord > 0) fflush()
+        split("", conta); split("", scartate); split("", ordine)
+        nord = 0; nchiavi = 0
+    }
+    {
+        riga = $0
+        if (modo == "kmsg") {
+            if (index(riga, "chuwi-nera:") > 0 || !match(riga, /^[0-9]+,[0-9]+,[0-9]+,[^;]*;/)) { print riga; fflush(); next }
+            split(riga, h, ",")
+            ora = h[3] / 1000000
+            pref = "6,0," h[3] ",-;"
+            chiave = substr(riga, RLENGTH + 1)
+        } else {
+            if (!match(riga, /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] +[0-9:.]+ +[-+][0-9][0-9][0-9][0-9] +[0-9]+ +[0-9]+ +[VDIWEFS] /)) { print riga; fflush(); next }
+            split(riga, h, " ")
+            split(h[2], tp, ":")
+            ora = tp[1] * 3600 + tp[2] * 60 + tp[3]
+            pref = h[1] " " h[2] " "
+            chiave = substr(riga, RLENGTH + 1)
+            if (index(chiave, tag) == 1) { print riga; fflush(); next }
+        }
+        if (!valido || ora - inizio < 0 || ora - inizio >= finestra || nchiavi >= 20000) {
+            scarica()
+            inizio = ora
+            valido = 1
+        }
+        prefisso = pref
+        chiave = substr(chiave, 1, 300)
+        if (!(chiave in conta)) nchiavi++
+        conta[chiave]++
+        if (conta[chiave] > soglia) {
+            if (++scartate[chiave] == 1) ordine[++nord] = chiave
+            next
+        }
+        print riga
+        fflush()
+    }
+    END { scarica() }'
+}
+# <<< filtro
+
 # Lo standard input si taglia in pezzi di 1 MiB in $RAM/<nome>/<numero>; il numero continua se il lettore riparte.
 pezzi() { # $1 = nome
     mkdir -p $RAM/$1
@@ -71,7 +135,7 @@ pezzi() { # $1 = nome
 
 (
     while :; do
-        cat /dev/kmsg 2>>$RAM/nera.txt | pezzi kmsg
+        cat /dev/kmsg 2>>$RAM/nera.txt | filtra_ripetizioni kmsg | pezzi kmsg
         ev "lettura di /dev/kmsg finita, riprendo"
         sleep 1
     done
@@ -83,9 +147,9 @@ pezzi() { # $1 = nome
     primo=1
     while :; do
         if [ $primo = 1 ]; then
-            logcat -b all -v threadtime -v year -v zone 2>/dev/null | pezzi logcat
+            logcat -b all -v threadtime -v year -v zone 2>/dev/null | filtra_ripetizioni logcat | pezzi logcat
         else
-            logcat -b all -v threadtime -v year -v zone -T 300 2>/dev/null | pezzi logcat
+            logcat -b all -v threadtime -v year -v zone -T 300 2>/dev/null | filtra_ripetizioni logcat | pezzi logcat
         fi
         # se logd non c'era ancora il flusso e' finito senza dati: si resta al primo giro
         [ -f $RAM/logcat.dati ] && primo=0
@@ -274,13 +338,33 @@ limita_ram() {
         done
     done
 }
-# Spazio: oltre il tetto (o con poco spazio libero) si cancella l'avvio piu' vecchio; se l'avvio in corso da
-# solo supera il tetto, si tolgono i suoi pezzi piu' vecchi (i segnalibri non si toccano).
+# Spazio, in due passi. 1) L'avvio in corso non puo' usare piu' di meta' tetto: oltre, si tolgono i suoi pezzi piu'
+# vecchi (mai i segnalibri). 2) Poi, se gli avvii in totale superano il tetto (o c'e' poco spazio libero), si
+# cancella l'avvio vecchio piu' vecchio, uno alla volta (mai quello in corso). Cosi' un avvio che scrive troppo
+# (LIV-01) consuma solo se stesso e agli avvii vecchi resta almeno meta' tetto.
+# >>> potatura
 potatura() {
     pt_d=$(dest)
     [ -n "$pt_d" ] || return 0
     pt_mt=$(cat $RAM/monte)
     pt_tetto=$((TETTO_MB * 1024))
+    pt_meta=$((pt_tetto / 2))
+    pt_cur=$(du -sk "$pt_d" 2>/dev/null | cut -f1)
+    pt_giri=0
+    while [ "${pt_cur:-0}" -gt $pt_meta ] && [ $pt_giri -lt 20 ]; do
+        pt_giri=$((pt_giri + 1))
+        pt_tolto=0
+        for pt_n in logcat kmsg foto nera; do
+            pt_p=$(ls "$pt_d" 2>/dev/null | grep "^$pt_n-[0-9]*\." | sort | head -n 2)
+            [ "$(echo "$pt_p" | wc -l)" -ge 2 ] || continue
+            pt_p=$(echo "$pt_p" | head -n 1)
+            ev "potatura: l'avvio in corso supera meta' del tetto (${pt_cur} KiB su ${pt_meta} KiB), tolgo $pt_p"
+            rm -f "${pt_d:?}/${pt_p:?}"
+            pt_tolto=1
+        done
+        [ $pt_tolto = 1 ] || break
+        pt_cur=$(du -sk "$pt_d" 2>/dev/null | cut -f1)
+    done
     while :; do
         pt_tot=$(du -sk $pt_mt/avvio-* 2>/dev/null | awk '{s += $1} END {print s + 0}')
         pt_lib=$(df -k $pt_mt 2>/dev/null | awk 'NR == 2 {print $4 + 0}')
@@ -292,23 +376,8 @@ potatura() {
         fi
         break
     done
-    pt_cur=$(du -sk "$pt_d" 2>/dev/null | cut -f1)
-    pt_giri=0
-    while [ "${pt_cur:-0}" -gt $pt_tetto ] && [ $pt_giri -lt 20 ]; do
-        pt_giri=$((pt_giri + 1))
-        pt_tolto=0
-        for pt_n in logcat kmsg foto nera; do
-            pt_p=$(ls "$pt_d" 2>/dev/null | grep "^$pt_n-[0-9]*\." | sort | head -n 2)
-            [ "$(echo "$pt_p" | wc -l)" -ge 2 ] || continue
-            pt_p=$(echo "$pt_p" | head -n 1)
-            ev "potatura: l'avvio in corso supera il tetto, tolgo $pt_p"
-            rm -f "${pt_d:?}/${pt_p:?}"
-            pt_tolto=1
-        done
-        [ $pt_tolto = 1 ] || break
-        pt_cur=$(du -sk "$pt_d" 2>/dev/null | cut -f1)
-    done
 }
+# <<< potatura
 
 # Trova e monta la partizione. La si cerca SOLO sul disco della chiavetta, cioe' quello che contiene la partizione
 # con PARTUUID = androidboot.boot_part_uuid (la ESP). Una "chuwi-log" di qualunque altro disco non si guarda.
