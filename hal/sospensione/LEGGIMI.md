@@ -63,11 +63,14 @@ file di sysfs). Fa tre cose:
 - **Bluetooth USB: `power/wakeup` del dispositivo** (BLU-16). Per i chip Realtek `btusb` imposta `reset_resume` alla sospensione di
   sistema se `device_may_wakeup()` e' falso: il chip viene azzerato a ogni risveglio (`usb 3-10: reset full-speed USB device`), il
   firmware ricaricato e lo stack Bluetooth riparte. Il servizio, per ogni controller `/sys/class/bluetooth/hciN` (senza `:`) il cui
-  genitore con collegamento `driver` e' `btusb` (come ChromeOS, qualunque marca), scrive `enabled` in `power/wakeup` del solo
+  genitore con collegamento `driver` e' `btusb` **ed e' Realtek** (`idVendor` `0bda` oppure `manufacturer` che contiene "Realtek",
+  maiuscole indifferenti; gli altri, come l'Intel dell'Hi10 X1, non si toccano), scrive `enabled` in `power/wakeup` del solo
   dispositivo USB (il genitore dell'interfaccia; non serve la catena) e ripete il controllo a ogni giro (hotplug, controller
   ricomparso). Spento con `chuwi.bt_risveglio=0` sulla riga di comando. Esito in `vendor.chuwi.sospensione.btrisveglio` = numero di
-  controller con risveglio abilitato, oppure `nessuno`, `non-supportato` (il dispositivo non ha `power/wakeup`), `spento`.
-  Effetto collaterale: il Bluetooth (mouse, tastiera, telefono) puo' svegliare il tablet. Nessuna regola SELinux nuova: il file ha
+  controller con risveglio abilitato, oppure `nessuno`, `non-realtek` (solo controller non Realtek: nulla da fare),
+  `non-supportato` (il dispositivo Realtek non ha `power/wakeup`), `spento`. Gli avvisi nel log compaiono solo al cambio di stato.
+  Effetto collaterale: il Bluetooth Realtek (mouse, tastiera, telefono) puo' svegliare il tablet: deroga limitata alla regola
+  "mouse e touch non svegliano" (SOS-06), da verificare sul tablet (nessun risveglio spurio). Nessuna regola SELinux nuova: il file ha
   gia' l'etichetta `sysfs_chuwi_sospensione` (`/sys/devices/.*/power/wakeup`, scrittura permessa) e il resto e' lettura di sysfs.
 - **Bluetooth senza adattatore** (punto 1 sopra), spegnibile con `chuwi.sospensione.bt=0`. Il servizio non può parlare con il
   framework (è un dominio vendor): scrive `vendor.chuwi.sospensione.bt=spegni|accendi` e init lancia, come la shell,

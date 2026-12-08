@@ -6,7 +6,8 @@
 # (con tutta la catena di antenati) e NON su mouse e touch; dispositivo comparso dopo; guardia del Bluetooth
 # (nessun adattatore -> spegni, adattatore che arriva dopo -> accendi, adattatore gia' presente -> niente,
 # chuwi.sospensione.bt=0 -> niente); power/wakeup del dispositivo USB dei controller Bluetooth btusb (presente,
-# assente, comparso dopo, spento con chuwi.bt_risveglio=0, driver diverso da btusb, senza power/wakeup).
+# assente, comparso dopo, spento con chuwi.bt_risveglio=0, driver diverso da btusb, senza power/wakeup; solo Realtek:
+# idVendor 0bda, manufacturer Realtek, Intel 8087 non toccato; avviso non ripetuto a ogni giro).
 # Ultima riga: PROVA HOST SOSPENSIONE: SI oppure PROVA HOST SOSPENSIONE: NO (<motivo>).
 set -Eeuo pipefail
 
@@ -221,6 +222,9 @@ nuovo_hci() {
     ln -sfn "../../../../../../../bus/usb/drivers/$drv" "$r/sys/devices/$u/$3:1.0/driver"
     if [ "${5:-}" != senza-wakeup ]; then mkdir -p "$r/sys/devices/$u/power"; echo disabled >"$r/sys/devices/$u/power/wakeup"; fi
     echo disabled >"$r/sys/devices/$u/$3:1.0/power/wakeup"
+    # produttore: di partenza Realtek per idVendor; la variabile VENDOR_BT/MANUF_BT lo cambia per i casi E7-E9
+    echo "${VENDOR_BT:-0bda}" >"$r/sys/devices/$u/idVendor"
+    if [ -n "${MANUF_BT:-}" ]; then echo "$MANUF_BT" >"$r/sys/devices/$u/manufacturer"; fi
     ln -sfn "../../devices/$u/$3:1.0/bluetooth/$hci" "$r/sys/class/bluetooth/$hci"
 }
 UBT=pci0000:00/0000:00:14.0/usb3
@@ -267,5 +271,32 @@ R=$(nuova_radice e6 "s2idle [deep]")
 nuovo_hci "$R" hci0 3-10 btusb senza-wakeup
 esegui "$R" --una-volta >"$T/e6.out"
 [ "$(prop "$T/e6.out" vendor.chuwi.sospensione.btrisveglio)" = non-supportato ] || problema "E6 senza power/wakeup: btrisveglio diversa da non-supportato"
+
+# E7 Realtek riconosciuto dal solo manufacturer (idVendor diverso)
+R=$(nuova_radice e7 "s2idle [deep]")
+VENDOR_BT=1234 MANUF_BT="REALTEK Semiconductor Corp." nuovo_hci "$R" hci0 3-10 btusb
+esegui "$R" --una-volta >"$T/e7.out"
+[ "$(wake "$R" "$UBT/3-10")" = enabled ] || problema "E7 manufacturer Realtek: power/wakeup non abilitato"
+[ "$(prop "$T/e7.out" vendor.chuwi.sospensione.btrisveglio)" = 1 ] || problema "E7 btrisveglio diversa da 1"
+
+# E8 Intel (8087): non toccato, esito non-realtek
+R=$(nuova_radice e8 "s2idle [deep]")
+VENDOR_BT=8087 MANUF_BT="Intel Corp." nuovo_hci "$R" hci0 3-10 btusb
+esegui "$R" --una-volta >"$T/e8.out"
+[ "$(wake "$R" "$UBT/3-10")" = disabled ] || problema "E8 controller Intel: power/wakeup toccato"
+[ "$(prop "$T/e8.out" vendor.chuwi.sospensione.btrisveglio)" = non-realtek ] || problema "E8 btrisveglio diversa da non-realtek ($(prop "$T/e8.out" vendor.chuwi.sospensione.btrisveglio))"
+
+# E9 gli avvisi non si ripetono a ogni giro: Realtek senza power/wakeup + Intel, giri da 100 ms per 1 s
+R=$(nuova_radice e9 "s2idle [deep]")
+VENDOR_BT=0bda nuovo_hci "$R" hci0 3-10 btusb senza-wakeup
+VENDOR_BT=8087 nuovo_hci "$R" hci1 3-11 btusb
+( CHUWI_SYSFS=$R CHUWI_INTERVALLO_MS=100 exec "$T/chuwi-sospensione" ) >"$T/e9.out" &
+PID=$!
+sleep 1
+kill -TERM "$PID" 2>/dev/null; wait "$PID" 2>/dev/null || true
+n=$(grep -c "non ha power/wakeup" "$T/e9.out" || true)
+[ "$n" = 1 ] || problema "E9 avviso 'non ha power/wakeup' scritto $n volte (atteso 1)"
+n=$(grep -c "non Realtek" "$T/e9.out" || true)
+[ "$n" = 1 ] || problema "E9 messaggio 'non Realtek' scritto $n volte (atteso 1)"
 
 finale

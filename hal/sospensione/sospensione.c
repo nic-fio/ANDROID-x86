@@ -20,13 +20,16 @@
  *     power/wakeup di lui e di tutti i suoi antenati in sysfs (interfaccia USB, hub, controller xHCI,
  *     ...: la catena deve essere abilitata per intero). Mouse e touch NON svegliano (un tablet in tasca
  *     non deve riaccendersi). I dispositivi che compaiono dopo (USB) si vedono ogni pochi secondi.
- *  2b. Bluetooth USB con power/wakeup abilitato. Per i chip Realtek btusb, alla sospensione di sistema, se il
- *     dispositivo USB non puo' svegliare la macchina (power/wakeup disabled) imposta reset_resume: il chip perde il
- *     firmware, viene azzerato a ogni risveglio, il firmware ricaricato e lo stack Bluetooth riparte (BLU-16). Con
- *     power/wakeup enabled il dispositivo resta alimentato e non si azzera. Per ogni controller in
- *     /sys/class/bluetooth legato a btusb si abilita power/wakeup del solo dispositivo USB (il genitore
- *     dell'interfaccia). Spento con chuwi.bt_risveglio=0 sulla riga di comando; esito in
- *     vendor.chuwi.sospensione.btrisveglio. Effetto: il Bluetooth puo' svegliare il tablet.
+ *  2b. Eccezione alla regola "mouse e touch non svegliano": controller Bluetooth USB Realtek. Per i chip
+ *     Realtek btusb, alla sospensione di sistema, se il dispositivo USB non puo' svegliare la macchina
+ *     (power/wakeup disabled) imposta reset_resume: il chip perde il firmware, viene azzerato a ogni
+ *     risveglio, il firmware ricaricato e lo stack Bluetooth riparte (BLU-16). Con power/wakeup enabled il
+ *     dispositivo resta alimentato e non si azzera. Per ogni controller in /sys/class/bluetooth legato a
+ *     btusb E Realtek (idVendor 0bda o manufacturer "Realtek", letti dal dispositivo USB) si abilita
+ *     power/wakeup del solo dispositivo USB (il genitore dell'interfaccia). Gli altri controller (es. Intel)
+ *     non si toccano: il loro esito e' "non necessario". Spento con chuwi.bt_risveglio=0 sulla riga di
+ *     comando; esito in vendor.chuwi.sospensione.btrisveglio. Effetto: il Bluetooth Realtek puo' svegliare
+ *     il tablet; gli avvisi di questo punto si scrivono solo quando lo stato di un controller cambia.
  *  3. Bluetooth senza adattatore. Se il Bluetooth e' acceso e non c'e' nessun adattatore, lo stack di
  *     Android resta "in accensione" per sempre tenendo preso il wakelock "bluetooth_gd_timer": la
  *     macchina non si sospende piu' (PC senza Bluetooth, QEMU). Se dopo un'attesa non c'e' nessun hciN
@@ -359,11 +362,48 @@ static int dispositivo_btusb(const char *hci, char *udev, size_t n) {
     return 0;
 }
 
-/* Abilita power/wakeup del dispositivo USB di ogni controller Bluetooth btusb. Restituisce quanti ne hanno il
- * risveglio abilitato (gia' o ora); *cambiati conta le scritture riuscite, *incapaci i controller che non lo
- * accettano (file assente o non scrivibile). */
-static int scansiona_bt(int *cambiati, int *incapaci) {
-    char classe[PATH_MAX], hci[PB], udev[PATH_MAX], path[PB], val[32];
+/* Controller Realtek (gli unici per cui btusb imposta reset_resume, BTUSB_WAKEUP_AUTOSUSPEND): idVendor 0bda
+ * oppure manufacturer che contiene "Realtek" (maiuscole indifferenti), letti dal dispositivo USB. */
+static int dispositivo_realtek(const char *udev) {
+    char path[PB], val[128];
+    size_t i;
+    snprintf(path, sizeof path, "%s/idVendor", udev);
+    if (leggi(path, val, sizeof val) > 0 && strcasecmp(val, "0bda") == 0) return 1;
+    snprintf(path, sizeof path, "%s/manufacturer", udev);
+    if (leggi(path, val, sizeof val) > 0) {
+        for (i = 0; val[i]; i++) val[i] = (char)tolower((unsigned char)val[i]);
+        if (strstr(val, "realtek")) return 1;
+    }
+    return 0;
+}
+
+/* Ultimo esito per controller (chiave: hciN + dispositivo USB): gli avvisi si scrivono solo quando cambia,
+ * non a ogni giro di 3 s. Restituisce 1 se l'esito e' diverso dall'ultimo ricordato (e lo ricorda). */
+#define BT_MAX 8
+enum { BT_E_ABILITATO = 1, BT_E_SENZA_WAKEUP, BT_E_NON_ABILITABILE, BT_E_NON_REALTEK };
+static struct { char chiave[PB]; int esito; } bt_ricordo[BT_MAX];
+static int bt_esito_cambiato(const char *chiave, int esito) {
+    int i, libero = -1;
+    for (i = 0; i < BT_MAX; i++) {
+        if (bt_ricordo[i].chiave[0] && strcmp(bt_ricordo[i].chiave, chiave) == 0) {
+            if (bt_ricordo[i].esito == esito) return 0;
+            bt_ricordo[i].esito = esito;
+            return 1;
+        }
+        if (!bt_ricordo[i].chiave[0] && libero < 0) libero = i;
+    }
+    if (libero >= 0) {
+        snprintf(bt_ricordo[libero].chiave, sizeof bt_ricordo[libero].chiave, "%s", chiave);
+        bt_ricordo[libero].esito = esito;
+    }
+    return 1; /* tabella piena: nel dubbio si scrive */
+}
+
+/* Abilita power/wakeup del dispositivo USB dei controller Bluetooth btusb Realtek. Restituisce quanti ne hanno il
+ * risveglio abilitato (gia' o ora); *cambiati conta le scritture riuscite, *incapaci i controller Realtek che non lo
+ * accettano (file assente o non scrivibile), *non_necessari i controller non Realtek (non toccati). */
+static int scansiona_bt(int *cambiati, int *incapaci, int *non_necessari) {
+    char classe[PATH_MAX], hci[PB], udev[PATH_MAX], path[PB], val[32], chiave[PB];
     DIR *d;
     struct dirent *e;
     int ok = 0;
@@ -375,24 +415,44 @@ static int scansiona_bt(int *cambiati, int *incapaci) {
         if (strncmp(e->d_name, "hci", 3) != 0 || strchr(e->d_name, ':')) continue;
         snprintf(hci, sizeof hci, "%s/%s", classe, e->d_name);
         if (!dispositivo_btusb(hci, udev, sizeof udev)) continue;
+        snprintf(chiave, sizeof chiave, "%s|%s", e->d_name, udev);
+        if (!dispositivo_realtek(udev)) {
+            if (bt_esito_cambiato(chiave, BT_E_NON_REALTEK))
+                LOGI("%s: controller non Realtek, risveglio del dispositivo USB non toccato (%s)", e->d_name, udev + strlen(radice));
+            (*non_necessari)++;
+            continue;
+        }
         snprintf(path, sizeof path, "%s/power/wakeup", udev);
         if (leggi(path, val, sizeof val) < 0) {
-            LOGW("%s: il dispositivo USB non ha power/wakeup (%s): il chip sara' azzerato a ogni risveglio", e->d_name,
-                 udev + strlen(radice));
+            if (bt_esito_cambiato(chiave, BT_E_SENZA_WAKEUP))
+                LOGW("%s: il dispositivo USB non ha power/wakeup (%s): il chip sara' azzerato a ogni risveglio", e->d_name,
+                     udev + strlen(radice));
             (*incapaci)++;
         } else if (strcmp(val, "enabled") == 0) {
+            bt_esito_cambiato(chiave, BT_E_ABILITATO);
             ok++;
         } else if (scrivi(path, "enabled") == 0) {
             LOGI("%s: risveglio del dispositivo Bluetooth USB abilitato: %s", e->d_name, udev + strlen(radice));
+            bt_esito_cambiato(chiave, BT_E_ABILITATO);
             (*cambiati)++;
             ok++;
         } else {
-            LOGW("%s: risveglio non abilitabile (%s): %s", e->d_name, path + strlen(radice), strerror(errno));
+            if (bt_esito_cambiato(chiave, BT_E_NON_ABILITABILE))
+                LOGW("%s: risveglio non abilitabile (%s): %s", e->d_name, path + strlen(radice), strerror(errno));
             (*incapaci)++;
         }
     }
     closedir(d);
     return ok;
+}
+
+/* valore di vendor.chuwi.sospensione.btrisveglio dai contatori */
+static const char *esito_bt(int ok, int inc, int non_nec, char *num, size_t n) {
+    if (ok > 0) {
+        snprintf(num, n, "%d", ok);
+        return num;
+    }
+    return inc ? "non-supportato" : (non_nec ? "non-realtek" : "nessuno");
 }
 
 /* ---- 3. Bluetooth senza adattatore -------------------------------------------------------------- */
@@ -440,7 +500,7 @@ static long ms_ora(void) {
 int main(int argc, char **argv) {
     char cmdline[4096] = "", valore[32];
     int una_volta = 0, guardia_bt = 1, cambiati = 0, riconosciuti;
-    int bt_risveglio = 1, bt_ok = -1, bt_inc = 0, bt_camb = 0;
+    int bt_risveglio = 1, bt_ok = -1, bt_inc = 0, bt_camb = 0, bt_nn = 0;
     long inizio, intervallo = INTERVALLO_MS, attesa_bt = ATTESA_BT_S * 1000L;
     enum { BT_ATTESA, BT_SPENTO, BT_OK } bt = BT_ATTESA;
     unsigned long firma;
@@ -480,9 +540,8 @@ int main(int argc, char **argv) {
         LOGI("risveglio dei controller Bluetooth USB spento (chuwi.bt_risveglio=0)");
         imposta_prop(PROP_BT_RISVEGLIO, "spento");
     } else {
-        bt_ok = scansiona_bt(&bt_camb, &bt_inc);
-        snprintf(num, sizeof num, "%d", bt_ok);
-        imposta_prop(PROP_BT_RISVEGLIO, bt_ok > 0 ? num : (bt_inc ? "non-supportato" : "nessuno"));
+        bt_ok = scansiona_bt(&bt_camb, &bt_inc, &bt_nn);
+        imposta_prop(PROP_BT_RISVEGLIO, esito_bt(bt_ok, bt_inc, bt_nn, num, sizeof num));
     }
     if (una_volta) return 0;
 
@@ -505,12 +564,12 @@ int main(int argc, char **argv) {
             imposta_prop(PROP_RISVEGLI, num);
         }
         if (bt_risveglio) { /* controller comparso dopo (hotplug) o ricomparso con un altro indirizzo */
-            int c = 0, inc = 0, ok = scansiona_bt(&c, &inc);
-            if (ok != bt_ok || inc != bt_inc) {
+            int c = 0, inc = 0, nn = 0, ok = scansiona_bt(&c, &inc, &nn);
+            if (ok != bt_ok || inc != bt_inc || nn != bt_nn) {
                 bt_ok = ok;
                 bt_inc = inc;
-                snprintf(num, sizeof num, "%d", ok);
-                imposta_prop(PROP_BT_RISVEGLIO, ok > 0 ? num : (inc ? "non-supportato" : "nessuno"));
+                bt_nn = nn;
+                imposta_prop(PROP_BT_RISVEGLIO, esito_bt(ok, inc, nn, num, sizeof num));
             }
         }
         if (bt == BT_ATTESA) {
