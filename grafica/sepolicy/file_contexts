@@ -28,5 +28,14 @@
 /sys/devices/platform/[^/]*(simple-framebuffer|simpledrm|efi-framebuffer|vkms)[^/]*/uevent   u:object_r:sysfs_gpu:s0
 # Connettori (sotto drm/cardN/cardN-<nome>): stato, modi, abilitazione (non edid e il resto).
 /sys/devices/.*/drm/(card[0-9]+/)?card[0-9]+-[^/]+/(status|modes|enabled)   u:object_r:sysfs_gpu:s0
+# Cartella "drm" del dispositivo PCI (/sys/devices/.../drm: contiene cardN e renderDN; il servizio di scelta la legge, da
+# /sys/class/drm/cardN/device/drm, per sapere se i nodi render esistono). Solo la cartella, non quello che ha sotto: il
+# collegamento /sys/class/drm/cardN (genfs_contexts) porta al percorso vero sotto il dispositivo, che sarebbe "sysfs" generico
+# (Hi10 Max, amici-5: 600 rifiuti read dir "drm" e 10 s di attesa dei nodi render, SEL-38).
+/sys/devices/.*/drm   u:object_r:sysfs_gpu:s0
 # Retroilluminazione (drm_hwcomposer legge e scrive brightness).
 /sys/devices/.*/backlight/[^/]+/(brightness|actual_brightness|max_brightness|scale|bl_power|type)   u:object_r:sysfs_backlight:s0
+# Retroilluminazione dei driver DRM (intel_backlight, amdgpu_blN, nv_backlight...): il dispositivo "backlight" e' figlio del
+# connettore (/sys/devices/.../drm/cardN/cardN-eDP-1/intel_backlight/bl_power), senza una cartella "backlight" nel percorso,
+# quindi non lo prende la voce sopra. Stessi file, stessa etichetta (Hi10 Max: drm_hwcomposer non leggeva bl_power, SEL-38).
+/sys/devices/.*/drm/card[0-9]+/card[0-9]+-[^/]+/[^/]+/(brightness|actual_brightness|max_brightness|scale|bl_power|type)   u:object_r:sysfs_backlight:s0
