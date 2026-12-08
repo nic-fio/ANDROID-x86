@@ -861,3 +861,18 @@ Modifiche ai gate approvate dall'utente:
 
 Deroghe concesse dall'utente:
 - 2026-11-28 — regola "la compilazione completa la lancia solo la sessione principale": per la messa a punto del primo avvio (gate 1.1) il `programmatore` del device tree ha potuto lanciarla da sé, attraverso la coda; proposta dalla sessione principale, confermata dall'utente ("va bene così").
+
+## Riconoscimento hardware: lavori D1-D6 (approvati dall'utente il 2026-12-08)
+
+Obiettivo: il sistema riconosce la macchina e si adatta da solo, per il supporto al maggior numero di dispositivi. D5 anticipata dall'utente ("non devo battere il record di velocità; se servono ore in più si usano"): le fotocamere su tablet non Chuwi non possono restare un limite.
+
+| Lavoro | Cosa | Ramo | Dipende da |
+|---|---|---|---|
+| R-D1 | `init_dev_config` nell'immagine: identità (DMI/ACPI/PCI) → proprietà `ro.vendor.chuwi.*` e SKU (ponte `vendor_init`, SEL-36); a tempo limitato (nessun timeout di init: il binario si protegge da solo) | `binario-init-dev-config` | — |
+| R-D3 | rotazione automatica accesa di serie solo se la matrice ha fonte verificata (hwdb o firmware), decisa da R-D1 prima di zygote; RRO con `requiredSystemPropertyName` | dopo R-D1, stesso ramo | R-D1 |
+| R-D4 | audio: scheda e dispositivo ALSA risolti dentro l'HAL all'avvio, policy unica fissa; porte assenti non esposte | `binario-D4-audio` | — |
+| R-D5a | fotocamere USB interne: frontale/posteriore dal firmware (`removable`, `physical_location`, nome); prima un'analisi di chi gestisce le USB (provider external o libcamera `uvcvideo`, trappola NV12 FOT-18), poi l'attuazione | `binario-D5-fotocamere` | — |
+| R-D5b | funzioni dichiarate (`camera.any/front/back`, poi accelerometro…) coerenti con l'hardware presente, accese all'avvio (APEX attivabili o meccanismo equivalente) | dopo R-D5a | R-D1, R-D5a |
+| R-D6 | tastiera `i8042` "ridotta" fino al primo tasto vero sui chassis 31 con touchscreen senza `SW_TABLET_MODE` (Hi10 Max); prova in QEMU | `binario-D6-tastiera` | — |
+
+Regole: ogni lavoro su un worktree suo; build e prove QEMU in un solo comando sotto `coda-build.sh` (sincronizzazione di `aosp/vendor/chuwiandroid` dal proprio ramo + build + prova), perché sorgenti vendor e prodotti sono condivisi; revisione della sessione principale; schede in `PROBLEMI.md` nello stesso commit. Criteri: prove QEMU a SI senza regressioni delle prove esistenti della stessa area; poi una build unica di integrazione e la conferma sui due tablet.
