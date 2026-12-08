@@ -21,9 +21,9 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Wi-Fi | WIF | 12 | 1 |
 | Bluetooth | BLU | 15 | 1 |
 | Audio | AUD | 19 | 1 |
-| Sensori | SEN | 9 | 1 |
+| Sensori | SEN | 10 | 1 |
 | Batteria e alimentazione | BAT | 9 | 4 |
-| Sospensione | SOS | 6 | 2 |
+| Sospensione | SOS | 7 | 2 |
 | Fotocamere | FOT | 37 | 6 |
 | Browser e app | APP | 24 | 4 |
 | SELinux | SEL | 35 | 7 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 55 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **390** | **57** |
+| **Totale** | | **392** | **57** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -1885,6 +1885,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: commit 20b60e8
 - **Fonti**: git
 
+### SEN-10 · Registro della rotazione acceso di serie: 753.729 righe nel logcat della scatola nera
+- **Sintomo**: nel logcat dell'Hi10 Max (immagine amici-4) la prima etichetta per volume è `V WindowOrientationListener` (753.729 righe: "Raw acceleration vector", "Filtered acceleration vector", "Predicted"), che riempiva la scatola nera e con il Bluetooth ha fatto potare le prime ore.
+- **Dove**: Chuwi Hi10 Max, immagine amici-4 (ramo integrazione-33); `frameworks/base/services/core/java/com/android/server/wm/WindowOrientationListener.java:61` (`LOG` = proprietà `debug.orientation.log`, campo statico).
+- **Causa**: il commit dec3fd8 (strumenti per la rotazione, amici-3) metteva `debug.orientation.log=true` di serie in `hal/sensori/frammento-prodotto.mk` (`CHUWI_ROTAZIONE_LOG ?= 1`) in ogni build non "user"; la campagna delle pose della Diagnostica ne usa i campioni, ma nessuno lo spegneva dopo. Nessun altro punto del progetto imposta la proprietà.
+- **Soluzione**: `CHUWI_ROTAZIONE_LOG ?= 0` (come AOSP): il registro si accende solo con `CHUWI_ROTAZIONE_LOG=1` in build per una campagna di diagnosi. Nota: il blocco sta nel ramo di amici-4 (integrazione-33, non in main/integrazione-34): nell'unione con integrazione-33 il conflitto in `hal/sensori/frammento-prodotto.mk` si risolve tenendo il valore 0.
+- **Stato**: risolto (prova: nessuna riga di WindowOrientationListener nel logcat in QEMU)
+- **Regola per altri dispositivi**: i registri verbosi di AOSP (V a ogni campione di un sensore) non vanno accesi di serie in un'immagine con scatola nera; solo a richiesta in build.
+- **Date**: 2026-12-08
+- **Riferimenti**: commit dec3fd8; hal/sensori/frammento-prodotto.mk; PIANO.md "Correzioni dalla scatola nera" SN-3
+- **Fonti**: registri, git
+
 ## Batteria e alimentazione
 
 ### BAT-01 · Icona della batteria sempre al massimo sull'Hi10 Max
@@ -2043,6 +2054,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-05
 - **Riferimenti**: hal/sospensione/LEGGIMI.md, sezioni "Che cosa mancava" (punto 2) e "Limiti e cosa NON si prova in QEMU"; commit 2b21941, eee52d9
 - **Fonti**: leggimi, git
+
+### SOS-07 · suspend-service: "failed to read wakeup reasons: Bad file descriptor" a ogni risveglio
+- **Sintomo**: `android.system.suspend-service` scrive 778 volte "failed to read wakeup reasons: Bad file descriptor", con "failed to read suspend time", "Re-opening wakeup_reason file" e "Error opening file, using path: /proc/self/fd/-1" (3-4 righe a ogni risveglio, logcat-024.log riga 638 dei registri dell'Hi10 Max del 2026-12-08).
+- **Dove**: `system/hardware/interfaces/suspend/aidl/default/main.cpp:56-57` (apre `/sys/kernel/wakeup_reasons/last_resume_reason` e `last_suspend_time`), `SystemSuspend.cpp` (`readWakeupReasons`, `readSuspendTime`, riapertura da `/proc/self/fd/`).
+- **Causa**: quei file li crea `kernel/power/wakeup_reason.c`, che esiste solo nel ramo Android del kernel (Android Common Kernel), non in Linux (controllato nei sorgenti del nostro kernel: assente). L'`open` fallisce una volta all'avvio, poi il servizio tiene fd = -1 e a ogni risveglio lo legge (EBADF) e prova a riaprirlo. Non è SELinux né un'etichetta.
+- **Soluzione**: patch AOSP minima `patch-aosp/sospensione/0001-...`: con fd non valido si restituisce subito "motivo sconosciuto" / tempi a zero, senza leggere né riaprire (il risultato è lo stesso di prima, spariscono gli errori). Con un kernel che ha i file il comportamento non cambia. Il kernel non è stato modificato: non esiste un'opzione di config che crei i file; portare `wakeup_reason.c` (ganci in `kernel/irq`) è un lavoro a parte.
+- **Stato**: risolto per il rumore nel registro; il motivo vero del risveglio resta non disponibile (limite del kernel di Linux)
+- **Regola per altri dispositivi**: con un kernel di Linux (non ACK) mancano `/sys/kernel/wakeup_reasons/*`: i risvegli appaiono come "Unknown"; non è un guasto.
+- **Date**: 2026-12-08
+- **Riferimenti**: patch-aosp/sospensione/0001-suspend-senza-wakeup_reasons-niente-errori-ripetuti.patch; PIANO.md SN-4
+- **Fonti**: registri, sorgenti
 
 ## Fotocamere
 

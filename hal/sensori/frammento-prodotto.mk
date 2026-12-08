@@ -22,3 +22,17 @@ PRODUCT_PACKAGES += \
 CHUWI_SENSORI_FUNZIONI ?= accelerometer
 $(foreach f,$(CHUWI_SENSORI_FUNZIONI), \
   $(eval PRODUCT_COPY_FILES += frameworks/native/data/etc/android.hardware.sensor.$(f).xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.$(f).xml))
+
+# Registro delle proposte di rotazione di Android (WindowOrientationListener, strumento di AOSP, nessun codice nostro):
+# con debug.orientation.log=true scrive nel logcat (buffer system) una terna di righe V per ogni campione
+# dell'accelerometro (circa 5 al secondo con lo schermo acceso e la rotazione automatica attiva). SPENTO di serie, come in
+# AOSP: acceso nell'immagine amici-4 aveva prodotto 753.729 righe (prima etichetta del logcat, SN-3) e fatto potare le
+# prime ore della scatola nera. Per una campagna di diagnosi della rotazione: CHUWI_ROTAZIONE_LOG=1 in build (solo
+# varianti non "user"). E' una proprieta' di SISTEMA (build.prop di system, tipo debug_prop) letta in un campo statico:
+# serve prima di system_server, non basta un setprop a caldo.
+CHUWI_ROTAZIONE_LOG ?= 0
+ifneq ($(TARGET_BUILD_VARIANT),user)
+ifeq ($(CHUWI_ROTAZIONE_LOG),1)
+PRODUCT_SYSTEM_PROPERTIES += debug.orientation.log=true
+endif
+endif
