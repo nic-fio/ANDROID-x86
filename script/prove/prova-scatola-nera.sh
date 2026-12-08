@@ -99,7 +99,7 @@ USA_VM=0
 case "$SOLO" in '' | A | B | E) USA_VM=1 ;; esac
 if [ $USA_VM = 1 ]; then
     [ -n "$ADB" ] || fine NO "adb non trovato"
-    [ -f "$PRODOTTI/super.img" ] || fine NO "mancano i prodotti in $PRODOTTI"
+    [ -f "$PRODOTTI/super.img" ] || [ -f "$PRODOTTI/system.img" ] || fine NO "mancano i prodotti in $PRODOTTI"
 fi
 
 ferma_tutto() { QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" --ferma >/dev/null 2>&1 || true; }
