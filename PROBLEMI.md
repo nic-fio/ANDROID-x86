@@ -26,14 +26,14 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Sospensione | SOS | 6 | 2 |
 | Fotocamere | FOT | 37 | 6 |
 | Browser e app | APP | 23 | 3 |
-| SELinux | SEL | 35 | 7 |
+| SELinux | SEL | 36 | 7 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
 | Compilazione | CMP | 31 | 2 |
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 55 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **389** | **56** |
+| **Totale** | | **390** | **56** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -3045,6 +3045,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-11-27
 - **Riferimenti**: g-kernel.md (Rischi); `FATTIBILITA.md`, risposta g e "Cosa va costruito"
 - **Fonti**: analisi, documenti
+
+### SEL-36 · `init_dev_config` non può impostare la SKU (`ro.boot.product.vendor.sku`): divieto di AOSP
+- **Sintomo**: con `set_prop(init_dev_config, exported_default_prop)` la policy non compila (controllo neverallow); senza la regola, in enforcing, "Unable to set property ... SELinux permission check failed".
+- **Dove**: QEMU, prova di `init_dev_config` (AOSP 17, enforcing), 2026-12-08.
+- **Causa**: in AOSP 17 la SKU è `exported_default_prop`; `system/sepolicy/private/domain.te:851` (e la gemella per `vendor_default_prop`, riga 853) la riservano a `init` e `vendor_init`. Vale per tutte le proprietà `exported_*`. Due osservazioni collegate: `/dev/kmsg` è 0600 root e il binario gira come `system` (si scrive su `/dev/kmsg_debug`, solo build debuggable); gli attributi PCI `vendor`/`device` diventano `sysfs_gpu` dopo il coldboot (letti presto vanno, letti tardi danno errno 13).
+- **Soluzione**: il binario scrive una proprietà nostra (`ro.vendor.chuwi.initdev.sku`, tipo `vendor_chuwi_initdev_prop`); un ponte in `vendor_init` (`on property:ro.vendor.chuwi.initdev.sku=*` → `setprop ro.boot.product.vendor.sku …`) imposta la SKU. Esito: `hi10max-v2` / `generico` a sistema avviato. Alternativa non adottata: patch a `system/sepolicy` che tolga `init_dev_config` dai due neverallow. `ro.boot.vendor.apex.*` invece è ammessa da AOSP.
+- **Stato**: aggirato (resta da verificare che libvintf legga la SKU in tempo per `manifest_<sku>.xml`)
+- **Regola per altri dispositivi**: ciò che il riconoscimento precoce deve decidere va scritto in proprietà vendor proprie e tradotto da `vendor_init`; leggere l'identità PCI prima del coldboot o dare le regole per `sysfs_gpu`.
+- **Date**: 2026-12-08
+- **Riferimenti**: ramo `binario-init-dev-config` (`cd4aee5`); `analisi/prova-init-dev-config.md`; `hal/riconoscimento/`
+- **Fonti**: prova
 
 ## Sicurezza e aggiornamenti
 
