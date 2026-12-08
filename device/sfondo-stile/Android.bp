@@ -9,8 +9,25 @@ package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
 
+// Sfondi di 4-H4: CC-BY-SA-4.0 (Altai, Honeywave, Mountain, Nuvole, Scarlet Tree, Odin) e LGPL-3.0 (Evening Glow,
+// Fallen Leaf), convertiti in WebP; autori e fonti in sfondi/CREDITI.txt (installato in /product/etc/chuwiandroid/sfondi).
+license {
+    name: "chuwiandroid_sfondi_license",
+    visibility: ["//visibility:public"],
+    license_kinds: [
+        "SPDX-license-identifier-CC-BY-SA-4.0",
+        "SPDX-license-identifier-LGPL-3.0",
+    ],
+    license_text: [
+        "sfondi/CREDITI.txt",
+        "sfondi/licenze/CC-BY-SA-4.0.txt",
+        "sfondi/licenze/LGPL-3.0.txt",
+    ],
+}
+
 android_app {
     name: "ChuwiSfondi",
+    licenses: ["chuwiandroid_sfondi_license"],
     manifest: "sfondi/AndroidManifest.xml",
     resource_dirs: ["sfondi/res"],
     sdk_version: "current",
@@ -30,4 +47,37 @@ android_app {
     optimize: {
         enabled: false,
     },
+}
+
+// Avvisi di licenza degli sfondi, accanto agli altri file di /product/etc.
+prebuilt_etc {
+    name: "chuwi-sfondi-crediti",
+    src: "sfondi/CREDITI.txt",
+    filename: "CREDITI",
+    sub_dir: "chuwiandroid/sfondi",
+    product_specific: true,
+}
+
+prebuilt_etc {
+    name: "chuwi-sfondi-licenza-cc-by-sa-4.0",
+    src: "sfondi/licenze/CC-BY-SA-4.0.txt",
+    filename: "LICENZA-CC-BY-SA-4.0.txt",
+    sub_dir: "chuwiandroid/sfondi",
+    product_specific: true,
+}
+
+prebuilt_etc {
+    name: "chuwi-sfondi-licenza-lgpl-3.0",
+    src: "sfondi/licenze/LGPL-3.0.txt",
+    filename: "LICENZA-LGPL-3.0.txt",
+    sub_dir: "chuwiandroid/sfondi",
+    product_specific: true,
+}
+
+prebuilt_etc {
+    name: "chuwi-sfondi-licenza-gpl-3.0",
+    src: "sfondi/licenze/GPL-3.0.txt",
+    filename: "LICENZA-GPL-3.0.txt",
+    sub_dir: "chuwiandroid/sfondi",
+    product_specific: true,
 }

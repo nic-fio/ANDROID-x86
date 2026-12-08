@@ -5,5 +5,15 @@
          #030c1a (alto a sinistra) -> #0b3d6b (basso a destra), dal tema di YASDE; generata da genera-sfondo.py. -->
     <string-array name="partner_wallpapers" translatable="false">
         <item>electric_blue</item>
+        <!-- 4-H4: sfondi scelti dall'utente (2026-12-08). I file .webp NON sono in git: li crea device/sfondo-stile/prepara-sfondi.sh
+             (se mancano, il selettore salta la voce e scrive "Couldn't find wallpaper" nel logcat). Crediti in sfondi/CREDITI.txt. -->
+        <item>sfondo_altai</item>
+        <item>sfondo_evening_glow</item>
+        <item>sfondo_fallen_leaf</item>
+        <item>sfondo_honeywave</item>
+        <item>sfondo_mountain</item>
+        <item>sfondo_nuvole</item>
+        <item>sfondo_scarlet_tree</item>
+        <item>sfondo_odin</item>
     </string-array>
 </resources>

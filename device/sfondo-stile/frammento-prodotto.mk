@@ -6,4 +6,9 @@
 PRODUCT_PACKAGES += \
     ThemePicker \
     ChuwiSfondi \
-    ChuwiTemiStub
+    ChuwiTemiStub \
+    chuwi-sfondi-crediti \
+    chuwi-sfondi-licenza-cc-by-sa-4.0 \
+    chuwi-sfondi-licenza-lgpl-3.0 \
+    chuwi-sfondi-licenza-gpl-3.0
+# 4-H4: i WebP degli sfondi si preparano con device/sfondo-stile/prepara-sfondi.sh (non sono in git).
