@@ -14,9 +14,13 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
   - **Proposta a systemd** della voce hwdb dell'Hi10 Max V2: in attesa dell'OK dell'utente (pubblica, con il suo account GitHub). Prova utile: rotazione su Zorin con lo stesso tablet.
   - **Server**: spento per errore la sera del 2026-12-07 e riacceso alle 21:06; nessun lavoro interrotto (l'ultimo, `prepara-tablet amici-4`, era finito alle 19:18). La chiave ssh del tablet va reinstallata.
   - **Attenzione**: i sorgenti in `aosp/vendor/chuwiandroid` sono sincronizzati dal ramo dell'ultima build (`integrazione-33`), non da main: risincronizzare dal ramo giusto prima di ogni build.
-  - **Prossimi passi**: causa dell'icona batteria sul Max; passo fotocamere della 6.1; prova in QEMU di `init_dev_config` (revisione di Fable) e poi decisioni D1-D7 sull'architettura del riconoscimento hardware (ramo `binario-arch-hw`); correzione della potatura della scatola nera (righe ripetute, es. ashmem di Opera).
+  - **Prossimi passi**: causa dell'icona batteria sul Max; passo fotocamere della 6.1; prova in QEMU di `init_dev_config` (revisione di Fable) (fatta il 2026-12-08) e poi decisioni D1-D7 sull'architettura del riconoscimento hardware (ramo `binario-arch-hw`).
+  - **2026-12-08 — scatola nera LIV-01 in main** (`ac365d9`): filtro delle righe ripetute (oltre 20 uguali per etichetta e testo in 60 s si scartano, resta un riepilogo) e potatura a metà tetto per l'avvio in corso. Provato sul registro vero dell'amico: un pezzo da 74.896 righe ashmem scende a 51; kmsg quasi intatto. Parti C e D di `prova-scatola-nera.sh` SI con mawk e one-true-awk di AOSP; le parti A e B (QEMU) vanno rilanciate alla prossima build.
+  - **2026-12-08 — prova di `init_dev_config` in QEMU fatta** (ramo `binario-init-dev-config`, non unito; rapporto `analisi/prova-init-dev-config.md`): il binario vendor parte in early-init (0,7 s, enforcing, dura 1 ms), legge DMI/ACPI/PCI (Hi10 Max simulato con `-smbios` → `hi10max-v2`, senza → `generico`); se fallisce o va in crash l'avvio prosegue, se è lento lo ritarda (init non ha timeout). La SKU diretta è vietata da AOSP (SEL-36): aggirata con un ponte in `vendor_init`; `ro.boot.vendor.apex.*` ammessa. Da verificare: lettura della SKU da libvintf, APEX vero. **Decisioni D1-D6 approvate il 2026-12-08** (vedi sotto). Attenzione: `aosp/vendor/chuwiandroid` è ora sincronizzato da `binario-init-dev-config`.
   - **In attesa dell'utente**: cuffie Bluetooth (fra qualche giorno); risposta "prove non fatte alla consegna: limiti noti o bloccanti"; 20 cicli di sospensione quando il tablet resta su Android ~40 min.
   - **Rami aperti**: `binario-amici3-diag` (escluso da main), `binario-arch-hw`, `integrazione-amici-3`, `integrazione-32`, `integrazione-33` (6-A, 3-E2, S3, 4-G2 già in main).
+
+- **Decisioni dell'utente (2026-12-08) sull'architettura del riconoscimento hardware**: approvate D1-D6 come raccomandate dopo la prova di `init_dev_config` (D1 `init_dev_config` per ciò che dipende dall'identità + servizi `scelta` per ciò che nasce dai driver, niente libreria nostra; D2 hwdb prima del kernel; D3 rotazione automatica accesa solo con matrice da fonte verificata; D4 scheda audio risolta dentro l'HAL; D5 funzioni dichiarate fisse per ora, APEX attivabili quando servirà; D6 prova in QEMU della tastiera `i8042` "ridotta" fino al primo tasto vero). SKU con il ponte `vendor_init` (SEL-36). D7 resta all'utente.
 
 - **Decisioni dell'utente (2026-12-07)**: niente persistenza sulla chiavetta ("teniamo le cose semplici"); rotazione automatica accesa di serie (overlay di `def_accelerometer_rotation`, binario `rotazione-default`); cuffie Bluetooth in arrivo fra qualche giorno (binario H e gate 3.2 restano in attesa).
 
@@ -857,3 +861,18 @@ Modifiche ai gate approvate dall'utente:
 
 Deroghe concesse dall'utente:
 - 2026-11-28 — regola "la compilazione completa la lancia solo la sessione principale": per la messa a punto del primo avvio (gate 1.1) il `programmatore` del device tree ha potuto lanciarla da sé, attraverso la coda; proposta dalla sessione principale, confermata dall'utente ("va bene così").
+
+## Riconoscimento hardware: lavori D1-D6 (approvati dall'utente il 2026-12-08)
+
+Obiettivo: il sistema riconosce la macchina e si adatta da solo, per il supporto al maggior numero di dispositivi. D5 anticipata dall'utente ("non devo battere il record di velocità; se servono ore in più si usano"): le fotocamere su tablet non Chuwi non possono restare un limite.
+
+| Lavoro | Cosa | Ramo | Dipende da |
+|---|---|---|---|
+| R-D1 | `init_dev_config` nell'immagine: identità (DMI/ACPI/PCI) → proprietà `ro.vendor.chuwi.*` e SKU (ponte `vendor_init`, SEL-36); a tempo limitato (nessun timeout di init: il binario si protegge da solo) | `binario-init-dev-config` | — |
+| R-D3 | rotazione automatica accesa di serie solo se la matrice ha fonte verificata (hwdb o firmware), decisa da R-D1 prima di zygote; RRO con `requiredSystemPropertyName` | dopo R-D1, stesso ramo | R-D1 |
+| R-D4 | audio: scheda e dispositivo ALSA risolti dentro l'HAL all'avvio, policy unica fissa; porte assenti non esposte | `binario-D4-audio` | — |
+| R-D5a | fotocamere USB interne: frontale/posteriore dal firmware (`removable`, `physical_location`, nome); prima un'analisi di chi gestisce le USB (provider external o libcamera `uvcvideo`, trappola NV12 FOT-18), poi l'attuazione | `binario-D5-fotocamere` | — |
+| R-D5b | funzioni dichiarate (`camera.any/front/back`, poi accelerometro…) coerenti con l'hardware presente, accese all'avvio (APEX attivabili o meccanismo equivalente) | dopo R-D5a | R-D1, R-D5a |
+| R-D6 | tastiera `i8042` "ridotta" fino al primo tasto vero sui chassis 31 con touchscreen senza `SW_TABLET_MODE` (Hi10 Max); prova in QEMU | `binario-D6-tastiera` | — |
+
+Regole: ogni lavoro su un worktree suo; build e prove QEMU in un solo comando sotto `coda-build.sh` (sincronizzazione di `aosp/vendor/chuwiandroid` dal proprio ramo + build + prova), perché sorgenti vendor e prodotti sono condivisi; revisione della sessione principale; schede in `PROBLEMI.md` nello stesso commit. Criteri: prove QEMU a SI senza regressioni delle prove esistenti della stessa area; poi una build unica di integrazione e la conferma sui due tablet.
