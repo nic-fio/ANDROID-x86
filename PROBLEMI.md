@@ -25,7 +25,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 6 | 2 |
 | Fotocamere | FOT | 37 | 6 |
-| Browser e app | APP | 24 | 4 |
+| Browser e app | APP | 26 | 4 |
 | SELinux | SEL | 35 | 7 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 55 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **390** | **57** |
+| **Totale** | | **392** | **57** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -2684,6 +2684,26 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-08
 - **Riferimenti**: `app/diagnostica/chuwi-diagnostica.sh`
 - **Fonti**: rapporto dell'amico
+
+### APP-26 · "Sfondo e stile" assente: ThemePicker non nel prodotto, voce di Impostazioni vuota, colori e sfondi preinstallati da aggiungere
+- **Sintomo**: nell'immagine non c'è il selettore di sfondi e colori; la voce "Wallpaper" di Impostazioni portava a una pagina vuota (per questo l'overlay di Impostazioni la nascondeva).
+- **Dove**: immagine `chuwiandroid_x86_64`, binari 4-H2/4-H3/4-H4
+- **Causa**: il prodotto non eredita i prodotti monolitici di AOSP; `ThemePicker` (che sostituisce `WallpaperPicker2`, `overrides` in `packages/apps/ThemePicker/Android.bp`) e il suo `ThemesStub` (pacchetto `com.android.customization.themes`, da cui legge i colori predefiniti) non sono in nessun `PRODUCT_PACKAGES` di questo albero; gli sfondi preinstallati si leggono dal "partner customization" (app di sistema con un ricevitore `com.android.launcher3.action.PARTNER_CUSTOMIZATION` e un array `partner_wallpapers` con i disegni `X` e `X_small`).
+- **Soluzione**: `device/sfondo-stile/`: `ThemePicker` (come `aosp_product.mk`); `ChuwiSfondi` (partner customization: Electric Blue, sfumatura #030c1a -> #0b3d6b, e gli 8 sfondi scelti, WebP preparati da `prepara-sfondi.sh` a revisione fissa, `CREDITI` e testi delle licenze CC-BY-SA-4.0, LGPL-3.0, GPL-3.0 in `/product/etc/chuwiandroid/sfondi`); `ChuwiTemiStub` (copia di `ThemesStub` con in più il colore Electric Blue #38c6ff fra i colori di base). Un overlay (RRO) di `ThemesStub` non basta: idmap2 mappa solo risorse già presenti nel bersaglio, quindi non può aggiungere una voce all'array `color_bundles`. L'overlay di Impostazioni (`device/app-base/overlay/.../Settings`) ora punta a `com.android.wallpaper` (classe di stili e sfondo = alias `com.android.customization.picker.CustomizationPickerActivity`). Electric Blue e' selezionabile, non predefinito. Nessun sfondo verticale: il partner dà un solo disegno per sfondo.
+- **Stato**: risolto in QEMU (schermate in `lavoro/4-H-aspetto/schermate/`); da giudicare sul tablet. Elenco pacchetti: `ThemePicker`, `ChuwiSfondi`, `ChuwiTemiStub` aggiunti come PROPOSTA da approvare.
+- **Date**: 2026-12-08
+- **Riferimenti**: PIANO.md 4.7 (4-H2, 4-H3, 4-H4); `device/sfondo-stile/`; `versioni` (SFONDI_*)
+- **Fonti**: prove in QEMU
+
+### APP-27 · Nessun suono nell'immagine: `Effect_Tick.ogg` e `ChargingStarted.ogg` ENOENT, nessuna suoneria
+- **Sintomo**: `/product/media/audio` vuota; nel logcat ENOENT sugli `.ogg` dei suoni dell'interfaccia; nessuna suoneria, notifica o sveglia selezionabile.
+- **Dove**: immagine `chuwiandroid_x86_64`, binario 4-H5
+- **Causa**: i suoni arrivano da `frameworks/base/data/sounds/AllAudio.mk`, incluso dai prodotti di riferimento (`aosp_product.mk`, goldfish `base_handheld.mk`) che il nostro prodotto minimo non eredita.
+- **Soluzione**: `device/suoni/frammento-prodotto.mk` eredita `AllAudio.mk` e imposta `ro.config.ringtone`, `ro.config.notification_sound` (come `aosp_product.mk`) e `ro.config.alarm_alert` (come `handheld_system.mk`) in `PRODUCT_PRODUCT_PROPERTIES`.
+- **Stato**: risolto in QEMU (nessun ENOENT sugli `.ogg`, selettore sveglia con l'elenco dei suoni, anteprima in riproduzione); da giudicare sul tablet.
+- **Date**: 2026-12-08
+- **Riferimenti**: PIANO.md 4.7 (4-H5)
+- **Fonti**: prove in QEMU
 
 ## SELinux
 
