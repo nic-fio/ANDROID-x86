@@ -88,6 +88,8 @@ Fonte: scatola nera di `amici-5` (un avvio, 2026-12-08 17:00 → 18:35), archivi
 
 **Stato (2026-12-08, 19:00)**: OK dell'utente al piano. A5-1 e A5-3 fatti nel ramo `binario-A5-wowlan` (`f9f702b`, worktree `lavoro/A5/progetto`; schede WIF-14 e SOS-08), rivisti dalla sessione principale. Il giro di build (`scratchpad/A5/giro-a5.sh`, registro `log/A5-giro.txt`) aspetta la fine del collaudo di `tablet-34`, poi sincronizza dal ramo, compila e lancia `prepara-tablet amici-6` (variante amici: una sola immagine per entrambi i tablet, ribadito dall'utente). A5-2 (APK) chiuso: l'utente riferisce "apk a posto" (2026-12-08 sera), nessun difetto; nel collaudo di `tablet-34` `giro-app` installa e avvia già un APK dal file manager (OK).
 
+**Aggiornamento (19:12)**: su richiesta dell'utente `amici-6` contiene anche i tre rami 4-H (sfondi e temi, icone Kora, rifiniture): unione in `integrazione-36` (`ccea1b5`, worktree `lavoro/integrazione-36/progetto`; APP doppie rinumerate: icone APP-28/29, rifiniture APP-30; indice ricalcolato senza le schede "Unita a": 412/58). Giro `scratchpad/A5/giro-a5.sh` + `lavoro-36.sh` (sfondi, sincronizza, Kora, patch, build con `CHUWI_IMMAGINE_AMICI=true` sotto `coda-build`, controlli adb/wowlan/pacchetti, poi `prepara-tablet amici-6`), registro `log/A5-giro.txt`.
+
 **Completato quando**: sul tablet dell'utente nessun ciclo di sospensione oltre 1-2 s di ingresso/uscita, schermo acceso in meno di 1 s; sull'Hi10 Max nessun `c2h reg timeout` nella scatola nera di `amici-6`; schede scritte.
 
 ## Correzioni dalla scatola nera dell'Hi10 Max (R-SN, approvate dall'utente il 2026-12-08)
