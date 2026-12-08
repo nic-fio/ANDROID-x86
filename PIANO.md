@@ -69,7 +69,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Icone (decisione dell'utente del 2026-11-27): set predefinito = tema Kora, quello di YASDE; dettagli in `FATTIBILITA.md`. Da inserire nel piano come fase del capitolo 4 (testo e gate da far approvare all'utente all'apertura del capitolo).
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 
-## Correzioni dalla prova di `amici-6` (R-A6, proposta del 2026-12-08 sera, in attesa di OK)
+## Correzioni dalla prova di `amici-6` (R-A6, approvate dall'utente il 2026-12-08 sera)
 
 Problemi riferiti dall'utente, uguali sui due tablet: (1) sfondo bianco intorno alle icone; (2) il cursore della luminosità non regola lo schermo; (3) barra di ricerca della home fissa e non eliminabile; (4) manca lo screenshot (intero o di una porzione): c'è solo la registrazione. Sfondi OK. Registri: Hi10 Max (`amici-5`) e Hi10 X1 (`amici-6`, `lavoro/x1-scatola-20261208`).
 
