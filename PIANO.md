@@ -172,7 +172,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 4.4 Maschera di primo avvio | 4-D (anticipato) | ☑ | ☑ | ☐ (spenta nella live) |
 | 4.5 Finestre automatiche | 4-E | ☑ | ☑ | ☐ (5 scelte confermate dall'utente il 2026-12-06, fedeltà ad AOSP sul tasto indietro; manca la prova dell'utente sul Chuwi con tastiera e mouse Bluetooth) |
 | 4.6 Altre app ad hoc | 4-F (anticipabili), 4-G, 4-G2, 4-G3 | ☑ (4-G Diagnostica unita il 2026-12-06; correzioni 4-G2 compilate in `amici-3`/`amici-4` e unite in main il 2026-12-07 (`1ef18ce`, revisore APPROVATO); 4-G3 approfondita approvata per le prossime release) | ☑ (4-G: `PROVA DIAGNOSTICA: SI`; primo rapporto vero dall'Hi10 Max il 2026-12-07) | ☐ (manca un rapporto della Diagnostica nuova dal tablet) |
-| 4.7 Aspetto e personalizzazione | 4-H1..4-H5 (proposta 2026-12-08) | ☐ | ☐ | ☐ |
+| 4.7 Aspetto e personalizzazione | 4-H1..4-H7 (decisioni 2026-12-08) | ☐ | ☐ | ☐ |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
@@ -643,21 +643,23 @@ Richiesta dell'utente dopo la prima prova sul tablet di un amico (Chuwi Hi10 Max
 - **Completamento**: in QEMU il modo completo arriva in fondo con i passi che QEMU permette (gli altri "saltato" con motivo) e `PROVA DIAGNOSTICA: SI`; sul Chuwi Hi10 X1 tutti i passi danno un esito coerente con il collaudo; poi la chiavetta per l'amico.
 - **Subito, prima dell'OK** (già in corso, 4-G2): la sezione rotazione del modo rapido, per la chiavetta `amici-3`.
 
-### 4.7 Aspetto e personalizzazione (PROPOSTA del 2026-12-08, da approvare)
+### 4.7 Aspetto e personalizzazione (decisioni dell'utente del 2026-12-08; contenuto da approvare)
 
-Decisione dell'utente (2026-12-08): "la live deve uscire completa", quindi anche l'aspetto. Raccoglie le decisioni già prese e rimaste in note sparse (FATTIBILITA.md righe 31 e 235, rifiniture rimandate, AVV-02/AVV-08).
+Decisione dell'utente (2026-12-08): "la live deve uscire completa", quindi anche l'aspetto. Predefiniti: tema, caratteri e suoni standard di AOSP; launcher standard (Launcher3). Tutto deve essere personalizzabile dall'utente.
 
-| Binario | Contenuto | Fonte della decisione |
-|---|---|---|
-| 4-H1 Icone | Tema Kora (versione fissata, licenza GPL-3 inclusa) applicato alle app di sistema e, con la tabella pacchetto → icona di YASDE (`data/icone-kora.txt`), alle app installate dopo; icona generica Kora per quelle senza voce | decisione 2026-11-27 |
-| 4-H2 Tema | "Electric Blue" di YASDE come predefinito: sfondo sfumato `#030c1a` → `#0b3d6b`, colore di partenza Material You `#38c6ff`, modo scuro di serie; via overlay in `device/overlay-sistema/` (niente vetro né aloni) | idea del 2026-12-02, da confermare |
-| 4-H3 Sfondi | Selezione di sfondi con licenza libera (testo delle licenze incluso), scelta dalle Impostazioni di AOSP (selettore di sfondi) | nuovo |
-| 4-H4 Rifiniture | Voci di Impostazioni che non aprono nulla: nascoste o fatte funzionare; posizione dei tre tasti di navigazione (giudizio dell'utente); lingua italiana e fuso orario dal primo avvio (AVV-02, AVV-08) | rifiniture rimandate |
-| 4-H5 Primo avvio | Maschera di primo avvio (4.4, già costruita) accesa nella versione di consegna | decisione 2026-12-07 |
+Trovato il 2026-12-08: nell'immagine mancano il selettore "Sfondo e stile" (ThemePicker e WallpaperPicker2 sono nei sorgenti AOSP ma non nel prodotto) e tutti i suoni (nessuna suoneria o suono di notifica; nel logcat dell'Hi10 Max `Effect_Tick.ogg` e `ChargingStarted.ogg` ENOENT).
 
-**Gate 4.7**: prove in QEMU con schermate (icone, tema, sfondo, Impostazioni senza voci vuote) e giudizio dell'utente sul tablet in una seduta di prova; nessun avviso di licenza mancante in `controllo-pacchetti.sh`.
+| Binario | Contenuto |
+|---|---|
+| 4-H1 Icone | Tema Kora (versione fissata, licenza GPL-3 inclusa) alle app di sistema e, con la tabella pacchetto → icona di YASDE (`data/icone-kora.txt`), alle app installate dopo (decisione 2026-11-27) |
+| 4-H2 Sfondo e stile | ThemePicker + WallpaperPicker2 di AOSP nell'immagine: scelta di sfondo, colori Material You, modo scuro, griglia e forma delle icone |
+| 4-H3 Electric Blue preinstallato, non predefinito | sfondo sfumato `#030c1a` → `#0b3d6b` fra gli sfondi e colore `#38c6ff` fra le opzioni di colore, selezionabili da "Sfondo e stile" (niente vetro né aloni di YASDE) |
+| 4-H4 Sfondi | raccolta di sfondi con licenza libera (testi delle licenze inclusi); fonti e selezione da proporre all'utente |
+| 4-H5 Suoni | suoni standard di AOSP (`frameworks/base/data/sounds`): suonerie, notifiche, sveglie, suoni dell'interfaccia; scelta da Impostazioni → Suono |
+| 4-H6 Rifiniture | voci di Impostazioni che non aprono nulla nascoste o funzionanti; posizione dei tre tasti di navigazione (giudizio dell'utente); lingua italiana e fuso orario dal primo avvio (AVV-02, AVV-08) |
+| 4-H7 Primo avvio | maschera di primo avvio (4.4) accesa nella versione di consegna |
 
-**Domande aperte per l'utente**: tema Electric Blue confermato come predefinito? sfondi: da dove (YASDE, raccolte libere)? altre personalizzazioni volute (caratteri, suoni, animazione d'avvio)? Launcher: resta quello standard di AOSP (Launcher3), decisione dell'utente del 2026-12-08.
+**Gate 4.7**: prove in QEMU con schermate (icone, Sfondo e stile con Electric Blue selezionabile, suoni presenti e riproducibili, Impostazioni senza voci vuote) e giudizio dell'utente sul tablet; nessun avviso di licenza mancante in `controllo-pacchetti.sh`.
 
 ### Check finale del capitolo 4
 
