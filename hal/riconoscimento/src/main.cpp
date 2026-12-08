@@ -1,137 +1,186 @@
-// chuwi_init_dev_config: PROTOTIPO di prova (binario init-dev-config). Vedi LEGGIMI.md.
+// chuwi_init_dev_config: riconoscimento dell'hardware all'avvio (binario init-dev-config). Vedi LEGGIMI.md.
 //
 // Lo lancia init in early-init con "exec_start init_dev_config" (system/core/rootdir/init.rc), PRIMA di
-// apexd-bootstrap, nel dominio SELinux init_dev_config. Qui legge l'identita' della macchina (DMI, ID
-// ACPI, PCI), la scrive in kmsg, imposta una SKU di prova e una proprieta' vendor di prova e prova a
-// scegliere un APEX con ro.boot.vendor.apex.<nome>. Niente logica di prodotto.
-// Deve finire sempre con codice 0 e in fretta: init aspetta la fine di exec_start.
+// apexd-bootstrap, nel dominio SELinux init_dev_config (utente system). In quel momento sono leggibili
+// l'identita' della macchina (DMI, ID ACPI, PCI) ma non ancora i driver (IIO, ALSA, DRM). Pubblica
+// proprieta' ro.vendor.chuwi.hw.* (elenco e significato nel LEGGIMI): la Diagnostica le legge, le regole
+// rc e gli overlay le usano. La SKU passa da un ponte in vendor_init (SEL-36: init_dev_config non puo'
+// scrivere ro.boot.product.vendor.sku).
 //
-// Modo di prova (solo per misurare che cosa succede se il binario va male), da riga di comando del
-// kernel androidboot.chuwi.initdev=<modo> (diventa ro.boot.chuwi.initdev): "fallisci" (esce con 1),
-// "crash" (abort), "lento" (dorme 3 s). Assente = comportamento normale.
+// Init non ha timeout per exec_start: il binario si protegge da solo. Nessuna attesa, nessun ciclo
+// senza fine; un timer (ITIMER_REAL, kTempoMassimoMs) termina il processo se qualcosa si blocca, e
+// il controllo del tempo tra un passo e l'altro lascia il rapporto "parziale". Esce sempre con 0.
+//
+// Rotazione automatica (R-D3): ro.vendor.chuwi.hw.rotazione.auto=1 solo se un dispositivo ACPI ha una
+// matrice di montaggio dichiarata in una voce hwdb (le stesse tabelle e lo stesso confronto dell'HAL sensori:
+// libchuwisensorilogica). La matrice del firmware (ROTM) si vede solo a driver caricato: non e' una fonte
+// decidibile qui.
+//
+// Solo nelle build di sviluppo (CHUWI_SVILUPPO): scenari di prova da riga di comando del kernel,
+// androidboot.chuwi.initdev=fallisci|crash|lento|blocca (ro.boot.chuwi.initdev) e un ID ACPI finto,
+// androidboot.chuwi.initdev.acpi=<ID> (aggiunto all'elenco dei dispositivi ACPI).
 #include <android-base/properties.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
 
 #include <string>
+#include <vector>
 
-static int kmsg_fd = -1;
+#include "Hwdb.h"
+#include "Matrice.h"
 
-static long ms_monotonico() {
+namespace {
+
+constexpr long kTempoMassimoMs = 500;       // oltre, il rapporto e' "parziale" (nessun altro passo)
+constexpr long kTimerMs = 700;              // ultima difesa: il processo viene terminato
+constexpr size_t kMaxRo = 91;               // lunghezza massima del valore di una proprieta' ro.
+const char* kCartellaHwdb = "/vendor/etc/chuwi-sensori";
+
+int kmsg_fd = -1;
+
+long ms_monotonico() {
     timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
 }
 
-// Una riga in kmsg (logd non c'e' ancora in early-init).
-static void log_kmsg(const char* fmt, ...) {
+// Riga in kmsg: solo build di sviluppo (/dev/kmsg_debug). In produzione: registro di init e proprieta'.
+void log_kmsg(const char* fmt, ...) {
+    if (kmsg_fd < 0) return;
     char buf[512];
     int n = snprintf(buf, sizeof(buf), "chuwi_init_dev_config: ");
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf + n, sizeof(buf) - n, fmt, ap);
     va_end(ap);
-    if (kmsg_fd >= 0) {
-        dprintf(kmsg_fd, "%s\n", buf);
-    }
+    dprintf(kmsg_fd, "%s\n", buf);
 }
 
-static std::string leggi_file(const std::string& percorso) {
-    std::string r;
-    int fd = open(percorso.c_str(), O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return "(errno " + std::to_string(errno) + ")";
-    char buf[256];
+std::string leggi_file(const std::string& percorso, const char* se_manca = "n/d") {
+    int fd = open(percorso.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) return se_manca;
+    char buf[512];
     ssize_t n = read(fd, buf, sizeof(buf) - 1);
     close(fd);
-    if (n < 0) return "(errno " + std::to_string(errno) + ")";
-    buf[n] = 0;
-    while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == ' ')) buf[--n] = 0;
-    return buf;
+    if (n < 0) return se_manca;
+    while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == ' ')) n--;
+    if (n == 0) return se_manca;
+    return std::string(buf, n);
 }
 
-static void imposta(const char* nome, const std::string& valore) {
+void imposta(const std::string& nome, std::string valore) {
+    if (valore.size() > kMaxRo) valore.resize(kMaxRo);
     bool ok = android::base::SetProperty(nome, valore);
-    log_kmsg("setprop %s=%s -> %s", nome, valore.c_str(), ok ? "OK" : "RIFIUTATA");
+    log_kmsg("setprop %s=%s -> %s", nome.c_str(), valore.c_str(), ok ? "OK" : "RIFIUTATA");
 }
+
+std::vector<std::string> elenco(const std::string& cartella) {
+    std::vector<std::string> r;
+    if (DIR* d = opendir(cartella.c_str())) {
+        while (dirent* e = readdir(d)) {
+            if (e->d_name[0] != '.') r.push_back(e->d_name);
+        }
+        closedir(d);
+    }
+    return r;
+}
+
+void arma_timer() {
+    signal(SIGALRM, SIG_DFL);  // azione predefinita: termina il processo
+    itimerval t = {};
+    t.it_value.tv_usec = (kTimerMs % 1000) * 1000;
+    t.it_value.tv_sec = kTimerMs / 1000;
+    setitimer(ITIMER_REAL, &t, nullptr);
+}
+
+}  // namespace
 
 int main() {
     const long t0 = ms_monotonico();
-    // /dev/kmsg e' 0600 root: init_dev_config gira come utente system, quindi solo /dev/kmsg_debug
-    // (0622, esiste nelle build debuggable). Senza, niente kmsg: restano le proprieta' e il registro di init.
-    kmsg_fd = open("/dev/kmsg_debug", O_WRONLY | O_CLOEXEC);
-    const int kmsg_errno = kmsg_fd < 0 ? errno : 0;
-    log_kmsg("avvio (uid=%d, t=%ld ms, kmsg_errno=%d)", getuid(), t0, kmsg_errno);
+    arma_timer();
+#ifdef CHUWI_SVILUPPO
+    kmsg_fd = open("/dev/kmsg_debug", O_WRONLY | O_CLOEXEC | O_NONBLOCK);
+    const std::string scenario = android::base::GetProperty("ro.boot.chuwi.initdev", "");
+    const std::string acpi_finto = android::base::GetProperty("ro.boot.chuwi.initdev.acpi", "");
+    log_kmsg("avvio (sviluppo, t=%ld ms, scenario='%s', acpi finto='%s')", t0, scenario.c_str(), acpi_finto.c_str());
+    if (scenario == "fallisci") return 1;
+    if (scenario == "crash") abort();
+    if (scenario == "lento") sleep(3);
+    if (scenario == "blocca") for (;;) {}
+#else
+    const std::string acpi_finto;
+#endif
+    auto scaduto = [&] { return ms_monotonico() - t0 > kTempoMassimoMs; };
+    bool parziale = false;
 
-    const std::string modo = android::base::GetProperty("ro.boot.chuwi.initdev", "");
-    log_kmsg("modo di prova: '%s'", modo.c_str());
-    if (modo == "fallisci") return 1;
-    if (modo == "crash") abort();
-    if (modo == "lento") sleep(3);
-
-    // Identita' della macchina: DMI.
+    // --- Identita': DMI (valori e modalias che l'hwdb usa per le chiavi "dmi:...") ---
     const std::string dmi = "/sys/class/dmi/id/";
     const std::string sys_vendor = leggi_file(dmi + "sys_vendor");
-    const std::string product_name = leggi_file(dmi + "product_name");
-    const std::string board_name = leggi_file(dmi + "board_name");
+    const std::string product = leggi_file(dmi + "product_name");
+    const std::string board = leggi_file(dmi + "board_name");
     const std::string board_version = leggi_file(dmi + "board_version");
-    log_kmsg("DMI sys_vendor='%s' product_name='%s' board_name='%s' board_version='%s'",
-             sys_vendor.c_str(), product_name.c_str(), board_name.c_str(), board_version.c_str());
+    const std::string dmi_modalias = leggi_file(dmi + "modalias", "");
 
-    // ID ACPI (nomi in /sys/bus/acpi/devices): totale e primi.
-    int acpi_tot = 0;
-    std::string acpi_primi;
-    if (DIR* d = opendir("/sys/bus/acpi/devices")) {
-        while (dirent* e = readdir(d)) {
-            if (e->d_name[0] == '.') continue;
-            if (acpi_tot++ < 6) acpi_primi += std::string(" ") + e->d_name;
-        }
-        closedir(d);
-    } else {
-        log_kmsg("ACPI: opendir errno %d", errno);
-    }
-    log_kmsg("ACPI: %d dispositivi, primi:%s", acpi_tot, acpi_primi.c_str());
+    // SKU di prova derivata dal DMI (la logica vera delle SKU e' un lavoro a parte).
+    const bool hi10max = sys_vendor.find("CHUWI") != std::string::npos && product == "Hi10 Max" &&
+                         board == "CW132M" && board_version == "V2";
+    const std::string sku = hi10max ? "hi10max-v2" : "generico";
 
-    // PCI: totale e primi (BDF vendor:device).
-    int pci_tot = 0;
-    std::string pci_primi;
-    if (DIR* d = opendir("/sys/bus/pci/devices")) {
-        while (dirent* e = readdir(d)) {
-            if (e->d_name[0] == '.') continue;
-            if (pci_tot++ < 4) {
-                const std::string base = std::string("/sys/bus/pci/devices/") + e->d_name + "/";
-                pci_primi += std::string(" ") + e->d_name + "=" + leggi_file(base + "vendor") + ":" +
-                             leggi_file(base + "device");
+    // --- ACPI e PCI: conteggi; ACPI anche per cercare una matrice dichiarata ---
+    std::vector<std::string> acpi = elenco("/sys/bus/acpi/devices");
+    const std::vector<std::string> pci = elenco("/sys/bus/pci/devices");
+
+    std::string fonte = "nessuna", fonte_id;
+    if (!dmi_modalias.empty()) {
+        chuwi::sensori::Hwdb hwdb;
+        const int file = hwdb.caricaCartella(kCartellaHwdb);
+        log_kmsg("hwdb: %d file, %zu record (%ld ms)", file, hwdb.record(), ms_monotonico() - t0);
+        std::vector<std::string> modalias;
+        for (const auto& d : acpi) modalias.push_back(leggi_file("/sys/bus/acpi/devices/" + d + "/modalias", ""));
+        if (!acpi_finto.empty()) modalias.push_back("acpi:" + acpi_finto + ":");
+        for (const auto& m : modalias) {
+            if (scaduto()) { parziale = true; break; }
+            if (m.rfind("acpi:", 0) != 0) continue;
+            const auto p = hwdb.cerca("sensor:modalias:" + m + ":" + dmi_modalias);
+            const auto mm = p.find("ACCEL_MOUNT_MATRIX");
+            chuwi::sensori::Matrice matrice;
+            if (mm != p.end() && chuwi::sensori::Matrice::analizza(mm->second, &matrice)) {
+                fonte = "hwdb";
+                fonte_id = m;
+                break;
             }
         }
-        closedir(d);
-    } else {
-        log_kmsg("PCI: opendir errno %d", errno);
     }
-    log_kmsg("PCI: %d dispositivi, primi:%s", pci_tot, pci_primi.c_str());
+    if (scaduto()) parziale = true;
 
-    // SKU di prova derivata dal DMI.
-    const bool hi10max = sys_vendor.find("CHUWI") != std::string::npos && product_name == "Hi10 Max" &&
-                         board_name == "CW132M" && board_version == "V2";
-    const std::string sku = hi10max ? "hi10max-v2" : "generico";
-    log_kmsg("SKU scelta: %s", sku.c_str());
+    log_kmsg("DMI sys_vendor='%s' product='%s' board='%s' board_version='%s'", sys_vendor.c_str(), product.c_str(),
+             board.c_str(), board_version.c_str());
+    log_kmsg("ACPI %zu, PCI %zu, SKU %s, rotazione fonte=%s %s", acpi.size(), pci.size(), sku.c_str(), fonte.c_str(),
+             fonte_id.c_str());
 
-    imposta("ro.boot.product.vendor.sku", sku);          // prova diretta: attesa RIFIUTATA (neverallow di AOSP)
-    imposta("ro.vendor.chuwi.initdev.sku", sku);         // proprieta' vendor nostra di prova
-    imposta("ro.boot.vendor.apex.com.chuwi.prova", "none");  // scelta di APEX (nome inesistente)
-
-    // Le stesse informazioni anche in proprieta' (ogni valore ro. al massimo 91 caratteri): leggibili con getprop.
-    imposta("ro.vendor.chuwi.initdev.dmi", sys_vendor.substr(0, 30) + "|" + product_name + "|" + board_name + "|" + board_version);
-    imposta("ro.vendor.chuwi.initdev.acpi", std::to_string(acpi_tot) + acpi_primi);
-    imposta("ro.vendor.chuwi.initdev.pci", std::to_string(pci_tot) + pci_primi);
-    imposta("ro.vendor.chuwi.initdev.t", std::to_string(t0) + "+" + std::to_string(ms_monotonico() - t0) + "ms kmsg_errno=" + std::to_string(kmsg_errno));
-    log_kmsg("fine, durata %ld ms", ms_monotonico() - t0);
-    if (kmsg_fd >= 0) close(kmsg_fd);
+    // --- Pubblicazione (nomi e significato: LEGGIMI.md; la Diagnostica li legge) ---
+    const std::string p = "ro.vendor.chuwi.hw.";
+    imposta(p + "dmi.sys_vendor", sys_vendor);
+    imposta(p + "dmi.product", product);
+    imposta(p + "dmi.board", board);
+    imposta(p + "dmi.board_version", board_version);
+    imposta(p + "acpi.count", std::to_string(acpi.size()));
+    imposta(p + "pci.count", std::to_string(pci.size()));
+    imposta(p + "sku", sku);  // il ponte vendor_init la copia in ro.boot.product.vendor.sku
+    imposta(p + "rotazione.fonte", fonte);
+    imposta(p + "rotazione.id", fonte_id.empty() ? "n/d" : fonte_id);
+    imposta(p + "rotazione.auto", fonte == "hwdb" ? "1" : "0");  // condizione dell'overlay SettingsProvider
+    imposta(p + "ms", std::to_string(ms_monotonico() - t0));
+    imposta(p + "stato", parziale ? "parziale" : "ok");  // ultima: indica che la pubblicazione e' finita
+    log_kmsg("fine, %ld ms, stato %s", ms_monotonico() - t0, parziale ? "parziale" : "ok");
     return 0;
 }

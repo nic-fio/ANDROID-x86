@@ -5,6 +5,10 @@
          def_accelerometer_rotation) e' false. Decisione dell'utente (2026-12-07): su un tablet la
          schermata deve seguire l'orientamento del dispositivo. La live tiene i dati in RAM, quindi
          senza questo valore tornerebbe spenta a ogni avvio. L'utente puo' sempre bloccare la
-         rotazione dalla tendina. -->
+         rotazione dalla tendina.
+         R-D3 (2026-12-08): l'overlay vale SOLO se init_dev_config ha trovato una matrice di montaggio dichiarata
+         (voce hwdb) per l'accelerometro: manifest, requiredSystemPropertyName ro.vendor.chuwi.hw.rotazione.auto = 1
+         (hal/riconoscimento). Senza fonte verificata resta il predefinito di AOSP (rotazione spenta, pulsante di
+         suggerimento). -->
     <bool name="def_accelerometer_rotation">true</bool>
 </resources>

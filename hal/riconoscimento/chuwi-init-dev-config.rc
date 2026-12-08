@@ -1,4 +1,4 @@
-# Ponte della SKU: init_dev_config non puo' scrivere ro.boot.product.vendor.sku (neverallow di AOSP),
-# vendor_init si'. Quando il binario ha scritto la nostra proprieta' di prova, la si copia.
-on property:ro.vendor.chuwi.initdev.sku=*
-    setprop ro.boot.product.vendor.sku ${ro.vendor.chuwi.initdev.sku}
+# Ponte della SKU: init_dev_config non puo' scrivere ro.boot.product.vendor.sku (neverallow di AOSP,
+# SEL-36), vendor_init si'. Quando il binario ha scritto la SKU di ro.vendor.chuwi.hw.sku, la si copia.
+on property:ro.vendor.chuwi.hw.sku=*
+    setprop ro.boot.product.vendor.sku ${ro.vendor.chuwi.hw.sku}

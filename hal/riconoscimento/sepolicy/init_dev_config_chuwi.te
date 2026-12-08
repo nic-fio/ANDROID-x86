@@ -1,21 +1,28 @@
 # Regole del nostro init_dev_config (dominio di AOSP, public/init_dev_config.te). Ereditato da AOSP:
 # set_prop su apexd_select_prop (ro.boot.vendor.apex.*), media_variant_prop, telephony_config_prop.
-# Qui solo il minimo che serve al prototipo, una riga per riga con il motivo.
+# Qui solo il minimo, una riga per riga con il motivo. Nessun permissive.
 
 # DMI: /sys/class/dmi/id -> /sys/devices/virtual/dmi/id, etichetta sysfs_chuwi_dmi (device/sepolicy/genfs_contexts)
 r_dir_file(init_dev_config, sysfs_chuwi_dmi)
-# ID ACPI e PCI: elenco dei dispositivi e attributi vendor/device, sysfs generico
+# ID ACPI (elenco e file modalias) e PCI (elenco): sysfs generico, letto in early-init, prima che il coldboot
+# rietichetti (dopo, gli attributi PCI diventano sysfs_gpu: SEL-36)
 r_dir_file(init_dev_config, sysfs)
 
-# scrittura in kmsg (logd non c'e' ancora): /dev/kmsg e' 0600 root, per l'utente system c'e' solo
-# /dev/kmsg_debug (0622, build debuggable)
-userdebug_or_eng(`allow init_dev_config kmsg_debug_device:chr_file w_file_perms;')
+# Tabelle hwdb dell'HAL sensori (/vendor/etc/chuwi-sensori/*.hwdb): stessa etichetta della cartella
+# (tipo e file_contexts in hal/sensori/sepolicy), sola lettura; /vendor/etc si attraversa
+allow init_dev_config vendor_configs_file:dir search;
+r_dir_file(init_dev_config, chuwi_sensori_dati_file)
 
-# proprieta' vendor di prova
-set_prop(init_dev_config, vendor_chuwi_initdev_prop)
-# modo di prova: androidboot.chuwi.initdev dalla riga di comando del kernel (ro.boot.*)
-get_prop(init_dev_config, bootloader_prop)
+# Proprieta' d'identita' e decisioni
+set_prop(init_dev_config, vendor_chuwi_hw_prop)
 
 # NIENTE set_prop su exported_default_prop (ro.boot.product.vendor.sku): in AOSP 17 due neverallow lo
 # vietano a init_dev_config (system/sepolicy/private/property.te:299 e domain.te:849, "domain -init
-# -vendor_init"); provato, la policy non compila. La SKU passa per vendor_init (vendor_init.te e .rc).
+# -vendor_init"); la SKU passa per vendor_init (vendor_init.te e .rc). SEL-36.
+
+# Solo build di sviluppo: righe in kmsg (/dev/kmsg e' 0600 root, per l'utente system c'e' solo
+# /dev/kmsg_debug, 0622) e scenari di prova da riga di comando del kernel (androidboot.chuwi.initdev*)
+userdebug_or_eng(`
+  allow init_dev_config kmsg_debug_device:chr_file w_file_perms;
+  get_prop(init_dev_config, bootloader_prop)
+')

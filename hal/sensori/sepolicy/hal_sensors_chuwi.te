@@ -28,3 +28,7 @@ get_prop(hal_sensors_default, surfaceflinger_prop)
 get_prop(hal_sensors_default, debug_prop)
 get_prop(hal_sensors_default, userdebug_or_eng_prop)
 get_prop(hal_sensors_default, vendor_chuwi_sensori_prop)
+
+# Tabelle hwdb installate in /vendor/etc/chuwi-sensori (etichetta propria, vedi file_contexts)
+type chuwi_sensori_dati_file, vendor_file_type, file_type;
+r_dir_file(hal_sensors_default, chuwi_sensori_dati_file)
