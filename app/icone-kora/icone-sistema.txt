@@ -1,0 +1,12 @@
+# Corrispondenza «pacchetto Android -> icona del tema Kora» per le app di questa immagine che la tabella
+# di YASDE (icone-kora.txt) non ha: le app di AOSP e le nostre. Stesso formato di icone-kora.txt: una riga per app,
+# «<pacchetto> <nome-icona-kora>» separati da UN solo spazio (il nome e' il file di kora/apps/scalable/ senza
+# «.svg»); un pacchetto una sola volta, anche rispetto a icone-kora.txt; commenti solo su righe intere.
+# Regola (scelta del 2026-12-08, 4-H1): app senza voce in nessuna delle due tabelle = icona ORIGINALE
+# dell'app (niente icona generica di Kora: un'icona sbagliata o uguale per tutte toglie informazione, e per le app
+# installate dopo la tabella di YASDE copre gia' le note). Qui entrano solo le app dell'immagine che Kora
+# rappresenta in modo adatto. Le altre (oggi: org.chuwiandroid.scatolanera, Segnalibro) restano con la loro.
+com.android.documentsui system-file-manager
+com.android.settings preferences-system
+org.chromium.chrome.stable chromium
+org.chuwiandroid.diagnostica utilities-system-monitor

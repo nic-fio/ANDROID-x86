@@ -1,0 +1,118 @@
+Patch 0001 (launcher) - packages/apps/Launcher3: le icone del tema Kora (app/icone-kora) alle app che hanno una voce
+==========================================================================================
+File toccato: packages/apps/Launcher3/quickstep/src/com/android/launcher3/icons/LauncherIconProviderImpl.kt
+(il LauncherIconProvider che Launcher3QuickStep usa davvero, vedi dagger/Modules.kt:156). Decisione dell'utente del
+2026-11-27: il set di icone predefinito e' il tema Kora (GPL-3); binario 4-H1. Si applica con
+patch-aosp/applica-patch.sh (--componente launcher); per toglierla: --componente launcher --togli.
+
+Che cosa fa: prima di caricare l'icona di un pacchetto (loadPackageIcon) cerca nel pacchetto
+org.chuwiandroid.iconekora (app/icone-kora, solo risorse) il drawable "kora_pkg_<pacchetto in minuscolo, . -> _>".
+Se c'e', e' l'icona (vale per le app di sistema e per quelle installate dopo, perche' la ricerca avviene a ogni
+caricamento, per nome di pacchetto); se non c'e', o il pacchetto Kora manca, tutto resta come in AOSP. La versione
+del pacchetto Kora entra nello stato dell'icona in cache, cosi' un tema aggiornato rifa' le icone.
+
+Perche' una patch: Launcher3 non ha un punto di configurazione per un set di icone. IconProvider non legge nessuna
+classe o risorsa "icon_provider"; grayscale_icon_map (res/xml) vale solo per lo strato monocromatico delle icone a
+tema; IconProcessorPlugin e' ignorato nelle build non debuggable (PluginActionManager.kt:230, Launcher3 non
+dichiara plugin privilegiati). Analisi completa in app/icone-kora/LEGGIMI.md.
+
+--- a/packages/apps/Launcher3/quickstep/src/com/android/launcher3/icons/LauncherIconProviderImpl.kt
++++ b/packages/apps/Launcher3/quickstep/src/com/android/launcher3/icons/LauncherIconProviderImpl.kt
+@@ -19,9 +19,13 @@
+ import android.content.Context
+ import android.content.pm.ApplicationInfo
+ import android.content.pm.PackageItemInfo
++import android.content.res.Resources
+ import android.content.res.Resources.NotFoundException
++import android.graphics.Color
+ import android.graphics.drawable.AdaptiveIconDrawable
++import android.graphics.drawable.ColorDrawable
+ import android.graphics.drawable.Drawable
++import android.graphics.drawable.InsetDrawable
+ import android.util.Log
+ import com.android.launcher3.LauncherModel
+ import com.android.launcher3.dagger.ApplicationContext
+@@ -37,12 +41,26 @@
+ import com.android.systemui.plugins.IconProcessorPlugin
+ import com.android.systemui.plugins.PluginLifecycleManager
+ import com.android.systemui.plugins.PluginListener
++import java.util.Locale
+ import javax.inject.Inject
+ import javax.inject.Provider
+ 
+ /** Extension of LauncherIconProvider with system APIs and plugin support */
+ private const val TAG = "LauncherIconProviderImpl"
+ 
++/**
++ * CHUWI-ANDROID: pacchetto con il tema di icone Kora (app/icone-kora) e prefisso delle sue risorse.
++ * Ogni app che ha una voce nella tabella ha un drawable "kora_pkg_<pacchetto in minuscolo, '.' -> '_'>".
++ */
++private const val KORA_PACKAGE = "org.chuwiandroid.iconekora"
++private const val KORA_PREFIX = "kora_pkg_"
++
++/**
++ * Le icone Kora sono immagini piene: come icona adattiva il disegno deve riempire la finestra visibile (72 dp su 108),
++ * quindi lo strato in primo piano e' rimpicciolito di (1 - 72/108) / 2 per lato.
++ */
++private const val KORA_INSET = (1f - 72f / 108f) / 2f
++
+ @LauncherAppSingleton
+ class LauncherIconProviderImpl
+ @Inject
+@@ -63,12 +81,46 @@
+ 
+     private var processor: IconProcessorPlugin? = null
+ 
++    /** Risorse del pacchetto Kora, o null se non e' installato. Lette una volta sola. */
++    private val koraResources: Resources? by lazy {
++        try {
++            mContext.packageManager.getResourcesForApplication(KORA_PACKAGE)
++        } catch (_: Exception) {
++            null
++        }
++    }
++
++    /** Versione del pacchetto Kora, per far rifare le icone in cache quando cambia il tema. */
++    private val koraVersion: String by lazy {
++        try {
++            mContext.packageManager.getPackageInfo(KORA_PACKAGE, 0).longVersionCode.toString()
++        } catch (_: Exception) {
++            ""
++        }
++    }
++
+     override fun getApplicationInfoHash(appInfo: ApplicationInfo) =
+         mSystemState.withAdditionalValues(
+             (appInfo.sourceDir?.hashCode() ?: 0).toString(),
+             appInfo.longVersionCode.toString(),
++            koraVersion,
+         )
+ 
++    /** Icona Kora per il pacchetto, o null se il tema non ha una voce per lui. */
++    private fun loadKoraIcon(packageName: String, density: Int): Drawable? {
++        val res = koraResources ?: return null
++        val name = KORA_PREFIX + packageName.lowercase(Locale.ROOT).replace('.', '_')
++        val id = res.getIdentifier(name, "drawable", KORA_PACKAGE)
++        if (id == 0) return null
++        val d =
++            try {
++                res.getDrawableForDensity(id, density, null)
++            } catch (_: NotFoundException) {
++                null
++            } ?: return null
++        return AdaptiveIconDrawable(ColorDrawable(Color.WHITE), InsetDrawable(d, KORA_INSET))
++    }
++
+     override fun loadPackageIcon(
+         info: PackageItemInfo,
+         appInfo: ApplicationInfo,
+@@ -77,6 +129,9 @@
+         fun Drawable.preprocess(resId: Int) =
+             processor?.preprocessDrawable(this, resId, appInfo) ?: this
+ 
++        // CHUWI-ANDROID: le app che il tema Kora conosce usano la sua icona; le altre restano com'erano.
++        loadKoraIcon(appInfo.packageName, density)?.let { return it }
++
+         try {
+             val resources = mContext.packageManager.getResourcesForApplication(appInfo)
+             // Try to load the package item icon first

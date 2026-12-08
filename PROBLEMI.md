@@ -25,7 +25,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 6 | 2 |
 | Fotocamere | FOT | 37 | 6 |
-| Browser e app | APP | 24 | 4 |
+| Browser e app | APP | 27 | 4 |
 | SELinux | SEL | 35 | 7 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
@@ -2684,6 +2684,28 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-08
 - **Riferimenti**: `app/diagnostica/chuwi-diagnostica.sh`
 - **Fonti**: rapporto dell'amico
+
+### APP-26 · Launcher3 non ha un punto di configurazione per un set di icone (tema Kora)
+- **Sintomo**: nessuna risorsa o classe di configurazione per un icon pack; `grayscale_icon_map` tocca solo le icone a tema; `IconProcessorPlugin` non gira nelle build non debuggable.
+- **Dove**: AOSP `packages/apps/Launcher3` (`LauncherIconProvider.java`, `quickstep/.../LauncherIconProviderImpl.kt`, `quickstep/.../dagger/Modules.kt:156`), `frameworks/base/packages/SystemUI/shared/.../plugins/PluginActionManager.kt:230`.
+- **Causa**: scelta di progetto di AOSP: le icone vengono dall'APK di ogni app.
+- **Soluzione**: patch `patch-aosp/launcher/0001-launcher3-icone-kora.patch` (una classe): `loadPackageIcon` cerca prima nel pacchetto `org.chuwiandroid.iconekora` (`app/icone-kora/`) l'alias `kora_pkg_<pacchetto>`; vale per app di sistema e installate dopo. Il drawable è avvolto in un'icona adattiva (strato in primo piano rimpicciolito a 72/108, fondo bianco: un fondo trasparente esce nero) perché il PNG pieno non resti piccolo dentro la forma. App senza voce: icona originale.
+- **Stato**: risolto
+- **Regola per altri dispositivi**: un set di icone per tutte le app va cercato per nome di pacchetto nel launcher, non nelle app; i nomi di risorsa vanno ricavati dal pacchetto (minuscolo, `.` in `_`).
+- **Date**: 2026-12-08
+- **Riferimenti**: `app/icone-kora/LEGGIMI.md` (alternative valutate), `PIANO.md` 4.7 (4-H1)
+- **Fonti**: sorgenti AOSP, prova in QEMU
+
+### APP-27 · Conversione degli SVG di Kora: né `rsvg-convert` né sudo a disposizione
+- **Sintomo**: sul server c'è `librsvg2-2` (libreria) ma non `rsvg-convert`; installare pacchetti richiede sudo, e un programma scaricato a mano non è un metodo ripetibile.
+- **Dove**: `app/icone-kora/converti-svg.py`, `scarica-kora.sh`
+- **Causa**: YASDE converte dentro un container che installa `librsvg2-bin`; il server no.
+- **Soluzione**: `converti-svg.py` usa `librsvg-2.so.2` e `libcairo.so.2` già presenti, via ctypes (solo libreria standard di Python): nessun pacchetto in più.
+- **Stato**: risolto
+- **Regola per altri dispositivi**: gli script di preparazione non devono richiedere pacchetti non elencati in `dopo-riavvio.sh`.
+- **Date**: 2026-12-08
+- **Riferimenti**: `app/icone-kora/LEGGIMI.md`
+- **Fonti**: prova
 
 ## SELinux
 

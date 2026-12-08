@@ -1,0 +1,16 @@
+// Icone Kora per il launcher (binario 4-H1). Il modulo ChuwiIconeKora e il suo Android.bp stanno in
+// prebuilt/ e li prepara scarica-kora.sh (non in git).
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// Tema di icone Kora (bikass): GPL-3 (versione 3, nessun "o successiva" dichiarato dal repository).
+license {
+    name: "chuwiandroid_icone_kora_license",
+    visibility: ["//visibility:public"],
+    license_kinds: [
+        "SPDX-license-identifier-GPL-3.0-only",
+    ],
+    license_text: ["LICENZE.txt"],
+}

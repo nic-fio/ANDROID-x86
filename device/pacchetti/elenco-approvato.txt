@@ -9,6 +9,7 @@
 # Aggiornato il 2026-12-06 su approvazione dell'utente: componenti nostri ScatolaNeraSegnalibro e overlay chuwi_overlay_desktop, chuwi_overlay_scatola_nera_qs, chuwi_overlay_wifi.
 # Aggiornato il 2026-12-07 su decisione dell'utente (rotazione automatica accesa di serie): overlay chuwi_overlay_impostazioni.
 # Aggiornato il 2026-12-07 su decisione dell'utente (fulmine di carica su tablet senza alimentatore nel kernel): servizio health nostro al posto dell'esempio di AOSP.
+# Aggiornato il 2026-12-08 su decisione dell'utente del 2026-11-27 (icone predefinite = tema Kora, binario 4-H1): componente nostro ChuwiIconeKora (solo risorse).
 #
 # Sintassi (una voce per riga, commenti con #):
 #   apk:<nome>    nome del file senza .apk (overlay compresi)
@@ -78,6 +79,7 @@ apk:*__auto_generated_*      @opz   # overlay che la build genera da sola per il
 apk:chuwi_overlay_desktop             # nostro: impostazioni delle finestre automatiche (fase 4.5)
 apk:chuwi_overlay_wifi                # nostro: impostazioni del Wi-Fi per l'hardware generico
 apk:chuwi_overlay_impostazioni         # nostro: rotazione automatica accesa di serie (device/overlay-impostazioni, SettingsProvider); decisione dell'utente 2026-12-07
+apk:ChuwiIconeKora              @opz   # org.chuwiandroid.iconekora: icone del tema Kora (bikass, GPL-3), solo risorse, usate dal launcher (app/icone-kora/, patch-aosp/launcher); @opz perche' lo prepara scarica-kora.sh (prebuilt/ non in git)
 apk:ScatolaNeraSegnalibro       @opz   # nostro: riquadro Segnalibro della scatola nera (spenta con CHUWI_SCATOLA_NERA=0)
 apk:chuwi_overlay_scatola_nera_qs @opz # nostro: mette il riquadro Segnalibro nelle impostazioni rapide
 
