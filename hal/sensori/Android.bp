@@ -47,6 +47,8 @@ vintf_fragment {
 cc_library_static {
     name: "libchuwisensorilogica",
     vendor: true,
+    // Anche hal/riconoscimento (init_dev_config) usa Hwdb e Matrice: stessa logica di confronto, non duplicata.
+    export_include_dirs: ["src/logica"],
     srcs: [
         "src/logica/Hwdb.cpp",
         "src/logica/Lettore.cpp",

@@ -21,19 +21,19 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Wi-Fi | WIF | 12 | 1 |
 | Bluetooth | BLU | 15 | 1 |
 | Audio | AUD | 19 | 1 |
-| Sensori | SEN | 9 | 1 |
+| Sensori | SEN | 10 | 1 |
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 6 | 2 |
 | Fotocamere | FOT | 37 | 6 |
-| Browser e app | APP | 24 | 4 |
-| SELinux | SEL | 35 | 7 |
+| Browser e app | APP | 24 | 3 |
+| SELinux | SEL | 37 | 7 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
 | Compilazione | CMP | 31 | 2 |
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 56 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **391** | **57** |
+| **Totale** | | **394** | **56** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -1885,6 +1885,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: commit 20b60e8
 - **Fonti**: git
 
+### SEN-10 · Rotazione automatica accesa di serie solo con una fonte verificata della matrice (R-D3)
+- **Sintomo**: la rotazione automatica era accesa di serie per tutti (overlay `chuwi_overlay_impostazioni`): su una macchina senza matrice dichiarata si passa da "non ruota" a "ruota storto al primo avvio".
+- **Dove**: progetto, revisione dell'architettura del riconoscimento (D3).
+- **Causa**: la condizione era "e' un tablet", non "la matrice del sensore ha una fonte".
+- **Soluzione**: `init_dev_config` (`hal/riconoscimento`) cerca in early-init, tra i dispositivi ACPI, uno con una `ACCEL_MOUNT_MATRIX` valida nelle voci hwdb (stessa logica `Hwdb`/`Matrice` dell'HAL sensori, chiave `sensor:modalias:acpi:<ID>:<DMI>`) e pubblica `ro.vendor.chuwi.hw.rotazione.auto`; l'overlay ha `requiredSystemPropertyName`/`Value` su quella proprieta'. Senza fonte resta il predefinito di AOSP (rotazione spenta, pulsante di suggerimento). Limite: la matrice del firmware (ROTM) si vede solo a driver caricato, e i sensori HID non sono cercati: restano a rotazione spenta.
+- **Stato**: risolto in QEMU (ID ACPI finto, solo build di sviluppo); da confermare sul tablet
+- **Regola per altri dispositivi**: una scelta che deve valere prima di zygote va decisa dall'identita' (DMI, ID ACPI), non dal dispositivo del driver; l'overlay con `requiredSystemProperty` e' valutato dal package manager all'avvio di system_server (attenzione a cache dei pacchetti persistenti).
+- **Date**: 2026-12-08
+- **Riferimenti**: ramo `binario-init-dev-config`; SEL-37
+- **Fonti**: prova
+
 ## Batteria e alimentazione
 
 ### BAT-01 · Icona della batteria sempre al massimo sull'Hi10 Max
@@ -3056,6 +3067,28 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-11-27
 - **Riferimenti**: g-kernel.md (Rischi); `FATTIBILITA.md`, risposta g e "Cosa va costruito"
 - **Fonti**: analisi, documenti
+
+### SEL-36 · `init_dev_config` non può impostare la SKU (`ro.boot.product.vendor.sku`): divieto di AOSP
+- **Sintomo**: con `set_prop(init_dev_config, exported_default_prop)` la policy non compila (controllo neverallow); senza la regola, in enforcing, "Unable to set property ... SELinux permission check failed".
+- **Dove**: QEMU, prova di `init_dev_config` (AOSP 17, enforcing), 2026-12-08.
+- **Causa**: in AOSP 17 la SKU è `exported_default_prop`; `system/sepolicy/private/domain.te:851` (e la gemella per `vendor_default_prop`, riga 853) la riservano a `init` e `vendor_init`. Vale per tutte le proprietà `exported_*`. Due osservazioni collegate: `/dev/kmsg` è 0600 root e il binario gira come `system` (si scrive su `/dev/kmsg_debug`, solo build debuggable); gli attributi PCI `vendor`/`device` diventano `sysfs_gpu` dopo il coldboot (letti presto vanno, letti tardi danno errno 13).
+- **Soluzione**: il binario scrive una proprietà nostra (`ro.vendor.chuwi.hw.sku` (prototipo: `ro.vendor.chuwi.initdev.sku`), tipo `vendor_chuwi_hw_prop`); un ponte in `vendor_init` (`on property:ro.vendor.chuwi.hw.sku=*` → `setprop ro.boot.product.vendor.sku …`) imposta la SKU. Esito: `hi10max-v2` / `generico` a sistema avviato. Alternativa non adottata: patch a `system/sepolicy` che tolga `init_dev_config` dai due neverallow. `ro.boot.vendor.apex.*` invece è ammessa da AOSP.
+- **Stato**: aggirato (resta da verificare che libvintf legga la SKU in tempo per `manifest_<sku>.xml`)
+- **Regola per altri dispositivi**: ciò che il riconoscimento precoce deve decidere va scritto in proprietà vendor proprie e tradotto da `vendor_init`; leggere l'identità PCI prima del coldboot o dare le regole per `sysfs_gpu`.
+- **Date**: 2026-12-08
+- **Riferimenti**: ramo `binario-init-dev-config` (`cd4aee5`); `analisi/prova-init-dev-config.md`; `hal/riconoscimento/`
+- **Fonti**: prova
+
+### SEL-37 · Proprietà `vendor_public_prop` illeggibile da `system_server`, `zygote` e `shell`: l'overlay condizionato resta spento
+- **Sintomo**: `ro.vendor.chuwi.hw.rotazione.auto=1` (letta da root) ma l'overlay con `requiredSystemPropertyName` non si applica: logcat `Skipping target and overlay pair ... overlay ignored due to required system property`; `getprop` da `shell` vuoto.
+- **Dove**: QEMU, prova di `init_dev_config` (R-D3), 2026-12-08.
+- **Causa**: `vendor_public_prop(...)` dichiara la proprietà ma non dà il `get_prop` ai domini di sistema: `avc: denied { read } ... vendor_chuwi_hw_prop` per `system_server` (controllo del package manager, `ApkLiteParseUtils`/`FrameworkParsingPackageUtils.checkRequiredSystemProperties`), `zygote` e `shell`. Il controllo vede una proprietà vuota e scarta l'overlay senza errore.
+- **Soluzione**: `get_prop(system_server|zygote|shell, vendor_chuwi_hw_prop)` in `hal/riconoscimento/sepolicy/property.te`.
+- **Stato**: risolto
+- **Regola per altri dispositivi**: una proprietà vendor letta dal framework (condizione di un overlay, regola rc, app) richiede un `get_prop` esplicito per ogni dominio che la legge; con SELinux enforcing la mancanza non dà errori, solo un valore vuoto. Si prova con una scheda in enforcing e `logcat -b all | grep avc`.
+- **Date**: 2026-12-08
+- **Riferimenti**: ramo `binario-init-dev-config`; `hal/riconoscimento/LEGGIMI.md`
+- **Fonti**: prova
 
 ## Sicurezza e aggiornamenti
 
