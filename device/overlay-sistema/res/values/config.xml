@@ -17,4 +17,16 @@
          (config_shortPressOnPowerBehavior = 1: spegne/accende lo schermo). Vale per qualunque
          dispositivo di input che mandi KEYCODE_POWER (ACPI, soc_button_array, intel-hid). -->
     <integer name="config_longPressOnPowerBehavior" translatable="false">1</integer>
+
+    <!-- "Riepilogo notifiche" e "Organizzatore notifiche" (Impostazioni > Notifiche): sono funzioni di un assistente
+         di notifiche (NAS) con IA sul dispositivo, che nel nostro sistema non c'e'; la pagina si apriva ma non poteva
+         fare nulla. Il modo previsto da AOSP: NotificationManagerService parte da questo elenco di tipi di
+         adattamento non supportati (getUnsupportedAdjustmentTypes) e Impostazioni nasconde le voci
+         (NotificationBackend.isNotificationSummarizationSupported / isNotificationBundlingSupported, con il flag
+         nm_summarization_all spento). Valori: Adjustment.KEY_SUMMARIZATION e Adjustment.KEY_TYPE. Decisione
+         dell'utente 2026-12-08 (4-H6). Se un giorno si installa un assistente con IA, si toglie da qui. -->
+    <string-array name="config_notificationDefaultUnsupportedAdjustments" translatable="false">
+        <item>key_summarization</item>
+        <item>key_type</item>
+    </string-array>
 </resources>
