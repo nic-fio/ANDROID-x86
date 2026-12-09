@@ -39,7 +39,8 @@ caso, per non toccare le VM altrui; spenta alla fine, salvo --tieni):
   3. browser: si apre (am start VIEW) su una pagina servita dal server (python http.server su un
      porta libera, la VM la raggiunge come 10.0.2.2); Firefox: la pagina risulta aperta quando il server
      riceve la richiesta e il browser e' in primo piano (Firefox non ha DevTools su socket come Chromium;
-     JavaScript e H.264+AAC si provano con ProvaWebView, punto 5); Chromium (--browser
+     JavaScript e H.264+AAC si provano con ProvaWebView, punto 5; le maschere del primo avvio si chiudono toccando i
+     pulsanti noti in inglese e italiano, il permesso di rete locale si concede con pm grant; il ruolo BROWSER deve essere di Firefox); Chromium (--browser
      org.chromium.chrome.stable, da installare a mano): si legge la scheda via DevTools
      (chrome_devtools_remote), titolo e H.264+AAC; schermata salvata.
      Se la rete della VM non arriva al server, ripiega su un indirizzo data: (e lo scrive);
@@ -204,6 +205,12 @@ else
 fi
 grep -q "Valid" "$D/webviewupdate.txt" && grep -E "Valid|Invalid|VALIDITY" "$D/webviewupdate.txt" | grep -qi -E "invalid|incorrect|no_library|not_installed" && problema "il WebView risulta non valido in dumpsys webviewupdate"
 
+echo "== 2b. Ruolo di browser predefinito (android.app.role.BROWSER)"
+sh "cmd role get-role-holders android.app.role.BROWSER" >"$D/ruolo-browser.txt" 2>&1 || true
+TITOLARE=$(tr -d '[:space:]' <"$D/ruolo-browser.txt")
+echo "titolare del ruolo BROWSER: ${TITOLARE:-<nessuno>}"
+case $TITOLARE in *"$PKG_BROWSER"*) ;; *) problema "il ruolo android.app.role.BROWSER non e' di $PKG_BROWSER (titolare: ${TITOLARE:-nessuno})" ;; esac
+
 echo "== 3. Il browser su una pagina servita dal server"
 PORTA_WEB=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
 mkdir -p "$D/web"
@@ -234,14 +241,53 @@ sleep 8
 # (rete locale, ACCESS_LOCAL_NETWORK di Android 17: serve per aprire 10.0.2.2, che e' un indirizzo privato; si concede).
 # Firefox in piu' ha la schermata di benvenuto ("Start browsing" / "Not now", il testo esatto cambia da una
 # versione all'altra: se non si chiude da sola la prova lo dice e la schermata resta in $D)
-for _ in 1 2 3 4 5 6 7; do
-    tocca_testo "No thanks" || tocca_testo "Allow" || tocca_testo "Continue" || { [ "$CHROMIUM" = 0 ] && { tocca_testo "Start browsing" || tocca_testo "Not now" || tocca_testo "Skip" || tocca_testo "Maybe later" || tocca_testo "Get started" || tocca_testo "Allow only while using the app"; }; } || break
-    sleep 3
-done
+# Pulsanti noti, in inglese e in italiano (la lingua predefinita dell'immagine sara' en_US): benvenuto
+# ("Continue" / "Continua", "Get started" / "Inizia"), onboarding ("Not now" / "Non ora", "Skip" / "Salta",
+# "Maybe later"), notifiche ("No thanks" / "No, grazie"), rete locale ("Allow" / "Consenti").
+# Firefox: al massimo 6 passi, ci si ferma quando non c'e' piu' un pulsante noto; poi si riapre l'URL.
+if [ "$CHROMIUM" = 1 ]; then
+    for _ in 1 2 3 4 5; do
+        tocca_testo "No thanks" || tocca_testo "Allow" || tocca_testo "Continue" || break
+        sleep 3
+    done
+else
+    RE_ONBOARDING='Continue|Continua|Get started|Inizia|Start browsing|Inizia a navigare|Not now|Non ora|Skip|Salta|Maybe later|Forse dopo|No thanks|No,? grazie|Done|Fine|Ok|OK'
+    PASSI_ONBOARDING=0
+    for _ in 1 2 3 4 5 6; do
+        tocca_testo "$RE_ONBOARDING" || break
+        PASSI_ONBOARDING=$((PASSI_ONBOARDING + 1))
+        sleep 4
+    done
+    echo "pulsanti dell'onboarding toccati: $PASSI_ONBOARDING"
+    schermata browser-dopo-onboarding
+    # permesso "dispositivi vicini / rete locale" (ACCESS_LOCAL_NETWORK, serve per 10.0.2.2, indirizzo privato):
+    # concesso da qui (build userdebug, adb root) e non toccando "Consenti" nella finestra di Android: il tocco
+    # lascia il permesso negato (granted=false con USER_SET, verificato su questa immagine). Poi si riparte da capo.
+    sh "pm grant $PKG_BROWSER android.permission.ACCESS_LOCAL_NETWORK" >"$D/grant.txt" 2>&1 || true
+    sh "dumpsys package $PKG_BROWSER" | grep 'ACCESS_LOCAL_NETWORK: ' | sed 's/^ */permesso: /' || true
+fi
 # con il permesso concesso si riapre la pagina da capo (la prima richiesta e' fallita con
 # ERR_LOCAL_NETWORK_PERMISSION_MISSING; riaprirla sopra le finestre dava una schermata nera)
 sh "am force-stop $PKG_BROWSER; am start -a android.intent.action.VIEW -d '$URL' -p $PKG_BROWSER" >/dev/null 2>&1 || true
 sleep 12
+if [ "$CHROMIUM" = 0 ]; then
+    # Firefox: aprendo l'URL (rete locale, 10.0.2.2) compare la richiesta di permesso di Android ("Consentire a
+    # Firefox di trovare i dispositivi vicini..."): si concede; se la pagina non e' ancora arrivata si riapre l'URL
+    for _ in 1 2 3; do
+        tocca_testo "Allow|Consenti|While using the app|Mentre l.app e. in uso" || break
+        sleep 5
+    done
+    # Firefox in QEMU e' lento a partire con la rete: si aspetta fino a ~100 s la richiesta al server, concedendo
+    # i permessi che compaiono; dopo ~50 s senza richiesta si riapre l'URL da capo (una pagina fallita per il
+    # permesso mancante non si ricarica con un nuovo VIEW)
+    for i in $(seq 1 20); do
+        grep -q 'GET /pagina.html' "$D/web.log" 2>/dev/null && break
+        tocca_testo "Allow|Consenti|While using the app|Mentre l.app e. in uso" || true
+        [ "$i" -ne 10 ] || sh "am force-stop $PKG_BROWSER; am start -a android.intent.action.VIEW -d '$URL' -p $PKG_BROWSER" >/dev/null 2>&1 || true
+        sleep 5
+    done
+    sleep 3
+fi
 IN_PRIMO=$(in_primo_piano)
 echo "in primo piano: ${IN_PRIMO:-?}"
 case "$IN_PRIMO" in *"$PKG_BROWSER"*) ;; *chromium* | *chrome*) [ "$CHROMIUM" = 1 ] || problema "in primo piano c'e' Chromium e non $PKG_BROWSER (${IN_PRIMO:-?})" ;; *) problema "il browser non e' in primo piano (${IN_PRIMO:-?})" ;; esac
@@ -354,8 +400,10 @@ echo "avc denied in tutto il sistema durante la prova: $(wc -l <"$D/avc-tutti.tx
 ESITO_DATO=1
 echo "Registri e schermate: $D"
 if [ "${#PROBLEMI[@]}" -eq 0 ]; then
+    echo "Titolare del ruolo BROWSER: ${TITOLARE:-nessuno}"
     echo "BROWSER: SI"
     exit 0
 fi
+echo "Titolare del ruolo BROWSER: ${TITOLARE:-nessuno}"
 echo "BROWSER: NO (${PROBLEMI[0]}${PROBLEMI[1]:+; altri $((${#PROBLEMI[@]} - 1)) problemi})"
 exit 1
