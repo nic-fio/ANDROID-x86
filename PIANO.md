@@ -220,7 +220,7 @@ Check finale: ☑ completezza · ☑ ripetizione (con riserve, vedi registro) ·
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
-**Capitolo 3 — Periferiche** — validate 0 su 7
+**Capitolo 3 — Periferiche** — validate 1 su 7
 
 | Fase | Binari | Sviluppato | Testato | Validato |
 |---|---|:-:|:-:|:-:|
@@ -230,7 +230,7 @@ Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chius
 | 3.4 Sensori e rotazione | 3-D, S2, S3 | ☑ | ☑ | ☐ (2026-12-07: rotazione giusta nelle quattro posizioni su `tablet-31`, riferita dall'utente; sull'Hi10 Max rotazione sistemata con `amici-4` (S3), riferito dall'utente; Android elenca il solo accelerometro con eventi regolari; manca il confronto con `/sys/bus/iio` da Debian) |
 | 3.5 Batteria, luminosità, tasti | 3-E, 3-E2 | ☑ | ☑ | ☐ (alimentatore a posto su `tablet-24` il 2026-12-06; 2026-12-07: fulmine di ricarica sull'Hi10 Max con `amici-4` (3-E2, firmware senza alimentatore esposto); aperto: sul Max l'icona della batteria sembra sempre piena, causa da trovare; manca il tasto di accensione) |
 | 3.6 Sospensione e spegnimento | 3-F | ☑ | ☑ | ☐ (in QEMU 20/20; sul tablet 2026-12-06: 6 cicli S3 forzati con risveglio RTC, tutti OK (`prova-fotocamere-sospensione.sh`); mancano 20 cicli, consumo di una notte, spegnimento e riavvio dal menu) |
-| 3.7 Collegamenti esterni | 3-G | ☑ | ☑ | ☐ (manca la chiavetta USB sul tablet) |
+| 3.7 Collegamenti esterni | 3-G | ☑ | ☑ | ☑ (2026-12-09: chiavetta USB vista sul tablet, riferito dall'utente: prova già fatta) |
 
 Check finale: ☐ completezza · ☐ ripetizione · ☐ regressione · ☐ chiusura
 
@@ -973,6 +973,7 @@ Aggiunta il 2026-12-06 su proposta dell'utente ("una procedura da lanciare a man
 | Binario S3 (rotazione Hi10 Max V2) | 2026-12-07 | confermato sull'hardware | `amici-4` sull'Hi10 Max dell'amico: rotazione sistemata (riferito dall'utente); in main `af057b4`+`bfa59f0`, revisore APPROVATO, `LOGICA SENSORI: SI` |
 | Binario 3-E2 (fulmine di ricarica) | 2026-12-07 | confermato sull'hardware | `amici-4` sull'Hi10 Max: il fulmine compare in carica (riferito dall'utente); in main `a6958a3`, revisore APPROVATO |
 | `amici-4` sui due tablet (6.4, 6-A in main) | 2026-12-07 | funziona | stessa immagine su Hi10 X1 e Hi10 Max, "quasi equivalenti" (riferito dall'utente); 6-A in main `4f4b9f8` senza prove QEMU per decisione dell'utente; aperto: icona batteria sempre piena sul Max |
+| 3.7 Collegamenti esterni, gate | 2026-12-09 | superato | chiavetta USB collegata al tablet vista da Android, riferito dall'utente (prova già fatta in una sessione precedente) |
 
 Modifiche ai gate approvate dall'utente:
 - 2026-11-29 — apertura del capitolo 2, fasi e gate riletti e confermati dall'utente senza ritocchi; precisata la 2.2: canale di diagnosi = tethering USB del telefono, più registri sulla chiavetta.
