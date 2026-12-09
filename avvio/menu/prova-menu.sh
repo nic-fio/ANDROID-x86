@@ -259,7 +259,7 @@ motivo="mtools (mtype) non installato: serve a leggere la configurazione di avvi
 loader=$(MTOOLS_SKIP_CHECK=1 mtype -i "$img@@1M" ::/loader/loader.conf)
 say "loader.conf: $(echo "$loader" | tr '\n' ';')"
 motivo="loader.conf senza \"timeout 0\" (menu non nascosto)"
-echo "$loader" | grep -qx 'timeout 0' || exit 1
+grep -x 'timeout 0' <<<"$loader" >/dev/null || exit 1
 voci_img=$(MTOOLS_SKIP_CHECK=1 mdir -b -i "$img@@1M" ::/loader/entries 2>/dev/null | sed 's|.*/||' | wc -l)
 motivo="il menu ha $voci_img voci, attese ${#ids[@]}"
 [ "$voci_img" -eq "${#ids[@]}" ] || exit 1

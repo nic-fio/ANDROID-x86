@@ -7,8 +7,8 @@
 blocklist vkms.ko
 # Hub sensori Intel (ISH): all'avvio, su macchine senza ISH funzionante, l'init dell'hardware va in
 # timeout (~8 s, "ISH: hw start failed") dentro il coldboot di ueventd. Non lo carica piu' il modalias:
-# lo carica device/moduli/init.moduli.rc a sys.boot_completed=1, in background, cosi' resta disponibile
-# per i PC con sensori sull'ISH (R-A9 P4). Il modprobe di quella regola non guarda la blocklist.
+# lo carica device/moduli/init.moduli.rc a "on init" (dopo il coldboot, prima dell'HAL sensori), in background, cosi'
+# resta disponibile per i PC con sensori sull'ISH (R-A9 P4). Il modprobe di quella regola non guarda la blocklist.
 blocklist intel-ish-ipc.ko
 # Se acceso si prenderebbe la prima scheda audio.
 blocklist snd-aloop.ko

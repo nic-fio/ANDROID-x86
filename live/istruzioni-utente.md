@@ -13,19 +13,21 @@ perdono allo spegnimento.
   chiavetta **non si può togliere** finché il sistema è acceso.
 
 ## Come si sceglie
-Nel menu di avvio (compare per qualche secondo) ci sono le voci:
-- *CHUWI-ANDROID* (predefinita): sceglie da sola. Va in RAM se la memoria basta (serve la
-  dimensione del sistema più 2 GB di margine, circa 5 GB), altrimenti legge dalla chiavetta.
-  Con 4 GB di RAM leggerà quindi dalla chiavetta; con 6 GB o più copierà in RAM.
-- *in RAM*: forza la RAM (se la memoria non basta il sistema non parte e lo dice).
-- *dalla chiavetta*: forza la lettura dalla chiavetta.
+Il menu di avvio è nascosto e ha una sola voce (*Avvia live*), che parte da sola e sceglie la modalità:
+va in RAM se la memoria basta (serve la dimensione del sistema più 2 GB di margine, circa 5 GB) e se la
+copia è rapida (lettura di prova della chiavetta: la copia deve durare meno di circa 20 secondi),
+altrimenti legge dalla chiavetta. Con 4 GB di RAM leggerà quindi dalla chiavetta.
+Per forzare una modalità tieni premuto un tasto subito dopo il logo del firmware (si apre il menu),
+premi **e** sulla voce e aggiungi in fondo alla riga, poi Invio:
+- `chuwi.live=ram`: forza la RAM (se la memoria non basta il sistema non parte e lo dice).
+- `chuwi.live=chiavetta`: forza la lettura dalla chiavetta.
 
-Il momento giusto per staccare la chiavetta: quando compare la schermata iniziale. Se la voce scelta
+Il momento giusto per staccare la chiavetta: quando compare la schermata iniziale. Se la modalità
 era "dalla chiavetta", non staccarla.
 
 ## Se qualcosa non va
-Se lo "stadio zero" trova un errore (chiavetta non trovata, memoria insufficiente per la voce
-"in RAM"), scrive un messaggio sullo schermo/console, aspetta 60 secondi perché si possa leggere e
+Se lo "stadio zero" trova un errore (chiavetta non trovata, memoria insufficiente per
+`chuwi.live=ram`), scrive un messaggio sullo schermo/console, aspetta 60 secondi perché si possa leggere e
 riavvia. Il messaggio resta anche nel registro del kernel (righe che iniziano con `chuwi-live:`).
 
 ## Da sapere

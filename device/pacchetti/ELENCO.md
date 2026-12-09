@@ -108,7 +108,7 @@ Il controllo segnala quattro cose: componenti **Google**, **proprietari**, **sen
 | Componente | Perché lo segnala | Perché lo si ammette |
 |---|---|---|
 | `webview` | binario precompilato (Chromium 145 compilato da Google) | solo transitorio (`@opz`): sostituito da `ChuwiWebView` quando c'è `prebuilt/` di `app/browser` |
-| `VLC` | APK ufficiale di VideoLAN, precompilato (`android_app_import`, firmato di nuovo con la chiave di sviluppo della build) | GPL e senza servizi Google; sha256 fissato in `app/vlc/scarica-vlc.sh` e uguale a quello pubblicato da VideoLAN (decisione dell'utente del 2026-12-04) |
+| `VLC` | APK ufficiale di VideoLAN, precompilato (`android_app_import`, firmato di nuovo con la chiave di sviluppo della build) | in ogni variante, firmato di nuovo con la chiave di prova di AOSP come tutto il resto (decisione dell'utente sulle chiavi di prova); GPL e senza servizi Google; sha256 fissato in `app/vlc/scarica-vlc.sh` e uguale a quello pubblicato da VideoLAN (decisione dell'utente del 2026-12-04) |
 | `Firefox` | APK ufficiale di Mozilla, precompilato (`android_app_import`, `presigned` e `preprocessed`: la build non lo tocca, resta la firma di Mozilla) | richiesta dell'utente del 2026-12-09; MPL-2.0, nessun servizio Google obbligatorio; versione in `app/browser/VERSIONE-FIREFOX`, controlli in `app/browser/scarica-firefox.sh` |
 | `ChuwiWebView` | importato come precompilato (`android_app_import`, firmato di nuovo con la chiave di sviluppo della build) | lo compiliamo noi dai sorgenti ufficiali di Chromium (`app/browser/`), codec H.264/AAC accesi (decisione del 2026-11-27) |
 | `apex:com.android.apex.cts.shim` | precompilato di AOSP in `system/apex/shim/prebuilts` | APEX di prova vuoto che AOSP richiede |

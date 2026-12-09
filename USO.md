@@ -70,19 +70,19 @@ Da Windows o macOS non abbiamo provato nulla: l'immagine è un disco intero con 
 ## 4. Avviare
 
 1. Spegni il computer, collega la chiavetta, accendi e apri il **menu di avvio del firmware** (sul Chuwi: tasto **F7**; su altri computer il tasto dipende dal produttore). Scegli la chiavetta.
-2. Compare per qualche secondo il **menu di CHUWI-ANDROID** (fondo nero):
+2. Il **menu di CHUWI-ANDROID** è **nascosto**: non compare e parte da solo l'unica voce, **Avvia live**, che sceglie da sola come avviare:
 
-| Voce | Che cosa fa |
+| Modalità | Che cosa fa |
 |---|---|
-| **CHUWI-ANDROID** (predefinita) | Sceglie da sola. Va in RAM se la memoria basta (la dimensione del sistema più 2 GB di margine, circa 5 GB), altrimenti legge dalla chiavetta. |
-| **in RAM** | Copia tutto il sistema in memoria. Dopo si può staccare la chiavetta. Se la memoria non basta il sistema non parte e lo dice. |
-| **dalla chiavetta** | Il sistema resta sulla chiavetta e viene letto man mano: parte subito, ma la chiavetta **non si può togliere** finché è acceso. |
-| **con diagnosi** | Avvio normale più la raccolta di registri per capire un problema. Da usare solo quando ti viene chiesto. |
+| **automatica** (predefinita) | Va in RAM se la memoria basta (la dimensione del sistema più 2 GB di margine, circa 5 GB) **e** se la copia è rapida (la chiavetta viene misurata con una lettura di prova: la copia deve durare meno di circa 20 secondi); altrimenti legge dalla chiavetta. |
+| **in RAM** (`chuwi.live=ram`) | Copia tutto il sistema in memoria. Dopo si può staccare la chiavetta. Se la memoria non basta il sistema non parte e lo dice. |
+| **dalla chiavetta** (`chuwi.live=chiavetta`) | Il sistema resta sulla chiavetta e viene letto man mano: parte subito, ma la chiavetta **non si può togliere** finché è acceso. |
+| **con diagnosi** (`chuwi.diagnosi=1`) | Avvio normale più la raccolta di registri per capire un problema. Da usare solo quando ti viene chiesto. |
 
-3. **Come si sceglie**: non fare nulla e dopo circa 3 secondi parte la prima voce. Con la tastiera, freccia su/giù e **Invio**; un tasto qualsiasi ferma il conto alla rovescia. Se il menu non compare, tieni premuta la barra spaziatrice subito dopo il logo del firmware. Sotto le voci può esserci "Reboot Into Firmware Interface": riavvia nelle impostazioni del firmware.
-4. **Quanto dura**: con "dalla chiavetta" il sistema parte subito; con "in RAM" c'è in più la copia in memoria, che dipende dalla velocità della chiavetta. I tempi sul tablet non sono ancora stati misurati e scritti qui.
-5. **Primo avvio, che cosa aspettarsi**: il sistema parte **in italiano**, con fuso orario Europe/Rome, e arriva alla schermata di blocco, che si sblocca scorrendo (nessun PIN). Lingua e fuso si cambiano da Impostazioni. Non c'è una maschera di primo avvio (esiste ma è spenta finché il progetto non è definitivo, decisione dell'utente del 2026-12-07). Con la rete l'ora si aggiorna da sola.
-6. **Quando staccare la chiavetta**: solo se hai scelto "in RAM" (o se l'avvio normale ha scelto la RAM), e solo quando compare la schermata iniziale. Con "dalla chiavetta", mai. Il disco interno del computer non viene mai montato né scritto.
+3. **Come si cambia modalità**: le voci "in RAM", "dalla chiavetta" e "con diagnosi" non sono più nel menu. Per usarle **tieni premuto un tasto** (per esempio la barra spaziatrice) subito dopo il logo del firmware: compare il menu; sulla voce premi **e**, vai in fondo alla riga e aggiungi `chuwi.live=ram`, `chuwi.live=chiavetta` oppure `chuwi.diagnosi=1`, poi **Invio**. Il parametro aggiunto in fondo vince su quello della voce. Il menu non risponde al tocco: serve una tastiera. Sotto la voce può esserci "Reboot Into Firmware Interface": riavvia nelle impostazioni del firmware.
+4. **Quanto dura**: con "dalla chiavetta" il sistema parte subito; con "in RAM" c'è in più la copia in memoria, che dipende dalla velocità della chiavetta (in modalità automatica una chiavetta lenta fa scegliere la chiavetta). I tempi sul tablet non sono ancora stati misurati e scritti qui.
+5. **Primo avvio, che cosa aspettarsi**: il sistema parte **in inglese** (italiano selezionabile da Impostazioni), con fuso orario Europe/Rome, e arriva alla schermata di blocco, che si sblocca scorrendo (nessun PIN). La lingua (inglese o italiano) e il fuso si cambiano da Impostazioni. Non c'è una maschera di primo avvio (esiste ma è spenta finché il progetto non è definitivo, decisione dell'utente del 2026-12-07). Con la rete l'ora si aggiorna da sola.
+6. **Quando staccare la chiavetta**: solo se hai scelto "in RAM" (o se l'avvio automatico ha scelto la RAM: lo dice una riga sullo schermo), e solo quando compare la schermata iniziale. Con "dalla chiavetta", mai. Il disco interno del computer non viene mai montato né scritto.
 
 ## 5. Uso di tutti i giorni
 
@@ -124,7 +124,7 @@ Le chiavette di oggi (build di sviluppo) hanno una **scatola nera**: registra di
 
 Con la chiavetta collegata, sotto Linux (Debian sul tablet): `script/leggi-scatola-nera.sh` (`--help` per le opzioni). Trova da solo la partizione `chuwi-log` (solo su chiavette USB o dischi rimovibili), la monta in sola lettura, copia tutto in `log/scatola-nera-<data>/` e stampa un riassunto. L'ultima riga è `SCATOLA NERA: SI` oppure `SCATOLA NERA: NO (motivo)`. Con `--senza-server` non cerca di copiare sul server del progetto.
 
-Per spegnerla: aggiungi `chuwi.scatola_nera=0` alla riga di comando dal menu di avvio (tasto **e** sulla voce, poi Invio).
+Per spegnerla: aggiungi `chuwi.scatola_nera=0` alla riga di comando dal menu di avvio (tieni premuto un tasto all'avvio, **e** sulla voce, poi Invio).
 
 ### Diagnostica
 

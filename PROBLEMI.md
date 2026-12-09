@@ -85,7 +85,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: serve una tastiera (anche USB) per scegliere dal menu di avvio; se il menu non compare tenere premuta la barra spaziatrice subito dopo il logo del firmware.
 - **Dove**: Chuwi Hi10 X1 e in generale la chiavetta live.
 - **Causa**: il menu non risponde al tocco (la fonte non dà altro).
-- **Soluzione**: nessuna; senza tastiera parte da sola la prima voce dopo circa 3 s.
+- **Soluzione**: nessuna; senza tastiera parte da sola l'unica voce. Dal 2026-12-09 (R-A9 P1, LIV-25) il menu è nascosto (`timeout 0`, niente più attesa di 3 s) e si apre tenendo premuto un tasto subito dopo il logo del firmware; senza tastiera non si possono aggiungere i parametri (`chuwi.live=ram|chiavetta`, `chuwi.diagnosi=1`).
 - **Stato**: limite noto
 - **Regola per altri dispositivi**: tenere a portata una tastiera USB; il tasto del menu di avvio del firmware dipende dal produttore (Chuwi: F7).
 - **Date**: 2026-12-06
@@ -191,9 +191,9 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: sull'Hi10 X1 `sys.boot_completed` a 56,7 s, coldboot 11 s di cui 7,8 s di `intel_ish_ipc` in timeout ("ISH: hw start failed") e init fermo ad aspettare `/dev/dri` dietro la coda di ueventd. Con `parallel_ueventd_main_loop` acceso, in QEMU (bochs) `/dev/dri` restava vuota (45 s dopo l'avvio), `vendor.graphics.allocator` (minigbm) usciva con status 1 in ciclo ("Failed to initialize Minigbm AIDL allocator"), surfaceflinger e system_server non partivano e `sys.boot_completed` non arrivava.
 - **Dove**: Hi10 X1 (ISH); QEMU con bochs (ciclo parallelo).
 - **Causa**: ISH: il modulo si caricava per modalias nel coldboot e il probe bloccava ueventd. Ciclo parallelo: la causa del meccanismo non è stata analizzata a fondo (il nodo `card0` non veniva creato dopo il caricamento del modulo); tolto il ciclo, l'avvio torna normale.
-- **Soluzione**: R-A9 P4: `intel-ish-ipc.ko` in `device/moduli/blocklist.txt` e, a `sys.boot_completed=1`, `exec_background` del modprobe di `intel_ish_ipc` (`device/moduli/init.moduli.rc`, dominio `vendor_modprobe`): il driver resta disponibile ai PC con sensori sull'ISH; `prova-softdep.sh` controlla (punto 7) blocklist e caricamento dopo l'avvio. R-A9 P6: in `device/moduli/ueventd.rc` resta solo `parallel_restorecon enabled`; `parallel_ueventd_main_loop` è stato TOLTO (decisione già presa: via se le prove QEMU cadono).
-- **Limite aperto (ISH e sensori)**: l'HAL dei sensori cerca i dispositivi IIO una sola volta alla partenza (`hal/sensori/src/logica/Sensori.cpp:122`), prima di `sys.boot_completed`. Sui PC il cui accelerometro sta dietro l'ISH il modulo, caricato dopo, fa comparire i dispositivi quando l'HAL ha già cercato: la rotazione automatica non funzionerebbe. Nessun codice cambiato per ora; rimedio previsto: riavviare `vendor.sensors-chuwi` dopo il modprobe (nella stessa regola di init) oppure far ripetere la ricerca all'HAL. Il Chuwi X1 non è colpito (accelerometro non dietro l'ISH).
-- **Stato**: risolto in QEMU (avvio a 17,5 s di uptime del kernel contro 26,8 s di `tablet-36`; softdep SI). Da misurare sull'X1 con la scatola nera. Aperto: il limite ISH/sensori qui sopra.
+- **Soluzione**: R-A9 P4: `intel-ish-ipc.ko` in `device/moduli/blocklist.txt` e, a `on init`, `exec_background` del modprobe di `intel_ish_ipc` (`device/moduli/init.moduli.rc`, dominio `vendor_modprobe`): il driver resta disponibile ai PC con sensori sull'ISH; `prova-softdep.sh` controlla (punto 7) blocklist e caricamento in background da init. R-A9 P6: in `device/moduli/ueventd.rc` resta solo `parallel_restorecon enabled`; `parallel_ueventd_main_loop` è stato TOLTO (decisione già presa: via se le prove QEMU cadono).
+- **ISH e sensori (decisione 2026-12-09 dopo la rete anti-regressione)**: caricato a sys.boot_completed, l'ISH sarebbe comparso dopo l'unica ricerca dei dispositivi IIO dell'HAL sensori (`hal/sensori/src/logica/Sensori.cpp:122`, classe hal), quindi sui PC con accelerometro o touch HID dietro l'ISH la rotazione non avrebbe funzionato. Perciò il `modprobe` è spostato a `on init` (subito dopo il coldboot, prima della classe hal), sempre `exec_background`: resta fuori dalla coda di ueventd e non blocca l'avvio; dove l'ISH funziona i dispositivi compaiono prima dell'HAL. Limite residuo: corsa teorica se l'ISH è lento (il probe finisce dopo la ricerca dell'HAL). Non si riavvia `vendor.sensors-chuwi` dopo il modprobe: la morte dell'HAL sensori può far cadere system_server.
+- **Stato**: risolto in QEMU (avvio a 17,5 s di uptime del kernel contro 26,8 s di `tablet-36`; softdep SI). Da misurare sull'X1 con la scatola nera; da verificare su un PC con sensori dietro l'ISH (corsa teorica se l'ISH è lento).
 - **Regola per altri dispositivi**: non accendere `parallel_ueventd_main_loop` senza provare che i nodi `/dev/dri` compaiano su ogni GPU (QEMU bochs lo ha mostrato); i moduli lenti o con timeout vanno fuori dal coldboot (blocklist più caricamento esplicito dopo l'avvio).
 - **Date**: 2026-12-09
 - **Riferimenti**: AVV-01; SEN-01; SEL-38; PIANO.md (P4, P6)
@@ -773,6 +773,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: systemd-boot nella ESP della live.
 - **Causa**: scelta di prodotto (decisione dell'utente, 2026-12-09): le modalità RAM/chiavetta le sceglie ora in automatico lo stadio zero (LIV-24) e la diagnosi è uno strumento di sviluppo, quindi le voci non servono più all'utente; l'attesa di 3 s rallentava ogni avvio.
 - **Soluzione**: R-A9 P1: una sola voce " - Avvia live" (`chuwi.live=auto`) e `timeout 0` (menu nascosto: si apre tenendo premuto un tasto; editor attivo). I parametri `chuwi.live=ram|chiavetta` e `chuwi.diagnosi=1` funzionano ancora (`--cmdline` o tasto `e`). `prova-menu.sh` controlla `loader.conf` e la voce unica e avvia tre copie dell'immagine con i parametri tolti; `prova-live-schermo.sh` non usa più i tasti ma patcha `android.conf` in una copia.
+- **File aggiornati**: `avvio/menu/voci.conf`, `avvio/menu/genera-menu.sh` (parametri della voce PRIMA della cmdline comune: un `--cmdline` o un parametro scritto con **e** viene dopo e vince, lo stadio zero legge l'ultima occorrenza di `chuwi.live`), `avvio/crea-immagine.sh` (timeout 0), `avvio/menu/prova-menu.sh`, `live/prove/prova-live-schermo.sh`, `live/diagnosi/prova/prova-live-tablet.sh`; documentazione utente: `USO.md` (sezione 4), `avvio/menu/istruzioni-utente.md`, `live/istruzioni-utente.md`, `live/diagnosi/istruzioni-utente.md`.
 - **Stato**: risolto in QEMU; l'apertura del menu con un tasto non è provabile in QEMU (solo sul tablet).
 - **Date**: 2026-12-09
 - **Riferimenti**: PIANO.md (P1); AVV-05
@@ -1883,6 +1884,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi Hi10 X1, sessioni 12-17 (`tablet-16` ... `tablet-20`), poi `tablet-21`/`tablet-22`; QEMU (il difetto non si riproduceva: le firme dei siti non comparivano; misura diretta sul tablet via adb il 2026-12-05 21:17).
 - **Causa**: ricerca lunga (binari M3-M10). Smentiti o non decisivi: HAL (M3, patch 0001), effetti AEC/NS (M4), colpo d'apertura (M5), buffer d'ingresso a 20 ms (M6, patch 0002), orario di cattura (M7, patch 0003); varianti M8 (sp/ctx con rilevatore di copie a +4096 e misura degli orologi); la pagina di prova nostra (MediaStreamTrackProcessor/AudioWorklet/MediaRecorder) registrava perfetta anche con uscita aperta e carico Wi-Fi (M9, `sequenza-rete-tablet.sh`: il carico Wi-Fi non c'entra). Causa trovata in M10: l'uscita dell'HAL "primary" dichiarava ancora 85 ms (`ModulePrimary::getNominalLatencyMs` → il mixer preleva 4096 frame per giro), mentre la traccia di Chromium con `latencyHint interactive` ne tiene 1920 (AAudio legacy, burst 960): a ogni giro metà dei dati era silenzio (underrun crescenti) → orologio 1920/4096 = 0,469. Con `latencyHint: 'playback'` rapporto 1,003, 0 underrun. Il microfono non c'entra. Il "tic" residuo con Online Voice Recorder: difetto dell'app (non nostro), 0 cali e 0 salti nella misura.
 - **Soluzione**: `patch-aosp/audio/0004` (commit 381b7ea, 8f39cae, ae99fa0; correzione di compilazione: nome completo `::android::base`, dentro `aidl::android` `android::base` non si risolve): uscita dell'HAL "primary" a circa 20 ms (mixer a 1024 frame per giro), tubo e buffer ALSA d'uscita invariati a 85 ms. Strumento `orologio-uscita-qemu.sh` → `OROLOGIO USCITA: SI` (QEMU: `interactive` 1,000, a 44100 1,005, `playback` 1,005, ScriptProcessor 0,994; underrun 0). Su `tablet-21` (Chuwi) `dumpsys media.audio_flinger` mostra 1024 frame (prima 4096); l'utente riferisce "risolto". Con `tablet-22` (2026-12-06): giudizio dell'utente "ok al 98%"; resta ogni tanto un "tic" con Online Voice Recorder (con un'altra app di registrazione tutto perfetto): problema chiuso dall'utente, non indagato oltre.
+- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
 - **Stato**: risolto (residuo "tic" solo con Online Voice Recorder, limite noto, non indagato)
 - **Regola per altri dispositivi**: la durata dichiarata dall'uscita dell'HAL audio determina i frame del mixer; con un valore troppo alto rispetto alla traccia del client (Chromium: 1920 frame) il Web Audio gira a metà velocità; la latenza nominale dell'uscita dell'HAL primary deve essere minore del buffer che i client tengono (il valore 85 ms ereditato dall'emulatore dà un orologio dimezzato).
 - **Date**: 2026-12-05 / 2026-12-06
@@ -1918,7 +1920,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: l'ISH (8086:54fc) è presente e il driver `intel_ish_ipc` è caricato, ma non si sa se dietro ci siano sensori utili (giroscopio, luce ambiente).
 - **Dove**: Chuwi Hi10 X1.
 - **Causa**: non trovata (da indagare).
-- **Soluzione**: nessuna. Dal 2026-12-09 (R-A9 P4, AVV-17) `intel_ish_ipc` non si carica più nel coldboot ma in background a `sys.boot_completed=1`. Limite aperto: l'HAL dei sensori cerca i dispositivi IIO solo alla partenza (`Sensori.cpp:122`), prima di quel caricamento: i sensori dietro l'ISH di altri PC non comparirebbero finché l'HAL non riparte (rimedio previsto: riavviare `vendor.sensors-chuwi` dopo il modprobe o ripetere la ricerca).
+- **Soluzione**: nessuna. Dal 2026-12-09 (R-A9 P4, AVV-17) `intel_ish_ipc` non si carica più nel coldboot ma in background a `sys.boot_completed=1`. Dopo la rete anti-regressione il caricamento è a `on init` (subito dopo il coldboot, prima dell'HAL sensori, che cerca i dispositivi IIO una volta sola in `Sensori.cpp:122`): i sensori dietro l'ISH compaiono prima della ricerca; resta una corsa teorica se l'ISH è lento.
 - **Stato**: aperto
 - **Date**: 2026-11-25
 - **Riferimenti**: `ANALISI-TABLET.md`, "Punti aperti" 3; AVV-17
@@ -2434,6 +2436,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi Hi10 X1 (trovato su `tablet-26`, build `tablet-26`-`tablet-29`); sensori gc5035/gc8034 con ISP software; QEMU con HAL sostitutiva.
 - **Causa**: `camera_capabilities.cpp` scartava i flussi non JPEG sotto i 30 FPS (filtro da CTS/IPU3); gc5035/gc8034 con ISP software fanno 24 FPS (frontale) e 19 FPS (posteriore) alla massima risoluzione.
 - **Soluzione**: patch 0007 `0007-android-hal-flussi-yuv-sotto-30fps.patch`: il filtro vale solo se la camera ha almeno un flusso YUV/RGB a 30 FPS o più; altrimenti restano tutti (frame rate annunciato: quello reale del sensore). Il ripiego BGR888/RGB888 era valido (`cam -I` offre BGR888/RGB888). Insieme alla 0008 (vedi scheda successiva): provate con bind mount della HAL; frontale e posteriore funzionano in Chromium (~29 FPS) su `tablet-29`; `tablet-30` crash del provider corretti, 0 tombstone. Ramo `binario-5-C-yuv`.
+- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
 - **Stato**: risolto
 - **Regola per altri dispositivi**: sensori con ISP software sotto i 30 FPS non vanno filtrati.
 - **Date**: 2026-12-06
@@ -2445,6 +2448,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi; pipeline `simple`; build `tablet-26`-`tablet-29`.
 - **Causa**: le `StreamConfiguration` costruite dalla HAL (patch 0003) avevano `bufferCount` 0; la pipeline `simple` lo corregge e la configurazione risulta "Adjusted" (vimc non controlla bufferCount).
 - **Soluzione**: patch 0008 `0008-android-hal-numero-buffer-predefinito.patch`: le configurazioni portano anche il `bufferCount` predefinito della camera. Provato sul tablet (`tablet-26` con la HAL sostituita a mano): 0x22/0x23 presenti, fotogrammi da entrambe le camere a 640x480, 1280x720, 1920x1080.
+- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
 - **Stato**: risolto
 - **Date**: 2026-12-06
 - **Riferimenti**: 1189e33; hal/libcamera/patch/0008; hal/fotocamera/LEGGIMI.md patch 0008; storia-piano.md "2026-12-06, pomeriggio — fotocamere nelle app (capitolo 5)"
@@ -2455,6 +2459,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi, Chromium, gralloc minigbm; build `tablet-26`, `tablet-29`.
 - **Causa**: i buffer YCbCr_420_888 di destinazione non sono stretti: il gralloc allinea lo stride; la HAL assumeva NV12 con stride = larghezza e piani contigui (limite noto di libcamera: Android non offre una API per il layout; con minigbm andava per larghezze multiple di 64 e altezze 240-720; 1080 poteva avere l'altezza allineata).
 - **Soluzione**: patch 0009 `0009-android-hal-layout-gralloc-nv12.patch`: `CameraBuffer` (`mm/generic_camera_buffer.cpp`) chiede stride e offset reali del piano dei colori al mapper (`GraphicBufferMapper::lockYCbCr`, solo per leggere il layout); i post processor `yuv`/`rgb` usano stride e lunghezze reali a ogni fotogramma. Se il layout non è NV12 (chroma_step 2, Cr = Cb + 1) o la richiesta fallisce, ripiego sul layout stretto con un avviso nel logcat. Patch 0010: avviso di ripiego una sola volta, controllo stride >= larghezza, commento di `configure()` (osservazioni del revisore). Ramo `binario-5-C-stride`.
+- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
 - **Stato**: risolto
 - **Date**: 2026-12-06
 - **Riferimenti**: 48e910a; hal/libcamera/patch/0009, 0010; hal/fotocamera/LEGGIMI.md patch 0009 e 0010 e "Limiti e rischi"; PIANO.md Registro dei gate (tablet-26, tablet-30); storia-piano.md "2026-12-06, pomeriggio"
@@ -2465,6 +2470,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi, entrambe le camere; HAL fotocamera.
 - **Causa**: `camera3_jpeg_blob` veniva scritto in fondo al dmabuf arrotondato alla pagina e non in fondo al buffer BLOB logico.
 - **Soluzione**: patch 0011 `0011-android-hal-jpeg-blob-dimensione-logica.patch`: il blob va in fondo al buffer BLOB logico (larghezza gralloc, via `GraphicBufferMapper::getWidth`). Provato sul tablet, entrambe le camere, fino a 3272x2448.
+- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
 - **Stato**: risolto
 - **Date**: 2026-12-06
 - **Riferimenti**: 4414090; hal/libcamera/patch/0011; hal/fotocamera/LEGGIMI.md patch 0011; difetti-di-terzi.md voce 8
@@ -2590,6 +2596,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chromium (`VideoCaptureCamera2.java`) con HAL libcamera/external.
 - **Causa**: requisiti del codice Chromium.
 - **Soluzione**: la HAL libcamera dichiara LIMITED, BACKWARD_COMPATIBLE, AE ON, AWB AUTO, AF OFF (basta, dedotto). Nei fatti, sul tablet (`tablet-30`, 2026-12-06) Chromium usa le due fotocamere e scatta foto senza questo crash (i crash trovati erano altri, vedi le schede sulle patch 0007-0009); la verifica punto per punto dei metadati non è riportata.
+- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
 - **Stato**: risolto (nei fatti)
 - **Date**: 2026-11-27 / 2026-12-06
 - **Riferimenti**: c-fotocamere.md sezione 6
@@ -3653,9 +3660,10 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
 ### CMP-16 · APK già firmato incluso con `android_app_import` (`presigned`/`preprocessed`); VLC con JNI compresse
 - **Sintomo**: il percorso `presigned: true` senza `preprocessed` decomprime le librerie JNI (`app_import.go:445`) e rifà lo `zipalign` (:538-540): su un APK già firmato v2/v3 può invalidare la firma (il pacchetto perde la firma durante la compilazione). Caso VLC: l'APK ufficiale x86_64 era rifiutato dalla build (controllo di firma e JNI) e non si può includere così com'è.
-- **Dove**: AOSP `build/soong/java/app_import.go`; importazione di Brave/Cromite e VLC; server (build dell'immagine, solo userdebug/eng)
+- **Dove**: AOSP `build/soong/java/app_import.go`; importazione di Brave/Cromite e VLC; server (build dell'immagine; VLC in ogni variante dal 2026-12-09)
 - **Causa**: comportamento del modulo Soong; le JNI di VideoLAN sono compresse, `presigned` e `preprocessed` non passano il controllo della build; `android_app_import` richiede `preprocessed` per APK con targetSdk >= 30 già firmati.
 - **Soluzione**: per APK di terzi già firmati usare `preprocessed: true` (copia l'APK com'è; JNI e dex devono già essere non compressi: controllo `check_prebuilt_presigned_apk.py:35,41`; altrimenti `skip_preprocessed_apk_checks` a nostro rischio). Per VLC (JNI compresse): prima `preprocessed` obbligatorio (0b522ac), poi VLC firmato di nuovo dalla build con la chiave di sviluppo (`default_dev_cert`, 59e8185) con `android_app_import` in `/product`, senza precompilazione dex. Correzione del rapporto: dove si scriveva `presigned: true` leggere `preprocessed: true`.
+- **Aggiornamento 2026-12-09 (R-A9)**: VLC è ora in `PRODUCT_PACKAGES`, quindi in ogni variante (non solo userdebug/eng), firmato di nuovo con la chiave di prova di AOSP (`default_dev_cert`) come tutto il resto dell'immagine (decisione dell'utente sulle chiavi di prova del 2026-11-27); resta solo nelle build di sviluppo lo spezzone di prova (non nell'immagine amici).
 - **Stato**: risolto
 - **Regola per altri dispositivi**: per importare APK firmati di terzi usare `preprocessed: true`; un APK con JNI compresse va rifirmato con la chiave di sviluppo.
 - **Date**: 2026-11-27 (analisi); 2026-12-04 (VLC)
@@ -4599,7 +4607,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 - Il fuso orario di fabbrica va impostato nell'immagine (`persist.sys.timezone`), perché la live riparte da capo a ogni avvio e la maschera di primo avvio è spenta. (AVV-02, AVV-08)
 - Scegliere RAM o chiavetta anche dalla velocità di lettura della chiavetta, non solo dalla memoria: con una chiavetta o una porta lente (~40 MB/s) la copia in RAM di 3 GB costa più di un minuto; misurare con una lettura breve in O_DIRECT (o con fadvise) per non sporcare la page cache. (LIV-24)
 - Con `quiet` sulla riga di comando le prove che leggono la seriale devono aggiungere `loglevel=7` dopo; dimensionare `log_buf_len` (16M) perché i registri coprano tutto l'avvio, e tenere a schermo solo poche righe di avanzamento. (AVV-16)
-- Non accendere `parallel_ueventd_main_loop` senza provare che i nodi `/dev/dri` compaiano su ogni GPU (in QEMU con bochs restava vuota e Android non partiva); i moduli lenti o con timeout (ISH) vanno fuori dal coldboot con blocklist più caricamento esplicito dopo l'avvio. (AVV-17)
+- Non accendere `parallel_ueventd_main_loop` senza provare che i nodi `/dev/dri` compaiano su ogni GPU (in QEMU con bochs restava vuota e Android non partiva); i moduli lenti o con timeout (ISH) vanno fuori dal coldboot con blocklist più caricamento esplicito in background subito dopo (`on init`, prima dell'HAL che li cerca). (AVV-17)
 - Il modo "in RAM" richiede circa 5 GB di memoria (il firmware da solo pesa 3,1 GB); sotto usare "dalla chiavetta". (LIV-06)
 - Nella live `/data` sta in RAM e parte vuota: dati, app e impostazioni spariscono allo spegnimento e i file di prova vanno ricopiati a ogni avvio; la persistenza richiede la versione installabile. (LIV-05, LIV-22)
 - Perché vold veda i dischi USB rimovibili serve in fstab una voce `voldmanaged=usb:auto` (vale per ogni controller USB, non per NVMe, SATA, eMMC/SD); le app diverse dal file manager non vedono i volumi non adottabili e il disco di avvio compare fra i dischi di vold. (LIV-18, LIV-10, LIV-09)
@@ -4705,7 +4713,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 
 ### Sensori e orientamento
 
-- Se un modulo che porta sensori (ISH Intel) si carica dopo l'avvio, l'HAL dei sensori deve rifare la ricerca dei dispositivi IIO (o essere riavviato dopo il modprobe), altrimenti i sensori non compaiono. (AVV-17, SEN-01)
+- Un modulo che porta sensori (ISH Intel) va caricato prima della ricerca unica dei dispositivi IIO dell'HAL (qui a `on init`, in background), non dopo l'avvio; non riavviare l'HAL sensori a metà vita (può far cadere system_server). (AVV-17, SEN-01)
 - I sensori vanno riconosciuti per nome di canale IIO con la `mount_matrix`: un HAL IIO generico elenca ciò che il kernel espone (con due accelerometri sceglie quello nello schermo), mentre l'HAL di AOSP è finto; sensori e rotazione dipendono dal modello (non è chiaro se l'hub ISH Intel espone altri sensori). (SEN-05, SEN-01)
 - Le funzioni `android.hardware.sensor.*` sono dichiarate in file statici e non seguono i sensori presenti: allinearle all'hardware (di serie solo l'accelerometro). (SEN-02)
 - Le matrici dell'hwdb di systemd (`60-sensor.hwdb`) sono in convenzione Linux e riferimento del pannello nativo, con x e y opposti ad Android: l'HAL applica `diag(-1,-1,1)` più la rotazione del pannello; se il verso è sbagliato si controlla la formula sui pannelli orizzontali. (SEN-04)
