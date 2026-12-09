@@ -1022,8 +1022,8 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: lettura dello `status` dei connettori fallisce con EACCES/EPERM.
 - **Dove**: avvio, scelta della GPU (`gpu-scelta`).
 - **Causa**: dopo il boot ueventd può non aver ancora messo l'etichetta `sysfs_gpu`.
-- **Soluzione**: fino a 10 tentativi da 100 ms per connettore, scadenza unica di 2 s per la scansione, riga nel log se resta illeggibile; `leggi_riga` conserva errno; altri errori invariati.
-- **Stato**: risolto
+- **Soluzione**: prima versione (2026-12-07): tentativi su sysfs `status`. Dal 2026-12-09 (R-A7, SEL-38) la soluzione è l'ioctl DRM su `/dev/dri/cardN` (nessuna attesa, vedi SEL-38); sysfs `status` resta solo come ripiego se l'ioctl fallisce, con fino a 10 tentativi da 100 ms su EACCES/EPERM e scadenza unica di 1 s per scheda, poi «considerato non collegato» con riga nel log; `leggi_riga` conserva errno; altri errori invariati.
+- **Stato**: risolto come ripiego; la via principale è l'ioctl (da verificare in amici-8, SEL-38)
 - **Date**: 2026-12-07
 - **Riferimenti**: 01162a3
 - **Fonti**: git
@@ -3318,6 +3318,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Esito amici-7 (Hi10 X1, 2026-12-09)**: luminosità risolta (`drmhwc: Backlight ... intel_backlight`, nessun rifiuto su `bl_power`, cursore verificato dall'utente, valori da 1% a 100% nel registro); nessun rifiuto sulla cartella `drm`. Resta il rifiuto su `status` dei connettori: tutti (HDMI-A-1, DP-1/2/3, DSI-1) restano `sysfs` e il servizio perde ~4,7 s all'avvio in tentativi (c'era già in amici-6), indagine in corso.
 - **Causa vera del rifiuto su `status` (R-A7, 2026-12-09)**: non la regex (corretta, `vendor_file_contexts`) ma una corsa con la coda di ueventd: dopo un coldboot di ~12 s (i915 caricato per modalias durante il coldboot) gli eventi `add` dei connettori sono gestiti dopo l'avvio del servizio, che parte in `on init`; il `restorecon` di `.../cardN-<conn>/status` arriva tardi e la lettura dà EACCES.
 - **Soluzione status (R-A7)**: lo stato dei connettori si legge con le ioctl DRM (`GETRESOURCES` + `GETCONNECTOR`) su `/dev/dri/cardN`, senza libdrm; `GETCONNECTOR` con `count_modes = 1` così il kernel legge lo stato in cache e non rifà la rilevazione (da master, come siamo in `on init`, con `count_modes == 0` farebbe `fill_modes`, lento sui Type-C); sysfs `status` resta solo ripiego, con un solo tentativo per connettore e avviso nel registro. Nessuna regola SELinux nuova: `rw_file_perms` su `gpu_device` comprende `ioctl` e il dominio non usa `allowxperm`. Nel registro compare «connettori via ioctl: cardN ...».
+- **Stesso valore di sysfs**: anche sysfs `status` legge lo stato in cache (`status_show` usa `READ_ONCE(connector->status)`, kernel `drivers/gpu/drm/drm_sysfs.c:236`, nessuna rilevazione): l'ioctl con `count_modes = 1` dà esattamente lo stesso valore di prima, «unknown» compreso.
 - **Stato status**: da verificare in amici-8 (nel logcat: riga «connettori via ioctl», nessun «status di ... non leggibile», servizio senza i ~4,7 s di attesa)
 - **Stato**: aggirato (regola scritta nel ramo `binario-6-A-hw`; da verificare in enforcing: `renderD*` trovato subito, nessun rifiuto su `drm`, `bl_power` letto, nella scatola nera di amici-7 la riga `drmhwc: Backlight ... (powered=yes ...)` e il cursore che regola lo schermo; luminosità confermata sull'X1 con amici-7; il rifiuto su `status` ha causa trovata, corsa con ueventd, corretto in amici-8 con l'ioctl DRM)
 - **Regola per altri dispositivi**: un collegamento in `/sys/class/...` porta a un percorso sotto il dispositivo: etichettare anche quel percorso (cartelle comprese), non basta `genfscon` sulla classe; i dispositivi figli di un connettore DRM (retroilluminazione) non stanno sotto `backlight/`.
@@ -4541,7 +4542,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 ### Grafica (scelta del driver per GPU)
 
 - Non fidarsi che i nodi DRM esistano appena la scheda compare in sysfs: aspettare `/dev/dri/cardN` e `renderD*`, ripetere la verifica Vulkan prima di ripiegare sul software e, se si ripiega, dirlo in modo ben visibile nei registri restando comunque utilizzabili. (GRA-28, GRA-30)
-- La lettura degli attributi dei connettori subito dopo il boot può essere negata finché ueventd non ha dato le etichette: ritentare con una scadenza breve. (GRA-29)
+- La lettura degli attributi dei connettori subito dopo il boot può essere negata finché ueventd non ha dato le etichette: leggere lo stato con le ioctl DRM sul nodo `/dev/dri/cardN` (nessuna etichetta sysfs necessaria); sysfs solo come ripiego, con tentativi e scadenza breve (1 s per scheda). (GRA-29, SEL-38)
 - La scelta del driver Vulkan per produttore (Intel, AMD, Nvidia) letto all'avvio è l'unica scelta necessaria (EGL, gralloc e hwcomposer sono fissi); il loader di Android carica un solo driver `vulkan.<nome>.so`. (GRA-13)
 - Con una GPU senza Vulkan, vecchia o sconosciuta, il comportamento atteso è il ripiego software lento, non un errore; per forzare il driver in diagnosi usare `androidboot.hardware.vulkan=<intel|radeon|nouveau|pastel>`. (GRA-17)
 - I numeri `cardN` non sono stabili (la scheda del firmware può sparire): impostare `vendor.hwc.drm.device` in `on init`, prima dell'avvio del compositore, che la legge una sola volta; senza, resta "headless". (GRA-25, AVV-12)

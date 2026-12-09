@@ -45,6 +45,10 @@ esac
 [ -f "$SORGENTE" ] || { echo "prova-scelta.sh: manca $SORGENTE" >&2; exit 2; }
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
+# /dev finto e vuoto per tutti i casi che non ne preparano uno: l'ioctl DRM fallisce (ENOENT) e si prova
+# il ripiego su sysfs, senza mai toccare la /dev/dri vera del computer
+DEVVUOTO=$TMP/dev-vuoto
+mkdir -p "$DEVVUOTO"
 BIN=$TMP/chuwi-gpu-scelta
 [ -f "$AOSP/frameworks/native/vulkan/include/hardware/hwvulkan.h" ] || { echo "prova-scelta.sh: mancano le intestazioni hwvulkan in $AOSP" >&2; exit 2; }
 "$CC" -std=gnu11 -Wall -Wextra -Werror -DCHUWI_PROVA "${INC[@]}" -o "$BIN" "$SORGENTE" -ldl
@@ -77,7 +81,7 @@ prova() {
     local nome=$1 r=$2 vk=$3 card=$4 out ultimo v c cpu fence sfocatura
     shift 4
     TOTALE=$((TOTALE + 1))
-    out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_FORZA=${FORZA:-} "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica --attesa-nodi-ms 0 "$@" 2>"$TMP/err") || true
+    out=$(CHUWI_SYSFS_RADICE=$r CHUWI_DEV_RADICE=$DEVVUOTO CHUWI_PROVA_FORZA=${FORZA:-} "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica --attesa-nodi-ms 0 "$@" 2>"$TMP/err") || true
     v=$(sed -n 's/^vendor.chuwi.gpu.vulkan=//p' <<<"$out")
     c=$(sed -n 's/^vendor.chuwi.gpu.card=//p' <<<"$out")
     ultimo=$(tail -n 1 <<<"$out")
@@ -164,7 +168,7 @@ r=$(nuovo)
 ( sleep 0.6; scheda "$r" 0 $AMD $VGA 1 DP-1:connected ) &
 inizio=$(date +%s%N)
 TOTALE=$((TOTALE + 1))
-out=$(CHUWI_SYSFS_RADICE=$r "$BIN" --attesa-ms 5000 --assestamento-ms 300 --senza-verifica --attesa-nodi-ms 0 2>/dev/null)
+out=$(CHUWI_SYSFS_RADICE=$r CHUWI_DEV_RADICE=$DEVVUOTO "$BIN" --attesa-ms 5000 --assestamento-ms 300 --senza-verifica --attesa-nodi-ms 0 2>/dev/null)
 fine=$(( ($(date +%s%N) - inizio) / 1000000 ))
 wait
 if grep -qx 'vendor.chuwi.gpu.vulkan=radeon' <<<"$out" && [ "$fine" -ge 600 ] && [ "$fine" -lt 4000 ]; then
@@ -176,7 +180,7 @@ fi
 r=$(nuovo)
 inizio=$(date +%s%N)
 TOTALE=$((TOTALE + 1))
-out=$(CHUWI_SYSFS_RADICE=$r "$BIN" --attesa-ms 700 --assestamento-ms 300 --senza-verifica --attesa-nodi-ms 0 2>/dev/null)
+out=$(CHUWI_SYSFS_RADICE=$r CHUWI_DEV_RADICE=$DEVVUOTO "$BIN" --attesa-ms 700 --assestamento-ms 300 --senza-verifica --attesa-nodi-ms 0 2>/dev/null)
 fine=$(( ($(date +%s%N) - inizio) / 1000000 ))
 if grep -qx 'vendor.chuwi.gpu.vulkan=pastel' <<<"$out" && [ "$fine" -ge 700 ] && [ "$fine" -lt 3000 ]; then
     printf 'OK     %-58s vulkan=pastel dopo %d ms\n' "nessuna scheda per tutta l'attesa" "$fine"
@@ -291,12 +295,12 @@ fi
 # il software chiesto (forzato) o una scheda senza driver nostro non e' un degrado
 r=$(nuovo); scheda "$r" 0 $INTEL $VGA 1 eDP-1:connected
 TOTALE=$((TOTALE + 1))
-out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_FORZA=pastel "$BIN" --attesa-ms 0 --assestamento-ms 0 --attesa-nodi-ms 0 2>/dev/null) || true
+out=$(CHUWI_SYSFS_RADICE=$r CHUWI_DEV_RADICE=$DEVVUOTO CHUWI_PROVA_FORZA=pastel "$BIN" --attesa-ms 0 --assestamento-ms 0 --attesa-nodi-ms 0 2>/dev/null) || true
 if grep -qx 'vendor.chuwi.gpu.degradata=0' <<<"$out"; then printf 'OK     %-58s degradata=0\n' "software forzato (pastel): nessun degrado"
 else printf 'FALLITO software forzato: degradata\n%s\n' "$out"; FALLITI=$((FALLITI + 1)); fi
 r=$(nuovo); scheda "$r" 0 0x1af4 $VGA - Virtual-1:connected
 TOTALE=$((TOTALE + 1))
-out=$(CHUWI_SYSFS_RADICE=$r "$BIN" --attesa-ms 0 --assestamento-ms 0 --attesa-nodi-ms 0 2>/dev/null) || true
+out=$(CHUWI_SYSFS_RADICE=$r CHUWI_DEV_RADICE=$DEVVUOTO "$BIN" --attesa-ms 0 --assestamento-ms 0 --attesa-nodi-ms 0 2>/dev/null) || true
 if grep -qx 'vendor.chuwi.gpu.degradata=0' <<<"$out"; then printf 'OK     %-58s degradata=0\n' "virtio-gpu (nessun driver nostro): nessun degrado"
 else printf 'FALLITO virtio: degradata\n%s\n' "$out"; FALLITI=$((FALLITI + 1)); fi
 # il nodo card di un ripiego software (virtio) che compare in ritardo: l'attesa lo aspetta
@@ -312,6 +316,22 @@ if grep -qx 'vendor.chuwi.gpu.nodi=ok' <<<"$out" && [ "$fine" -ge 600 ] && [ "$f
     printf 'OK     %-58s nodi=ok dopo %d ms\n' "virtio: nodo card in ritardo, atteso" "$fine"
 else printf 'FALLITO virtio: nodo card in ritardo (%d ms)\n%s\n' "$fine" "$out"; FALLITI=$((FALLITI + 1)); fi
 
+
+# 6b. ripiego sysfs: senza ioctl riuscita (nodo assente, o file normale: ENOTTY) la scheda collegata si ricava da
+# sysfs "status" e nel registro compare l'avviso del ripiego; nessuna riga "via ioctl"
+for modo in assente file; do
+    r=$(nuovo); scheda "$r" 0 $INTEL $VGA 1 eDP-1:connected
+    dev=$(mktemp -d "$TMP/dev.XXXXXX"); mkdir -p "$dev/dri"
+    [ "$modo" = file ] && : >"$dev/dri/card0"
+    TOTALE=$((TOTALE + 1))
+    out=$(CHUWI_SYSFS_RADICE=$r CHUWI_DEV_RADICE=$dev "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica --attesa-nodi-ms 0 2>"$TMP/err") || true
+    if grep -q 'ioctl DRM non riuscita.*ripiego su sysfs status' "$TMP/err" && ! grep -q 'connettori via ioctl' "$TMP/err" &&
+        grep -q 'schermo collegato' "$TMP/err" && grep -q 'collegata' "$TMP/err"; then
+        printf 'OK     %-58s avviso e scheda collegata via sysfs\n' "ripiego sysfs (nodo $modo)"
+    else
+        printf 'FALLITO ripiego sysfs (nodo %s)\n' "$modo"; sed 's/^/        stderr: /' "$TMP/err"; FALLITI=$((FALLITI + 1))
+    fi
+done
 
 # 7. argomenti non validi: errore d'uso (codice 2) e nessuna proprieta'
 TOTALE=$((TOTALE + 1))
@@ -489,7 +509,7 @@ mkdir -p "$r/devices/platform/simple-framebuffer.0/drm/card0" "$r/class/drm"
 echo x >"$r/devices/platform/simple-framebuffer.0/uevent"
 ln -s ../../devices/platform/simple-framebuffer.0/drm/card0 "$r/class/drm/card0"
 TOTALE=$((TOTALE + 1))
-out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_FORZA= "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica --attesa-nodi-ms 0 2>/dev/null) || true
+out=$(CHUWI_SYSFS_RADICE=$r CHUWI_DEV_RADICE=$DEVVUOTO CHUWI_PROVA_FORZA= "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica --attesa-nodi-ms 0 2>/dev/null) || true
 if ! grep -q '^ETICHETTA\|gpu.etichette' <<<"$out" && [ "$(tail -n 1 <<<"$out")" = "vendor.chuwi.gpu.pronto=1" ]; then
     printf 'OK     %-58s nessuna etichetta dal servizio\n' "il servizio non etichetta piu' sysfs"
 else
@@ -503,7 +523,7 @@ senza_drm_prova() {
     local nome=$1 r=$2 atteso=$3 out v ultimo pronto_ok=0
     shift 3
     TOTALE=$((TOTALE + 1))
-    out=$(CHUWI_SYSFS_RADICE=$r CHUWI_PROVA_FORZA= "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica --attesa-nodi-ms 0 "$@" 2>/dev/null) || true
+    out=$(CHUWI_SYSFS_RADICE=$r CHUWI_DEV_RADICE=$DEVVUOTO CHUWI_PROVA_FORZA= "$BIN" --attesa-ms 0 --assestamento-ms 0 --senza-verifica --attesa-nodi-ms 0 "$@" 2>/dev/null) || true
     v=$(sed -n 's/^vendor.chuwi.gpu.senza_drm=//p' <<<"$out")
     ultimo=$(tail -n 1 <<<"$out")
     # nel ripasso "pronto" NON si rimette (la regola .rc ripartirebbe all'infinito); altrimenti e' l'ultima riga

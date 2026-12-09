@@ -413,15 +413,30 @@ errore:
     return -1;
 }
 
-/* Legge lo "status" sysfs di un connettore, un solo tentativo (ripiego: se l'ioctl fallisce). Ritorna 0
- * se riuscito; altrimenti -1 con errno, e per EACCES/EPERM scrive un avviso nel log. */
-static int leggi_status_connettore(const char *percorso, const char *nome, char *buf, size_t n)
+/* Ripiego (solo se l'ioctl fallisce): tentativi e pausa per leggere "status" quando l'accesso e' negato
+ * (EACCES/EPERM: ueventd puo' non aver ancora messo l'etichetta sysfs_gpu, GRA-29), con una scadenza
+ * unica di 1 s per scheda. */
+#define STATUS_TENTATIVI 10
+#define STATUS_PAUSA_MS 100
+#define STATUS_SCADENZA_MS 1000
+
+/* Legge lo "status" sysfs di un connettore; ritenta solo con EACCES/EPERM, entro la scadenza assoluta
+ * (ms_ora). Ritorna 0 se riuscito; altrimenti -1 con errno, e per EACCES/EPERM scrive un avviso. */
+static int leggi_status_connettore(const char *percorso, const char *nome, char *buf, size_t n,
+                                   long scadenza)
 {
-    if (leggi_riga(percorso, buf, n) == 0)
-        return 0;
-    if (errno == EACCES || errno == EPERM)
-        registra_avviso("status di %s non leggibile (%s): considerato non collegato", nome,
-                        errno == EACCES ? "EACCES" : "EPERM");
+    int t;
+    for (t = 0;; t++) {
+        if (leggi_riga(percorso, buf, n) == 0)
+            return 0;
+        if (errno != EACCES && errno != EPERM)
+            return -1;
+        if (t + 1 >= STATUS_TENTATIVI || ms_ora() + STATUS_PAUSA_MS > scadenza)
+            break;
+        usleep(STATUS_PAUSA_MS * 1000);
+    }
+    registra_avviso("status di %s non leggibile (%s): considerato non collegato", nome,
+                    errno == EACCES ? "EACCES" : "EPERM");
     return -1;
 }
 
@@ -474,6 +489,7 @@ static int scansiona(struct scheda *out)
      * sysfs "status" (un solo tentativo per connettore) con avviso nel log */
     for (i = 0; i < n; i++) {
         int conn = 0;
+        long scadenza;
         char riass[200], msg[256];
         if (connettori_ioctl(out[i].numero, &conn, riass, sizeof(riass)) == 0) {
             out[i].connessa = conn;
@@ -486,12 +502,13 @@ static int scansiona(struct scheda *out)
                  "connettori card%d: ioctl DRM non riuscita (%s), ripiego su sysfs status", out[i].numero,
                  strerror(errno));
         registra_metodo(out[i].numero, 1, msg);
+        scadenza = ms_ora() + STATUS_SCADENZA_MS;
         rewinddir(d);
         while ((e = readdir(d)) != NULL) {
             if (!connettore_di(e->d_name, out[i].numero))
                 continue;
             snprintf(p, sizeof(p), "%s/%s/status", dir, e->d_name);
-            if (leggi_status_connettore(p, e->d_name, buf, sizeof(buf)) == 0 &&
+            if (leggi_status_connettore(p, e->d_name, buf, sizeof(buf), scadenza) == 0 &&
                 strcmp(buf, "connected") == 0)
                 out[i].connessa = 1;
         }
