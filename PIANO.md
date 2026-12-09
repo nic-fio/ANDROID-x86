@@ -70,6 +70,19 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Icone (decisione dell'utente del 2026-11-27): set predefinito = tema Kora, quello di YASDE; dettagli in `FATTIBILITA.md`. Da inserire nel piano come fase del capitolo 4 (testo e gate da far approvare all'utente all'apertura del capitolo).
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 
+## Avvio più rapido e pulito, menu, lingua (R-A9, proposta del 2026-12-09, in attesa di OK) → `amici-9` insieme a R-A8
+
+Richieste dell'utente del 2026-12-09. Analisi dei registri (X1 e Max con amici-8, QEMU): X1 `sys.boot_completed` 56,7 s dall'avvio del kernel (21 s prima di init, coldboot 11 s di cui 7,8 s per `intel_ish_ipc` in timeout "ISH: hw start failed", 5,6 s di init fermo ad aspettare /dev/dri dietro la coda di ueventd); Max 95 s, di cui ~82 prima di init: la copia in RAM di ~3,1 GB va a ~40 MB/s (chiavetta o porta lenta); QEMU 14 s. A schermo passa tutto: nessun `quiet`/`loglevel`, il primo stadio scrive ogni riga due volte.
+- **P1 Menu**: una sola voce "Avvia live" (`chuwi.live=auto`); menu nascosto (timeout 0: si apre tenendo premuto un tasto all'avvio). Le voci ram/chiavetta/diagnosi escono dal menu (restano i parametri, per le prove). Guadagno: 3 s.
+- **P2 Lingua**: `PRODUCT_LOCALES := en_US it_IT` (predefinito inglese americano, italiano selezionabile).
+- **P3 Messaggi**: riga di comando dei tablet con `quiet loglevel=3` (il buffer del kernel e la scatola nera restano completi), `log_buf_len=16M` (oggi 128 KiB: la scatola nera perde i primi 20-80 s), primo stadio con 4-5 righe di avanzamento a schermo e il resto solo nel registro; prove QEMU con `console=ttyS0 loglevel=7`.
+- **P4 ISH**: `intel_ish_ipc` non caricato durante il coldboot ma in background dopo l'avvio (resta disponibile per i PC che hanno sensori sull'ISH). Guadagno misurato sull'X1: ~7,8 s.
+- **P5 Scelta automatica RAM/chiavetta**: il primo stadio misura la velocità della chiavetta (lettura di 64 MiB) e sceglie la RAM solo se la copia sta sotto ~20 s, altrimenti avvia dalla chiavetta. Guadagno stimato sul Max: da 95 s a ~40-50 s; nessun cambiamento sull'X1 (chiavetta veloce).
+- **P6 ueventd parallelo** (`parallel_ueventd_main_loop`, `parallel_restorecon`): stima 2-4 s, rischio medio-basso.
+- **Dopo** (non in amici-9): dexpreopt delle app in /product e apex inutili al tablet fuori dall'immagine (stima 2-4 s), rifiuti SELinux rumorosi.
+- **Rischi**: P5 tocca il primo stadio (codice delicato: lo scrivo/rivedo io); P6 cambia l'ordine degli eventi; con `quiet` le prove che leggono la seriale vanno adeguate.
+- **Criteri**: QEMU con tutte le prove SI, menu con una voce, `ro.product.locale=en-US`; registro con l'avvio completo dal primo istante; rete anti-regressione; poi `amici-9`. Sui tablet: tempo di avvio misurato dalla scatola nera.
+
 ## Firefox al posto di Chromium come browser (R-A8, proposta del 2026-12-09, in attesa di OK) → `amici-9`
 
 Richiesta dell'utente dopo la prova di `amici-8` (entrambi i tablet "va bene così").
