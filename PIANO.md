@@ -70,9 +70,11 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Icone (decisione dell'utente del 2026-11-27): set predefinito = tema Kora, quello di YASDE; dettagli in `FATTIBILITA.md`. Da inserire nel piano come fase del capitolo 4 (testo e gate da far approvare all'utente all'apertura del capitolo).
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 
-## Avvio più rapido e pulito, menu, lingua (R-A9, proposta del 2026-12-09, in attesa di OK) → `amici-10`
+## Avvio più rapido e pulito, menu, lingua (R-A9, approvato dall'utente il 2026-12-09 tardi: P1-P6 tutti) → `amici-10`
 
 **Stato al 2026-12-09 sera**: `amici-9` (solo Firefox, integrazione-37 @ 3823e8f; rete anti-regressione 890063c..3823e8f senza regressioni di prodotto; correzioni strumenti 569a895+fe7aa39 approvate) è in /media/DOWNLOAD, sha256 2be85470…ddb1; amici-8 cancellata. Sessione chiusa dall'utente: alla ripresa chiedere l'OK su P1-P6 per `amici-10`. Da verificare sul tablet con amici-9: Firefox pagina router + Consenti a mano (APP-33), microfono/fotocamera in Firefox, tempo di avvio.
+
+**Decisione dell'utente (2026-12-09, tarda sera)**: amici-9 non si prova sui tablet; si va direttamente a `amici-10` come versione "quasi definitiva" con P1-P6 tutti (P6 si toglie solo se le prove QEMU non lo reggono). Diagnostica e Segnalibro restano ancora in amici-10. Nello stesso giro: VLC in `PRODUCT_PACKAGES` (decisione del 2026-12-09), `prepara-tablet` che copia `super.img`, `sincronizza.sh` che toglie le cartelle residue. Ramo `binario-A9` da `integrazione-37`. Le verifiche su Firefox (router, microfono/fotocamera) passano ad amici-10.
 
 Richieste dell'utente del 2026-12-09. Analisi dei registri (X1 e Max con amici-8, QEMU): X1 `sys.boot_completed` 56,7 s dall'avvio del kernel (21 s prima di init, coldboot 11 s di cui 7,8 s per `intel_ish_ipc` in timeout "ISH: hw start failed", 5,6 s di init fermo ad aspettare /dev/dri dietro la coda di ueventd); Max 95 s, di cui ~82 prima di init: la copia in RAM di ~3,1 GB va a ~40 MB/s (chiavetta o porta lenta); QEMU 14 s. A schermo passa tutto: nessun `quiet`/`loglevel`, il primo stadio scrive ogni riga due volte.
 - **P1 Menu**: una sola voce "Avvia live" (`chuwi.live=auto`); menu nascosto (timeout 0: si apre tenendo premuto un tasto all'avvio). Le voci ram/chiavetta/diagnosi escono dal menu (restano i parametri, per le prove). Guadagno: 3 s.
