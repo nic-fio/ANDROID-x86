@@ -29,4 +29,11 @@
         <item>key_summarization</item>
         <item>key_type</item>
     </string-array>
+    <!-- Browser predefinito (ruolo android.app.role.BROWSER): PermissionController prende il titolare iniziale
+         da questa risorsa (defaultHolders="config_defaultBrowser" in roles.xml) e AOSP la lascia vuota
+         (@string/default_browser); senza una scelta dell'utente non c'e' un browser predefinito, e con un
+         solo browser di sistema Android non lo sceglie da solo. Firefox ufficiale di Mozilla (app/browser/,
+         richiesta dell'utente 2026-12-09, PROBLEMI.md APP). Se il pacchetto non c'e' nell'immagine, AOSP
+         ignora il valore. L'utente puo' sempre cambiarlo da Impostazioni > App > App predefinite. -->
+    <string name="config_defaultBrowser" translatable="false">org.mozilla.firefox</string>
 </resources>

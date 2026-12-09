@@ -63,7 +63,7 @@ VARIANTI=nulla,tutto,aec,ns,agc,ovr
 INDIRIZZO=""
 SERIALE_DATO=""
 PORTA_TABLET=5555
-PKG=${PAGINA_TABLET_PKG:-org.chromium.chrome.stable}
+PKG=${PAGINA_TABLET_PKG:-org.mozilla.firefox}
 AUTOMATICO=0
 PRIMO_PIANO=0
 SOLO_ATTESA=0
@@ -106,9 +106,12 @@ Opzioni (durate: 20 = minuti, oppure 90s, 20m, 1h):
                           <base>-ctx-carico (con carico sul filo principale), base = nulla o tutto (anche le altre): es.
                           nulla,tutto-sp,nulla-sp,tutto-ctx,nulla-ctx,tutto-sp-carico,nulla-sp-carico,tutto-ctx-carico,nulla-ctx-carico
                           (con "nulla" fra le varianti, perche' il confronto ha bisogno della sua riga di riferimento)
-  --browser PACCHETTO     pacchetto del browser (predefinito org.chromium.chrome.stable)
+  --browser PACCHETTO     pacchetto del browser (predefinito org.mozilla.firefox, Firefox ufficiale di Mozilla)
   --automatico            prova senza persona (QEMU): la pagina parte da sola e il permesso del microfono si concede da
                           solo (userdebug: chrome-command-line con --use-fake-ui-for-media-stream, tolto alla fine)
+                          ATTENZIONE: i flag --use-fake-ui-for-media-stream e --autoplay-policy valgono solo per Chromium: con Firefox
+                          (predefinito) il permesso si consente a mano; l'automatico vero richiede --browser org.chromium.chrome.stable
+                          con Chromium installato a mano (adb install di ChromePublic.apk: non e' piu' nell'immagine, R-A8)
   --primo-piano           non si stacca: resta nel terminale (uso interno delle prove)
   --solo-attesa           trova il tablet e aspetta l'avvio, scrive "TABLET PRONTO: <seriale>" ed esce (SI), senza aprire la pagina
   --stato                 stato dell'ultima esecuzione

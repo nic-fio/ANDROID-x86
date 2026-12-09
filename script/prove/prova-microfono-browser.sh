@@ -60,6 +60,8 @@ MISURA=${MISURA_VOCE:-$AQUI/misura-voce.py}
 PAGINA_DIR=$AQUI/microfono-browser
 ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
 [ -x "$ADB" ] || ADB=$(command -v adb 2>/dev/null || true)
+# R-A8 (2026-12-09): Chromium non e' piu' nell'immagine; questa prova usa i flag di Chromium (chrome-command-line) e ne
+# richiede una copia installata a mano (adb install di ChromePublic.apk). Da adeguare a Firefox (permessi, nessun flag).
 PKG=org.chromium.chrome.stable
 VOCE_REALE_WAV=${VOCE_REALE_WAV:-$LAVORO/log/scatola-nera-20261205-0924/avvio-0001-20261205-082106/segnalibro-1/diretto.wav}
 COLPO_WAV=${COLPO_WAV:-$LAVORO/log/m4/debian-ambiente.wav}

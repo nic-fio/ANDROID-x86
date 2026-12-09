@@ -7,6 +7,7 @@
 # Aggiornato il 2026-12-04 su decisione dell'utente (prove audio/video sul tablet): VLC per Android come @opz, solo build di sviluppo.
 # Aggiornato il 2026-12-04 (binari 4-A/4-B anticipati, decisioni del 2026-11-27): Chromium e ChuwiWebView (com.android.webview, da Chromium 159) richiesti; il webview di AOSP resta @opz transitorio.
 # Aggiornato il 2026-12-06 su approvazione dell'utente: componenti nostri ScatolaNeraSegnalibro e overlay chuwi_overlay_desktop, chuwi_overlay_scatola_nera_qs, chuwi_overlay_wifi.
+# Aggiornato il 2026-12-09 su richiesta dell'utente (R-A8): il browser Chromium esce dall'immagine, al suo posto Firefox ufficiale di Mozilla (modulo Firefox, presigned); ChuwiWebView resta.
 # Aggiornato il 2026-12-07 su decisione dell'utente (rotazione automatica accesa di serie): overlay chuwi_overlay_impostazioni.
 # Aggiornato il 2026-12-08 su approvazione dell'utente (R-A6, screenshot): overlay chuwi_overlay_cattura.
 # Aggiornato il 2026-12-07 su decisione dell'utente (fulmine di carica su tablet senza alimentatore nel kernel): servizio health nostro al posto dell'esempio di AOSP.
@@ -26,7 +27,7 @@
 #                 Approvare l'elenco vuol dire approvare anche le eccezioni.
 
 # ---------------------------------------------------------------- APK: app visibili e servizi di interfaccia
-apk:Chromium                        # org.chromium.chrome.stable: il nostro Chromium, browser di sistema (app/browser/)
+apk:Firefox                         # org.mozilla.firefox: Firefox ufficiale di Mozilla, browser di sistema e predefinito (app/browser/)
 apk:ChuwiWebView                    # com.android.webview: il nostro WebView di sistema, da Chromium (app/browser/); sostituisce il modulo webview di AOSP
 apk:webview                  @opz   # com.android.webview: WebView precompilato di AOSP, solo se manca prebuilt/ di app/browser (transitorio)
 apk:DocumentsUI                     # com.android.documentsui: file manager (anche Downloads: VIEW_DOWNLOADS)
@@ -179,7 +180,7 @@ hal:android.hardware.graphics.allocator-service.minigbm        @opz   # transito
 # ---------------------------------------------------------------- eccezioni (componenti segnalati dal controllo ma voluti)
 eccezione SENZA-SORGENTE apk:webview            # WebView precompilato di AOSP (Chromium 145 di Google): provvisorio, sostituito dal nostro
 eccezione SENZA-SORGENTE apk:VLC                # APK ufficiale di VideoLAN (GPL, nessun servizio Google), precompilato, solo build di sviluppo (app/vlc/)
-eccezione SENZA-SORGENTE apk:Chromium           # compilato da noi dai sorgenti ufficiali di Chromium (app/browser/) e importato come precompilato
+eccezione SENZA-SORGENTE apk:Firefox            # APK ufficiale di Mozilla (MPL-2.0), non modificato e con la firma di Mozilla, importato come precompilato (app/browser/)
 eccezione SENZA-SORGENTE apk:ChuwiWebView       # WebView compilato da noi dai sorgenti ufficiali di Chromium (app/browser/) e importato come precompilato
 eccezione SENZA-SORGENTE apex:com.android.apex.cts.shim   # APEX di prova di AOSP (system/apex/shim/prebuilts), richiesto dal sistema
 eccezione FIRMWARE firmware:*                   # pacchetto completo dei firmware Linux, deciso (FATTIBILITA.md, scelte già prese, capitolo 1.3)

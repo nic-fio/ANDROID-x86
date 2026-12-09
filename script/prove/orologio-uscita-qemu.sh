@@ -35,6 +35,8 @@ PAGINA_DIR=$AQUI/orologio-uscita
 AVVIO_QEMU=${AVVIO_QEMU:-$AQUI/avvio-qemu.sh}
 PRODOTTI=$LAVORO/aosp/out/target/product/chuwiandroid_x86_64
 PORTA_ADB_VM=${QEMU_PORTA_ADB:-5604}
+# R-A8 (2026-12-09): Chromium non e' piu' nell'immagine; questa prova usa i flag di Chromium (chrome-command-line) e ne
+# richiede una copia installata a mano (adb install di ChromePublic.apk). Da adeguare a Firefox (permessi, nessun flag).
 PKG=${OROLOGIO_USCITA_PKG:-org.chromium.chrome.stable}
 SEC=10
 ATTESA=600          # quanto aspettare il dispositivo gia' acceso (s)
@@ -71,7 +73,7 @@ Opzioni:
   --indirizzo IP[:PORTA]  idem, con "adb connect" (porta predefinita 5555): il tablet vero
   --sec N                 secondi della finestra della prima variante (predefinito 10, minimo 6)
   --attesa DURATA         quanto aspettare il dispositivo gia' acceso (predefinito 10m; 90s, 20m, 1h)
-  --browser PACCHETTO     pacchetto del browser (predefinito org.chromium.chrome.stable)
+  --browser PACCHETTO     pacchetto del browser (predefinito org.chromium.chrome.stable: va installato a mano, non e' piu' nell'immagine)
   --primo-piano           non si stacca: resta nel terminale
   --stato                 stato dell'ultima esecuzione
   --ferma                 ferma l'esecuzione in corso (spegne la VM e rimette a posto il dispositivo)

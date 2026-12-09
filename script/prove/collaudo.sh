@@ -184,7 +184,7 @@ cicli-sospensione|auto|bg|cicli-sospensione|cicli-sospensione|10800|^CICLI SOSPE
 prova-host-sospensione|auto|fg|-|-|600|^PROVA HOST SOSPENSIONE: SI|3.6|servizio di sospensione su un finto sysfs|-|@P@/hal/sospensione/prova/prova-host.sh
 prova-usb|auto|fg|-|-|3600|^USB: SI|3.7|chiavette, tastiera e mouse USB a caldo|-|@P@/hal/usb/prova-usb.sh --prodotti @PRODOTTI@
 # --- capitolo 4
-prova-browser|auto|fg|-|-|3600|^BROWSER: SI|4.1,4.2|Chromium e WebView di sistema: pacchetti, WebView attivo, pagina, app di prova|-|@P@/app/browser/prova-browser.sh --avvia @PRODOTTI@ --senza-esterna
+prova-browser|auto|fg|-|-|3600|^BROWSER: SI|4.1,4.2|Firefox e WebView di sistema: pacchetti, WebView attivo, pagina, app di prova|-|@P@/app/browser/prova-browser.sh --avvia @PRODOTTI@ --senza-esterna
 prova-tastiera-schermo|auto|bg|prova-tastiera-schermo|prova-tastiera-schermo|3600|^TASTIERA SCHERMO: SI|4.1|tastiera a schermo nei campi di testo, quattro tipi di chassis|-|@P@/script/prove/prova-tastiera-schermo.sh @PRODOTTI@
 giro-app|auto|bg|giro-app|giro-app|10800|^GIRO APP: SI|4.3|app di base, APK di prova, voci di Impostazioni, vicoli ciechi|-|@P@/script/prove/giro-app.sh @PRODOTTI@
 prova-primo-avvio|auto|fg|-|-|5400|^PRIMO AVVIO: SI|4.4|maschera di primo avvio: tocco, mouse e tastiera, salta|-|@P@/app/primo-avvio/prova-primo-avvio.sh --prodotti @PRODOTTI@
@@ -225,7 +225,7 @@ tabella_gate() {
 3.5|Batteria, ricarica, luminosita', tasti|si
 3.6|Sospensione e spegnimento|si
 3.7|Collegamenti esterni|si
-4.1|Chromium|si
+4.1|Browser (Firefox)|si
 4.2|WebView di sistema|si
 4.3|App di base|si
 4.4|Maschera di primo avvio|si

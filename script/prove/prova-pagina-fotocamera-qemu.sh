@@ -82,6 +82,9 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ "$MINUTI_DATI" = 1 ] || EXTRA_PAGINA+=(--minuti 1)
+# R-A8: l'automatico usa i flag di Chromium (permessi finti): Chromium non e' piu' nell'immagine, va installato a
+# mano (adb install di ChromePublic.apk); senza --browser si resta su Chromium come prima. Da adeguare a Firefox.
+case " ${EXTRA_PAGINA[*]} " in *" --browser "*) ;; *) EXTRA_PAGINA+=(--browser org.chromium.chrome.stable) ;; esac
 [ "$SENZA_MIC" = 0 ] || EXTRA_PAGINA+=(--mic no)
 
 mkdir -p "$LOG"

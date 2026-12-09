@@ -25,7 +25,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 8 | 3 |
 | Fotocamere | FOT | 42 | 6 |
-| Browser e app | APP | 30 | 3 |
+| Browser e app | APP | 31 | 3 |
 | SELinux | SEL | 41 | 8 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 57 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **420** | **59** |
+| **Totale** | | **421** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -2921,6 +2921,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-08
 - **Riferimenti**: `device/overlay-cattura/res/values/config.xml`; `script/prove/prova-cattura.sh`; STR-25 (tocco sul riquadro)
 - **Fonti**: sorgenti AOSP (android17-release), `PIANO.md` R-A6 (passo A6-4)
+
+### APP-32 · Browser: Firefox al posto di Chromium su richiesta dell'utente
+- **Sintomo**: dopo la prova di `amici-8` l'utente chiede Firefox come browser dell'immagine al posto del nostro Chromium; sull'Hi10 Max l'amico aveva già installato Firefox come app utente con `amici-8` e funzionava (rifiuti SELinux innocui di `untrusted_app`: `sysfs_chuwi_dmi` "id" search, `proc_version`, `netlink_route` bind).
+- **Dove**: `app/browser/` (`scarica-firefox.sh`, `VERSIONE-FIREFOX`, `prepara-browser.sh`, `frammento-prodotto.mk`, `prova-browser.sh`), `device/overlay-sistema` (browser predefinito), `device/pacchetti/`, script di prova.
+- **Causa**: scelta dell'utente (non un difetto). Con Firefox ufficiale cade anche la compilazione di Chromium per il browser (APP-09: resta solo quella del WebView).
+- **Soluzione**: Firefox ufficiale di Mozilla (`org.mozilla.firefox`, APK x86_64 della 162.0 da `archive.mozilla.org/pub/fenix/releases/`; Mozilla non pubblica checksum per gli APK di Android: `scarica-firefox.sh` controlla l'MD5 dell'ETag, il pacchetto, l'ABI x86_64 e la firma di Mozilla con `apksigner`, e annota lo sha256) come modulo `Firefox` (`android_app_import`, `presigned` + `preprocessed`: la build non tocca lo zip, resta la firma di Mozilla; `skip_preprocessed_apk_checks` perché le librerie native dell'APK sono compresse), app di sistema in `/product/app`, non privilegiata, senza dex preopt. Browser predefinito con `config_defaultBrowser = org.mozilla.firefox` nell'overlay `chuwi_overlay_framework` (AOSP la lascia vuota). Il modulo `Chromium` non si genera più in `prebuilt/Android.bp`; il WebView di sistema nostro (`ChuwiWebView`, `com.android.webview`, da Chromium con H.264/AAC) resta, perché le app lo usano per mostrare pagine web. Licenze: MPL-2.0, binario ufficiale non modificato (marchio Mozilla). Firefox non si aggiorna da solo: si aggiorna con l'immagine (`scarica-firefox.sh --ultima`) o installando l'APK nuovo.
+- **Stato**: da verificare in amici-9 (QEMU: apertura, pagina caricata, browser predefinito, WebView nostro attivo; poi sui tablet)
+- **Regola per altri dispositivi**: un APK già firmato con targetSdkVersion >= 30 si importa con `presigned` + `preprocessed` (altrimenti Soong riscrive lo zip e rompe la firma v2); Firefox ufficiale resta firmato da Mozilla e quindi gli aggiornamenti manuali dell'APK ufficiale si installano sopra. Il browser di sistema predefinito si sceglie con `config_defaultBrowser`; il WebView di sistema è un'altra cosa e resta da Chromium.
+- **Date**: 2026-12-09
+- **Riferimenti**: `app/browser/LEGGIMI.md`; `app/browser/scarica-firefox.sh`; APP-09; `PIANO.md` R-A8
+- **Fonti**: richiesta dell'utente, prova di `amici-8`
 
 ## SELinux
 

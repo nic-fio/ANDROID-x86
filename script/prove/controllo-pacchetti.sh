@@ -543,7 +543,7 @@ def costruisci_immagine(radice, voci, extra_apk=(), togli=(), licenza_proprietar
             totale_apk += 1
             if crea_apk(aapt2, android_jar, prodotto + p, pkg, lavoro):
                 veri += 1
-            tipo_mod = "android_app_import" if n in ("Chromium", "ChuwiWebView") else ("webview_app_import" if n == "webview" else "android_app")
+            tipo_mod = "android_app_import" if n in ("Firefox", "ChuwiWebView") else ("webview_app_import" if n == "webview" else "android_app")
             cart = "packages/apps/" + n
             part = "installed-files.txt"
         elif t == "apex":

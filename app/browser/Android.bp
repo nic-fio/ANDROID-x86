@@ -1,18 +1,20 @@
-// Browser (Chromium) e WebView di sistema compilati da noi (vedi LEGGIMI.md). Gli APK e il loro
-// Android.bp (moduli Chromium e ChuwiWebView) stanno in prebuilt/ e li prepara prepara-browser.sh
-// (non in git). L'app di prova prova/ ha un suo Android.bp.
+// Browser (Firefox ufficiale di Mozilla) e WebView di sistema compilato da noi da Chromium (vedi
+// LEGGIMI.md). Gli APK e il loro Android.bp (moduli Firefox e ChuwiWebView) stanno in prebuilt/ e li
+// prepara prepara-browser.sh (non in git). L'app di prova prova/ ha un suo Android.bp.
 
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
 
-// Chromium: licenza BSD-3-Clause, con componenti sotto altre licenze libere (elenco in chrome://credits
-// dell'APK). Con proprietary_codecs = true entra ffmpeg con H.264/AAC (LGPL-2.1-or-later): brevetti
-// a carico dell'utente (decisione del 2026-11-27).
+// Firefox: MPL-2.0 (binario ufficiale di Mozilla non modificato; con componenti sotto altre licenze libere,
+// elenco in about:license). WebView da Chromium: licenza BSD-3-Clause, con componenti sotto altre licenze
+// libere (elenco in LicenseActivity). Con proprietary_codecs = true entra ffmpeg con H.264/AAC
+// (LGPL-2.1-or-later): brevetti a carico dell'utente (decisione del 2026-11-27).
 license {
     name: "chuwiandroid_browser_license",
     visibility: ["//visibility:public"],
     license_kinds: [
+        "SPDX-license-identifier-MPL-2.0",
         "SPDX-license-identifier-BSD",
         "SPDX-license-identifier-LGPL-2.1-or-later",
     ],

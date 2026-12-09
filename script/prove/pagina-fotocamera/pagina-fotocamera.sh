@@ -47,7 +47,7 @@ FPS_MIN=0
 INDIRIZZO=""
 SERIALE_DATO=""
 PORTA_TABLET=5555
-PKG=${PAGINA_FOTOCAMERA_PKG:-org.chromium.chrome.stable}
+PKG=${PAGINA_FOTOCAMERA_PKG:-org.mozilla.firefox}
 AUTOMATICO=0
 PRIMO_PIANO=0
 SOLO_SERVER=0
@@ -91,8 +91,11 @@ Opzioni (durate: 20 = minuti, oppure 90s, 20m, 1h):
                           obbligatorio = senza microfono l'esito e' NO
   --fps-min N             minimo assoluto di fotogrammi/s ricevuti nella videochiamata (predefinito: nessuno; di serie
                           la pagina chiede solo il 80 % degli fps della fotocamera, senza interruzioni)
-  --browser PACCHETTO     pacchetto del browser (predefinito org.chromium.chrome.stable)
+  --browser PACCHETTO     pacchetto del browser (predefinito org.mozilla.firefox, Firefox ufficiale di Mozilla)
   --automatico            prova senza persona (QEMU): la pagina parte da sola, permesso concesso da solo (userdebug), schermo acceso
+                          ATTENZIONE: i flag --use-fake-ui-for-media-stream e --autoplay-policy valgono solo per Chromium: con Firefox
+                          (predefinito) il permesso si consente a mano; l'automatico vero richiede --browser org.chromium.chrome.stable
+                          con Chromium installato a mano (adb install di ChromePublic.apk: non e' piu' nell'immagine, R-A8)
   --primo-piano           non si stacca: resta nel terminale (uso interno delle prove)
   --solo-server           niente dispositivo: avvia solo il server locale e stampa l'indirizzo, per aprire la pagina in un
                           browser desktop (Debian) e provarla li'; si ferma con Ctrl-C. --porta N (predefinita 8765)
