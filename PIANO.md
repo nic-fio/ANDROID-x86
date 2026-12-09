@@ -70,7 +70,9 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Icone (decisione dell'utente del 2026-11-27): set predefinito = tema Kora, quello di YASDE; dettagli in `FATTIBILITA.md`. Da inserire nel piano come fase del capitolo 4 (testo e gate da far approvare all'utente all'apertura del capitolo).
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 
-## Avvio più rapido e pulito, menu, lingua (R-A9, proposta del 2026-12-09, in attesa di OK) → `amici-9` insieme a R-A8
+## Avvio più rapido e pulito, menu, lingua (R-A9, proposta del 2026-12-09, in attesa di OK) → `amici-10`
+
+**Stato al 2026-12-09 sera**: `amici-9` (solo Firefox, integrazione-37 @ 3823e8f; rete anti-regressione 890063c..3823e8f senza regressioni di prodotto; correzioni strumenti 569a895+fe7aa39 approvate) è in /media/DOWNLOAD, sha256 2be85470…ddb1; amici-8 cancellata. Sessione chiusa dall'utente: alla ripresa chiedere l'OK su P1-P6 per `amici-10`. Da verificare sul tablet con amici-9: Firefox pagina router + Consenti a mano (APP-33), microfono/fotocamera in Firefox, tempo di avvio.
 
 Richieste dell'utente del 2026-12-09. Analisi dei registri (X1 e Max con amici-8, QEMU): X1 `sys.boot_completed` 56,7 s dall'avvio del kernel (21 s prima di init, coldboot 11 s di cui 7,8 s per `intel_ish_ipc` in timeout "ISH: hw start failed", 5,6 s di init fermo ad aspettare /dev/dri dietro la coda di ueventd); Max 95 s, di cui ~82 prima di init: la copia in RAM di ~3,1 GB va a ~40 MB/s (chiavetta o porta lenta); QEMU 14 s. A schermo passa tutto: nessun `quiet`/`loglevel`, il primo stadio scrive ogni riga due volte.
 - **P1 Menu**: una sola voce "Avvia live" (`chuwi.live=auto`); menu nascosto (timeout 0: si apre tenendo premuto un tasto all'avvio). Le voci ram/chiavetta/diagnosi escono dal menu (restano i parametri, per le prove). Guadagno: 3 s.
@@ -83,7 +85,7 @@ Richieste dell'utente del 2026-12-09. Analisi dei registri (X1 e Max con amici-8
 - **Rischi**: P5 tocca il primo stadio (codice delicato: lo scrivo/rivedo io); P6 cambia l'ordine degli eventi; con `quiet` le prove che leggono la seriale vanno adeguate.
 - **Criteri**: QEMU con tutte le prove SI, menu con una voce, `ro.product.locale=en-US`; registro con l'avvio completo dal primo istante; rete anti-regressione; poi `amici-9`. Sui tablet: tempo di avvio misurato dalla scatola nera.
 
-## Firefox al posto di Chromium come browser (R-A8, proposta del 2026-12-09, in attesa di OK) → `amici-9`
+## Firefox al posto di Chromium come browser (R-A8, approvato e fatto) → `amici-9`
 
 Richiesta dell'utente dopo la prova di `amici-8` (entrambi i tablet "va bene così").
 - **Obiettivo**: il browser dell'immagine diventa Firefox ufficiale di Mozilla (`org.mozilla.firefox`, APK x86_64 della versione stabile da archive.mozilla.org, firma di Mozilla mantenuta: `PRESIGNED`), browser predefinito. Chromium browser (`org.chromium.chrome.stable`) esce dall'immagine.
