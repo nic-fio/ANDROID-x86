@@ -33,6 +33,12 @@ rm -rf "$AREA"
 mkdir -p "$AREA/tablet"
 cp --sparse=always "$IMG" "$AREA/live.img"
 sha_prima=$(sha256sum "$IMG" | cut -d' ' -f1)
+# Dal 2026-12-09 (R-A9) la voce "con diagnosi" non e' piu' nel menu: la diagnosi si accende aggiungendo
+# chuwi.diagnosi=1 alle options della voce android, sulla copia dell'immagine (la ESP parte a 1 MiB).
+MTOOLS_SKIP_CHECK=1 mtype -i "$AREA/live.img@@1M" ::/loader/entries/android.conf \
+    | sed 's|^\(options .*\)$|\1 chuwi.diagnosi=1|' >"$AREA/android.conf" || no "lettura di android.conf dall'immagine"
+grep -q 'chuwi.diagnosi=1$' "$AREA/android.conf" || no "android.conf senza options"
+MTOOLS_SKIP_CHECK=1 mcopy -o -i "$AREA/live.img@@1M" "$AREA/android.conf" ::/loader/entries/android.conf || no "scrittura di android.conf nell'immagine"
 off=$(( $(sfdisk -d "$AREA/live.img" | grep chuwi-log | sed -E 's/.*start= *([0-9]+),.*/\1/') * 512 ))
 [ -n "$off" ] || no "partizione chuwi-log non trovata nell'immagine"
 echo "offset chuwi-log: $off"
@@ -51,7 +57,7 @@ bc=$("$ADB" -s 127.0.0.1:$PORTA shell getprop sys.boot_completed 2>/dev/null | t
 [ "$bc" = 1 ] || no "(3) sys.boot_completed='$bc'"
 sleep 25 # il tempo di far arrivare l'ultimo blocco e di far copiare la riserva (ogni 3 s)
 
-S=$(ls -1d "$AREA"/tablet/*/ 2>/dev/null | head -n 1)
+S=$(ls -1d "$AREA"/tablet/*/ 2>/dev/null | head -n 1 || true)
 [ -n "$S" ] || no "(1) nessuna sessione ricevuta"
 echo "sessione: $S ($(ls "$S" | tr '\n' ' '))"
 for f in kmsg.log logcat.log stato.log diag.log; do [ -s "$S/$f" ] || no "(1) $f mancante o vuoto"; done
