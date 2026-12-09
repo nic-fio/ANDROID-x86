@@ -69,6 +69,15 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Icone (decisione dell'utente del 2026-11-27): set predefinito = tema Kora, quello di YASDE; dettagli in `FATTIBILITA.md`. Da inserire nel piano come fase del capitolo 4 (testo e gate da far approvare all'utente all'apertura del capitolo).
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 
+## Firefox al posto di Chromium come browser (R-A8, proposta del 2026-12-09, in attesa di OK) → `amici-9`
+
+Richiesta dell'utente dopo la prova di `amici-8` (entrambi i tablet "va bene così").
+- **Obiettivo**: il browser dell'immagine diventa Firefox ufficiale di Mozilla (`org.mozilla.firefox`, APK x86_64 della versione stabile da archive.mozilla.org, firma di Mozilla mantenuta: `PRESIGNED`), browser predefinito. Chromium browser (`org.chromium.chrome.stable`) esce dall'immagine.
+- **Resta**: il WebView di sistema compilato da noi da Chromium (`com.android.webview`): serve alle app che mostrano pagine web, Firefox non lo sostituisce.
+- **Passi**: script `app/browser/scarica-firefox.sh` (versione in `VERSIONE-FIREFOX`, sha256 verificato con i checksum di Mozilla) che prepara `prebuilt/` con modulo `Firefox`; `frammento-prodotto.mk` installa `Firefox` + `ChuwiWebView`; browser predefinito; elenco pacchetti (`device/pacchetti/`), LEGGIMI, licenze (MPL-2.0, marchio Mozilla: binario non modificato); prove (`prova-browser.sh` e prove che aprono pagine nel browser) con pacchetto Firefox; scheda in PROBLEMI.md.
+- **Rischi**: Firefox fuori da Play Store non si aggiorna da solo (si aggiorna con l'immagine o installando l'APK nuovo); le prove automatiche di microfono/fotocamera nel browser vanno adattate ai permessi di Firefox; spazio: Firefox ~100 MB nella partizione product (controllare che ci stia).
+- **Criteri**: in QEMU Firefox si apre, carica una pagina e risulta browser predefinito; WebView nostro ancora attivo; rete anti-regressione; poi `amici-9`.
+
 ## Avvio: stato dei connettori via ioctl DRM (R-A7, approvato dall'utente il 2026-12-09) → `amici-8`
 
 Prova di `amici-7` sull'Hi10 X1 (2026-12-09): tutto funziona; nei registri `chuwi-gpu-scelta` perde ~4,7 s all'avvio perché legge `/sys/.../cardN-<conn>/status` prima che ueventd (coda arretrata dopo un coldboot di 12 s) ne faccia il restorecon: EACCES, tentativi fino alla scadenza, tutti i connettori "non collegati" (SEL-38, c'era già in amici-6).
