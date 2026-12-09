@@ -69,6 +69,14 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Icone (decisione dell'utente del 2026-11-27): set predefinito = tema Kora, quello di YASDE; dettagli in `FATTIBILITA.md`. Da inserire nel piano come fase del capitolo 4 (testo e gate da far approvare all'utente all'apertura del capitolo).
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 
+## Avvio: stato dei connettori via ioctl DRM (R-A7, approvato dall'utente il 2026-12-09) → `amici-8`
+
+Prova di `amici-7` sull'Hi10 X1 (2026-12-09): tutto funziona; nei registri `chuwi-gpu-scelta` perde ~4,7 s all'avvio perché legge `/sys/.../cardN-<conn>/status` prima che ueventd (coda arretrata dopo un coldboot di 12 s) ne faccia il restorecon: EACCES, tentativi fino alla scadenza, tutti i connettori "non collegati" (SEL-38, c'era già in amici-6).
+- **Obiettivo**: il servizio legge lo stato dei connettori con `DRM_IOCTL_MODE_GETRESOURCES` + `DRM_IOCTL_MODE_GETCONNECTOR` su `/dev/dri/cardN` (senza libdrm, senza master); sysfs `status` resta solo come ripiego se l'ioctl fallisce, senza tentativi lunghi.
+- **File**: `grafica/scelta/gpu_scelta.c` (`leggi_status_connettore`, `scansiona`), `grafica/sepolicy/chuwi_gpu_scelta.te` (ioctl su `gpu_device` limitati se possibile con `allowxperm`, senza violare i neverallow), prove host del servizio se presenti; scheda SEL-38 in `PROBLEMI.md` (causa vera: ordine degli eventi in ueventd, non la regex).
+- **Rischi**: nodo `cardN` non ancora presente (il servizio lo aspetta già); ioctl rifiutato da SELinux → ripiego sysfs come oggi; QEMU virtio-gpu deve dare lo stesso esito.
+- **Criteri**: build di sviluppo in QEMU senza rifiuti `status`/ioctl di `chuwi_gpu_scelta`, scelta della GPU invariata, nessun "non leggibile"; rete anti-regressione senza regressioni; poi `amici-8` (unica immagine per i due tablet, l'amico prova direttamente questa).
+
 ## Correzioni dalla prova di `amici-6` (R-A6, approvate dall'utente il 2026-12-08 sera)
 
 Problemi riferiti dall'utente, uguali sui due tablet: (1) sfondo bianco intorno alle icone; (2) il cursore della luminosità non regola lo schermo; (3) barra di ricerca della home fissa e non eliminabile; (4) manca lo screenshot (intero o di una porzione): c'è solo la registrazione. Sfondi OK. Registri: Hi10 Max (`amici-5`) e Hi10 X1 (`amici-6`, `lavoro/x1-scatola-20261208`).
