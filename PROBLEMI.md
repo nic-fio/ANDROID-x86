@@ -13,9 +13,9 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 
 | Area | Codice | Schede | Aperte |
 |---|---|:-:|:-:|
-| Avvio | AVV | 12 | 1 |
+| Avvio | AVV | 14 | 1 |
 | Kernel e moduli | KER | 31 | 3 |
-| Immagine live e chiavetta | LIV | 22 | 1 |
+| Immagine live e chiavetta | LIV | 24 | 1 |
 | Grafica | GRA | 28 | 10 |
 | Tocco, schermo e finestre | TOC | 28 | 4 |
 | Wi-Fi | WIF | 14 | 2 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 58 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **423** | **59** |
+| **Totale** | | **427** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -43,8 +43,8 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: moduli con inizializzazione lunga "possono bloccare gli eventi seguenti" (README ueventd); esperienza Android-x86 (Android 6): regressioni di ordine (`gpio_keys` caricato prima di `i2c_designware`, tasti non rilevati), moduli di troppo (driver Broadcom `wl`), blacklist ignorata, dipendenza dall'ordine di `modules.alias`.
 - **Dove**: ueventd su hardware con molti driver
 - **Causa**: ciclo principale non parallelo di default; dipende da `modules.softdep`/`dep` corretti.
-- **Soluzione**: da misurare in QEMU e sul tablet; opzioni `parallel_ueventd_main_loop*`; test su più hardware.
-- **Stato**: aperto (rischio dell'analisi, nessuna misura)
+- **Soluzione**: da misurare in QEMU e sul tablet; opzioni `parallel_ueventd_main_loop*`; test su più hardware. Provato il 2026-12-09 (R-A9, AVV-17): `parallel_ueventd_main_loop` in QEMU lascia `/dev/dri` vuota e Android non parte, quindi è spento; resta `parallel_restorecon`.
+- **Stato**: aperto (`parallel_restorecon` in uso, ciclo parallelo scartato: AVV-17)
 - **Regola per altri dispositivi**: provare l'ordine di caricamento su ogni hardware (input prima di i2c).
 - **Date**: 2026-11-27
 - **Riferimenti**: a-moduli.md sezione 2 (Android-x86), Rischi
@@ -54,7 +54,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: il sistema parte in inglese e arriva alla schermata di blocco; l'ora può essere sbagliata (all'avvio fuso UTC/GMT, da cambiare a mano); la maschera che chiede lingua e fuso orario esiste (`PRIMO AVVIO: SI`) ma nella live è spenta (`CHUWI_PRIMO_AVVIO=0`) perché, se accesa, ricomparirebbe a ogni avvio.
 - **Dove**: Chuwi Hi10 X1 (immagini `tablet-22` e precedenti; `tablet-10` per la maschera), immagine live
 - **Causa**: nessun fuso orario predefinito impostato (rimandato alla maschera di primo avvio, voce (p) "rifiniture rimandate"); la live riparte da capo a ogni avvio, quindi la maschera ricomparirebbe sempre.
-- **Soluzione**: fuso predefinito `persist.sys.timezone=Europe/Rome` in `PRODUCT_SYSTEM_PROPERTIES` (binario R2, modificabile dall'utente, incluso in `tablet-23`); maschera pronta ma spenta fino alla versione installabile. Lingua italiana di serie (4-H6, 2026-12-08): `PRODUCT_LOCALES := it_IT en_US` in `device/chuwiandroid_x86_64.mk` (prima voce = `ro.product.locale=it-IT`; l'elenco completo delle lingue resta). Il fuso e la lingua restano modificabili da Impostazioni (`persist.sys.timezone`, `persist.sys.locale` in `/data` prevalgono).
+- **Soluzione**: fuso predefinito `persist.sys.timezone=Europe/Rome` in `PRODUCT_SYSTEM_PROPERTIES` (binario R2, modificabile dall'utente, incluso in `tablet-23`); maschera pronta ma spenta fino alla versione installabile. Lingua: dal 2026-12-09 (R-A9 P2, decisione dell'utente) predefinito l'inglese americano: `PRODUCT_LOCALES := en_US it_IT` (`ro.product.locale=en-US`, italiano selezionabile); prima (4-H6, 2026-12-08) era `it_IT en_US` (`it-IT`). L'elenco completo delle lingue resta. Il fuso e la lingua restano modificabili da Impostazioni (`persist.sys.timezone`, `persist.sys.locale` in `/data` prevalgono).
 - **Stato**: risolto in QEMU (4-H6, 2026-12-08): su una build del ramo 4-H-rifiniture `ro.product.locale=it-IT`, interfaccia in italiano ("Cerca", ora a 24 ore), `persist.sys.timezone=Europe/Rome`, `auto_time_zone=1`; con la rete (NTP da time.android.com, nessun NITZ) il fuso resta Europe/Rome (`cmd time_zone_detector get_time_zone_state` = Europe/Rome). Resta da vedere sul tablet. La maschera di primo avvio resta spenta (binario 4-H7). Storico: fonti discordi sul fuso: `USO.md` (2026-12-06) lo dava aperto, piano/git lo davano risolto con `Europe/Rome`; AVV-08 confermava GMT su `tablet-22` e Europe/Rome su `tablet-23`.
 - **Date**: 2026-12-04 (maschera); 2026-12-06 (fuso)
 - **Riferimenti**: commit babb614; binario R2; `USO.md` sezioni 4 e 7; `FATTIBILITA.md` "Scelte già prese" (Lingua); storia-piano.md "Dove siamo (2026-12-04, 15:53)", "Decisioni dell'utente del 2026-12-06", "Rifiniture rimandate"; PIANO.md Registro dei gate (tablet-22, tablet-23)
@@ -175,6 +175,28 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: hal/libcamera/LEGGIMI.md sezione "Che cosa c'e'"; hal/webcam/LEGGIMI.md
 - **Fonti**: leggimi
 - **Vedi anche**: FOT-37
+
+### AVV-16 · Messaggi a schermo e registro del kernel troncato all'avvio
+- **Sintomo**: all'avvio a schermo passa tutto (nessun `quiet`/`loglevel`) e il primo stadio della live scriveva ogni riga due volte (stderr e `/dev/kmsg`); il buffer del kernel era da 128 KiB: la scatola nera perdeva i primi 20-80 s (nel dmesg di `tablet-36` in QEMU la prima riga è a 10,3 s).
+- **Dove**: tutti i tablet, immagine live; prove QEMU che leggono la seriale.
+- **Causa**: riga di comando senza `quiet`/`loglevel`/`log_buf_len`; `logm()` dello stadio zero scriveva su due canali.
+- **Soluzione**: R-A9 P3. `avvio/crea-immagine.sh` passa sempre `quiet loglevel=3 log_buf_len=16M`; `--console-seriale` (immagine-da-prodotti, crea-immagine-live) aggiunge `console=ttyS0 loglevel=7` in coda (l'ultimo `loglevel` vince), `avvio/prova-isolata.sh` ha `loglevel=7` e `--timeout 3`. Lo stadio zero (`live/stadio-zero/chuwi-live-init.c`) scrive tutto solo in `/dev/kmsg`; a schermo (stderr) solo `avanza()`: chiavetta trovata, velocità e stima, modalità con il motivo, copia in corso e finita con il tempo, avvio di Android, più gli errori fatali. La riga `modalita' scelta = ...` resta nel registro (la legge `prova-live.sh`).
+- **Stato**: risolto in QEMU (dmesg da 0,0 s, 3223 righe; `prova-live`, `prova-live-schermo`, `prova-diagnostica`, `prova-isolata` SI). Resta da vedere sui tablet.
+- **Regola per altri dispositivi**: con `quiet` le prove che leggono la seriale devono aggiungere `loglevel=7`; il buffer del kernel va dimensionato (`log_buf_len`) se i registri devono coprire l'intero avvio.
+- **Date**: 2026-12-09
+- **Riferimenti**: PIANO.md "Avvio più rapido e pulito" (P3); AVV-04; LIV-01
+- **Fonti**: git, prove QEMU
+
+### AVV-17 · Coldboot lento: ISH in timeout e coda di ueventd; `parallel_ueventd_main_loop` rompe `/dev/dri` in QEMU
+- **Sintomo**: sull'Hi10 X1 `sys.boot_completed` a 56,7 s, coldboot 11 s di cui 7,8 s di `intel_ish_ipc` in timeout ("ISH: hw start failed") e init fermo ad aspettare `/dev/dri` dietro la coda di ueventd. Con `parallel_ueventd_main_loop` acceso, in QEMU (bochs) `/dev/dri` restava vuota (45 s dopo l'avvio), `vendor.graphics.allocator` (minigbm) usciva con status 1 in ciclo ("Failed to initialize Minigbm AIDL allocator"), surfaceflinger e system_server non partivano e `sys.boot_completed` non arrivava.
+- **Dove**: Hi10 X1 (ISH); QEMU con bochs (ciclo parallelo).
+- **Causa**: ISH: il modulo si caricava per modalias nel coldboot e il probe bloccava ueventd. Ciclo parallelo: la causa del meccanismo non è stata analizzata a fondo (il nodo `card0` non veniva creato dopo il caricamento del modulo); tolto il ciclo, l'avvio torna normale.
+- **Soluzione**: R-A9 P4: `intel-ish-ipc.ko` in `device/moduli/blocklist.txt` e, a `sys.boot_completed=1`, `exec_background` del modprobe di `intel_ish_ipc` (`device/moduli/init.moduli.rc`, dominio `vendor_modprobe`): il driver resta disponibile ai PC con sensori sull'ISH; `prova-softdep.sh` controlla (punto 7) blocklist e caricamento dopo l'avvio. R-A9 P6: in `device/moduli/ueventd.rc` resta solo `parallel_restorecon enabled`; `parallel_ueventd_main_loop` è stato TOLTO (decisione già presa: via se le prove QEMU cadono).
+- **Stato**: risolto in QEMU (avvio a 17,5 s di uptime del kernel contro 26,8 s di `tablet-36`; softdep SI). Da misurare sull'X1 con la scatola nera.
+- **Regola per altri dispositivi**: non accendere `parallel_ueventd_main_loop` senza provare che i nodi `/dev/dri` compaiano su ogni GPU (QEMU bochs lo ha mostrato); i moduli lenti o con timeout vanno fuori dal coldboot (blocklist più caricamento esplicito dopo l'avvio).
+- **Date**: 2026-12-09
+- **Riferimenti**: AVV-01; SEN-01; SEL-38; PIANO.md (P4, P6)
+- **Fonti**: git, prove QEMU
 
 ## Kernel e moduli
 
@@ -734,6 +756,25 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-08
 - **Riferimenti**: `app/scatola-nera/chuwi-scatola-nera.sh` (blocco `wifi`), `app/scatola-nera/LEGGIMI.md`, `script/prove/prova-scatola-nera.sh` (parti E e F); PIANO.md "Correzioni dalla scatola nera" (SN-5); LIV-01; WIF-13
 - **Fonti**: analisi
+
+### LIV-24 · Scelta automatica RAM/chiavetta senza guardare la velocità della chiavetta
+- **Sintomo**: sull'Hi10 Max con `auto` la copia in RAM di ~3,1 GB andava a ~40 MB/s e l'avvio durava 95 s (~82 s prima di init).
+- **Dove**: stadio zero della live, `chuwi.live=auto`.
+- **Causa**: `auto` guardava solo `MemTotal >= partizioni + margine`, non quanto costa la copia.
+- **Soluzione**: R-A9 P5. `misura_velocita()` (`chuwi-live-init.c`) legge fino a 64 MiB dalla partizione `system` con O_DIRECT (ripiego senza O_DIRECT + `fadvise DONTNEED`, un solo buffer da 4 MiB, tetto di 4 s) e stima il tempo di copia di tutte le partizioni; `auto` sceglie la RAM solo se la stima è <= 20 s (`COPIA_MAX_S`). Se la misura fallisce resta la sola condizione sulla RAM, con una riga di log; `ram` e `chiavetta` espliciti non cambiano. Velocità, stima e scelta vanno nel registro e a schermo.
+- **Stato**: risolto in QEMU (8 GB: 602-867 MiB/s, stima 4-5 s, scelta RAM, copia 2-4 s; 4 GB: chiavetta). Da verificare sul Max (attesi ~40-50 s).
+- **Date**: 2026-12-09
+- **Riferimenti**: PIANO.md (P5); LIV-01
+- **Fonti**: git, prove QEMU
+
+### LIV-25 · Menu di avvio ridotto a una voce e nascosto
+- **Sintomo**: quattro voci (auto, RAM, chiavetta, diagnosi) e 3 s di attesa a ogni avvio.
+- **Dove**: systemd-boot nella ESP della live.
+- **Soluzione**: R-A9 P1: una sola voce " - Avvia live" (`chuwi.live=auto`) e `timeout 0` (menu nascosto: si apre tenendo premuto un tasto; editor attivo). I parametri `chuwi.live=ram|chiavetta` e `chuwi.diagnosi=1` funzionano ancora (`--cmdline` o tasto `e`). `prova-menu.sh` controlla `loader.conf` e la voce unica e avvia tre copie dell'immagine con i parametri tolti; `prova-live-schermo.sh` non usa più i tasti ma patcha `android.conf` in una copia.
+- **Stato**: risolto in QEMU; l'apertura del menu con un tasto non è provabile in QEMU (solo sul tablet).
+- **Date**: 2026-12-09
+- **Riferimenti**: PIANO.md (P1); AVV-05
+- **Fonti**: git, prove QEMU
 
 ## Grafica
 
@@ -1875,10 +1916,10 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: l'ISH (8086:54fc) è presente e il driver `intel_ish_ipc` è caricato, ma non si sa se dietro ci siano sensori utili (giroscopio, luce ambiente).
 - **Dove**: Chuwi Hi10 X1.
 - **Causa**: non trovata (da indagare).
-- **Soluzione**: nessuna
+- **Soluzione**: nessuna. Dal 2026-12-09 (R-A9 P4, AVV-17) `intel_ish_ipc` non si carica più nel coldboot ma in background a `sys.boot_completed=1`.
 - **Stato**: aperto
 - **Date**: 2026-11-25
-- **Riferimenti**: `ANALISI-TABLET.md`, "Punti aperti" 3
+- **Riferimenti**: `ANALISI-TABLET.md`, "Punti aperti" 3; AVV-17
 - **Fonti**: documenti
 
 ### SEN-02 · Funzione sensori dichiarata staticamente anche senza accelerometro
