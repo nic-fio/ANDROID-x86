@@ -14,6 +14,7 @@ ifneq ($(and $(wildcard $(BROWSER_PATH)/prebuilt/Android.bp),$(wildcard $(BROWSE
 # ChuwiWebView dichiara overrides: ["webview"]: il "webview" di media_product.mk non viene installato.
 PRODUCT_PACKAGES += \
     Firefox \
+    FirefoxLibs \
     ChuwiWebView
 else
 $(warning app/browser: manca prebuilt/ ($(BROWSER_PATH)): lanciare scarica-firefox.sh e prepara-browser.sh sul server; niente Firefox, WebView di AOSP)

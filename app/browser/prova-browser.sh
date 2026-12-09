@@ -208,13 +208,14 @@ echo "== 3. Il browser su una pagina servita dal server"
 PORTA_WEB=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
 mkdir -p "$D/web"
 cp "$AQUI/prova/pagina.html" "$D/web/pagina.html"
+cp "$AQUI/prova/pagina.html" "$D/web/sonda.html" # per la sonda con nc: la richiesta del browser va a /pagina.html, la sonda no
 ( cd "$D/web" && exec python3 -I -m http.server "$PORTA_WEB" --bind 127.0.0.1 >"$D/web.log" 2>&1 ) &
 SERVER_PID=$!
 sleep 1
 URL=http://10.0.2.2:$PORTA_WEB/pagina.html
 RETE=no
 # raggiungibilita' vera: si chiede la pagina con nc, che e' in /system/bin (toybox)
-if sh "(echo 'GET /pagina.html HTTP/1.0'; echo) | nc -w 5 10.0.2.2 $PORTA_WEB" | grep -q "Prova browser"; then RETE=si; fi
+if sh "(echo 'GET /sonda.html HTTP/1.0'; echo) | nc -w 5 10.0.2.2 $PORTA_WEB" | grep -q "Prova browser"; then RETE=si; fi
 echo "la VM raggiunge il server come 10.0.2.2:$PORTA_WEB: $RETE"
 if [ "$RETE" != si ]; then
     URL='data:text/html;charset=utf-8,<html><head><title>PROVA-BROWSER-OK</title></head><body><h1>Prova browser (data:)</h1></body></html>'
