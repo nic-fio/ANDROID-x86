@@ -23,7 +23,7 @@ Categorie: **app visibile** (ha un'icona o è ciò che l'utente usa), **servizio
 | `Settings` | Impostazioni | app visibile | |
 | `Launcher3QuickStep` | schermata iniziale, con modalità a finestre e schermata dei Recenti | app visibile | è il Launcher3 di AOSP nella variante che gestisce i Recenti: la variante semplice (`Launcher3`) non li ha |
 | `PrimoAvvio` | la nostra maschera di primo avvio (lingua, tastiera, fuso) | app visibile | **non ancora in build** (`app/primo-avvio/`): voce `@opz`; prende il posto di `Provision` |
-| `VLC` | riproduttore multimediale VLC per Android 3.7.1 (VideoLAN, GPL), APK ufficiale x86_64 precompilato (cartella `app/vlc/`) | app visibile | **solo build di sviluppo** (userdebug/eng; `PRODUCT_PACKAGES_DEBUG`): voce `@opz`; deciso dall'utente il 2026-12-04 per provare audio e video sul tablet, insieme a uno spezzone di Big Buck Bunny (CC BY 3.0) che non è un pacchetto |
+| `VLC` | riproduttore multimediale VLC per Android 3.7.1 (VideoLAN, GPL), APK ufficiale x86_64 precompilato (cartella `app/vlc/`) | app visibile | in ogni variante (`PRODUCT_PACKAGES`, dal 2026-12-09; prima solo build di sviluppo, deciso dall'utente il 2026-12-04): voce `@opz`; resta, solo nelle build di sviluppo, lo spezzone di Big Buck Bunny (CC BY 3.0) che non è un pacchetto |
 
 Nient'altro di visibile: nessun telefono, SMS, rubrica, calendario, e-mail, musica, galleria, fotocamera, sveglia, calcolatrice, sfondi animati.
 
@@ -108,7 +108,7 @@ Il controllo segnala quattro cose: componenti **Google**, **proprietari**, **sen
 | Componente | Perché lo segnala | Perché lo si ammette |
 |---|---|---|
 | `webview` | binario precompilato (Chromium 145 compilato da Google) | solo transitorio (`@opz`): sostituito da `ChuwiWebView` quando c'è `prebuilt/` di `app/browser` |
-| `VLC` | APK ufficiale di VideoLAN, precompilato (`android_app_import`, firmato di nuovo con la chiave di sviluppo della build) | solo build di sviluppo, GPL e senza servizi Google; sha256 fissato in `app/vlc/scarica-vlc.sh` e uguale a quello pubblicato da VideoLAN (decisione dell'utente del 2026-12-04) |
+| `VLC` | APK ufficiale di VideoLAN, precompilato (`android_app_import`, firmato di nuovo con la chiave di sviluppo della build) | GPL e senza servizi Google; sha256 fissato in `app/vlc/scarica-vlc.sh` e uguale a quello pubblicato da VideoLAN (decisione dell'utente del 2026-12-04) |
 | `Firefox` | APK ufficiale di Mozilla, precompilato (`android_app_import`, `presigned` e `preprocessed`: la build non lo tocca, resta la firma di Mozilla) | richiesta dell'utente del 2026-12-09; MPL-2.0, nessun servizio Google obbligatorio; versione in `app/browser/VERSIONE-FIREFOX`, controlli in `app/browser/scarica-firefox.sh` |
 | `ChuwiWebView` | importato come precompilato (`android_app_import`, firmato di nuovo con la chiave di sviluppo della build) | lo compiliamo noi dai sorgenti ufficiali di Chromium (`app/browser/`), codec H.264/AAC accesi (decisione del 2026-11-27) |
 | `apex:com.android.apex.cts.shim` | precompilato di AOSP in `system/apex/shim/prebuilts` | APEX di prova vuoto che AOSP richiede |

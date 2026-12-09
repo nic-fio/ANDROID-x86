@@ -10,3 +10,10 @@
 # riavvia il servizio, che ora trova il nodo. Se un hwrng non c'e' proprio, si riappende come prima.
 on init
     restart prng_seeder
+
+# Hub sensori Intel (ISH), caricato dopo l'avvio e non nel coldboot (R-A9 P4): su alcune macchine
+# intel_ish_ipc impiega ~8 s a fallire ("ISH: hw start failed") e frenava ueventd e init. Il modulo e'
+# in blocklist (blocklist.txt: il modalias non lo carica piu'); qui un modprobe esplicito (senza -b non
+# guarda la blocklist) in background, quando Android e' gia' partito. Porta con se' intel-ishtp e il resto.
+on property:sys.boot_completed=1
+    exec_background u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -d /vendor/lib/modules intel_ish_ipc
