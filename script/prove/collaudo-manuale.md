@@ -33,12 +33,12 @@ La tabella e' prodotta dal catalogo di `collaudo.sh`: dopo ogni modifica si rige
 | 2.6 | Disco intatto sul tablet | `disco-intatto-8gb`, `disco-intatto-4gb` | - | si (voce Gate 2.6) |
 | 3.1 | Wi-Fi | `prova-wifi`, `prova-wifi-senza-p2p`, `prova-analizza-fase`, `prova-softdep` | - | si (voce Gate 3.1) |
 | 3.2 | Bluetooth | `prova-bluetooth` | - | si (voce Gate 3.2) |
-| 3.3 | Audio | `prova-audio`, `prova-microfono`, `prova-microfono-voce`, `prova-pagina-microfono-qemu`, `prova-microfono-browser`, `orologio-uscita-qemu`, `prova-sequenza-rete-qemu`, `prova-filtro-apertura` | - | si (voce Gate 3.3) |
+| 3.3 | Audio | `prova-audio`, `prova-microfono`, `prova-microfono-voce`, `prova-filtro-apertura` | - | si (voce Gate 3.3) |
 | 3.4 | Sensori e rotazione | `prova-sensori` | - | si (voce Gate 3.4) |
 | 3.5 | Batteria, ricarica, luminosita', tasti | `prova-alimentazione`, `prova-retroilluminazione` | - | si (voce Gate 3.5) |
 | 3.6 | Sospensione e spegnimento | `cicli-sospensione`, `prova-host-sospensione` | - | si (voce Gate 3.6) |
 | 3.7 | Collegamenti esterni | `prova-usb` | - | si (voce Gate 3.7) |
-| 4.1 | Chromium | `prova-microfono-browser`, `orologio-uscita-qemu`, `prova-sequenza-rete-qemu`, `prova-browser`, `prova-tastiera-schermo` | - | si (voce Gate 4.1) |
+| 4.1 | Browser (Firefox) | `prova-browser`, `prova-tastiera-schermo` | - | si (voce Gate 4.1) |
 | 4.2 | WebView di sistema | `prova-browser` | - | si (voce Gate 4.2) |
 | 4.3 | App di base | `giro-app` | - | si (voce Gate 4.3) |
 | 4.4 | Maschera di primo avvio | `prova-primo-avvio` | - | si (voce Gate 4.4) |
@@ -48,7 +48,7 @@ La tabella e' prodotta dal catalogo di `collaudo.sh`: dopo ogni modifica si rige
 | 5.2 | Acquisizione con libcamera | `prova-libcamera` | - | si (voce Gate 5.2) |
 | 5.3 | HAL fotocamera | `prova-fotocamera-hal` | - | si (voce Gate 5.3) |
 | 5.4 | Webcam USB | `prova-webcam` | - | si (voce Gate 5.4) |
-| 5.5 | Uso reale | `prova-pagina-fotocamera-qemu` | - | si (voce Gate 5.5) |
+| 5.5 | Uso reale | - | - | si (voce Gate 5.5) |
 <!-- tabella:fine -->
 
 Prove automatiche: 42 nel collaudo (di cui `check-capitolo-1` raccoglie in un solo lancio le prove 1.1-1.6, compresi

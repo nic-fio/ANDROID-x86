@@ -90,7 +90,7 @@ passo="aapt2 non trovato ($AAPT2)"
 [ -x "$AAPT2" ]
 passo="pacchetto diverso da $PKG"
 badging=$("$AAPT2" dump badging "$DEST/$NOME")
-printf '%s\n' "$badging" | grep -q "^package: name='$PKG' "
+case $badging in "package: name='$PKG' "* | *$'\n'"package: name='$PKG' "*) ;; *) false ;; esac
 vn=$(printf '%s\n' "$badging" | sed -nE "s/^package: .* versionName='([^']*)'.*/\1/p" | head -n 1)
 vc=$(printf '%s\n' "$badging" | sed -nE "s/^package: .* versionCode='([^']*)'.*/\1/p" | head -n 1)
 echo "pacchetto $PKG, versionName $vn, versionCode $vc"

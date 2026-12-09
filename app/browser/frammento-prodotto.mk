@@ -10,6 +10,13 @@
 
 BROWSER_PATH := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 
+# prebuilt/ parziale (per esempio solo Android.bp di una vecchia preparazione): errore, non salto silenzioso.
+ifneq ($(wildcard $(BROWSER_PATH)/prebuilt/Android.bp),)
+ifeq ($(and $(wildcard $(BROWSER_PATH)/prebuilt/Android.mk),$(wildcard $(BROWSER_PATH)/prebuilt/Firefox.apk)),)
+$(error app/browser: prebuilt/ ($(BROWSER_PATH)) e' incompleto (Android.mk o Firefox.apk mancanti): esegui app/browser/prepara-browser.sh)
+endif
+endif
+
 ifneq ($(and $(wildcard $(BROWSER_PATH)/prebuilt/Android.bp),$(wildcard $(BROWSER_PATH)/prebuilt/Android.mk),$(wildcard $(BROWSER_PATH)/prebuilt/Firefox.apk)),)
 # ChuwiWebView dichiara overrides: ["webview"]: il "webview" di media_product.mk non viene installato.
 PRODUCT_PACKAGES += \

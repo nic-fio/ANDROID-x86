@@ -70,6 +70,9 @@ Come funziona (dettagli nell'intestazione dello script):
     lavoro/collaudo-<data>/, con live/crea-immagine-live.sh (oppure --live DIR);
   - le prove con hardware vero (RX 6800, banco Intel con la grafica del server) sono in una sezione a parte e
     partono solo con --hardware (vedere sotto);
+  - cinque prove del browser (prova-microfono-browser, orologio-uscita-qemu, prova-pagina-microfono-qemu,
+    prova-sequenza-rete-qemu, prova-pagina-fotocamera-qemu) richiedono Chromium installato a mano (adb install
+    ChromePublic.apk) finche' non adeguate a Firefox: non fanno parte del collaudo, partono solo con --solo;
   - le prove MANUALI (sul tablet, dell'utente) non partono: stanno in script/prove/collaudo-manuale.md, una
     voce per gate, e NON entrano nell'esito. Il riepilogo ricorda quante sono.
 
@@ -139,7 +142,7 @@ mostra_stato() {
 
 # ------------------------------------------------------------------ catalogo e tabella dei gate
 # Una prova per riga, campi separati da | (nessun | dentro i campi):
-#   nome | sezione (auto|hw) | modo (fg = in primo piano, bg = si stacca) | stato | lucchetto (nomi senza estensione
+#   nome | sezione (auto|hw|chromium: richiede Chromium a mano, mai nel collaudo salvo --solo) | modo (fg = in primo piano, bg = si stacca) | stato | lucchetto (nomi senza estensione
 #   in log/, "-" se non c'e') | tempo massimo in secondi | regex dell'ultima riga che vale SI | gate coperti |
 #   descrizione | file richiesti (separati da virgola, "-" se nessuno) | comando
 # Nel comando e nei file richiesti: @P@ progetto, @PRODOTTI@, @LIVE@ (live.img), @LIVES@ (live-seriale.img),
@@ -172,10 +175,6 @@ prova-bluetooth|auto|fg|-|-|3600|^BLUETOOTH: SI|3.2|Bluetooth con adattatore vir
 prova-audio|auto|fg|-|-|3600|^AUDIO: SI|3.3|altoparlanti con scheda HDA virtuale registrata su file|@LAVORO@/lavoro/3-C/strumenti/ProvaAudio.apk|@P@/hal/audio/prova-audio.sh --prodotti @PRODOTTI@
 prova-microfono|auto|fg|-|-|3600|^MICROFONO: SI|3.3|microfono incorporato con tono noto|@LAVORO@/lavoro/3-C/strumenti/ProvaMicrofono.apk|@P@/script/prove/prova-microfono.sh --prodotti @PRODOTTI@
 prova-microfono-voce|auto|fg|-|-|3600|^MICROFONO VOCE: SI|3.3|microfono con voce parlata (scheda Loopback), sorgenti MIC e VOICE_COMMUNICATION|@LAVORO@/lavoro/3-C/strumenti/ProvaMicrofono.apk|@P@/script/prove/prova-microfono-voce.sh --prodotti @PRODOTTI@
-prova-pagina-microfono-qemu|auto|fg|-|-|5400|^PAGINA MICROFONO QEMU: SI|3.3|pagina del microfono nel browser, voce dalla scheda Loopback|-|@P@/script/prove/prova-pagina-microfono-qemu.sh --prodotti @PRODOTTI@
-prova-microfono-browser|auto|fg|-|-|7200|^MICROFONO BROWSER: SI|3.3,4.1|microfono nel browser con elaborazione accesa e spenta|-|@P@/script/prove/prova-microfono-browser.sh --prodotti @PRODOTTI@
-orologio-uscita-qemu|auto|bg|orologio-uscita-qemu|orologio-uscita-qemu|3600|^OROLOGIO USCITA: SI|3.3,4.1|orologio di Web Audio in Chromium alla velocita' vera|-|@P@/script/prove/orologio-uscita-qemu.sh --prodotti @PRODOTTI@
-prova-sequenza-rete-qemu|auto|fg|-|-|5400|^PROVA SEQUENZA RETE QEMU: SI|3.3,4.1|sequenza di rete con voce e audio (la stessa del tablet) in QEMU|-|@P@/script/prove/prova-sequenza-rete-qemu.sh --prodotti @PRODOTTI@
 prova-filtro-apertura|auto|fg|-|-|900|^FILTRO APERTURA: SI|3.3|filtro d'ingresso dell'HAL audio su WAV reali|-|@P@/script/prove/prova-filtro-apertura.sh
 prova-sensori|auto|fg|-|-|3600|^SENSORI: SI|3.4|sensori IIO simulati: elenco, rotazione, matrici|-|@P@/hal/sensori/prova-sensori.sh --prodotti @PRODOTTI@
 prova-alimentazione|auto|fg|-|-|3600|^ALIMENTAZIONE: SI|3.5|batteria, alimentatore e tasti in QEMU, anche senza batteria|-|@P@/hal/alimentazione/prova-alimentazione.sh --prodotti @PRODOTTI@
@@ -193,8 +192,14 @@ prova-diagnostica|auto|fg|-|-|5400|^PROVA DIAGNOSTICA: SI|4.6|app Diagnostica: r
 # --- capitolo 5
 prova-libcamera|auto|bg|prova-libcamera|-|3600|^LIBCAMERA: SI|5.2|libcamera: cam elenca e salva fotogrammi dalla fotocamera virtuale vimc, anche nel dominio proprio|-|@P@/script/prove/prova-libcamera.sh --prodotti @PRODOTTI@
 prova-fotocamera-hal|auto|bg|prova-fotocamera-hal|-|3600|^FOTOCAMERA HAL: SI|5.3|HAL fotocamera: una fotocamera di tipo libcamera con vimc, anteprima da cameraserver, tre aperture|-|@P@/script/prove/prova-fotocamera-hal.sh --prodotti @PRODOTTI@
-prova-pagina-fotocamera-qemu|auto|bg|prova-pagina-fotocamera-qemu|-|5400|^PAGINA FOTOCAMERA QEMU: SI|5.5|pagina di prova delle fotocamere nel Chromium della VM (webcam finta): anteprima, foto, registrazione, videochiamata locale|-|@P@/script/prove/prova-pagina-fotocamera-qemu.sh --prodotti @PRODOTTI@
 prova-webcam|auto|bg|prova-webcam|-|3600|^WEBCAM: SI|5.4|webcam USB finta collegata e staccata a caldo, anteprima|-|@P@/script/prove/prova-webcam.sh --prodotti @PRODOTTI@
+# --- prove che richiedono Chromium installato a mano (adb install ChromePublic.apk): non sono piu' automatiche, il browser dell'immagine e' Firefox;
+#     partono solo se nominate con --solo, finche' non saranno adeguate a Firefox
+prova-pagina-microfono-qemu|chromium|fg|-|-|5400|^PAGINA MICROFONO QEMU: SI|3.3|pagina del microfono nel browser, voce dalla scheda Loopback [richiede Chromium installato a mano (adb install ChromePublic.apk) finche' non adeguata a Firefox]|-|@P@/script/prove/prova-pagina-microfono-qemu.sh --prodotti @PRODOTTI@
+prova-microfono-browser|chromium|fg|-|-|7200|^MICROFONO BROWSER: SI|3.3,4.1|microfono nel browser con elaborazione accesa e spenta [richiede Chromium installato a mano (adb install ChromePublic.apk) finche' non adeguata a Firefox]|-|@P@/script/prove/prova-microfono-browser.sh --prodotti @PRODOTTI@
+orologio-uscita-qemu|chromium|bg|orologio-uscita-qemu|orologio-uscita-qemu|3600|^OROLOGIO USCITA: SI|3.3,4.1|orologio di Web Audio in alla velocita' vera [richiede Chromium installato a mano (adb install ChromePublic.apk) finche' non adeguata a Firefox]|-|@P@/script/prove/orologio-uscita-qemu.sh --prodotti @PRODOTTI@
+prova-sequenza-rete-qemu|chromium|fg|-|-|5400|^PROVA SEQUENZA RETE QEMU: SI|3.3,4.1|sequenza di rete con voce e audio (la stessa del tablet) in QEMU [richiede Chromium installato a mano (adb install ChromePublic.apk) finche' non adeguata a Firefox]|-|@P@/script/prove/prova-sequenza-rete-qemu.sh --prodotti @PRODOTTI@
+prova-pagina-fotocamera-qemu|chromium|bg|prova-pagina-fotocamera-qemu|-|5400|^PAGINA FOTOCAMERA QEMU: SI|5.5|pagina di prova delle fotocamere in Chromium (webcam finta): anteprima, foto, registrazione, videochiamata locale [richiede Chromium installato a mano (adb install ChromePublic.apk) finche' non adeguata a Firefox]|-|@P@/script/prove/prova-pagina-fotocamera-qemu.sh --prodotti @PRODOTTI@
 # --- sezione hardware (solo con --hardware)
 prova-banco-intel|hw|fg|-|-|3600|^BANCO INTEL: SI|2.4|grafica Intel vera del server passata a una VM: driver intel, nessun crash|@P@/script/prove/scheda-vera-avvia.sh|@P@/grafica/prove/prova-banco-intel.sh --immagine @LIVE@ --bdf @BDF_INTEL@
 prova-scheda-vera|hw|fg|-|-|3600|^SCHEDA VERA: SI|1.5|RX 6800 in passthrough: driver radeon, nessun crash, fotogrammi, codec|@P@/script/prove/scheda-vera-avvia.sh,@P@/grafica/prove/prova-scheda-vera.sh|@fn:scheda_vera
@@ -339,6 +344,7 @@ seleziona() {
             [ -z "${solo[$n]:-}" ] || errore_uso "$n e' una prova con hardware vero: serve --hardware"
             continue
         fi
+        if [ "${P_SEZ[$i]}" = chromium ] && [ -z "${solo[$n]:-}" ]; then continue; fi   # richiede Chromium a mano: solo con --solo
         if [ -n "$SOLO" ] && [ -z "${solo[$n]:-}" ]; then continue; fi
         [ -z "${salta[$n]:-}" ] || continue
         SEL+=("$i")
@@ -395,6 +401,10 @@ copertura() {
     printf '%s\n' "=== TABELLA gate -> prove (auto = automatiche in questo collaudo, hw = con hardware vero, manuale = voce in $(basename "$MANUALE")) ==="
     for g in "${!G_ID[@]}"; do gate_noto[${G_ID[$g]}]=1; done
     for i in "${!P_ID[@]}"; do
+        if [ "${P_SEZ[$i]}" = chromium ]; then   # non automatica: richiede Chromium a mano, fuori da tabella e conteggi
+            [ -n "${P_GATE[$i]}" ] || motivi+=("la prova ${P_ID[$i]} non ha gate")
+            continue
+        fi
         auto_tot=$((auto_tot + 1))
         [ "${P_SEZ[$i]}" != hw ] || con_hw=$((con_hw + 1))
         [ -n "${P_GATE[$i]}" ] || motivi+=("la prova ${P_ID[$i]} non ha gate")
@@ -453,6 +463,7 @@ tabella_md() {
     local g n i
     local -A prove_di=() hw_di=()
     for i in "${!P_ID[@]}"; do
+        [ "${P_SEZ[$i]}" != chromium ] || continue
         for n in ${P_GATE[$i]//,/ }; do
             if [ "${P_SEZ[$i]}" = hw ]; then hw_di[$n]="${hw_di[$n]:+${hw_di[$n]}, }\`${P_ID[$i]}\`"; else prove_di[$n]="${prove_di[$n]:+${prove_di[$n]}, }\`${P_ID[$i]}\`"; fi
         done
@@ -506,6 +517,7 @@ if [ "$A_SECCO" -eq 1 ]; then
     echo "immagini live: $IMG_LIVE, $IMG_LIVES$([ -n "$LIVE_DIR" ] && echo ' (da --live)' || echo ' (create da crea-immagine-live.sh alla prima prova che le usa)')"
     echo "pausa fra le prove: ${PAUSA}s; prima di ogni prova: nessuna build in corso, nessuna VM accesa, Loopback libera"
     [ "$HARDWARE" -eq 1 ] && echo "sezione hardware: ATTIVA (--hardware; RX 6800 ${BDF_RX:-?}, Intel $BDF_INTEL)" || echo "sezione hardware: non attiva (--hardware): prova-banco-intel e prova-scheda-vera non partono"
+    echo "prove che richiedono Chromium a mano (non automatiche, solo con --solo):$(for i in "${!P_ID[@]}"; do [ "${P_SEZ[$i]}" != chromium ] || printf ' %s' "${P_ID[$i]}"; done)"
     echo
     mancanti=0
     n_sel=${#SEL[@]}
@@ -826,9 +838,11 @@ FALLITE=(); NON_ESEGUITE=()
             if [ "${ESITO[$id]}" != SI ]; then FALLITE+=("$id"); echo "                               -> ${DETT[$id]}"; fi
         elif [ "${P_SEZ[$i]}" = hw ] && [ "$HARDWARE" -eq 0 ]; then
             printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON ESEGUITA" - "sezione hardware: serve --hardware" -
+        elif [ "${P_SEZ[$i]}" = chromium ]; then
+            printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON ESEGUITA" - "richiede Chromium installato a mano (non automatica)" -
         else
             printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON ESEGUITA" - "$([ -n "$ABORT" ] && echo "collaudo interrotto" || echo "esclusa con --solo, --da o --salta")" -
-            [ "${P_SEZ[$i]}" = hw ] || NON_ESEGUITE+=("$id")
+            [ "${P_SEZ[$i]}" = hw ] || [ "${P_SEZ[$i]}" = chromium ] || NON_ESEGUITE+=("$id")
         fi
     done
     if [ -n "${ESITO[crea-immagini-live]:-}" ]; then

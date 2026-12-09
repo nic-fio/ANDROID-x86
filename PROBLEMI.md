@@ -31,9 +31,9 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
 | Compilazione | CMP | 31 | 2 |
 | Server | SRV | 13 | 0 |
-| Strumenti e prove | STR | 57 | 5 |
+| Strumenti e prove | STR | 58 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **422** | **59** |
+| **Totale** | | **423** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -1479,9 +1479,6 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: PIANO.md R-A5; WIF-13; SOS-01; SOS-08
 - **Fonti**: registri, sorgenti
 
-## Bluetooth
-
-
 ### WIF-15 · Hi10 Max: errori del firmware rtw89_8851be in power save (LPS) durante l'uso, recuperati da SER
 - **Sintomo**: due episodi nella scatola nera di `amici-8` (2026-12-09 ~15:19 e ~15:57): `firmware failed to ack for leaving ps mode` / `entering ps mode`, `SER catches error: 0x4000`, `failed to leave lps state`, serie di `[ERR]fw PC`. Nessuna disconnessione registrata (wifi-001.txt) e l'utente non ha notato problemi.
 - **Dove**: Chuwi Hi10 Max (RTL8851BE, `rtw89_8851be`), kernel 7.3, registro `max-amici8-log/chuwi-log/avvio-0001-20261209-122921` (kmsg-001.log:5110-5206, 5693-5699).
@@ -1492,6 +1489,9 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-09
 - **Riferimenti**: WIF-14
 - **Fonti**: registro
+
+## Bluetooth
+
 ### BLU-01 · Microfono delle cuffie Bluetooth (HFP) spento; porte SCO e policy audio mancanti (binario H in sospeso)
 - **Sintomo**: il microfono delle cuffie Bluetooth (HFP) è spento; l'audio di sistema non sa che esiste un microfono Bluetooth. Mancano `bluetooth.profile.hfp.ag.enabled=true`, `bluetooth.hfp.software_datapath.enabled=true`, `bluetooth.sco.managed_by_audio=true` (flag `sco_managed_by_audio` ENABLED in `cp2a` e `trunk_staging`, rilascio effettivo di `aosp_current` da confermare), e le porte SCO nel HAL audio (modulo bluetooth: `ModuleBluetoothBase.cpp:93-112`, configurazione interna senza SCO) e nella policy (`bluetooth_with_le_audio_policy_configuration_7_0.xml` non ha porte SCO; il nostro `device/primary_audio_policy_configuration.xml` neppure). I pulsanti delle cuffie e il toggle "Audio telefono" compariranno anche senza telefono (estetico). Cuffie ancora non provate: non sono arrivate.
 - **Dove**: Chuwi Hi10 X1 (controller AX201) / ogni immagine; AOSP `hardware/interfaces/audio`, policy audio.
@@ -4503,6 +4503,16 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: ramo `binario-prepara-super`; `script/prove/collaudo.sh`
 - **Fonti**: sessione
 - **Vedi anche**: STR-55
+
+### STR-58 · Prove automatiche dipendenti da Chromium dopo il passaggio a Firefox
+- **Sintomo**: dopo la sostituzione di Chromium con Firefox (`org.mozilla.firefox`) nell'immagine, cinque prove del collaudo (`prova-microfono-browser`, `orologio-uscita-qemu`, `prova-pagina-microfono-qemu`, `prova-sequenza-rete-qemu`, `prova-pagina-fotocamera-qemu`) avrebbero fallito: cercano il pacchetto `org.chromium.chrome.stable` o usano opzioni di `chrome-command-line`. Inoltre `ricostruisci.sh` non scaricava l'APK di Firefox (`prepara-browser.sh` si ferma con "Firefox: APK non trovato") e `frammento-prodotto.mk`, con `prebuilt/` parziale, saltava il frammento in silenzio: immagine senza browser e senza WebView.
+- **Dove**: `script/prove/collaudo.sh`, `script/ricostruisci.sh`, `app/browser/frammento-prodotto.mk`
+- **Causa**: la rete anti-regressione non era stata adeguata al cambio di browser; la condizione del frammento non distingueva "prebuilt/ assente" da "prebuilt/ incompleto".
+- **Soluzione**: le cinque prove sono in una sezione `chromium` del catalogo di `collaudo.sh`: fuori dal collaudo automatico (partono solo con `--solo`), descrizione "richiede Chromium installato a mano (adb install ChromePublic.apk) finché non adeguata a Firefox", fuori da tabella e conteggi; da adeguare a Firefox in seguito. `ricostruisci.sh` ha il passo `firefox-scarica` prima di `browser-prepara` (i passi di Chromium restano: servono al WebView). Il frammento dà `$(error ... esegui app/browser/prepara-browser.sh)` se esiste `prebuilt/Android.bp` ma mancano `Android.mk` o `Firefox.apk`; senza `prebuilt/` il comportamento non cambia (avviso).
+- **Stato**: risolto (prove non ancora adeguate a Firefox)
+- **Date**: 2026-12-09
+- **Riferimenti**: commit 37233e6..3823e8f; APP-33; STR-35
+- **Fonti**: sessione
 
 ## Altro
 

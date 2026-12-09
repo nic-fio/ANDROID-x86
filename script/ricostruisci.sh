@@ -38,7 +38,7 @@ uso: ricostruisci.sh [--a-secco]
      ricostruisci.sh --help
 
 Ricostruzione da zero dell'immagine live: allestimento del server, sorgenti AOSP fissati al manifest
-salvato, kernel, patch, libcamera, Mesa, Chromium, VLC, compilazione con OUT_DIR=out-zero, immagine live e prove.
+salvato, kernel, patch, libcamera, Mesa, Chromium (solo per il WebView), Firefox, VLC, compilazione con OUT_DIR=out-zero, immagine live e prove.
 Le versioni dei componenti esterni stanno nel file "versioni" (radice del progetto); il manifest AOSP con le
 revisioni esatte in script/ricostruisci/manifest-aosp.xml.
 
@@ -215,8 +215,15 @@ definisci_passi() {
     CMD[$p]="$VENDOR/browser/compila-chromium.sh $LAVORI_CHROMIUM"
     ATTESA[$p]=chromium-compila.stato
 
+    p=firefox-scarica
+    passo_def $p "scarica l'APK di Firefox (Mozilla, versione di app/browser/VERSIONE-FIREFOX) per prepara-browser" SCRIPT
+    SCR[$p]=app/browser/scarica-firefox.sh
+    USO[$p]=$VENDOR/browser/scarica-firefox.sh
+    ATTESI[$p]="--ultima --help"
+    CMD[$p]="$VENDOR/browser/scarica-firefox.sh"
+
     p=browser-prepara
-    passo_def $p "mette gli APK di Chromium in vendor/chuwiandroid/browser/prebuilt" SCRIPT
+    passo_def $p "mette gli APK (Firefox e WebView da Chromium) in vendor/chuwiandroid/browser/prebuilt" SCRIPT
     SCR[$p]=app/browser/prepara-browser.sh
     USO[$p]=$VENDOR/browser/prepara-browser.sh
     ATTESI[$p]="--stato BROWSER PREPARATO"
