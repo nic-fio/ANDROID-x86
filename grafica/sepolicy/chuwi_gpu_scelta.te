@@ -20,6 +20,9 @@ set_prop(chuwi_gpu_scelta, vendor_chuwi_gpu_prop)
 # fanno i processi grafici, quindi apre i nodi DRM e legge sysfs/proc per l'enumerazione.
 allow chuwi_gpu_scelta gpu_device:dir r_dir_perms;
 allow chuwi_gpu_scelta gpu_device:chr_file rw_file_perms;
+# rw_file_perms comprende ioctl: bastano per lo stato dei connettori (DRM_IOCTL_MODE_GETRESOURCES 0x64a0,
+# GETCONNECTOR 0x64a7) letto da gpu_scelta.c su /dev/dri/cardN. Niente allowxperm: limiterebbe TUTTE le ioctl
+# di gpu_device per il dominio e romperebbe Vulkan. Nessun neverallow di AOSP riguarda questo dominio.
 allow chuwi_gpu_scelta same_process_hal_file:file { r_file_perms execute map };
 allow chuwi_gpu_scelta vendor_file:dir r_dir_perms;
 r_dir_file(chuwi_gpu_scelta, sysfs_devices_system_cpu)

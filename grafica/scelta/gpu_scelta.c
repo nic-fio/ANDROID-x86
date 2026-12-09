@@ -73,11 +73,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
+#include <drm/drm.h>
+#include <drm/drm_mode.h>
 #include <hardware/hwvulkan.h>
 #include <vulkan/vulkan.h>
 
@@ -307,31 +310,133 @@ static const char *vulkan_del_tipo(enum tipo t)
 
 static long ms_ora(void);
 
-/* Tentativi e pausa per leggere "status" di un connettore quando l'accesso e' negato (EACCES/EPERM):
- * ueventd puo' non aver ancora messo l'etichetta sysfs_gpu (restorecon all'evento add). Al massimo
- * circa 1 s per connettore e una scadenza unica di circa 2 s per tutta la scansione. */
-#define STATUS_TENTATIVI 10
-#define STATUS_PAUSA_MS 100
-#define STATUS_SCADENZA_MS 2000
+/* Stato dei connettori via ioctl DRM su /dev/dri/cardN. I file sysfs ".../status" all'avvio non sono
+ * ancora etichettati sysfs_gpu (ueventd ha la coda arretrata dopo il coldboot, SEL-38): leggerli da
+ * "on init" da' EACCES. Il nodo /dev, invece, e' accessibile subito. Niente libdrm.
+ * Attenzione: in "on init" siamo i primi ad aprire cardN, quindi diventiamo DRM master (drm_master_open).
+ * Da master, GETCONNECTOR con count_modes == 0 fa una rilevazione completa (fill_modes), lenta sui
+ * connettori DP/HDMI Type-C ("timeout waiting for PHY ready"). Con count_modes > 0 il kernel non rileva
+ * mai (drm_mode_getconnector) e restituisce lo stato in cache: si passa quindi un buffer per un solo
+ * modo (copiato solo se il connettore ne ha uno, altrimenti si legge solo il conteggio). */
+#define CONNETTORI_MAX 32
+/* valori di drm_mode_get_connector.connection (enum del kernel, non negli uapi) */
+#define DRM_CONNESSO 1
+#define DRM_SCOLLEGATO 2
 
-/* Legge lo "status" di un connettore; ritenta solo con EACCES/EPERM, entro la scadenza assoluta
- * (ms_ora). Ritorna 0 se riuscito; altrimenti -1 con errno, e per EACCES/EPERM scrive una riga nel log. */
-static int leggi_status_connettore(const char *percorso, const char *nome, char *buf, size_t n,
-                                   long scadenza)
+static const char *tipo_connettore(uint32_t t)
 {
-    int t;
-    for (t = 0;; t++) {
-        if (leggi_riga(percorso, buf, n) == 0)
-            return 0;
-        if (errno != EACCES && errno != EPERM)
-            return -1;
-        if (t + 1 >= STATUS_TENTATIVI || ms_ora() + STATUS_PAUSA_MS > scadenza)
-            break;
-        usleep(STATUS_PAUSA_MS * 1000);
+    switch (t) {
+    case DRM_MODE_CONNECTOR_VGA: return "VGA";
+    case DRM_MODE_CONNECTOR_DVII: return "DVI-I";
+    case DRM_MODE_CONNECTOR_DVID: return "DVI-D";
+    case DRM_MODE_CONNECTOR_DVIA: return "DVI-A";
+    case DRM_MODE_CONNECTOR_LVDS: return "LVDS";
+    case DRM_MODE_CONNECTOR_DisplayPort: return "DP";
+    case DRM_MODE_CONNECTOR_HDMIA: return "HDMI-A";
+    case DRM_MODE_CONNECTOR_HDMIB: return "HDMI-B";
+    case DRM_MODE_CONNECTOR_eDP: return "eDP";
+    case DRM_MODE_CONNECTOR_VIRTUAL: return "Virtual";
+    case DRM_MODE_CONNECTOR_DSI: return "DSI";
+    case DRM_MODE_CONNECTOR_USB: return "USB";
+    default: return "altro";
     }
-    registra_avviso("status di %s non leggibile (%s): considerato non collegato", nome,
-                    errno == EACCES ? "EACCES" : "EPERM");
+}
+
+/* Legge i connettori della scheda con le ioctl. Ritorna 0 e imposta *connessa (almeno uno con
+ * connection == connected) e riassunto (nome e stato di ogni connettore); altrimenti -1 con errno. */
+static int connettori_ioctl(int numero, int *connessa, char *riassunto, size_t rn)
+{
+    char dev[PERCORSO_MAX];
+    struct drm_mode_card_res res;
+    uint32_t ids[CONNETTORI_MAX];
+    uint32_t i;
+    size_t u = 0;
+    int fd, e;
+
+    snprintf(dev, sizeof(dev), "%s/dri/card%d", radice_dev(), numero);
+    fd = open(dev, O_RDWR | O_CLOEXEC);
+    if (fd < 0)
+        fd = open(dev, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    /* prima passata: solo i conteggi; seconda: l'array dei connector_id */
+    memset(&res, 0, sizeof(res));
+    if (ioctl(fd, DRM_IOCTL_MODE_GETRESOURCES, &res) < 0)
+        goto errore;
+    if (res.count_connectors > CONNETTORI_MAX)
+        res.count_connectors = CONNETTORI_MAX;
+    {
+        uint32_t quanti = res.count_connectors;
+        memset(&res, 0, sizeof(res));
+        res.count_connectors = quanti;
+        res.connector_id_ptr = (uint64_t)(uintptr_t)ids;
+        if (quanti > 0 && ioctl(fd, DRM_IOCTL_MODE_GETRESOURCES, &res) < 0)
+            goto errore;
+        if (res.count_connectors < quanti)
+            quanti = res.count_connectors;
+        res.count_connectors = quanti;
+    }
+    *connessa = 0;
+    riassunto[0] = '\0';
+    for (i = 0; i < res.count_connectors; i++) {
+        struct drm_mode_get_connector c;
+        const char *stato;
+        int w;
+        struct drm_mode_modeinfo modo;
+        memset(&c, 0, sizeof(c));
+        c.connector_id = ids[i];
+        c.count_modes = 1; /* > 0: nessuna rilevazione, stato in cache (vedi sopra) */
+        c.modes_ptr = (uint64_t)(uintptr_t)&modo;
+        if (ioctl(fd, DRM_IOCTL_MODE_GETCONNECTOR, &c) < 0)
+            goto errore;
+        if (c.connection == DRM_CONNESSO) {
+            *connessa = 1;
+            stato = "collegato";
+        } else if (c.connection == DRM_SCOLLEGATO) {
+            stato = "scollegato";
+        } else {
+            stato = "sconosciuto";
+        }
+        if (u < rn) {
+            w = snprintf(riassunto + u, rn - u, "%s%s-%u %s", u ? ", " : "",
+                         tipo_connettore(c.connector_type), c.connector_type_id, stato);
+            if (w > 0)
+                u += (size_t)w;
+        }
+    }
+    close(fd);
+    return 0;
+errore:
+    e = errno;
+    close(fd);
+    errno = e;
     return -1;
+}
+
+/* Legge lo "status" sysfs di un connettore, un solo tentativo (ripiego: se l'ioctl fallisce). Ritorna 0
+ * se riuscito; altrimenti -1 con errno, e per EACCES/EPERM scrive un avviso nel log. */
+static int leggi_status_connettore(const char *percorso, const char *nome, char *buf, size_t n)
+{
+    if (leggi_riga(percorso, buf, n) == 0)
+        return 0;
+    if (errno == EACCES || errno == EPERM)
+        registra_avviso("status di %s non leggibile (%s): considerato non collegato", nome,
+                        errno == EACCES ? "EACCES" : "EPERM");
+    return -1;
+}
+
+/* Registra il metodo usato per una scheda solo quando cambia (la scansione si ripete ogni 100 ms). */
+static void registra_metodo(int numero, int avviso, const char *msg)
+{
+    static char ultimo[SCHEDE_MAX][256];
+    int k = numero % SCHEDE_MAX;
+    if (numero < 0 || strcmp(ultimo[k], msg) == 0)
+        return;
+    snprintf(ultimo[k], sizeof(ultimo[k]), "%s", msg);
+    if (avviso)
+        registra_avviso("%s", msg);
+    else
+        registra("%s", msg);
 }
 
 /* Elenca le schede DRM. Ritorna quante ne ha trovate (al massimo SCHEDE_MAX). */
@@ -341,7 +446,6 @@ static int scansiona(struct scheda *out)
     struct dirent *e;
     DIR *d;
     int n = 0, i;
-    long scadenza = ms_ora() + STATUS_SCADENZA_MS;
 
     snprintf(dir, sizeof(dir), "%s/class/drm", radice_sysfs());
     d = opendir(dir);
@@ -366,14 +470,28 @@ static int scansiona(struct scheda *out)
         s->vulkan = vulkan_del_tipo(s->tipo);
         n++;
     }
-    /* connettori: una seconda lettura della cartella, per associarli alla scheda */
-    rewinddir(d);
-    while ((e = readdir(d)) != NULL) {
-        for (i = 0; i < n; i++) {
+    /* connettori: prima via ioctl DRM sul nodo /dev (accessibile subito); se non riesce, ripiego su
+     * sysfs "status" (un solo tentativo per connettore) con avviso nel log */
+    for (i = 0; i < n; i++) {
+        int conn = 0;
+        char riass[200], msg[256];
+        if (connettori_ioctl(out[i].numero, &conn, riass, sizeof(riass)) == 0) {
+            out[i].connessa = conn;
+            snprintf(msg, sizeof(msg), "connettori via ioctl: card%d %s", out[i].numero,
+                     riass[0] ? riass : "nessun connettore");
+            registra_metodo(out[i].numero, 0, msg);
+            continue;
+        }
+        snprintf(msg, sizeof(msg),
+                 "connettori card%d: ioctl DRM non riuscita (%s), ripiego su sysfs status", out[i].numero,
+                 strerror(errno));
+        registra_metodo(out[i].numero, 1, msg);
+        rewinddir(d);
+        while ((e = readdir(d)) != NULL) {
             if (!connettore_di(e->d_name, out[i].numero))
                 continue;
             snprintf(p, sizeof(p), "%s/%s/status", dir, e->d_name);
-            if (leggi_status_connettore(p, e->d_name, buf, sizeof(buf), scadenza) == 0 &&
+            if (leggi_status_connettore(p, e->d_name, buf, sizeof(buf)) == 0 &&
                 strcmp(buf, "connected") == 0)
                 out[i].connessa = 1;
         }
