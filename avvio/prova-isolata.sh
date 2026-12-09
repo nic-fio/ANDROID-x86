@@ -137,7 +137,7 @@ echo "ramdisk di prova" >"$tmp/leggimi"
 head -c 4194304 /dev/zero >"$tmp/super.img"
 
 opzioni=("$DIR/crea-immagine.sh" --kernel "$kernel" --initrd "$tmp/ramdisk.gz" --super "$tmp/super.img"
-    --out "$tmp/prova.img" --parte userdata=8 --cmdline console=ttyS0 --cmdline panic=-1)
+    --out "$tmp/prova.img" --parte userdata=8 --cmdline console=ttyS0 --cmdline loglevel=7 --cmdline panic=-1 --timeout 3)
 [ -z "$bootloader" ] || opzioni+=(--bootloader "$bootloader")
 motivo="crea-immagine.sh ha fallito (vedere $REG)"
 CREA_IMMAGINE_LOG=$LOG bash "${opzioni[@]}" >>"$REG" 2>&1 || {

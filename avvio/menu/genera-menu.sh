@@ -14,16 +14,17 @@ Scrive <cartella>/loader/loader.conf e <cartella>/loader/entries/<id>.conf, una 
 riga di voci.conf (predefinito: quello accanto a questo script). Ogni voce usa i file
 /android/bzImage e /android/ramdisk.img della partizione EFI e la riga di comando
 "<--cmdline> <parametri della voce>": i parametri di crea-immagine.sh arrivano quindi intatti
-al kernel, con in coda quello scelto. Il timeout si ferma al primo tasto premuto.
+al kernel, con in coda quello scelto. Con timeout 0 il menu non si vede e parte la voce
+predefinita; si apre tenendo premuto un tasto all'avvio (con timeout > 0 il conto si ferma al primo tasto).
   --titolo T     titolo base delle voci (predefinito: CHUWI-ANDROID)
-  --timeout SEC  attesa prima dell'avvio della voce predefinita (predefinito: 3)
+  --timeout SEC  attesa prima dell'avvio della voce predefinita (predefinito: 0 = menu nascosto)
 EOF
 }
 
 out=""
 cmdline=""
 titolo="CHUWI-ANDROID"
-timeout_menu=3
+timeout_menu=0
 voci=$DIR/voci.conf
 while [ $# -gt 0 ]; do
     case "$1" in
