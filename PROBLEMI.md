@@ -18,7 +18,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Immagine live e chiavetta | LIV | 22 | 1 |
 | Grafica | GRA | 28 | 10 |
 | Tocco, schermo e finestre | TOC | 28 | 4 |
-| Wi-Fi | WIF | 13 | 2 |
+| Wi-Fi | WIF | 14 | 2 |
 | Bluetooth | BLU | 16 | 1 |
 | Audio | AUD | 20 | 1 |
 | Sensori | SEN | 11 | 1 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 57 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **419** | **59** |
+| **Totale** | | **420** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
