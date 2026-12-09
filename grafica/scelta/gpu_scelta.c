@@ -486,7 +486,7 @@ static int scansiona(struct scheda *out)
         n++;
     }
     /* connettori: prima via ioctl DRM sul nodo /dev (accessibile subito); se non riesce, ripiego su
-     * sysfs "status" (un solo tentativo per connettore) con avviso nel log */
+     * sysfs "status" con avviso nel log (tentativi su EACCES/EPERM entro 1 s per scheda) */
     for (i = 0; i < n; i++) {
         int conn = 0;
         long scadenza;
