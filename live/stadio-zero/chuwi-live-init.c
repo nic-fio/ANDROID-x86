@@ -527,6 +527,7 @@ int main(int argc, char **argv)
     }
     avanza("modalita' %s (%s)", ram ? "RAM" : "chiavetta",
            strcmp(modo, "auto") ? "imposta dal parametro" : ram ? "automatica: RAM sufficiente e copia rapida" : "automatica: RAM scarsa o copia lenta");
+    logm(6, "modalita' scelta = %s%s", ram ? "ram" : "chiavetta", strcmp(modo, "auto") ? " (imposta dal parametro)" : " (auto)");
     if (ram && memkib * 1024ULL < somma + (512ULL << 20)) {
         errno = ENOMEM;
         fatale("modalita' ram impossibile: MemTotal %llu MiB, servono almeno %llu MiB", memkib >> 10, (somma >> 20) + 512);
