@@ -77,6 +77,8 @@ Prova di `amici-7` sull'Hi10 X1 (2026-12-09): tutto funziona; nei registri `chuw
 - **Rischi**: nodo `cardN` non ancora presente (il servizio lo aspetta già); ioctl rifiutato da SELinux → ripiego sysfs come oggi; QEMU virtio-gpu deve dare lo stesso esito.
 - **Criteri**: build di sviluppo in QEMU senza rifiuti `status`/ioctl di `chuwi_gpu_scelta`, scelta della GPU invariata, nessun "non leggibile"; rete anti-regressione senza regressioni; poi `amici-8` (unica immagine per i due tablet, l'amico prova direttamente questa).
 
+**`amici-8` pronta (2026-12-09, 10:43)**: `lavoro/amici-8/live.img` e `/media/DOWNLOAD/amici-8.img`, sha256 `5f93cc91…4ca638`, ramo `integrazione-37` (`890063c`). Revisore APPROVATO; rete anti-regressione (27 agenti) su `c3424be`: 5 confermati minori (ripiego con tentativi, prova isolata dalla /dev vera, schede GRA-29/SEL-38) corretti in `80f4798`/`890063c`; QEMU tablet-36: tutte le prove SI, nessun rifiuto di `chuwi_gpu_scelta`, servizio ~1,1 s. Da verificare sui tablet: nella scatola nera "connettori via ioctl", nessun rifiuto su `status`, avvio più rapido; sull'Hi10 Max anche Bluetooth e standby.
+
 ## Correzioni dalla prova di `amici-6` (R-A6, approvate dall'utente il 2026-12-08 sera)
 
 Problemi riferiti dall'utente, uguali sui due tablet: (1) sfondo bianco intorno alle icone; (2) il cursore della luminosità non regola lo schermo; (3) barra di ricerca della home fissa e non eliminabile; (4) manca lo screenshot (intero o di una porzione): c'è solo la registrazione. Sfondi OK. Registri: Hi10 Max (`amici-5`) e Hi10 X1 (`amici-6`, `lavoro/x1-scatola-20261208`).
