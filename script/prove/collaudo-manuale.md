@@ -51,7 +51,7 @@ La tabella e' prodotta dal catalogo di `collaudo.sh`: dopo ogni modifica si rige
 | 5.5 | Uso reale | - | - | si (voce Gate 5.5) |
 <!-- tabella:fine -->
 
-Prove automatiche: 42 nel collaudo (di cui `check-capitolo-1` raccoglie in un solo lancio le prove 1.1-1.6, compresi
+Prove automatiche: 37 nel collaudo (le cinque prove che richiedono Chromium installato a mano partono solo con `--solo`) (di cui `check-capitolo-1` raccoglie in un solo lancio le prove 1.1-1.6, compresi
 `prova-esc`, `prova-codec`, `controllo-pacchetti`, `misure-gate`, `moduli-automatici`, `prova-grafica-qemu` e
 `prova-scelta`) piu' 2 con hardware vero (`prova-banco-intel`, `prova-scheda-vera`), che partono solo con `--hardware`.
 
@@ -207,7 +207,7 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 
 ## Gate 3.3 - Audio
 
-- **Prove automatiche collegate**: `prova-audio`, `prova-microfono`, `prova-microfono-voce`, `prova-pagina-microfono-qemu`, `prova-microfono-browser`, `orologio-uscita-qemu`, `prova-sequenza-rete-qemu` (sequenza di rete con voce e audio come sul tablet), `prova-filtro-apertura`; il caricamento dei driver di schede audio diverse e' in `check-capitolo-1` (`moduli-automatici`, caso AC97).
+- **Prove automatiche collegate**: `prova-audio`, `prova-microfono`, `prova-microfono-voce`, `prova-filtro-apertura`; richiedono Chromium a mano, solo con `--solo`: `prova-pagina-microfono-qemu`, `prova-microfono-browser`, `orologio-uscita-qemu`, `prova-sequenza-rete-qemu` (sequenza di rete con voce e audio come sul tablet); il caricamento dei driver di schede audio diverse e' in `check-capitolo-1` (`moduli-automatici`, caso AC97).
 - **Prova manuale**:
   - [ ] Altoparlanti (video di prova con VLC), cuffie con filo con passaggio automatico all'inserimento, microfono (registrazione riascoltata), volume regolabile con i tasti.
   - [ ] Microfono nel browser sul tablet: `script/prove/pagina-microfono-tablet.sh` (→ `PAGINA MICROFONO TABLET: SI`) e `script/prove/sequenza-rete-tablet.sh` (le stesse prove di `prova-microfono-browser` e `prova-sequenza-rete-qemu`, ma sul dispositivo vero); l'orologio d'uscita sul tablet con `orologio-uscita-qemu.sh --seriale <indirizzo>`.
@@ -256,7 +256,7 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 
 ## Gate 4.1 - Chromium
 
-- **Prove automatiche collegate**: `prova-browser` (pacchetti, pagina servita dal server, H.264+AAC), `prova-tastiera-schermo`, `prova-microfono-browser`, `orologio-uscita-qemu`.
+- **Prove automatiche collegate**: `prova-browser` (pacchetti, pagina servita dal server, H.264+AAC), `prova-tastiera-schermo`; richiedono Chromium a mano, solo con `--solo`: `prova-microfono-browser`, `orologio-uscita-qemu`, `prova-sequenza-rete-qemu`.
 - **Prova manuale**:
   - [ ] Sul tablet: navigazione, piu' schede, video a tutto schermo con accelerazione, tastiera a schermo nei campi di testo, accesso a Gmail e YouTube dal sito.
   - [ ] La procedura di aggiornamento (ricompilazione sulla versione stabile successiva, `app/browser/LEGGIMI.md`) e' stata eseguita una volta per davvero: annotare le due versioni.
@@ -342,7 +342,7 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 
 ## Gate 5.5 - Uso reale
 
-- **Prove automatiche collegate**: `prova-pagina-fotocamera-qemu` (la pagina di prova `script/prove/pagina-fotocamera/` nel Chromium di una VM, con la webcam finta: anteprima, foto, registrazione, videochiamata locale). Il gate si prova per davvero solo sul tablet: la qualita' delle fotocamere vere, la videochiamata di dieci minuti, il giudizio dell'utente e la sospensione (`prova-fotocamere-sospensione.sh`, manuale perche' l'IPU6 non esiste in QEMU).
+- **Prove automatiche collegate**: nessuna nel collaudo; `prova-pagina-fotocamera-qemu` richiede Chromium a mano, solo con `--solo` (la pagina di prova `script/prove/pagina-fotocamera/` nel Chromium di una VM, con la webcam finta: anteprima, foto, registrazione, videochiamata locale). Il gate si prova per davvero solo sul tablet: la qualita' delle fotocamere vere, la videochiamata di dieci minuti, il giudizio dell'utente e la sospensione (`prova-fotocamere-sospensione.sh`, manuale perche' l'IPU6 non esiste in QEMU).
 - **Prova manuale**:
   - [ ] Sul tablet, `script/prove/pagina-fotocamera/pagina-fotocamera.sh --indirizzo <IP>`: la pagina nel browser mostra video e audio da ciascuna fotocamera con il microfono.
   - [ ] Una videochiamata di prova di dieci minuti regge; l'utente giudica accettabile la qualita'.
