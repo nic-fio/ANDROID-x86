@@ -267,11 +267,13 @@ motivo="il menu ha $voci_img voci, attese ${#ids[@]}"
 # 0. nessun tasto: voce predefinita (parametri di voci.conf)
 giro 0 "$img" "${parametri[0]} $comuni" "chuwi.live=ram chuwi.live=chiavetta chuwi.diagnosi=1"
 # 1. parametri tolti dal menu, dati come --cmdline: devono arrivare ancora al kernel
+k=0
 for extra in chuwi.live=ram chuwi.live=chiavetta chuwi.diagnosi=1; do
+    k=$((k + 1)) # il numero del giro finisce in percorsi passati a QEMU: niente "=" nel nome
     motivo="copia dell'immagine con $extra non riuscita"
-    immagine_con_parametro "$extra" "$cartella/menu-$extra.img" || exit 1
-    giro "$extra" "$cartella/menu-$extra.img" "${parametri[0]} $extra $comuni" ""
-    rm -f "$cartella/menu-$extra.img"
+    immagine_con_parametro "$extra" "$cartella/menu-$k.img" || exit 1
+    giro "$k" "$cartella/menu-$k.img" "${parametri[0]} $extra $comuni" ""
+    rm -f "$cartella/menu-$k.img"
 done
 
 finale=1
