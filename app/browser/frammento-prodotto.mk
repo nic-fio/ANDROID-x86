@@ -10,7 +10,7 @@
 
 BROWSER_PATH := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 
-ifneq ($(and $(wildcard $(BROWSER_PATH)/prebuilt/Android.bp),$(wildcard $(BROWSER_PATH)/prebuilt/Firefox.apk)),)
+ifneq ($(and $(wildcard $(BROWSER_PATH)/prebuilt/Android.bp),$(wildcard $(BROWSER_PATH)/prebuilt/Android.mk),$(wildcard $(BROWSER_PATH)/prebuilt/Firefox.apk)),)
 # ChuwiWebView dichiara overrides: ["webview"]: il "webview" di media_product.mk non viene installato.
 PRODUCT_PACKAGES += \
     Firefox \
