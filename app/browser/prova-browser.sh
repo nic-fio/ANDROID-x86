@@ -40,10 +40,12 @@ caso, per non toccare le VM altrui; spenta alla fine, salvo --tieni):
      porta libera, la VM la raggiunge come 10.0.2.2); Firefox: la pagina risulta aperta quando il server
      riceve la richiesta e il browser e' in primo piano (Firefox non ha DevTools su socket come Chromium;
      JavaScript e H.264+AAC si provano con ProvaWebView, punto 5; le maschere del primo avvio si chiudono toccando i
-     pulsanti noti in inglese e italiano, il permesso di rete locale si concede con pm grant; il ruolo BROWSER deve essere di Firefox); Chromium (--browser
+     pulsanti noti in inglese e italiano, ACCESS_LOCAL_NETWORK deve essere gia' concesso di serie
+     (default-permissions-firefox.xml) e il ruolo BROWSER deve essere di Firefox); Chromium (--browser
      org.chromium.chrome.stable, da installare a mano): si legge la scheda via DevTools
      (chrome_devtools_remote), titolo e H.264+AAC; schermata salvata.
-     Se la rete della VM non arriva al server, ripiega su un indirizzo data: (e lo scrive);
+     Se la rete della VM non arriva al server: con Firefox la prova da' NO (pagina non verificabile), con Chromium
+     ripiega su un indirizzo data: (e lo scrive);
   4. pagina esterna (rete della VM, predefinita https://example.org/, --pagina-esterna URL): solo
      informativa, non cambia l'esito; --senza-esterna la salta;
   5. app di prova ProvaWebView (app/browser/prova, "m ProvaWebView"): mostra una pagina interna e quella
@@ -224,9 +226,18 @@ RETE=no
 # raggiungibilita' vera: si chiede la pagina con nc, che e' in /system/bin (toybox)
 if sh "(echo 'GET /sonda.html HTTP/1.0'; echo) | nc -w 5 10.0.2.2 $PORTA_WEB" | grep -q "Prova browser"; then RETE=si; fi
 echo "la VM raggiunge il server come 10.0.2.2:$PORTA_WEB: $RETE"
-if [ "$RETE" != si ]; then
+if [ "$RETE" != si ] && [ "$CHROMIUM" = 0 ]; then
+    problema "pagina non verificabile: la VM non raggiunge il server (10.0.2.2:$PORTA_WEB)"
+elif [ "$RETE" != si ]; then
     URL='data:text/html;charset=utf-8,<html><head><title>PROVA-BROWSER-OK</title></head><body><h1>Prova browser (data:)</h1></body></html>'
     echo "AVVISO: rete della VM non utilizzabile verso il server: si usa un indirizzo data:"
+fi
+if [ "$CHROMIUM" = 0 ]; then
+    # permesso di rete locale (Android 17, gruppo "dispositivi vicini", serve per 10.0.2.2 e per ogni indirizzo
+    # privato): deve essere gia' concesso di serie, prima di aprire la pagina (default-permissions-firefox.xml)
+    PERM_RETE=$(sh "dumpsys package $PKG_BROWSER" | grep 'android.permission.ACCESS_LOCAL_NETWORK: ' | head -n 1 | sed 's/^ *//')
+    echo "permesso: ${PERM_RETE:-<assente>}"
+    case $PERM_RETE in *granted=true*) ;; *) problema "ACCESS_LOCAL_NETWORK non e' concesso di serie a $PKG_BROWSER (${PERM_RETE:-assente})" ;; esac
 fi
 if [ "$CHROMIUM" = 1 ]; then
     sh "printf '%s\n' '_ --disable-fre --no-first-run --no-default-browser-check' >/data/local/tmp/chrome-command-line; chmod 644 /data/local/tmp/chrome-command-line; am force-stop $PKG_BROWSER" >/dev/null || true
@@ -260,11 +271,6 @@ else
     done
     echo "pulsanti dell'onboarding toccati: $PASSI_ONBOARDING"
     schermata browser-dopo-onboarding
-    # permesso "dispositivi vicini / rete locale" (ACCESS_LOCAL_NETWORK, serve per 10.0.2.2, indirizzo privato):
-    # concesso da qui (build userdebug, adb root) e non toccando "Consenti" nella finestra di Android: il tocco
-    # lascia il permesso negato (granted=false con USER_SET, verificato su questa immagine). Poi si riparte da capo.
-    sh "pm grant $PKG_BROWSER android.permission.ACCESS_LOCAL_NETWORK" >"$D/grant.txt" 2>&1 || true
-    sh "dumpsys package $PKG_BROWSER" | grep 'ACCESS_LOCAL_NETWORK: ' | sed 's/^ */permesso: /' || true
 fi
 # con il permesso concesso si riapre la pagina da capo (la prima richiesta e' fallita con
 # ERR_LOCAL_NETWORK_PERMISSION_MISSING; riaprirla sopra le finestre dava una schermata nera)

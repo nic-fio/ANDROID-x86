@@ -25,7 +25,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 8 | 3 |
 | Fotocamere | FOT | 42 | 6 |
-| Browser e app | APP | 31 | 3 |
+| Browser e app | APP | 32 | 3 |
 | SELinux | SEL | 41 | 8 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 57 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **421** | **59** |
+| **Totale** | | **422** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -2932,6 +2932,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-09
 - **Riferimenti**: `app/browser/LEGGIMI.md`; `app/browser/scarica-firefox.sh`; APP-09; `PIANO.md` R-A8
 - **Fonti**: richiesta dell'utente, prova di `amici-8`
+
+### APP-33 · Android 17: Firefox non apre pagine della rete locale finché ACCESS_LOCAL_NETWORK non è concesso
+- **Sintomo**: nella prova in QEMU Firefox mostrava la finestra "Consentire a Firefox di trovare i dispositivi vicini, connettersi e stabilirne la posizione relativa?" e, aprendo `http://10.0.2.2:<porta>/`, la pagina restava vuota ("Connessione non riuscita"): il server non riceveva nessuna richiesta. Il tocco automatico su "Consenti" (uiautomator, `input tap`) lasciava il permesso `granted=false` (flag USER_SET); `pm grant` invece lo concedeva e la pagina si caricava.
+- **Dove**: Firefox come app di sistema (`/product/app/Firefox`), `app/browser/default-permissions-firefox.xml`, `app/browser/prova-browser.sh`.
+- **Causa**: Android 17 protegge gli indirizzi privati con il permesso a tempo di esecuzione `ACCESS_LOCAL_NETWORK` (gruppo "dispositivi vicini"); senza concessione le connessioni verso la rete locale falliscono. Perché il tocco automatico sul pulsante non lo concedesse non è chiarito (tocco iniettato o finestra dei permessi).
+- **Soluzione**: eccezione di default-permissions installata in `/product/etc/default-permissions/` da `app/browser/frammento-prodotto.mk` (`PRODUCT_COPY_FILES`): `ACCESS_LOCAL_NETWORK` concesso di serie a `org.mozilla.firefox` con `fixed="false"`, quindi l'utente lo può revocare da Impostazioni. Verificato nei sorgenti (`DefaultPermissionGrantPolicy`): legge anche la cartella di `product`, vale per un'app di sistema non privilegiata e il permesso è "dangerous". `prova-browser.sh` controlla che sia già `granted=true` prima di aprire la pagina.
+- **Stato**: da verificare in amici-9 (QEMU: concesso di serie; sui tablet: dopo l'avvio Firefox deve aprire una pagina della rete locale, per esempio il router)
+- **Regola per altri dispositivi**: le app che devono raggiungere indirizzi privati hanno bisogno di `ACCESS_LOCAL_NETWORK` (Android 17); per un browser di sistema si concede di serie con un file in `etc/default-permissions/`.
+- **Date**: 2026-12-09
+- **Riferimenti**: APP-32; `app/browser/default-permissions-firefox.xml`
+- **Fonti**: prova in QEMU di `prova-browser.sh`
 
 ## SELinux
 

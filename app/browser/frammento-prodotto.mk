@@ -16,6 +16,9 @@ PRODUCT_PACKAGES += \
     Firefox \
     FirefoxLibs \
     ChuwiWebView
+# Permesso di rete locale concesso di serie a Firefox (revocabile): vedi il file.
+PRODUCT_COPY_FILES += \
+    $(BROWSER_PATH)/default-permissions-firefox.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/default-permissions/default-permissions-firefox.xml
 else
 $(warning app/browser: manca prebuilt/ ($(BROWSER_PATH)): lanciare scarica-firefox.sh e prepara-browser.sh sul server; niente Firefox, WebView di AOSP)
 endif
