@@ -119,14 +119,17 @@ static double ora_s(void)
 static void fatale(const char *fmt, ...)
 {
     char buf[400];
+    int err = errno; /* prima di qualunque altra chiamata */
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    logm(3, "ERRORE: %s (errno: %s)", buf, strerror(errno));
+    logm(3, "ERRORE: %s (errno: %s)", buf, strerror(err));
     logm(3, "la live non puo' partire: riavvio fra %d secondi", PAUSA_ERRORE_S);
-    fprintf(stderr, "chuwi-live: ERRORE: %s (errno: %s)\n", buf, strerror(errno));
-    fprintf(stderr, "chuwi-live: la live non puo' partire: riavvio fra %d secondi\n", PAUSA_ERRORE_S);
+    if (kmsg_fd >= 0) { /* senza kmsg, logm() ha gia' scritto su stderr */
+        fprintf(stderr, "chuwi-live: ERRORE: %s (errno: %s)\n", buf, strerror(err));
+        fprintf(stderr, "chuwi-live: la live non puo' partire: riavvio fra %d secondi\n", PAUSA_ERRORE_S);
+    }
     sync();
     sleep(PAUSA_ERRORE_S);
     reboot(RB_AUTOBOOT);
@@ -316,7 +319,7 @@ static int copia(const char *src, const char *dst, unsigned long long byte)
 
 /* Misura la velocita' di lettura sequenziale di "src" (MiB/s): legge fino a VELOCITA_PROVA_MIB dall'inizio
  * (o per VELOCITA_PROVA_MAX_S secondi, il primo dei due), con O_DIRECT e blocchi da 4 MiB come copia();
- * ripiego senza O_DIRECT + fadvise DONTNEED, cosi' la lettura non riempie la page cache e non
+ * ripiego senza O_DIRECT + fadvise DONTNEED (anche se la prima read in O_DIRECT fallisce: una sola riprova), cosi' la lettura non riempie la page cache e non
  * falsa la copia che segue. Un solo buffer da 4 MiB. 0 = misurata, -1 = non misurabile (chi chiama
  * si comporta come se la misura non ci fosse). */
 static int misura_velocita(const char *src, unsigned long long byte, double *mib_s)
@@ -337,6 +340,14 @@ static int misura_velocita(const char *src, unsigned long long byte, double *mib
     while (fatto < tetto && ora_s() - t0 < VELOCITA_PROVA_MAX_S) {
         ssize_t r = read(in, buf, BLK);
         if (r < 0 && errno == EINTR) continue;
+        if (r < 0 && diretto && !fatto) { /* O_DIRECT non regge questo dispositivo: una sola riprova senza */
+            close(in);
+            diretto = 0;
+            in = open(src, O_RDONLY | O_CLOEXEC);
+            if (in < 0) { free(buf); return -1; }
+            t0 = ora_s();
+            continue;
+        }
         if (r <= 0) { free(buf); close(in); if (!r) errno = EIO; return -1; }
         fatto += r;
         if (!diretto) posix_fadvise(in, 0, fatto, POSIX_FADV_DONTNEED);
@@ -512,7 +523,7 @@ int main(int argc, char **argv)
     else if (!strcmp(modo, "chiavetta")) ram = 0;
     else ram = (memkib * 1024ULL >= soglia);
     logm(6, "soglia di auto: MemTotal %llu MiB, partizioni di sistema %llu MiB, margine %d MiB, soglia %llu MiB: RAM sufficiente = %s",
-         memkib >> 10, somma >> 20, MARGINE_MIB, soglia >> 20, ram ? "si" : "no");
+         memkib >> 10, somma >> 20, MARGINE_MIB, soglia >> 20, memkib * 1024ULL >= soglia ? "si" : "no");
     if (ram && !strcmp(modo, "auto")) {
         /* la RAM basta: la si usa solo se la copia e' abbastanza rapida (chiavetta veloce) */
         double mib_s, stima_s;

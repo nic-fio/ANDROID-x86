@@ -40,7 +40,7 @@ Il file di prova è un ritaglio del film intero (`ffmpeg` 7.1, serve solo la pri
 
 - `frammento-prodotto.mk`: se `prebuilt/` esiste, aggiunge a `PRODUCT_PACKAGES` (ogni variante, dal 2026-12-09)
   il modulo `VLC` (`android_app_import`, firmato di nuovo dalla build con la chiave di sviluppo (`default_dev_cert`), in `/product`, senza
-  precompilazione dex); se la variante non è `user` aggiunge a `PRODUCT_PACKAGES_DEBUG` `chuwi-prova-video.rc` e copia lo spezzone in `/product/media/prova/`.
+  precompilazione dex); se la variante non è `user` e non è l'immagine amici (`CHUWI_IMMAGINE_AMICI=true`) aggiunge a `PRODUCT_PACKAGES_DEBUG` `chuwi-prova-video.rc` e copia lo spezzone in `/product/media/prova/`.
 - `chuwi-prova-video.rc`: con `ro.debuggable=1`, a `sys.boot_completed=1`, un servizio `oneshot` nel
   dominio `shell` (come `chuwi_mostra_tocchi`; nessuna regola SELinux nuova, niente permissive) copia lo
   spezzone in `/sdcard/Movies/` (la `/data` della live sta in RAM e parte vuota ogni volta). MediaStore lo

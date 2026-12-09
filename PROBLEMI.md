@@ -192,7 +192,8 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Hi10 X1 (ISH); QEMU con bochs (ciclo parallelo).
 - **Causa**: ISH: il modulo si caricava per modalias nel coldboot e il probe bloccava ueventd. Ciclo parallelo: la causa del meccanismo non è stata analizzata a fondo (il nodo `card0` non veniva creato dopo il caricamento del modulo); tolto il ciclo, l'avvio torna normale.
 - **Soluzione**: R-A9 P4: `intel-ish-ipc.ko` in `device/moduli/blocklist.txt` e, a `sys.boot_completed=1`, `exec_background` del modprobe di `intel_ish_ipc` (`device/moduli/init.moduli.rc`, dominio `vendor_modprobe`): il driver resta disponibile ai PC con sensori sull'ISH; `prova-softdep.sh` controlla (punto 7) blocklist e caricamento dopo l'avvio. R-A9 P6: in `device/moduli/ueventd.rc` resta solo `parallel_restorecon enabled`; `parallel_ueventd_main_loop` è stato TOLTO (decisione già presa: via se le prove QEMU cadono).
-- **Stato**: risolto in QEMU (avvio a 17,5 s di uptime del kernel contro 26,8 s di `tablet-36`; softdep SI). Da misurare sull'X1 con la scatola nera.
+- **Limite aperto (ISH e sensori)**: l'HAL dei sensori cerca i dispositivi IIO una sola volta alla partenza (`hal/sensori/src/logica/Sensori.cpp:122`), prima di `sys.boot_completed`. Sui PC il cui accelerometro sta dietro l'ISH il modulo, caricato dopo, fa comparire i dispositivi quando l'HAL ha già cercato: la rotazione automatica non funzionerebbe. Nessun codice cambiato per ora; rimedio previsto: riavviare `vendor.sensors-chuwi` dopo il modprobe (nella stessa regola di init) oppure far ripetere la ricerca all'HAL. Il Chuwi X1 non è colpito (accelerometro non dietro l'ISH).
+- **Stato**: risolto in QEMU (avvio a 17,5 s di uptime del kernel contro 26,8 s di `tablet-36`; softdep SI). Da misurare sull'X1 con la scatola nera. Aperto: il limite ISH/sensori qui sopra.
 - **Regola per altri dispositivi**: non accendere `parallel_ueventd_main_loop` senza provare che i nodi `/dev/dri` compaiano su ogni GPU (QEMU bochs lo ha mostrato); i moduli lenti o con timeout vanno fuori dal coldboot (blocklist più caricamento esplicito dopo l'avvio).
 - **Date**: 2026-12-09
 - **Riferimenti**: AVV-01; SEN-01; SEL-38; PIANO.md (P4, P6)
@@ -770,6 +771,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 ### LIV-25 · Menu di avvio ridotto a una voce e nascosto
 - **Sintomo**: quattro voci (auto, RAM, chiavetta, diagnosi) e 3 s di attesa a ogni avvio.
 - **Dove**: systemd-boot nella ESP della live.
+- **Causa**: scelta di prodotto (decisione dell'utente, 2026-12-09): le modalità RAM/chiavetta le sceglie ora in automatico lo stadio zero (LIV-24) e la diagnosi è uno strumento di sviluppo, quindi le voci non servono più all'utente; l'attesa di 3 s rallentava ogni avvio.
 - **Soluzione**: R-A9 P1: una sola voce " - Avvia live" (`chuwi.live=auto`) e `timeout 0` (menu nascosto: si apre tenendo premuto un tasto; editor attivo). I parametri `chuwi.live=ram|chiavetta` e `chuwi.diagnosi=1` funzionano ancora (`--cmdline` o tasto `e`). `prova-menu.sh` controlla `loader.conf` e la voce unica e avvia tre copie dell'immagine con i parametri tolti; `prova-live-schermo.sh` non usa più i tasti ma patcha `android.conf` in una copia.
 - **Stato**: risolto in QEMU; l'apertura del menu con un tasto non è provabile in QEMU (solo sul tablet).
 - **Date**: 2026-12-09
@@ -1916,7 +1918,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: l'ISH (8086:54fc) è presente e il driver `intel_ish_ipc` è caricato, ma non si sa se dietro ci siano sensori utili (giroscopio, luce ambiente).
 - **Dove**: Chuwi Hi10 X1.
 - **Causa**: non trovata (da indagare).
-- **Soluzione**: nessuna. Dal 2026-12-09 (R-A9 P4, AVV-17) `intel_ish_ipc` non si carica più nel coldboot ma in background a `sys.boot_completed=1`.
+- **Soluzione**: nessuna. Dal 2026-12-09 (R-A9 P4, AVV-17) `intel_ish_ipc` non si carica più nel coldboot ma in background a `sys.boot_completed=1`. Limite aperto: l'HAL dei sensori cerca i dispositivi IIO solo alla partenza (`Sensori.cpp:122`), prima di quel caricamento: i sensori dietro l'ISH di altri PC non comparirebbero finché l'HAL non riparte (rimedio previsto: riavviare `vendor.sensors-chuwi` dopo il modprobe o ripetere la ricerca).
 - **Stato**: aperto
 - **Date**: 2026-11-25
 - **Riferimenti**: `ANALISI-TABLET.md`, "Punti aperti" 3; AVV-17
@@ -4595,6 +4597,9 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 - Per avviare in permissive usare gli strumenti che sostituiscono `androidboot.selinux`: Android legge solo il primo parametro, l'override sostituisce e non aggiunge. (AVV-07)
 - La live non A/B non dichiara l'HAL `boot` (muore senza `misc` e slot); non esiste una descrizione AOSP per un PC fisico, quindi si parte dai device virtuali di riferimento e si dichiarano solo gli HAL necessari. (AVV-03, CMP-09)
 - Il fuso orario di fabbrica va impostato nell'immagine (`persist.sys.timezone`), perché la live riparte da capo a ogni avvio e la maschera di primo avvio è spenta. (AVV-02, AVV-08)
+- Scegliere RAM o chiavetta anche dalla velocità di lettura della chiavetta, non solo dalla memoria: con una chiavetta o una porta lente (~40 MB/s) la copia in RAM di 3 GB costa più di un minuto; misurare con una lettura breve in O_DIRECT (o con fadvise) per non sporcare la page cache. (LIV-24)
+- Con `quiet` sulla riga di comando le prove che leggono la seriale devono aggiungere `loglevel=7` dopo; dimensionare `log_buf_len` (16M) perché i registri coprano tutto l'avvio, e tenere a schermo solo poche righe di avanzamento. (AVV-16)
+- Non accendere `parallel_ueventd_main_loop` senza provare che i nodi `/dev/dri` compaiano su ogni GPU (in QEMU con bochs restava vuota e Android non partiva); i moduli lenti o con timeout (ISH) vanno fuori dal coldboot con blocklist più caricamento esplicito dopo l'avvio. (AVV-17)
 - Il modo "in RAM" richiede circa 5 GB di memoria (il firmware da solo pesa 3,1 GB); sotto usare "dalla chiavetta". (LIV-06)
 - Nella live `/data` sta in RAM e parte vuota: dati, app e impostazioni spariscono allo spegnimento e i file di prova vanno ricopiati a ogni avvio; la persistenza richiede la versione installabile. (LIV-05, LIV-22)
 - Perché vold veda i dischi USB rimovibili serve in fstab una voce `voldmanaged=usb:auto` (vale per ogni controller USB, non per NVMe, SATA, eMMC/SD); le app diverse dal file manager non vedono i volumi non adottabili e il disco di avvio compare fra i dischi di vold. (LIV-18, LIV-10, LIV-09)
@@ -4700,6 +4705,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 
 ### Sensori e orientamento
 
+- Se un modulo che porta sensori (ISH Intel) si carica dopo l'avvio, l'HAL dei sensori deve rifare la ricerca dei dispositivi IIO (o essere riavviato dopo il modprobe), altrimenti i sensori non compaiono. (AVV-17, SEN-01)
 - I sensori vanno riconosciuti per nome di canale IIO con la `mount_matrix`: un HAL IIO generico elenca ciò che il kernel espone (con due accelerometri sceglie quello nello schermo), mentre l'HAL di AOSP è finto; sensori e rotazione dipendono dal modello (non è chiaro se l'hub ISH Intel espone altri sensori). (SEN-05, SEN-01)
 - Le funzioni `android.hardware.sensor.*` sono dichiarate in file statici e non seguono i sensori presenti: allinearle all'hardware (di serie solo l'accelerometro). (SEN-02)
 - Le matrici dell'hwdb di systemd (`60-sensor.hwdb`) sono in convenzione Linux e riferimento del pannello nativo, con x e y opposti ad Android: l'HAL applica `diag(-1,-1,1)` più la rotazione del pannello; se il verso è sbagliato si controlla la formula sui pannelli orizzontali. (SEN-04)
