@@ -14,6 +14,17 @@
 CHUWI_DEVICE_DIR := device/chuwiandroid/x86_64
 CHUWI_COMPONENTI_ESCLUSI ?=
 
+# Variante di CONSEGNA (CHUWI_CONSEGNA=true, decisione dell'utente del 2026-12-10, R-A10): immagine per gli
+# amici (CHUWI_IMMAGINE_AMICI=true: userdebug con adb chiuso, ro.adb.secure=1, niente spezzone video di prova)
+# SENZA l'app Diagnostica e SENZA tutta la scatola nera. I due componenti si escludono interi: nessun frammento di
+# prodotto, nessuna regola SELinux (tipi chuwi_nera_file e chuwi_rapporti_file), nessuna regola init, nessun
+# overlay del riquadro Segnalibro. VLC e Firefox restano. La chiavetta senza chuwi-log e RAPPORTI la fa
+# live/crea-immagine-live.sh --consegna.
+ifeq ($(CHUWI_CONSEGNA),true)
+CHUWI_IMMAGINE_AMICI := true
+CHUWI_COMPONENTI_ESCLUSI += scatola-nera diagnostica
+endif
+
 # Nomi dei componenti non esclusi presenti nelle due cartelle.
 chuwi-componenti-device = $(filter-out $(CHUWI_COMPONENTI_ESCLUSI),$(notdir $(patsubst %/,%,$(wildcard $(CHUWI_DEVICE_DIR)/*/))))
 chuwi-componenti-vendor = $(filter-out $(CHUWI_COMPONENTI_ESCLUSI),$(notdir $(patsubst %/,%,$(wildcard vendor/chuwiandroid/*/))))

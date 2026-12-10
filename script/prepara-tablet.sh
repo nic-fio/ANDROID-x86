@@ -11,6 +11,8 @@ NOME=prepara-tablet
 STATO=$LOG/$NOME.stato
 LUCCHETTO=$LOG/$NOME.lock
 PORTA=5588
+CONSEGNA=${CHUWI_CONSEGNA:-false}
+VERSIONE=${CHUWI_VERSIONE:-1.0}
 PRODOTTO=chuwiandroid_x86_64
 FILE_PRODOTTI="kernel kernel_cmdline.txt product.img ramdisk.img super_empty.img system_dlkm.img system_ext.img system.img vendor.img vendor_ramdisk.img"
 FILE_FACOLTATIVI="super.img" # copiati se ci sono (senza super.img il collaudo e avvio-qemu.sh sulla copia non partono)
@@ -21,7 +23,7 @@ SELF=$(readlink -f "$0")
 
 usage() {
     cat <<'EOF2'
-uso: prepara-tablet.sh <nome>      (es. tablet-10)
+uso: prepara-tablet.sh [--consegna] <nome>      (es. tablet-10)
      prepara-tablet.sh --stato
      prepara-tablet.sh --help
 
@@ -37,6 +39,14 @@ Lavora in /media/CHUWI-ANDROID/lavoro/<nome> (il nome non deve esistere già):
      prova-diagnostica (live-seriale.img: app Diagnostica, rapporto in Download e sulla partizione chuwi-rapporti);
   4. riepilogo: una riga per prova, sha256 dell'immagine, e ultima riga
      "PREPARA TABLET: SI" oppure "PREPARA TABLET: NO (<prove fallite>)".
+--consegna (oppure CHUWI_CONSEGNA=true nell'ambiente): prepara l'immagine di CONSEGNA, da una build fatta con
+CHUWI_CONSEGNA=true (amici, senza Diagnostica e senza scatola nera). Differenze: controlla che nei prodotti non ci siano
+Diagnostica, ScatolaNera*, overlay del riquadro Segnalibro e servizio della scatola nera; l'immagine si chiama
+chuwiandroid-<versione>-live.img (versione 1.0, oppure CHUWI_VERSIONE) e non ha le partizioni chuwi-log e chuwi-rapporti
+(live/crea-immagine-live.sh --consegna); la prova-diagnostica non gira (l'app non c'e'). L'immagine
+con console seriale per le prove resta live-seriale.img, nella stessa variante.
+Dentro script/coda-build.sh (che esporta CHUWI_CODA_BUILD=1) il lucchetto di build e' quello del job stesso: il controllo
+si salta (insieme a compila.stato: la build e' quella del job, da concatenare con &&) e il lavoro gira in primo piano, cosi' il lucchetto resta tenuto fino alla fine delle prove.
 Controlli iniziali: cartella out presente, ultima build finita con FINITO OK (log/compila.stato),
 nessuna build in corso o in coda, nessuna VM sulla porta 5588, nome libero.
 Le prove usano la copia del progetto in /media/CHUWI-ANDROID/progetto (inviarla prima con invia-progetto.sh), o quella indicata
@@ -80,6 +90,17 @@ porta_occupata() {
     ss -ltn 2>/dev/null | awk -v p=":$PORTA" '$4 ~ p"$" {f=1} END{exit !f}' || pgrep -f "hostfwd=tcp:127.0.0.1:$PORTA-" >/dev/null 2>&1
 }
 
+# Variante di consegna: i prodotti non devono contenere Diagnostica, scatola nera, riquadro Segnalibro e relativo overlay.
+# Si guarda l'elenco dei file installati della build (installed-files*.txt) e le immagini erofs/ext4 non si aprono.
+controlla_consegna() { # $1 = cartella dei prodotti copiati
+    local f trovati="" elenchi=()
+    for f in "$CARTELLA_OUT"/installed-files*.txt; do [ -f "$f" ] && elenchi+=("$f"); done
+    [ "${#elenchi[@]}" -gt 0 ] || fallisci "nessun installed-files*.txt in $CARTELLA_OUT: non posso controllare la consegna"
+    trovati=$(grep -hiE 'Diagnostica|ScatolaNera|scatola-nera|scatola_nera|init\.diagnostica' "${elenchi[@]}" || true)
+    [ -z "$trovati" ] || { echo "$trovati" | head -n 20; fallisci "i prodotti non sono di consegna (restano Diagnostica o scatola nera): ricompilare con CHUWI_CONSEGNA=true"; }
+    echo "[$(date +%T)] consegna: nei prodotti nessuna Diagnostica ne' scatola nera (${#elenchi[@]} elenchi controllati)"
+}
+
 # --- Lavoratore (parte staccato in background) ---
 lavoratore() {
     local nome=$1 D=$LAVORO/lavoro/$1
@@ -110,11 +131,18 @@ lavoratore() {
     (cd "$prod" && sha256sum $elenco >"$D/SHA256-prodotti.txt")
     echo "[$(date +%T)] prodotti copiati in $prod"
 
-    passo="creazione di live.img"
-    bash "$PROGETTO/live/crea-immagine-live.sh" "$prod" "$D/live.img" >"$D/prove/crea-live.out" 2>&1
-    (cd "$D" && sha256sum live.img >live.img.sha256)
+    local immagine=live.img opz_live=()
+    if [ "$CONSEGNA" = true ]; then
+        passo="controllo della variante di consegna"
+        controlla_consegna "$prod"
+        immagine=chuwiandroid-$VERSIONE-live.img
+        opz_live=(--consegna)
+    fi
+    passo="creazione di $immagine"
+    bash "$PROGETTO/live/crea-immagine-live.sh" "$prod" "$D/$immagine" "${opz_live[@]}" >"$D/prove/crea-live.out" 2>&1
+    (cd "$D" && sha256sum "$immagine" >"$immagine.sha256")
     passo="creazione di live-seriale.img"
-    bash "$PROGETTO/live/crea-immagine-live.sh" "$prod" "$D/live-seriale.img" --console-seriale >"$D/prove/crea-live-seriale.out" 2>&1
+    bash "$PROGETTO/live/crea-immagine-live.sh" "$prod" "$D/live-seriale.img" --console-seriale "${opz_live[@]}" >"$D/prove/crea-live-seriale.out" 2>&1
     echo "[$(date +%T)] immagini create"
 
     export LIVE_PORTA_ADB=$PORTA LIVE_SCHERMO_PORTA=$PORTA QEMU_PORTA_ADB=$PORTA
@@ -138,11 +166,13 @@ lavoratore() {
     prova prova-softdep bash "$PROGETTO/script/prove/prova-softdep.sh" "$CARTELLA_OUT"
     # la bluetooth usa la propria porta predefinita
     prova prova-bluetooth env -u QEMU_PORTA_ADB bash "$PROGETTO/hal/bluetooth/prova-bluetooth.sh" --prodotti "$CARTELLA_OUT"
-    prova prova-diagnostica bash "$PROGETTO/script/prove/prova-diagnostica.sh" --immagine "$D/live-seriale.img" --porta "$PORTA"
+    if [ "$CONSEGNA" != true ]; then # nella consegna l'app Diagnostica non c'e'
+        prova prova-diagnostica bash "$PROGETTO/script/prove/prova-diagnostica.sh" --immagine "$D/live-seriale.img" --porta "$PORTA"
+    fi
 
     echo "=== RIEPILOGO $nome ==="
     for p in "${riepilogo[@]}"; do echo "$p"; done
-    echo "sha256 $(cat "$D/live.img.sha256")"
+    echo "sha256 $(cat "$D/$immagine.sha256")"
     finale=1
     if [ -z "$fallite" ]; then
         echo "FINITO OK" >"$STATO"
@@ -159,6 +189,7 @@ case "${1:-}" in
     -h | --help) usage; exit 0 ;;
     --stato) mostra_stato; exit 0 ;;
     --interno) shift; lavoratore "$@"; exit 0 ;; # uso riservato: lo chiama lo script stesso
+    --consegna) CONSEGNA=true; shift; [ $# -gt 0 ] || errore_uso "manca il nome (es. tablet-10)" ;;
     -*) errore_uso "opzione sconosciuta: $1" ;;
     "") errore_uso "manca il nome (es. tablet-10)" ;;
 esac
@@ -168,9 +199,13 @@ nome=$1
 
 [ -d "$LOG" ] || fallisci "cartella $LOG non trovata (lanciare dopo-riavvio.sh)"
 [ -d "$CARTELLA_OUT" ] || fallisci "cartella dei prodotti $CARTELLA_OUT non trovata"
-[ "$(cat "$LOG/compila.stato" 2>/dev/null || true)" = "FINITO OK" ] ||
+# Dentro coda-build.sh la build e' del job stesso (comando composto con "&&": si arriva qui solo se e' riuscita) e non passa da
+# compila.sh, quindi compila.stato non la descrive: il controllo si salta.
+[ "${CHUWI_CODA_BUILD:-}" = 1 ] || [ "$(cat "$LOG/compila.stato" 2>/dev/null || true)" = "FINITO OK" ] ||
     fallisci "l'ultima build non risulta finita bene (log/compila.stato: $(cat "$LOG/compila.stato" 2>/dev/null || echo assente))"
+# Dentro coda-build.sh il lucchetto build.lock e' del job stesso (CHUWI_CODA_BUILD=1, esportato dalla coda): non si controlla.
 for l in "$LOG/compila.lock" "$LOG/build.lock"; do
+    [ "$l" = "$LOG/build.lock" ] && [ "${CHUWI_CODA_BUILD:-}" = 1 ] && continue
     ! in_corso "$l" || fallisci "una build è in corso o in coda ($l occupato)"
 done
 for f in "$PROGETTO/live/crea-immagine-live.sh" "$PROGETTO/live/prove/prova-live.sh" "$PROGETTO/live/prove/prova-live-schermo.sh" \
@@ -185,6 +220,15 @@ flock -n 8 || fallisci "una preparazione è già in corso (vedere: prepara-table
 
 REG=$LOG/$NOME-$(date +%F-%H%M).log
 echo "IN CORSO" >"$STATO"
+export CHUWI_CONSEGNA=$CONSEGNA
+if [ "${CHUWI_CODA_BUILD:-}" = 1 ]; then
+    # dentro la coda: in primo piano, cosi' il lucchetto di build resta tenuto fino alla fine delle prove
+    echo "Registro: $REG"
+    rc=0
+    bash "$SELF" --interno "$nome" >>"$REG" 2>&1 </dev/null || rc=$?
+    tail -n 12 "$REG"
+    exit "$rc"
+fi
 setsid nohup bash "$SELF" --interno "$nome" >>"$REG" 2>&1 </dev/null &
 echo "Preparazione avviata in background ($nome, pid $!)."
 echo "Registro: $REG"

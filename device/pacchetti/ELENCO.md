@@ -53,7 +53,7 @@ Nient'altro di visibile: nessun telefono, SMS, rubrica, calendario, e-mail, musi
 | `ThemePicker` | "Sfondo e stile" di AOSP (include WallpaperPicker2): sfondo, colori, modo scuro, griglia (4-H2, approvato dall'utente il 2026-12-08) | app | `Settings` e Launcher3 (pressione lunga) lo richiamano |
 | `ChuwiSfondi` | sfondi preinstallati, per ora Electric Blue (4-H3, approvato dall'utente il 2026-12-08) | app senza codice, nostra | `ThemePicker` ne legge le risorse |
 | `ChuwiTemiStub` | colori predefiniti del selettore, con Electric Blue (4-H3, approvato dall'utente il 2026-12-08) | app senza codice, nostra | `ThemePicker` ne legge le risorse |
-| `Diagnostica` | app con l'elenco dei componenti, il loro esito e il rapporto in zip (`app/diagnostica/`, binario 4-G) | app, nostra | voce `@opz`: solo build di sviluppo (userdebug/eng), spenta con `CHUWI_DIAGNOSTICA=0`; approvata il 2026-12-08 |
+| `Diagnostica` | app con l'elenco dei componenti, il loro esito e il rapporto in zip (`app/diagnostica/`, binario 4-G) | app, nostra | voce `@opz`: solo build di sviluppo (userdebug/eng), spenta con `CHUWI_DIAGNOSTICA=0`, assente nella variante di consegna (`CHUWI_CONSEGNA=true`, decisione del 2026-12-10); approvata il 2026-12-08 |
 | `StorageManager` | gestione dello spazio | servizio | `Settings`, pagina Memoria |
 | `CredentialManager` | gestione di password e chiavi d'accesso | servizio | il sistema lo dichiara (`android.software.credentials`) |
 | `IntentResolver` | il selettore «apri con» | nucleo | `base_system.mk:143` |

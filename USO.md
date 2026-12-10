@@ -114,6 +114,8 @@ Da Windows o macOS non abbiamo provato nulla: l'immagine è un disco intero con 
 
 ## 6. Quando qualcosa non va
 
+**Nota sull'immagine di consegna** (`chuwiandroid-1.0-live.img`, vedi sezione 8): non ha la scatola nera, il riquadro Segnalibro, l'app Diagnostica né le partizioni `chuwi-log` e `RAPPORTI`. Le tre sottosezioni seguenti valgono solo per le chiavette di sviluppo e per le immagini `amici-N`.
+
 ### Scatola nera e segnalibro
 
 Le chiavette di oggi (build di sviluppo) hanno una **scatola nera**: registra di continuo, sulla partizione `chuwi-log` della chiavetta di avvio, i messaggi del kernel, il logcat e una fotografia ogni 60 secondi (Wi-Fi, rete, audio, batteria, memoria). Non scrive mai sul disco interno.
@@ -152,3 +154,13 @@ Da `FATTIBILITA.md` (tabella dei limiti) e dal registro dei gate in `PIANO.md`.
 - **Wi-Fi dopo un sonno lungo**: può servire qualche secondo per ricollegarsi (WoWLAN spento).
 - **Aspetto**: Sfondo e stile, suoni, icone e tasti di navigazione sono provati in macchina virtuale; il giudizio sul tablet è ancora da dare.
 - **Ancora da provare sul tablet**: cuffie Bluetooth e con filo, sospensione vera, chiavetta USB di dati, finestre con tastiera e mouse Bluetooth.
+
+## 8. Come si ottiene l'immagine di consegna (per chi costruisce)
+
+L'immagine di consegna è la variante amici (userdebug con adb chiuso e `ro.adb.secure=1`, niente spezzone video di prova) **senza** l'app Diagnostica, **senza** tutta la scatola nera (registratore, riquadro Segnalibro, partizione `chuwi-log`) e **senza** la partizione `RAPPORTI`. Restano VLC e Firefox. La si chiede con la variabile di build `CHUWI_CONSEGNA=true`, che implica `CHUWI_IMMAGINE_AMICI=true`. Sul server, dalla coda di build:
+
+1. `script/sincronizza.sh` e `vendor/chuwiandroid/patch-aosp/applica-patch.sh`;
+2. `CHUWI_CONSEGNA=true script/coda-build.sh consegna -- script/compila.sh chuwiandroid_x86_64-aosp_current-userdebug $(nproc)` (la variabile va nell'ambiente di `compila.sh`; con `OUT_DIR=out-consegna` davanti la build sta in una cartella a parte);
+3. `CHUWI_CONSEGNA=true script/prepara-tablet.sh --consegna <nome>` (anche dentro `script/coda-build.sh`). Controlla che nei prodotti non ci sia nulla di ciò che deve mancare, crea `lavoro/<nome>/chuwiandroid-1.0-live.img` (con la sua impronta sha256, senza `chuwi-log` e senza `chuwi-rapporti`) e `live-seriale.img`, e lancia le prove (senza `prova-diagnostica`). Il numero di versione si cambia con `CHUWI_VERSIONE`.
+
+Le partizioni attese sulla chiavetta sono: ESP, le cinque di sistema (`system`, `vendor`, `product`, `system_ext`, `system_dlkm`), `metadata`, `super` e `userdata` segnaposto.

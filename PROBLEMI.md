@@ -15,7 +15,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 |---|---|:-:|:-:|
 | Avvio | AVV | 14 | 1 |
 | Kernel e moduli | KER | 31 | 3 |
-| Immagine live e chiavetta | LIV | 24 | 1 |
+| Immagine live e chiavetta | LIV | 25 | 1 |
 | Grafica | GRA | 28 | 10 |
 | Tocco, schermo e finestre | TOC | 28 | 4 |
 | Wi-Fi | WIF | 14 | 2 |
@@ -31,9 +31,9 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
 | Compilazione | CMP | 31 | 2 |
 | Server | SRV | 13 | 0 |
-| Strumenti e prove | STR | 58 | 5 |
+| Strumenti e prove | STR | 59 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **427** | **59** |
+| **Totale** | | **429** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -778,6 +778,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-09
 - **Riferimenti**: PIANO.md (P1); AVV-05
 - **Fonti**: git, prove QEMU
+
+### LIV-26 · Variante di consegna: niente Diagnostica, niente scatola nera, niente partizioni `chuwi-log` e `RAPPORTI`
+- **Sintomo**: l'immagine amici (adb chiuso) portava ancora i componenti di sviluppo (app Diagnostica, scatola nera con servizio, riquadro Segnalibro e overlay, regole SELinux relative) e due partizioni in più sulla chiavetta (`chuwi-log` ext4 da 512 MiB, `chuwi-rapporti` FAT da 64 MiB). Per la consegna l'utente le ha escluse (decisione del 2026-12-10).
+- **Dove**: `device/raccolta.mk`, `live/crea-immagine-live.sh`, `script/prepara-tablet.sh`, `USO.md`, `device/pacchetti/`
+- **Causa**: nessuna variante le escludeva insieme; `CHUWI_SCATOLA_NERA=0` toglie servizio, app e overlay ma lascia le regole SELinux (`chuwi_nera_file`) e `CHUWI_DIAGNOSTICA=0` lascia i tipi di `chuwi_rapporti_file`; le partizioni le creava sempre `crea-immagine-live.sh`.
+- **Soluzione**: `CHUWI_CONSEGNA=true` (variabile di build) implica `CHUWI_IMMAGINE_AMICI=true` e mette `scatola-nera` e `diagnostica` fra i componenti esclusi (`CHUWI_COMPONENTI_ESCLUSI`): niente frammento, regola init, app, overlay né sepolicy di quei due componenti. `crea-immagine-live.sh --consegna` non crea `chuwi-log` e passa `--rapporti-mib 0`. `prepara-tablet.sh --consegna` controlla l'elenco dei file installati, produce `chuwiandroid-<versione>-live.img` e salta `prova-diagnostica`. Lo stadio zero non cerca le due partizioni; il canale di diagnosi (`chuwi-diagnosi.sh`) senza `chuwi-log` scrive "nessuna riserva" e continua. Resta nel sistema il solo tipo di proprietà `chuwi_diagnostica_prop` (`device/sepolicy-system-ext/private/`, non legata a un componente): innocuo, nessuno la scrive.
+- **Stato**: risolto
+- **Date**: 2026-12-10
+- **Riferimenti**: ramo `binario-A10-consegna`; `USO.md` sezione 8; LIV-25; APP-32
+- **Fonti**: sessione
+- **Vedi anche**: STR-59
 
 ## Grafica
 
@@ -4564,6 +4575,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-09
 - **Riferimenti**: commit 37233e6..3823e8f; APP-33; STR-35
 - **Fonti**: sessione
+
+### STR-59 · `prepara-tablet.sh` rifiutava di partire dentro `coda-build.sh`; `collaudo.sh --a-secco` dava NO per il gate 4.7
+- **Sintomo**: (1) lanciato nello stesso job di `script/coda-build.sh`, `prepara-tablet.sh` usciva con "una build è in corso o in coda (build.lock occupato)": il lucchetto era del job stesso. (2) `collaudo.sh --a-secco` e `--copertura` davano `COPERTURA: NO (il gate 4.7 di PIANO.md manca nella tabella)`.
+- **Dove**: `script/prepara-tablet.sh`, `script/coda-build.sh`, `script/prove/collaudo.sh`, `script/prove/collaudo-manuale.md`
+- **Causa**: (1) il controllo guarda `build.lock` senza distinguere chi lo tiene. (2) `PIANO.md` ha dal 2026-12-08 la fase `### 4.7 Aspetto e personalizzazione`, ma la tabella dei gate di `collaudo.sh` e il file delle prove manuali arrivavano a 4.6 (31 gate).
+- **Soluzione**: (1) `coda-build.sh` esporta `CHUWI_CODA_BUILD=1` ai comandi del job; con quella variabile `prepara-tablet.sh` salta il controllo di `build.lock` (resta quello di `compila.lock`) e gira in primo piano, così il lucchetto resta tenuto fino alla fine delle prove (`--interno` esisteva già: è il lavoratore staccato, non c'entrava). (2) Gate 4.7 aggiunto alla tabella (coperto da `giro-app`), voce "Gate 4.7" in `collaudo-manuale.md` con la tabella rigenerata (32 gate). `--copertura` e `--a-secco` tornano SI.
+- **Stato**: risolto
+- **Date**: 2026-12-10
+- **Riferimenti**: ramo `binario-A10-consegna`; STR-55; STR-57
+- **Fonti**: sessione
+- **Vedi anche**: LIV-26
 
 ## Altro
 

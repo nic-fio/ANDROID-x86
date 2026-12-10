@@ -185,7 +185,7 @@ prova-usb|auto|fg|-|-|3600|^USB: SI|3.7|chiavette, tastiera e mouse USB a caldo|
 # --- capitolo 4
 prova-browser|auto|fg|-|-|3600|^BROWSER: SI|4.1,4.2|Firefox e WebView di sistema: pacchetti, WebView attivo, pagina, app di prova|-|@P@/app/browser/prova-browser.sh --avvia @PRODOTTI@ --senza-esterna
 prova-tastiera-schermo|auto|bg|prova-tastiera-schermo|prova-tastiera-schermo|3600|^TASTIERA SCHERMO: SI|4.1|tastiera a schermo nei campi di testo, quattro tipi di chassis|-|@P@/script/prove/prova-tastiera-schermo.sh @PRODOTTI@
-giro-app|auto|bg|giro-app|giro-app|10800|^GIRO APP: SI|4.3|app di base, APK di prova, voci di Impostazioni, vicoli ciechi|-|@P@/script/prove/giro-app.sh @PRODOTTI@
+giro-app|auto|bg|giro-app|giro-app|10800|^GIRO APP: SI|4.3,4.7|app di base, APK di prova, voci di Impostazioni, vicoli ciechi|-|@P@/script/prove/giro-app.sh @PRODOTTI@
 prova-primo-avvio|auto|fg|-|-|5400|^PRIMO AVVIO: SI|4.4|maschera di primo avvio: tocco, mouse e tastiera, salta|-|@P@/app/primo-avvio/prova-primo-avvio.sh --prodotti @PRODOTTI@
 prova-finestre|auto|bg|prova-finestre|prova-finestre|7200|^FINESTRE: SI|4.5|finestre automatiche con tastiera e mouse a caldo|-|@P@/script/prove/prova-finestre.sh @PRODOTTI@
 prova-diagnostica|auto|fg|-|-|5400|^PROVA DIAGNOSTICA: SI|4.6|app Diagnostica: rapporto zip, partizione chuwi-rapporti FAT, niente serial ne' MAC|-|@P@/script/prove/prova-diagnostica.sh --immagine @LIVES@
@@ -236,6 +236,7 @@ tabella_gate() {
 4.4|Maschera di primo avvio|si
 4.5|Finestre automatiche|si
 4.6|Altre app ad hoc|si
+4.7|Aspetto e personalizzazione|si
 5.1|Driver nel kernel|si
 5.2|Acquisizione con libcamera|si
 5.3|HAL fotocamera|si
