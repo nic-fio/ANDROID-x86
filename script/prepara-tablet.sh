@@ -47,7 +47,7 @@ Diagnostica, ScatolaNera*, overlay del riquadro Segnalibro e servizio della scat
 chuwiandroid-<versione>-live.img (versione 1.0, oppure CHUWI_VERSIONE) e non ha le partizioni chuwi-log e chuwi-rapporti
 (live/crea-immagine-live.sh --consegna); la prova-diagnostica non gira (l'app non c'e'), e con adb chiuso (consegna e amici) al posto di prova-live, live-schermo, softdep e bluetooth (che entrano con adb e darebbero NO) gira prova-live-seriale (console seriale: sys.boot_completed, nessun avc nostro, disco interno intatto; in consegna anche nessun riferimento a chuwi-log, scatola nera e Diagnostica). L'immagine
 con console seriale per le prove resta live-seriale.img, nella stessa variante.
-Dentro script/coda-build.sh (che esporta CHUWI_CODA_BUILD=1) il lucchetto di build e' quello del job stesso: il controllo
+Dentro script/coda-build.sh (che esporta CHUWI_CODA_BUILD=<pid della coda>, controllato: deve essere vivo) il lucchetto di build e' quello del job stesso: il controllo
 si salta (insieme a compila.stato: la build e' quella del job, da concatenare con &&) e il lavoro gira in primo piano, cosi' il lucchetto resta tenuto fino alla fine delle prove.
 Controlli iniziali: cartella out presente, ultima build finita con FINITO OK (log/compila.stato),
 nessuna build in corso o in coda, nessuna VM sulla porta 5588, nome libero.
@@ -74,6 +74,11 @@ fallisci() {
 
 in_corso() { # $1 = file lucchetto
     ! ( exec 8>>"$1"; flock -n 8 ) 2>/dev/null
+}
+
+# Dentro coda-build.sh: CHUWI_CODA_BUILD e' il pid della coda (numerico e ancora vivo), non un valore qualunque.
+in_coda() {
+    [[ "${CHUWI_CODA_BUILD:-}" =~ ^[0-9]+$ ]] && kill -0 "$CHUWI_CODA_BUILD" 2>/dev/null
 }
 
 mostra_stato() {
@@ -213,11 +218,11 @@ nome=$1
 [ -d "$CARTELLA_OUT" ] || fallisci "cartella dei prodotti $CARTELLA_OUT non trovata"
 # Dentro coda-build.sh la build e' del job stesso (comando composto con "&&": si arriva qui solo se e' riuscita) e non passa da
 # compila.sh, quindi compila.stato non la descrive: il controllo si salta.
-[ "${CHUWI_CODA_BUILD:-}" = 1 ] || [ "$(cat "$LOG/compila.stato" 2>/dev/null || true)" = "FINITO OK" ] ||
+in_coda || [ "$(cat "$LOG/compila.stato" 2>/dev/null || true)" = "FINITO OK" ] ||
     fallisci "l'ultima build non risulta finita bene (log/compila.stato: $(cat "$LOG/compila.stato" 2>/dev/null || echo assente))"
-# Dentro coda-build.sh il lucchetto build.lock e' del job stesso (CHUWI_CODA_BUILD=1, esportato dalla coda): non si controlla.
+# Dentro coda-build.sh il lucchetto build.lock e' del job stesso (CHUWI_CODA_BUILD = pid della coda, vivo): non si controlla.
 for l in "$LOG/compila.lock" "$LOG/build.lock"; do
-    [ "$l" = "$LOG/build.lock" ] && [ "${CHUWI_CODA_BUILD:-}" = 1 ] && continue
+    [ "$l" = "$LOG/build.lock" ] && in_coda && continue
     ! in_corso "$l" || fallisci "una build è in corso o in coda ($l occupato)"
 done
 for f in "$PROGETTO/live/crea-immagine-live.sh" "$PROGETTO/live/prove/prova-live.sh" "$PROGETTO/live/prove/prova-live-schermo.sh" \
@@ -233,7 +238,7 @@ flock -n 8 || fallisci "una preparazione è già in corso (vedere: prepara-table
 REG=$LOG/$NOME-$(date +%F-%H%M).log
 echo "IN CORSO" >"$STATO"
 export CHUWI_CONSEGNA=$CONSEGNA CHUWI_IMMAGINE_AMICI=$AMICI
-if [ "${CHUWI_CODA_BUILD:-}" = 1 ]; then
+if in_coda; then
     # dentro la coda: in primo piano, cosi' il lucchetto di build resta tenuto fino alla fine delle prove
     echo "Registro: $REG"
     rc=0

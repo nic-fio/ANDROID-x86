@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 60 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **430** | **59** |
+| **Totale** | | **431** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -4602,7 +4602,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: (1) lanciato nello stesso job di `script/coda-build.sh`, `prepara-tablet.sh` usciva con "una build è in corso o in coda (build.lock occupato)": il lucchetto era del job stesso. (2) `collaudo.sh --a-secco` e `--copertura` davano `COPERTURA: NO (il gate 4.7 di PIANO.md manca nella tabella)`.
 - **Dove**: `script/prepara-tablet.sh`, `script/coda-build.sh`, `script/prove/collaudo.sh`, `script/prove/collaudo-manuale.md`
 - **Causa**: (1) il controllo guarda `build.lock` senza distinguere chi lo tiene. (2) `PIANO.md` ha dal 2026-12-08 la fase `### 4.7 Aspetto e personalizzazione`, ma la tabella dei gate di `collaudo.sh` e il file delle prove manuali arrivavano a 4.6 (31 gate).
-- **Soluzione**: (1) `coda-build.sh` esporta `CHUWI_CODA_BUILD=1` ai comandi del job; con quella variabile `prepara-tablet.sh` salta il controllo di `build.lock` (resta quello di `compila.lock`) e gira in primo piano, così il lucchetto resta tenuto fino alla fine delle prove (`--interno` esisteva già: è il lavoratore staccato, non c'entrava). (2) Gate 4.7 aggiunto alla tabella (coperto da `giro-app`), voce "Gate 4.7" in `collaudo-manuale.md` con la tabella rigenerata (32 gate). `--copertura` e `--a-secco` tornano SI.
+- **Soluzione**: (1) `coda-build.sh` esporta `CHUWI_CODA_BUILD=<pid della coda>` (prepara-tablet controlla che il pid sia vivo) ai comandi del job; con quella variabile `prepara-tablet.sh` salta il controllo di `build.lock` (resta quello di `compila.lock`) e gira in primo piano, così il lucchetto resta tenuto fino alla fine delle prove (`--interno` esisteva già: è il lavoratore staccato, non c'entrava). (2) Gate 4.7 aggiunto alla tabella (coperto da `giro-app`), voce "Gate 4.7" in `collaudo-manuale.md` con la tabella rigenerata (32 gate). `--copertura` e `--a-secco` tornano SI.
 - **Stato**: risolto
 - **Date**: 2026-12-10
 - **Riferimenti**: ramo `binario-A10-consegna`; STR-55; STR-57

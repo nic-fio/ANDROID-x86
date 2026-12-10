@@ -28,7 +28,7 @@ Se il lucchetto è occupato, dice chi lo tiene (file build.lock.info accanto al 
 Il comando parte sempre dentro la cartella dei sorgenti AOSP (/media/CHUWI-ANDROID/aosp), da
 qualunque cartella si lanci coda-build.sh: i percorsi relativi vanno scritti a partire da li'
 (es. vendor/chuwiandroid/patch-aosp/applica-patch.sh).
-Il comando eredita l'ambiente, piu' CHUWI_CODA_BUILD=1 (prepara-tablet.sh lo usa per non fermarsi sul lucchetto del job stesso). Il resto dell'ambiente (per esempio OUT_DIR=out-zero per una build in una cartella di uscita
+Il comando eredita l'ambiente, piu' CHUWI_CODA_BUILD=<pid della coda> (prepara-tablet.sh lo usa per non fermarsi sul lucchetto del job stesso). Il resto dell'ambiente (per esempio OUT_DIR=out-zero per una build in una cartella di uscita
 separata, vedi compila.sh).
 Il comando scrive dove scriveva (stdout/stderr); i messaggi di questo script vanno su
 stderr e nel registro /media/CHUWI-ANDROID/log/coda-build-<AAAA-MM-GG-HHMM>.log.
@@ -101,7 +101,7 @@ say "lucchetto ottenuto, eseguo: $*"
 
 rc=0
 cd "$AOSP"
-export CHUWI_CODA_BUILD=1 # i comandi del job (es. prepara-tablet.sh) sanno che il lucchetto di build e' il loro
+export CHUWI_CODA_BUILD=$$ # pid della coda; i comandi del job (es. prepara-tablet.sh) sanno che il lucchetto di build e' il loro
 "$@" 9>&- || rc=$? # il comando non eredita il lucchetto
 
 finale=1

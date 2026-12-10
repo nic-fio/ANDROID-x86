@@ -41,7 +41,7 @@ ferma; rm -rf "$RUN"; mkdir -p "$RUN"
 SERIALE=$RUN/seriale.log
 INTERNO=$LAVORO/lavoro/2-A/interno.raw
 [ -f "$INTERNO" ] || head -c 268435456 /dev/urandom >"$INTERNO"
-prima=$(sha256sum "$INTERNO" | cut -d' ' -f1)
+prima=$(sha256sum "$INTERNO" | cut -d' ' -f1 || true)
 qemu-img create -q -f qcow2 -b "$IMG" -F raw "$RUN/chiave.qcow2"
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$RUN/vars.fd"
 cpu=()
@@ -63,7 +63,7 @@ echo "QEMU avviato (8192 MB, console: $SERIALE)"
 t=0; fatto=0
 while [ "$t" -lt "$ATTESA" ]; do
     if grep -q 'init: processing action (sys.boot_completed=1)' "$SERIALE" 2>/dev/null; then fatto=1; break; fi
-    if grep -q 'chuwi-live: ERRORE' "$SERIALE" 2>/dev/null; then motivo="errore dello stadio zero: $(grep 'chuwi-live: ERRORE' "$SERIALE" | head -1)"; exit 1; fi
+    if grep -q 'chuwi-live: ERRORE' "$SERIALE" 2>/dev/null; then motivo="errore dello stadio zero: $(grep -m1 'chuwi-live: ERRORE' "$SERIALE" || true)"; exit 1; fi
     sleep 2; t=$((t + 2))
 done
 [ "$fatto" -eq 1 ] || { motivo="sys.boot_completed non comparso in $ATTESA s (console: $SERIALE)"; exit 1; }
@@ -74,19 +74,19 @@ echo "sys.boot_completed=1 a ${ts} s dall'avvio del kernel"
 # fanno fallire la prova; gli altri si mostrano come avviso (es. ueventd su loop0 non ancora etichettato, all'avvio)
 avc=$(grep -E 'avc: +denied' "$SERIALE" | grep -v 'comm="kdevtmpfs"' || true)
 nostri=$(echo "$avc" | grep -i chuwi || true)
-if [ -n "$nostri" ]; then echo "$nostri" | head -n 10; motivo="rifiuti avc che nominano chuwi ($(echo "$nostri" | wc -l))"; exit 1; fi
+if [ -n "$nostri" ]; then echo "$nostri" | sed -n 1,10p; motivo="rifiuti avc che nominano chuwi ($(echo "$nostri" | wc -l))"; exit 1; fi
 if [ -n "$avc" ]; then
     echo "ATTENZIONE: $(echo "$avc" | wc -l) rifiuto/i avc diverso da kdevtmpfs, non nostro:"
-    echo "$avc" | cut -c1-240 | head -n 5
+    echo "$avc" | sed -n 1,5p | cut -c1-240
 fi
 echo "avc: nessun rifiuto che nomini chuwi"
 if [ "$CONSEGNA" -eq 1 ]; then
-    r=$(grep -nE "chuwi-log|chuwi_nera|chuwi-nera|chuwi_diag_raccogli|chuwi-rapporti|Segnalibro" "$SERIALE" | head -n 5 || true)
+    r=$(grep -nE "chuwi-log|chuwi_nera|chuwi-nera|chuwi_diag_raccogli|chuwi-rapporti|Segnalibro" "$SERIALE" | sed -n 1,5p || true)
     [ -z "$r" ] || { echo "$r"; motivo="riferimenti a scatola nera, chuwi-log o Diagnostica nella console"; exit 1; }
     echo "consegna: nessun riferimento a chuwi-log, scatola nera o Diagnostica"
 fi
 ferma
-dopo=$(sha256sum "$INTERNO" | cut -d' ' -f1)
+dopo=$(sha256sum "$INTERNO" | cut -d' ' -f1 || true)
 [ "$prima" = "$dopo" ] || { motivo="il disco interno e' cambiato"; exit 1; }
 echo "disco interno: impronta uguale prima e dopo"
 trap - EXIT
