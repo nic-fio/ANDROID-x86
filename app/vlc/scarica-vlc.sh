@@ -132,10 +132,14 @@ android_app_import {
     default_dev_cert: true,
     product_specific: true,
     privileged: false,
-    // Circa 40 MB di dex: la precompilazione AOT non serve e rallenta la build.
-    dex_preopt: {
-        enabled: false,
-    },
+    // Librerie facoltative dichiarate dal manifest di VLC (uses-library required=false): il controllo di dexpreopt
+    // (enforce_uses_libraries) altrimenti rifiuta l'APK.
+    optional_uses_libs: [
+        "androidx.window.extensions",
+        "androidx.window.sidecar",
+    ],
+    // Circa 40 MB di dex: precompilato con il filtro "verify" (vedi frammento-prodotto.mk, R-A10 punto 3: senza,
+    // ART lo verifica a ogni avvio, ~1,2 s); niente compilazione AOT vera, quindi la build non rallenta.
     licenses: ["chuwiandroid_vlc_license"],
 }
 EOT

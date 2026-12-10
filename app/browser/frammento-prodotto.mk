@@ -23,6 +23,12 @@ PRODUCT_PACKAGES += \
     Firefox \
     FirefoxLibs \
     ChuwiWebView
+# Dexpreopt con il solo filtro "verify" (R-A10 punto 3): ART non verifica piu' Firefox e il WebView a ogni
+# avvio (primo avvio = ogni avvio della live). Stesso filtro che ART usa da solo al primo avvio: nessun
+# cambiamento di comportamento a runtime, solo il lavoro spostato in compilazione.
+PRODUCT_DEX_PREOPT_MODULE_CONFIGS += \
+    Firefox=--compiler-filter=verify \
+    ChuwiWebView=--compiler-filter=verify
 # Permesso di rete locale concesso di serie a Firefox (revocabile): vedi il file.
 PRODUCT_COPY_FILES += \
     $(BROWSER_PATH)/default-permissions-firefox.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/default-permissions/default-permissions-firefox.xml

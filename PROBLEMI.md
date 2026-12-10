@@ -13,7 +13,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 
 | Area | Codice | Schede | Aperte |
 |---|---|:-:|:-:|
-| Avvio | AVV | 14 | 1 |
+| Avvio | AVV | 15 | 1 |
 | Kernel e moduli | KER | 31 | 3 |
 | Immagine live e chiavetta | LIV | 24 | 1 |
 | Grafica | GRA | 28 | 10 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 58 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **427** | **59** |
+| **Totale** | | **428** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -198,6 +198,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-09
 - **Riferimenti**: AVV-01; SEN-01; SEL-38; PIANO.md (P4, P6)
 - **Fonti**: git, prove QEMU
+
+### AVV-18 · Primo avvio: Firefox, VLC e WebView verificati da ART a ogni avvio (dexpreopt disabilitato)
+- **Sintomo**: in `logcat` (QEMU, build di sviluppo) `UpdatePackagesIfNeeded` dura 1752 ms sul thread principale di system_server (da `boot_progress_pms_ready` a poco prima di `ams_ready`), con il Watchdog in pausa "dexopt". Firefox (1052 ms di dex2oat, vdex 28,9 MB) e VLC (1223 ms, 41,3 MB) sono le due compilazioni più lunghe; WebView 161 ms. La live riparte sempre con i dati in RAM, quindi ogni avvio è un "primo avvio" e il lavoro si ripete ogni volta.
+- **Dove**: `app/browser/prepara-browser.sh` e `app/vlc/scarica-vlc.sh` (generano `prebuilt/Android.bp` con `dex_preopt: { enabled: false }`).
+- **Causa**: il dexpreopt era spento a mano per Firefox e WebView (APK presigned/preprocessed) e per VLC ("40 MB di dex, rallenta la build"). Le app di `/product` e `/system_ext` nostre (LatinIME, Settings, SystemUI, Launcher, Diagnostica...) sono già precompilate; restano fuori solo questi tre APK e gli APK dentro gli APEX (PermissionController, MediaProvider, Bluetooth, ExtServices...: li compila ART a ogni avvio, non si toccano da qui).
+- **Soluzione**: R-A10 punto 3: tolti i blocchi `dex_preopt` disabilitati dai generatori, `PRODUCT_DEX_PREOPT_MODULE_CONFIGS` con `--compiler-filter=verify` per `Firefox`, `ChuwiWebView` e `VLC` (`app/browser/frammento-prodotto.mk`, `app/vlc/frammento-prodotto.mk`): stesso filtro che ART applica da solo al primo avvio, quindi nessun cambiamento di comportamento a runtime, solo il lavoro spostato in compilazione (odex/vdex accanto all'APK, firma intatta; product.img +23 MB). Perché il controllo `enforce_uses_libraries` accetti gli APK, i moduli dichiarano `optional_uses_libs` come il loro manifest (Firefox: `android.car`, `androidx.window.extensions`, `androidx.window.sidecar`; WebView: `android.test.base`, `androidx.window.extensions`, `android.ext.adservices`; VLC: `androidx.window.extensions`, `androidx.window.sidecar`).
+- **Stato**: risolto in QEMU: `UpdatePackagesIfNeeded` da 1752 a 1144 ms, Firefox e VLC "SKIPPED" nel registro di ART. Cinque avvii alternati prima/dopo in QEMU (4 vCPU): `sys.boot_completed` a 7,69-8,41 s (media 7,99) prima, 7,71-7,99 s (media 7,82) dopo, cioe' ~0,2 s e dentro il rumore. Guadagno sul tempo totale piccolo in QEMU (gli altri lavori di system_server, che prima giravano in parallelo mentre il thread principale compilava, restano da fare); atteso maggiore sul tablet, con CPU più lente. Da misurare con la scatola nera.
+- **Regola per altri dispositivi**: un APK precompilato di terzi (Firefox, VLC) va in immagine con odex/vdex anche solo a filtro `verify`: l'APK non si tocca e la firma resta valida; il controllo `uses-library` va accontentato con `optional_uses_libs` presi dal manifest (`aapt2 dump xmltree`). Le prove di avvio vanno ripetute: il rumore fra avvii uguali in QEMU è di ±0,3 s e più se il server ha altre VM accese.
+- **Date**: 2026-12-10
+- **Riferimenti**: AVV-17; APP-33; PIANO.md (R-A10, punto 3)
+- **Fonti**: logcat e `boot_progress_*` di QEMU, build
 
 ## Kernel e moduli
 
