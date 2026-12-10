@@ -1,5 +1,5 @@
 # CHUWI-ANDROID - app Diagnostica (binario 4-G): avvio su richiesta del raccoglitore. L'app scrive una proprieta' di
-# sistema (sys.chuwi.diag.*, tipo chuwi_diagnostica_prop: la puo' scrivere solo la sua sepolicy, device/sepolicy-system-ext/
+# sistema (sys.chuwi.diag.*, tipo chuwi_diagnostica_prop: la puo' scrivere solo la sua sepolicy, diagnostica/sepolicy-system-ext/
 # private/diagnostica.te) e init avvia il servizio. Il servizio esiste solo nelle build che lo hanno acceso
 # (CHUWI_DIAGNOSTICA, frammento-prodotto.mk) e lo script esce subito con chuwi.diagnostica=0 sulla riga di comando.
 

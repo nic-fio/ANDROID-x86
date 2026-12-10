@@ -13,6 +13,7 @@ LUCCHETTO=$LOG/$NOME.lock
 PORTA=5588
 CONSEGNA=${CHUWI_CONSEGNA:-false}
 VERSIONE=${CHUWI_VERSIONE:-1.0}
+AMICI=${CHUWI_IMMAGINE_AMICI:-false} # immagine amici: adb chiuso come nella consegna (ma con Diagnostica e scatola nera)
 PRODOTTO=chuwiandroid_x86_64
 FILE_PRODOTTI="kernel kernel_cmdline.txt product.img ramdisk.img super_empty.img system_dlkm.img system_ext.img system.img vendor.img vendor_ramdisk.img"
 FILE_FACOLTATIVI="super.img" # copiati se ci sono (senza super.img il collaudo e avvio-qemu.sh sulla copia non partono)
@@ -23,7 +24,7 @@ SELF=$(readlink -f "$0")
 
 usage() {
     cat <<'EOF2'
-uso: prepara-tablet.sh [--consegna] <nome>      (es. tablet-10)
+uso: prepara-tablet.sh [--consegna | --amici] <nome>      (es. tablet-10)
      prepara-tablet.sh --stato
      prepara-tablet.sh --help
 
@@ -39,11 +40,12 @@ Lavora in /media/CHUWI-ANDROID/lavoro/<nome> (il nome non deve esistere già):
      prova-diagnostica (live-seriale.img: app Diagnostica, rapporto in Download e sulla partizione chuwi-rapporti);
   4. riepilogo: una riga per prova, sha256 dell'immagine, e ultima riga
      "PREPARA TABLET: SI" oppure "PREPARA TABLET: NO (<prove fallite>)".
+--amici (oppure CHUWI_IMMAGINE_AMICI=true): immagine amici con adb chiuso, solo il controllo d'avvio dalla console seriale.
 --consegna (oppure CHUWI_CONSEGNA=true nell'ambiente): prepara l'immagine di CONSEGNA, da una build fatta con
 CHUWI_CONSEGNA=true (amici, senza Diagnostica e senza scatola nera). Differenze: controlla che nei prodotti non ci siano
 Diagnostica, ScatolaNera*, overlay del riquadro Segnalibro e servizio della scatola nera; l'immagine si chiama
 chuwiandroid-<versione>-live.img (versione 1.0, oppure CHUWI_VERSIONE) e non ha le partizioni chuwi-log e chuwi-rapporti
-(live/crea-immagine-live.sh --consegna); la prova-diagnostica non gira (l'app non c'e'). L'immagine
+(live/crea-immagine-live.sh --consegna); la prova-diagnostica non gira (l'app non c'e'), e con adb chiuso (consegna e amici) al posto di prova-live, live-schermo, softdep e bluetooth (che entrano con adb e darebbero NO) gira prova-live-seriale (console seriale: sys.boot_completed, nessun avc nostro, disco interno intatto; in consegna anche nessun riferimento a chuwi-log, scatola nera e Diagnostica). L'immagine
 con console seriale per le prove resta live-seriale.img, nella stessa variante.
 Dentro script/coda-build.sh (che esporta CHUWI_CODA_BUILD=1) il lucchetto di build e' quello del job stesso: il controllo
 si salta (insieme a compila.stato: la build e' quella del job, da concatenare con &&) e il lavoro gira in primo piano, cosi' il lucchetto resta tenuto fino alla fine delle prove.
@@ -135,6 +137,7 @@ lavoratore() {
     if [ "$CONSEGNA" = true ]; then
         passo="controllo della variante di consegna"
         controlla_consegna "$prod"
+        echo "variante di consegna (CHUWI_CONSEGNA=true), prodotti senza scatola nera ne' Diagnostica: collaudo.sh salta le prove che non si applicano" >"$prod/CONSEGNA"
         immagine=chuwiandroid-$VERSIONE-live.img
         opz_live=(--consegna)
     fi
@@ -161,12 +164,20 @@ lavoratore() {
             *) fallite="${fallite:+$fallite, }$n" ;;
         esac
     }
-    prova prova-live bash "$PROGETTO/live/prove/prova-live.sh" "$D/live-seriale.img"
-    prova prova-live-schermo bash "$PROGETTO/live/prove/prova-live-schermo.sh" "$D/live-seriale.img"
-    prova prova-softdep bash "$PROGETTO/script/prove/prova-softdep.sh" "$CARTELLA_OUT"
-    # la bluetooth usa la propria porta predefinita
-    prova prova-bluetooth env -u QEMU_PORTA_ADB bash "$PROGETTO/hal/bluetooth/prova-bluetooth.sh" --prodotti "$CARTELLA_OUT"
-    if [ "$CONSEGNA" != true ]; then # nella consegna l'app Diagnostica non c'e'
+    if [ "$CONSEGNA" = true ] || [ "$AMICI" = true ]; then
+        # adb chiuso (ro.adb.secure=1): le prove che entrano con adb darebbero sempre NO; si legge la console seriale
+        # (sys.boot_completed entro il tempo limite, nessun rifiuto avc nostro, disco interno intatto)
+        local opz_seriale=()
+        [ "$CONSEGNA" != true ] || opz_seriale=(--consegna)
+        prova prova-live-seriale bash "$PROGETTO/live/prove/prova-live-seriale.sh" "$D/live-seriale.img" "${opz_seriale[@]}"
+    else
+        prova prova-live bash "$PROGETTO/live/prove/prova-live.sh" "$D/live-seriale.img"
+        prova prova-live-schermo bash "$PROGETTO/live/prove/prova-live-schermo.sh" "$D/live-seriale.img"
+        prova prova-softdep bash "$PROGETTO/script/prove/prova-softdep.sh" "$CARTELLA_OUT"
+        # la bluetooth usa la propria porta predefinita
+        prova prova-bluetooth env -u QEMU_PORTA_ADB bash "$PROGETTO/hal/bluetooth/prova-bluetooth.sh" --prodotti "$CARTELLA_OUT"
+    fi
+    if [ "$CONSEGNA" != true ] && [ "$AMICI" != true ]; then # con adb chiuso la Diagnostica non si prova (e nella consegna non c'e')
         prova prova-diagnostica bash "$PROGETTO/script/prove/prova-diagnostica.sh" --immagine "$D/live-seriale.img" --porta "$PORTA"
     fi
 
@@ -189,6 +200,7 @@ case "${1:-}" in
     -h | --help) usage; exit 0 ;;
     --stato) mostra_stato; exit 0 ;;
     --interno) shift; lavoratore "$@"; exit 0 ;; # uso riservato: lo chiama lo script stesso
+    --amici) AMICI=true; shift; [ $# -gt 0 ] || errore_uso "manca il nome (es. tablet-10)" ;;
     --consegna) CONSEGNA=true; shift; [ $# -gt 0 ] || errore_uso "manca il nome (es. tablet-10)" ;;
     -*) errore_uso "opzione sconosciuta: $1" ;;
     "") errore_uso "manca il nome (es. tablet-10)" ;;
@@ -220,7 +232,7 @@ flock -n 8 || fallisci "una preparazione è già in corso (vedere: prepara-table
 
 REG=$LOG/$NOME-$(date +%F-%H%M).log
 echo "IN CORSO" >"$STATO"
-export CHUWI_CONSEGNA=$CONSEGNA
+export CHUWI_CONSEGNA=$CONSEGNA CHUWI_IMMAGINE_AMICI=$AMICI
 if [ "${CHUWI_CODA_BUILD:-}" = 1 ]; then
     # dentro la coda: in primo piano, cosi' il lucchetto di build resta tenuto fino alla fine delle prove
     echo "Registro: $REG"

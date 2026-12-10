@@ -2,7 +2,7 @@
 # CHUWI-ANDROID - componente "diagnostica" (binario 4-G): parte PRODUCT_*.
 # Raccolto da solo da device/chuwiandroid/x86_64/chuwiandroid_x86_64.mk (vedi device/raccolta.mk) da
 # vendor/chuwiandroid/diagnostica/ (app/diagnostica/ nel progetto). Le regole SELinux di questa cartella (sepolicy/) le
-# aggancia da sola la raccolta; quelle sulle proprieta' di richiesta stanno in device/sepolicy-system-ext/private/.
+# aggancia da sola la raccolta; quelle sulle proprieta' di richiesta stanno in app/diagnostica/sepolicy-system-ext/private/.
 #
 # Interruttore: CHUWI_DIAGNOSTICA (ambiente o riga di comando), predefinito 1 nelle build di sviluppo.
 #   CHUWI_DIAGNOSTICA=0 script/compila.sh ...   -> nessun componente nell'immagine
