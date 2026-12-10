@@ -10,16 +10,21 @@
 # Metodo:
 #  1. Senza --seriale/--indirizzo: avvia in QEMU i prodotti (predefinito la build in aosp/out) con una scheda HDA virtuale la cui uscita
 #     QEMU registra su wav (come hal/audio/prova-audio.sh; il wav si cancella alla fine). Con --seriale o --indirizzo si usa invece un
-#     dispositivo gia' acceso (il tablet vero, un'altra VM): nessuna VM, nessun adb root, nulla viene installato.
-#  2. Scrive user.js nel profilo di Firefox (adb root; autoplay senza gesto; si toglie alla fine),
+#     dispositivo gia' acceso (il tablet vero, un'altra VM): nessuna VM, ma serve adb root (userdebug: se dopo "adb root" id -u non
+#     e' 0 la prova si ferma subito con NO); nulla viene installato.
+#  2. Scrive user.js nel profilo di Firefox (adb root; autoplay senza gesto; si toglie alla fine; la toglie anche dalle preferenze
+#     eventualmente messe a mano dall'utente, vedere firefox-comune.sh) con media.cubeb.backend=opensl (audio dal mixer, vedere 3b),
 #     avvia server.py (porta libera a ogni corsa, solo 127.0.0.1) e fa "adb reverse"; apre in Firefox orologio-uscita/pagina.html.
 #  3. La pagina (sola uscita, niente microfono) misura quattro varianti: interactive (10 s), interactive a 44100 Hz, playback,
 #     interactive con ScriptProcessor. Per ognuna: orologio di AudioContext contro orologio vero. Durante la prima lo script prende due
 #     fotografie di "dumpsys media.audio_flinger" a distanza nota (1,5 s e sec-1,5 s dopo l'inizio della finestra).
-#  3b. Firefox (R-A10): suona con AAudio in modo MMAP esclusivo (thread AudioMmapOut_*, HAL a 480 frame): AudioFlinger non ha una
-#     traccia del mixer ne' contatori di underrun. Con Chromium (AAudio legacy sul mixer) si leggevano gli underrun; ora l'esito
-#     e' il rapporto dell'orologio misurato dalla pagina (il difetto "mezzo orologio" lo mostra comunque) piu' la presenza del
-#     thread MMAP del browser attivo in entrambe le fotografie. Se la traccia sta sul mixer (altro browser) si contano gli underrun.
+#  3b. Firefox (R-A10) di serie suona con AAudio in modo MMAP esclusivo (thread AudioMmapOut_*, HAL a 480 frame): salta il mixer di
+#     AudioFlinger, cioe' proprio il punto corretto dalla patch audio/0004 (4096 frame per giro contro i 1920 della traccia del
+#     client), e la prova non scoprirebbe una regressione. aaudio.mmap_policy=1 non basta (provato: la policy di sistema resta 2,
+#     AUTO, dall'HAL, e Firefox resta in MMAP). Per questo la prova chiede a Gecko il backend audio OpenSL ES
+#     (media.cubeb.backend=opensl nel user.js; OROLOGIO_USCITA_CUBEB=aaudio per il percorso di serie): la traccia passa dal mixer
+#     e si leggono underrun e frame per giro. analizza.py inoltre controlla che ogni thread del mixer giri a circa 1024 frame
+#     (massimo 1536) e da' NO se il browser risulta ancora in MMAP. Limite: il percorso MMAP di serie di Firefox non e' provato.
 #  4. analizza.py stampa la tabella (rapporto per variante, underrun della traccia del browser nella crescita fra le due fotografie,
 #     frame per giro del mixer) e il verdetto: SI se tutti i rapporti stanno in 0,97-1,03 e gli underrun non crescono.
 # Uscita del lavoratore: 0 = SI, 1 = NO. Il lancio ritorna 0 appena il lavoratore e' partito, 2 = uso errato.
@@ -84,7 +89,8 @@ Opzioni:
   --ferma                 ferma l'esecuzione in corso (spegne la VM e rimette a posto il dispositivo)
 Variabili: ADB (binario adb), QEMU_PORTA_ADB (porta adb della VM, predefinita 5604), OROLOGIO_USCITA_PKG, OROLOGIO_USCITA_LOG.
 La porta del server della pagina e' una porta libera scelta a ogni corsa (la 8765 del server e' di un altro servizio).
-Sul dispositivo si scrive solo user.js nel profilo di Firefox (tolto alla fine) e si ferma/riapre il browser.
+Sul dispositivo si scrive user.js nel profilo di Firefox (tolto alla fine, con le preferenze nostre anche dal prefs.js: valori messi a mano
+dall'utente per quelle stesse preferenze andrebbero persi), si chiede a Gecko il backend audio OpenSL ES (per passare dal mixer) e si ferma/riapre il browser. Serve adb root (build userdebug), anche con --seriale/--indirizzo: se non e' possibile la prova da' NO subito.
 
 Cartella dei dati: /media/CHUWI-ANDROID/log/orologio-uscita-qemu-<AAAA-MM-GG-HHMMSS>/
   pagina.log (risultati della pagina), foto-1.txt e foto-2.txt (dumpsys media.audio_flinger) con foto-N.ora, tabella.txt, logcat.txt
@@ -322,10 +328,14 @@ lavoratore() {
     if [[ $SERIALE == *:* ]]; then adb 40 connect "$SERIALE" >/dev/null 2>&1 || true; fi
     adb_t 40 wait-for-device </dev/null >/dev/null 2>&1 || true
     sleep 2
+    motivo="il dispositivo non e' root dopo adb root (serve una build userdebug: servono le preferenze nel profilo di Firefox)"
+    [ "$(disp id -u | tr -d ' ')" = 0 ] || exit 1
     CMD_TOCCATA=1
-    # senza root (dispositivo non userdebug) si va avanti: se l'autoplay e' bloccato la pagina non parte e la prova lo dice
-    firefox_prefs_scrivi disp "$PKG" >"$CART/prefs-firefox.txt" 2>&1 || say "AVVISO: $(tail -n 1 "$CART/prefs-firefox.txt")"
+    motivo="non riesco a scrivere le preferenze nel profilo di Firefox"
+    export FIREFOX_CUBEB_BACKEND=${OROLOGIO_USCITA_CUBEB:-opensl}
+    firefox_prefs_scrivi disp "$PKG" >"$CART/prefs-firefox.txt" 2>&1 || { cat "$CART/prefs-firefox.txt"; motivo="$(tail -n 1 "$CART/prefs-firefox.txt")"; exit 1; }
     cat "$CART/prefs-firefox.txt"
+    disp "am force-stop $PKG" >/dev/null
     disp "input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard" >/dev/null
 
     # server della pagina e adb reverse (porta libera a ogni corsa)

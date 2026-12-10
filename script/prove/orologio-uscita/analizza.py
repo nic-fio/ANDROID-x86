@@ -21,10 +21,16 @@ RIGA_TRACCIA = re.compile(r"^\s*-?\s*(\d+)\s+(yes|no)\s+(\d+)/\s*(\d+)\s+(\d+)\s
 mmap_righe = []  # tracce dei thread MMAP dell'ultima fotografia letta
 
 
+mixer_hal = {}  # frame per giro dei thread MIXER dell'ultima fotografia letta (nome -> HAL frame count)
+HAL_MAX = 1536  # patch audio/0004: circa 1024 frame per giro (20 ms); prima della patch 4096
+
+
 def leggi_foto(percorso):
     """Elenco di righe di traccia: dict(thread, hal, id, attiva, pid, frmcnt, underruns)."""
     righe = []
     mmap_righe.clear()
+    mixer_hal.clear()
+    mixer = False
     mmap = False
     hal = None
     thread = None
@@ -37,6 +43,7 @@ def leggi_foto(percorso):
                 thread = m.group(1)
                 hal = None
                 mmap = "MMAP_PLAYBACK" in m.group(2)
+                mixer = "(MIXER)" in m.group(2)
                 continue
             # thread MMAP (AAudio in modo esclusivo, quello di Firefox): niente traccia del mixer, niente contatore di
             # underrun; una riga per client con pid/uid, sessione, porta, formato, maschera, frequenza
@@ -47,6 +54,8 @@ def leggi_foto(percorso):
             m = re.match(r"^-?\s*HAL frame count: (\d+)", riga)
             if m and thread is not None and hal is None:
                 hal = int(m.group(1))
+                if mixer:
+                    mixer_hal[thread] = hal
                 continue
             if re.match(r"^\s*-?\s*Type\s+Id\s+Active", riga):
                 colonna_fine = riga.index("Underruns") + len("Underruns")
@@ -134,6 +143,15 @@ else:
     m1 = list(mmap_righe)
     r2 = leggi_foto(f2)
     m2 = list(mmap_righe)
+    mixer2 = dict(mixer_hal)
+    # controllo esplicito della patch audio/0004: i thread del mixer devono girare a circa 1024 frame, non a 4096
+    # (con 4096 il Web Audio di un client con buffer da 1920 frame gira a mezza velocita': AUD-19)
+    for nome, hal in sorted(mixer2.items()):
+        print("%-34s %s: %d frame per giro" % ("thread del mixer", nome, hal))
+        if hal > HAL_MAX:
+            problemi.append("il thread %s del mixer gira a %d frame per giro (attesi circa 1024, patch audio/0004)" % (nome, hal))
+    if not mixer2:
+        problemi.append("nessun thread del mixer nella fotografia di AudioFlinger")
     t1 = traccia_chromium(r1)
     t2 = traccia_chromium(r2, t1["id"] if t1 else None)
     o1, o2 = orario(os.path.join(D, "foto-1.ora")), orario(os.path.join(D, "foto-2.ora"))
@@ -141,11 +159,12 @@ else:
     b1 = [x for x in m1 if not PIDS or x["pid"] in PIDS]
     b2 = [x for x in m2 if not PIDS or x["pid"] in PIDS]
     if (not t1 or not t2) and b1 and b2:
-        # Firefox suona con AAudio MMAP esclusivo: AudioFlinger non ha traccia del mixer ne' underrun da contare;
-        # l'esito e' il rapporto dell'orologio misurato dalla pagina (sopra) e il thread MMAP attivo in entrambe le fotografie
-        print("%-34s %s (MMAP_PLAYBACK, AAudio esclusivo: niente mixer ne' underrun contabilizzati)" % ("thread del browser", b1[0]["thread"]))
-        print("%-34s %s" % ("frame per giro del thread MMAP (HAL)", b1[0]["hal"]))
-        print("%-34s %s Hz, pid %s attivo in entrambe le fotografie" % ("traccia del browser", b1[0]["srate"], b1[0]["pid"]))
+        # Firefox in AAudio MMAP esclusivo salta il mixer di AudioFlinger, cioe' proprio il punto corretto dalla patch
+        # audio/0004: cosi' la prova non scoprirebbe una regressione. La prova costringe AAudio a passare dal mixer
+        # (backend OpenSL di Gecko): se qui c'e' ancora un thread MMAP la preferenza non e' stata rispettata
+        print("%-34s %s (MMAP_PLAYBACK, AAudio esclusivo: non passa dal mixer)" % ("thread del browser", b1[0]["thread"]))
+        problemi.append("il browser suona in MMAP esclusivo (thread %s), senza passare dal mixer: la prova non verifica la patch audio/0004; "
+                        "serve media.cubeb.backend=opensl nel profilo di Firefox" % b1[0]["thread"])
     elif not t1 or not t2:
         problemi.append("traccia attiva del browser non trovata nelle fotografie")
         print("(traccia attiva del browser non trovata: pid %s)" % (",".join(map(str, sorted(PIDS))) or "qualsiasi"))

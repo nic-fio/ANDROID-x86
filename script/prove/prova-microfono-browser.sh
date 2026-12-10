@@ -107,7 +107,8 @@ PRODOTTI=$PRODOTTI_PREDEFINITI
 # del rumore di Firefox reagiscono al colpo con cali e perdite (come gia' reale-colpo con Chromium), non e' un difetto dell'HAL
 VOCI=sint,reale,reale-lp
 # soglie di correlazione per Firefox (vedere confronta.py): la sua elaborazione allontana la registrazione dall'originale
-# piu' di quella di Chromium (sint 0,80, reale 0,85-0,89 contro 0,98-0,99 di 'nulla' e 'dir'); cali, perdite e guadagno restano rigidi
+# piu' di quella di Chromium (sint 0,80, reale 0,85-0,89 contro 0,98-0,99 di 'nulla' e 'dir'); cali, perdite e guadagno restano rigidi.
+# La via 'nulla' (senza elaborazione) ha soglie assolute sempre: correlazione >= 0,90 e perdite <= 3% (confronta.py)
 CORR_MINIMA=${MICROFONO_BROWSER_CORR_MINIMA:-0.65}
 MARGINE_CORR=${MICROFONO_BROWSER_MARGINE_CORR:-0.30}
 SEC=12

@@ -7,7 +7,8 @@
 # fotocamera e l'autoplay si concedono con le preferenze del profilo: un user.js nella cartella del profilo
 # (/data/data/<pacchetto>/files/mozilla/<casuale>.default), che Gecko legge a ogni avvio. Serve root (adb root, build
 # userdebug) e il profilo deve esistere (si crea al primo avvio: firefox_prefs_scrivi lo avvia una volta da se').
-# Dopo la prova firefox_prefs_togli rimette a posto il profilo (utile sul tablet vero).
+# Dopo la prova firefox_prefs_togli rimette a posto il profilo (utile sul tablet vero). Limite: toglie dal prefs.js ogni valore di
+# quelle preferenze, anche se l'utente li aveva messi a mano prima della prova.
 #
 # Ogni funzione prende come primo argomento il NOME di una funzione che esegue un comando nella shell del dispositivo
 # (ciascuna prova ha la sua: "sh" o "disp"), poi il pacchetto.
@@ -23,7 +24,7 @@
 # media.navigator.streams.fake NON si usa: darebbe flussi finti di Gecko e salterebbe l'HAL che le prove vogliono provare.
 
 FIREFOX_PREFS_MARCA="// chuwi-prova-firefox"
-FIREFOX_PREFS_CHIAVI='media\.navigator\.permission\.disabled|permissions\.default\.camera|permissions\.default\.microphone|media\.autoplay\.default|media\.autoplay\.blocking_policy|media\.autoplay\.block-webaudio|media\.navigator\.streams\.fake'
+FIREFOX_PREFS_CHIAVI='media\.navigator\.permission\.disabled|permissions\.default\.camera|permissions\.default\.microphone|media\.autoplay\.default|media\.autoplay\.blocking_policy|media\.autoplay\.block-webaudio|media\.navigator\.streams\.fake|media\.cubeb\.backend'
 # Pulsanti delle schermate di primo avvio di Firefox e delle richieste di permesso di Android, in inglese e italiano
 # (la lingua predefinita dell'immagine e' en_US): benvenuto, onboarding, notifiche, rete locale, microfono, fotocamera.
 FIREFOX_RE_PULSANTI='Continue|Continua|Get started|Inizia|Start browsing|Inizia a navigare|Not now|Non ora|Skip|Salta|Maybe later|Forse dopo|No thanks|No,? grazie|Done|Fine|Ok|OK|Allow|Consenti|While using the app|Mentre l.app e. in uso'
@@ -62,7 +63,12 @@ firefox_prefs_scrivi() {
     "$run" "am force-stop $pkg" >/dev/null 2>&1 || true
     # il profilo e' di proprieta' dell'app: stesso utente e stesso contesto SELinux della cartella
     "$run" "printf '%s\n' '$FIREFOX_PREFS_MARCA' 'user_pref(\"media.navigator.permission.disabled\", true);' 'user_pref(\"permissions.default.camera\", 1);' 'user_pref(\"permissions.default.microphone\", 1);' 'user_pref(\"media.autoplay.default\", 0);' 'user_pref(\"media.autoplay.blocking_policy\", 0);' 'user_pref(\"media.autoplay.block-webaudio\", false);' >$prof/user.js; chown \$(stat -c %u:%g $prof) $prof/user.js; chmod 600 $prof/user.js; restorecon $prof/user.js" >/dev/null 2>&1 || true
-    if ! "$run" "grep -q permission.disabled $prof/user.js && echo si" | grep -q si; then
+    # backend audio di Gecko a richiesta (FIREFOX_CUBEB_BACKEND=opensl|aaudio|audiotrack): l'orologio d'uscita lo usa per non
+    # passare dall'AAudio MMAP esclusivo, che salta il mixer di AudioFlinger
+    if [ -n "${FIREFOX_CUBEB_BACKEND:-}" ]; then
+        "$run" "printf 'user_pref(\"media.cubeb.backend\", \"$FIREFOX_CUBEB_BACKEND\");\n' >>$prof/user.js" >/dev/null 2>&1 || true
+    fi
+    if [ "$("$run" "grep -q permission.disabled $prof/user.js && echo si")" != si ]; then
         echo "non riesco a scrivere $prof/user.js"
         return 1
     fi
