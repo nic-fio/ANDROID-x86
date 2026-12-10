@@ -41,7 +41,7 @@ ferma; rm -rf "$RUN"; mkdir -p "$RUN"
 SERIALE=$RUN/seriale.log
 INTERNO=$LAVORO/lavoro/2-A/interno.raw
 [ -f "$INTERNO" ] || head -c 268435456 /dev/urandom >"$INTERNO"
-prima=$(sha256sum "$INTERNO" | cut -d' ' -f1 || true)
+prima=$(sha256sum "$INTERNO" | cut -d' ' -f1)
 qemu-img create -q -f qcow2 -b "$IMG" -F raw "$RUN/chiave.qcow2"
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$RUN/vars.fd"
 cpu=()
@@ -86,7 +86,7 @@ if [ "$CONSEGNA" -eq 1 ]; then
     echo "consegna: nessun riferimento a chuwi-log, scatola nera o Diagnostica"
 fi
 ferma
-dopo=$(sha256sum "$INTERNO" | cut -d' ' -f1 || true)
+dopo=$(sha256sum "$INTERNO" | cut -d' ' -f1)
 [ "$prima" = "$dopo" ] || { motivo="il disco interno e' cambiato"; exit 1; }
 echo "disco interno: impronta uguale prima e dopo"
 trap - EXIT
