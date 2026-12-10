@@ -149,8 +149,10 @@ cat >"$DEST/Android.bp" <<EOT
 // con targetSdkVersion >= 30 (la build non deve toccare lo zip: romperebbe la firma v2/v3); l'APK di Mozilla
 // ha le librerie native compresse, che i controlli di preprocessed rifiuterebbero (vogliono .so non compresse):
 // si saltano, perche' le librerie non si leggono dall'APK ma dalla cartella lib/ accanto: le installa FirefoxLibs
-// (Android.mk qui accanto), come app di sistema PackageManager non estrae nulla. Niente precompilazione dex (non si puo'
-// rifirmare) e nessun "overrides": Firefox non sostituisce nulla di AOSP.
+// (Android.mk qui accanto), come app di sistema PackageManager non estrae nulla. Precompilazione dex (filtro "verify",
+// vedi frammento-prodotto.mk: R-A10 punto 3) con l'APK intatto: l'odex sta accanto, non dentro l'APK, quindi la firma
+// non cambia; senza, ART verifica Firefox al primo avvio (~1 s di avvio, tutti gli avvii della live sono "primo avvio").
+// Nessun "overrides": Firefox non sostituisce nulla di AOSP.
 android_app_import {
     name: "Firefox",
     apk: "Firefox.apk",
@@ -159,9 +161,13 @@ android_app_import {
     skip_preprocessed_apk_checks: true,
     product_specific: true,
     privileged: false,
-    dex_preopt: {
-        enabled: false,
-    },
+    // Librerie facoltative dichiarate dal manifest di Firefox (uses-library required=false): il controllo di
+    // dexpreopt (enforce_uses_libraries) altrimenti rifiuta l'APK.
+    optional_uses_libs: [
+        "android.car",
+        "androidx.window.extensions",
+        "androidx.window.sidecar",
+    ],
     licenses: ["chuwiandroid_browser_license"],
 }
 
@@ -180,9 +186,13 @@ android_app_import {
         "libwebviewchromium_loader",
         "libwebviewchromium_plat_support",
     ],
-    dex_preopt: {
-        enabled: false,
-    },
+    // Librerie facoltative dichiarate dal manifest del WebView (uses-library required=false): servono al controllo
+    // di dexpreopt (enforce_uses_libraries), che altrimenti rifiuta l'APK.
+    optional_uses_libs: [
+        "android.test.base",
+        "androidx.window.extensions",
+        "android.ext.adservices",
+    ],
     licenses: ["chuwiandroid_browser_license"],
 }
 EOT
