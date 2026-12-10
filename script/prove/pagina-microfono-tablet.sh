@@ -4,7 +4,7 @@
 # fa tutto da solo. Ultima riga del registro: "PAGINA MICROFONO TABLET: SI" oppure "PAGINA MICROFONO TABLET: NO (<motivo>)".
 #
 # Perche': le registrazioni del Segnalibro (AudioRecord diretto) sono pulite, ma Online Voice Recorder in Chromium da' voce
-# a pezzi e un vuoto iniziale (sessione 14). Questa prova registra in Chromium, sul tablet vero, la STESSA voce dell'utente
+# a pezzi e un vuoto iniziale (sessione 14). Questa prova registra in Firefox, sul tablet vero, la STESSA voce dell'utente
 # senza trattamento WebRTC, con ciascuno dei tre (eco, rumore, guadagno) da solo, con tutto acceso (audio:true, come
 # WhatsApp Web) e nella variante "ovr" (come Online Voice Recorder: MediaRecorder + campioni grezzi), e dice in quale
 # variante nascono cali e interruzioni (confronta.py --senza-originale).
@@ -19,11 +19,11 @@
 #  1. Attesa del tablet: scansiona la sottorete del server (logica di raccogli-wifi.sh: porta adb 5555 aperta, "adb
 #     connect", si accetta SOLO ro.product.device/name con "chuwiandroid"; gli altri dispositivi si lasciano stare).
 #     Con --indirizzo IP[:PORTA] o --seriale S la scansione si salta.
-#  2. Aspetta sys.boot_completed, da' il permesso RECORD_AUDIO a Chromium (pm grant), sveglia lo schermo.
-#  3. Avvia microfono-browser/server.py (porta libera, solo 127.0.0.1) e fa "adb reverse" della sua porta: Chromium apre
+#  2. Aspetta sys.boot_completed, da' il permesso RECORD_AUDIO a Firefox (pm grant), sveglia lo schermo.
+#  3. Avvia microfono-browser/server.py (porta libera, solo 127.0.0.1) e fa "adb reverse" della sua porta: Firefox apre
 #     http://localhost:<porta>/pagina.html (contesto sicuro, necessario per getUserMedia; nessun permesso di rete locale)
 #     e i file registrati tornano al server con POST.
-#  4. Apre la pagina in Chromium con un intent (guida=1: istruzioni in italiano, conto alla rovescia, riquadro FINITO
+#  4. Apre la pagina in Firefox con un intent (guida=1: istruzioni in italiano, conto alla rovescia, riquadro FINITO
 #     verde/rosso). L'utente tocca "Registra", consente il microfono (una volta) e parla (~66 s di fila in seq, leggendo il testo e ricominciando). Con --automatico la pagina
 #     parte da sola e il microfono si concede da solo (solo per le prove senza persona, vedere sotto).
 #  5. Aspetta che la pagina scriva "FINE SERIE" senza problemi e che i file siano arrivati; salva logcat e schermata.
@@ -31,13 +31,13 @@
 # SI = la procedura e' arrivata in fondo (pagina aperta, file arrivati, confronto fatto): non giudica la qualita'
 # dell'audio, che si legge nelle righe SINTESI e in misure.txt.
 #
-# Limiti dichiarati: (1) al primo uso Chromium puo' chiedere il permesso del microfono per il sito localhost anche con il
+# Limiti dichiarati: (1) al primo uso Firefox puo' chiedere il permesso del microfono per il sito localhost anche con il
 # permesso di Android gia' dato: lo concede l'utente toccando "Consenti" (la pagina lo scrive); (2) il modo predefinito e' seq,
 # ~66 s di voce di fila (6 varianti): con "par" le varianti con trattamento diverso non si aprono insieme su un solo
 # microfono (verificato in QEMU: tracce vuote, la pagina lo segnala in rosso); i "cali propri" (confronto allineato con
 # 'nulla') si calcolano quindi solo in par, in seq confronta.py confronta i conteggi assoluti con quelli di 'nulla';
-# (3) --automatico scrive /data/local/tmp/chrome-command-line (adb root, solo userdebug) con
-# --use-fake-ui-for-media-stream e lo toglie alla fine; sul tablet vero non serve e non si usa.
+# (3) --automatico scrive user.js nel profilo di Firefox (adb root, solo userdebug) con
+# media.navigator.permission.disabled e le preferenze di autoplay e lo toglie alla fine; sul tablet vero non serve e non si usa.
 # --solo-attesa (uso di sequenza-rete-tablet.sh): trova il tablet, aspetta sys.boot_completed, scrive "TABLET PRONTO: <seriale>" ed esce
 # (SI) senza toccare altro; cosi' chi orchestra piu' prove riusa la scansione di questo script.
 # Uscita del lavoratore: 0 = SI, 1 = NO. Il lancio ritorna 0 appena il lavoratore e' partito, 2 = uso errato.
@@ -53,6 +53,8 @@ LUCCHETTO=$LOG/$NOME.lock
 PIDFILE=$LOG/$NOME.pid
 SELF=$(readlink -f "$0")
 AQUI=$(dirname "$SELF")
+# shellcheck source=firefox-comune.sh
+source "$AQUI/firefox-comune.sh"
 PAGINA_DIR=$AQUI/microfono-browser
 
 ATTESA=10800        # quanto aspettare il tablet (s)
@@ -85,7 +87,7 @@ uso: pagina-microfono-tablet.sh [opzioni]
      pagina-microfono-tablet.sh --help
 
 Da lanciare sul server (utente nicfio, niente sudo) prima di avviare Android sul tablet. Si stacca in background e
-ritorna subito. Trova il tablet in rete, apre in Chromium la pagina di prova del microfono (http://localhost via adb
+ritorna subito. Trova il tablet in rete, apre in Firefox la pagina di prova del microfono (http://localhost via adb
 reverse), aspetta che l'utente registri (istruzioni in italiano sulla pagina), raccoglie i file, li confronta e dice
 in quale variante (nessun trattamento, eco, rumore, guadagno, tutto acceso, come Online Voice Recorder) nascono cali e
 interruzioni. Ultima riga del registro: PAGINA MICROFONO TABLET: SI/NO (motivo).
@@ -108,10 +110,8 @@ Opzioni (durate: 20 = minuti, oppure 90s, 20m, 1h):
                           (con "nulla" fra le varianti, perche' il confronto ha bisogno della sua riga di riferimento)
   --browser PACCHETTO     pacchetto del browser (predefinito org.mozilla.firefox, Firefox ufficiale di Mozilla)
   --automatico            prova senza persona (QEMU): la pagina parte da sola e il permesso del microfono si concede da
-                          solo (userdebug: chrome-command-line con --use-fake-ui-for-media-stream, tolto alla fine)
-                          ATTENZIONE: i flag --use-fake-ui-for-media-stream e --autoplay-policy valgono solo per Chromium: con Firefox
-                          (predefinito) il permesso si consente a mano; l'automatico vero richiede --browser org.chromium.chrome.stable
-                          con Chromium installato a mano (adb install di ChromePublic.apk: non e' piu' nell'immagine, R-A8)
+                          solo (userdebug: user.js nel profilo di Firefox con media.navigator.permission.disabled e autoplay,
+                          tolto alla fine; vedere firefox-comune.sh)
   --primo-piano           non si stacca: resta nel terminale (uso interno delle prove)
   --solo-attesa           trova il tablet e aspetta l'avvio, scrive "TABLET PRONTO: <seriale>" ed esce (SI), senza aprire la pagina
   --stato                 stato dell'ultima esecuzione
@@ -369,7 +369,7 @@ pulizia() { # sempre, anche con segnali o errori
     if [ -n "$SERIALE" ]; then
         [ -z "$PORTA_WEB" ] || adb_t 15 reverse --remove "tcp:$PORTA_WEB" >/dev/null 2>&1
         if [ "$CMD_SCRITTA" = 1 ]; then
-            adb_t 20 shell "rm -f /data/local/tmp/chrome-command-line; am force-stop $PKG" </dev/null >/dev/null 2>&1
+            firefox_prefs_togli disp "$PKG"
         fi
     fi
 }
@@ -435,7 +435,7 @@ lavoratore() {
     fi
 
     if [ "$AUTOMATICO" = 1 ]; then
-        # solo prove senza persona: adb root e chrome-command-line con --use-fake-ui-for-media-stream (userdebug)
+        # solo prove senza persona: adb root e user.js nel profilo di Firefox (userdebug)
         adb_t 40 root </dev/null >/dev/null 2>&1 || true
         sleep 2
         if [[ $SERIALE == *:* ]]; then adb 40 connect "$SERIALE" >/dev/null 2>&1 || true; fi
@@ -449,7 +449,8 @@ lavoratore() {
     disp "dumpsys package $PKG" | grep -E 'RECORD_AUDIO' | head -n 2 | sed 's/^/  /'
     if [ "$AUTOMATICO" = 1 ]; then
         CMD_SCRITTA=1
-        disp "printf '%s\n' '_ --disable-fre --no-first-run --no-default-browser-check --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required' >/data/local/tmp/chrome-command-line; chmod 644 /data/local/tmp/chrome-command-line; am force-stop $PKG" >/dev/null
+        firefox_prefs_scrivi disp "$PKG" >"$CART/prefs-firefox.txt" 2>&1 || { cat "$CART/prefs-firefox.txt"; motivo="$(tail -n 1 "$CART/prefs-firefox.txt")"; exit 1; }
+        cat "$CART/prefs-firefox.txt"
     fi
     disp "input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard" >/dev/null
 
@@ -497,7 +498,7 @@ lavoratore() {
             fi
         fi
         if [ "$AUTOMATICO" = 1 ] && [ "$trascorso" -le 60 ] && [ ! -s "$CART/pagina.log" ]; then
-            tocca_testo "No thanks" || tocca_testo "Allow" || tocca_testo "Continue" || tocca_testo "While using the app" || true
+            tocca_testo "$FIREFOX_RE_PULSANTI" || true
         fi
         if grep -q 'FINE SERIE' "$CART/pagina.log" 2>/dev/null; then
             if grep 'FINE SERIE' "$CART/pagina.log" | tail -n 1 | grep -q 'PROBLEMI'; then
@@ -514,7 +515,7 @@ lavoratore() {
     disp "logcat -d -b all -t '$marca'" >"$CART/logcat.txt" 2>&1 || true
     [ -s "$CART/logcat.txt" ] || disp "logcat -d -b all" >"$CART/logcat.txt" 2>&1 || true
     adb_t 30 exec-out screencap -p </dev/null >"$CART/schermata.png" 2>/dev/null || true
-    # binario M7: avvisi del registro che dicono se l'orario di cattura e' valido e quante uscite audio ha aperto Chromium
+    # binario M7: avvisi del registro che dicono se l'orario di cattura e' valido e quante uscite audio ha aperto il browser
     say "logcat: 'Large audio delay' $(grep -c 'Large audio delay' "$CART/logcat.txt" 2>/dev/null || true) righe" \
         "(oltre 10 s: $(grep 'Large audio delay' "$CART/logcat.txt" 2>/dev/null | sed -n 's/.*capture delay: \([0-9.]*\)ms.*/\1/p' | awk '$1 > 10000' | wc -l));" \
         "flussi AAudio in uscita aperti: $(grep -c 'dir = OUTPUT' "$CART/logcat.txt" 2>/dev/null || true)"

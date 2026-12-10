@@ -4,8 +4,8 @@
 # "MICROFONO BROWSER: NO (<motivo>)". Porta adb dell'host: 5591 (QEMU_PORTA_ADB). Opzioni: --help, --stato.
 #
 # Perche': sul tablet vero le registrazioni di un'app Android (sorgenti MIC e VOICE_COMMUNICATION, prova-microfono-voce.sh
-# e Segnalibro) si sentono bene, la nota vocale di WhatsApp Web registrata in Chromium no (fondo schiacciato a zero tra le
-# parole, livello quasi costante: elaborazione WebRTC di Chromium). Qui si apre dentro Android una pagina nostra
+# e Segnalibro) si sentono bene, la nota vocale di WhatsApp Web registrata nel browser no (fondo schiacciato a zero tra le
+# parole, livello quasi costante: elaborazione WebRTC del browser). Qui si apre dentro Android una pagina nostra
 # (script/prove/microfono-browser/pagina.html) che con getUserMedia registra la stessa voce con tutto acceso (come
 # WhatsApp: audio:true), tutto spento e ciascuno dei tre effetti (echoCancellation, noiseSuppression, autoGainControl) da
 # solo, e rimanda al server l'audio grezzo (WAV PCM 16 bit da Web Audio, non opus). confronta.py misura ogni file
@@ -22,9 +22,9 @@
 #   reale-lp     come reale, con un passa-basso a 15 kHz (toglie il fischio, lascia il resto);
 #   reale-colpo  come reale, con davanti il colpo di debian-ambiente.wav.
 # Il confronto reale / reale-lp dice se conta il fischio; sint / sint-colpo e reale / reale-colpo se conta il colpo.
-# Il permesso del microfono: pm grant RECORD_AUDIO al browser e, nel file /data/local/tmp/chrome-command-line (solo build
-# userdebug, come prova-browser.sh), --use-fake-ui-for-media-stream (accetta da solo la richiesta di Chromium) e
-# --autoplay-policy=no-user-gesture-required. La pagina e' servita da un piccolo server python sul server e raggiunta
+# Il browser e' Firefox (org.mozilla.firefox, GeckoView; R-A10 punto 1, prima Chromium). Il permesso del microfono: pm grant
+# RECORD_AUDIO e, nel profilo di Firefox (solo build userdebug: adb root), un user.js con media.navigator.permission.disabled
+# (getUserMedia senza richiesta) e le preferenze di autoplay (firefox-comune.sh). La pagina e' servita da un piccolo server python sul server e raggiunta
 # come http://localhost:<porta> con "adb reverse" (contesto sicuro, nessun permesso di rete locale); i file tornano con POST.
 #
 # VERDETTO: per ogni voce la via "tutto" deve seguire l'originale quanto la via "nulla" (correlazione, cali, perdite, guadagno
@@ -38,9 +38,8 @@
 # torna a ogni ripetizione del periodo, in un punto qualsiasi della registrazione, quindi non prova l'effetto "colpo
 # all'apertura sul primo guadagno dell'AGC", solo la reazione al colpo a flusso gia' aperto; (2) la scheda audio e' una
 # HDA virtuale a 44,1 kHz (la voce a 48 kHz viene portata a 44,1 kHz dal plugin ALSA): il fischio a 20 kHz c'e' ancora, ma
-# attraversa un ricampionamento in piu'; (3) la prova di Chromium in QEMU gira senza il modo "comunicazione" di Android
-# (getUserMedia usa la sorgente predefinita dell'AudioRecord di Chromium: VOICE_COMMUNICATION se la piattaforma offre
-# l'AEC, che in questa immagine non c'e'), e senza riproduzione in corso: l'AEC di WebRTC non ha un riferimento da
+# attraversa un ricampionamento in piu'; (3) la prova nel browser in QEMU gira senza il modo "comunicazione" di Android
+# (getUserMedia usa la sorgente predefinita dell'AudioRecord del browser), e senza riproduzione in corso: l'AEC di WebRTC non ha un riferimento da
 # cancellare, come in una nota vocale; (4) la CPU del tablet e quella del server sono diverse (tempi dei blocchi).
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin
@@ -60,9 +59,10 @@ MISURA=${MISURA_VOCE:-$AQUI/misura-voce.py}
 PAGINA_DIR=$AQUI/microfono-browser
 ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
 [ -x "$ADB" ] || ADB=$(command -v adb 2>/dev/null || true)
-# R-A8 (2026-12-09): Chromium non e' piu' nell'immagine; questa prova usa i flag di Chromium (chrome-command-line) e ne
-# richiede una copia installata a mano (adb install di ChromePublic.apk). Da adeguare a Firefox (permessi, nessun flag).
-PKG=org.chromium.chrome.stable
+# R-A8: il browser dell'immagine e' Firefox ufficiale (R-A10: la prova non apre piu' Chromium)
+PKG=${MICROFONO_BROWSER_PKG:-org.mozilla.firefox}
+# shellcheck source=firefox-comune.sh
+source "$AQUI/firefox-comune.sh"
 VOCE_REALE_WAV=${VOCE_REALE_WAV:-$LAVORO/log/scatola-nera-20261205-0924/avvio-0001-20261205-082106/segnalibro-1/diretto.wav}
 COLPO_WAV=${COLPO_WAV:-$LAVORO/log/m4/debian-ambiente.wav}
 COLPO_MS=500
@@ -74,11 +74,11 @@ uso: prova-microfono-browser.sh [--prodotti <cartella>] [--voci a,b,..] [--sec N
      prova-microfono-browser.sh --stato
      prova-microfono-browser.sh --help
 
-Apre in Chromium dentro Android (QEMU) una pagina che registra con getUserMedia la voce iniettata nella scheda audio
+Apre in Firefox dentro Android (QEMU) una pagina che registra con getUserMedia la voce iniettata nella scheda audio
 virtuale con tutta l'elaborazione accesa (come WhatsApp Web), tutta spenta e con ciascuno degli effetti da solo, e misura
 i file grezzi (vedere l'intestazione dello script). Ultima riga: MICROFONO BROWSER: SI/NO (motivo).
   --prodotti DIR    prodotti della build, in sola lettura (predefinito: aosp/out/target/product/chuwiandroid_x86_64, uguale a tablet-17)
-  --voci LISTA      voci iniettate, fra sint, sint-colpo, reale, reale-lp, reale-colpo (predefinito: tutte)
+  --voci LISTA      voci iniettate, fra sint, sint-colpo, reale, reale-lp, reale-colpo (predefinito: sint, reale, reale-lp; le voci con il colpo a flusso aperto solo a richiesta)
   --sec N           secondi per variante (predefinito 12: piu' di un periodo di voce, per vedere anche la ripetizione)
   --modo seq|par    una variante dopo l'altra (predefinito) oppure tutte insieme, ognuna col suo getUserMedia
   --varianti LISTA  varianti della pagina (predefinito: tutto,nulla,aec,ns,agc)
@@ -103,7 +103,14 @@ finale() { # $1 = SI | NO (motivo); prima rilascia la scheda Loopback, poi scriv
 }
 
 PRODOTTI=$PRODOTTI_PREDEFINITI
-VOCI=sint,sint-colpo,reale,reale-lp,reale-colpo
+# Firefox: le voci con il colpo iniettato a flusso aperto restano selezionabili (--voci) ma non sono di serie: AGC e riduzione
+# del rumore di Firefox reagiscono al colpo con cali e perdite (come gia' reale-colpo con Chromium), non e' un difetto dell'HAL
+VOCI=sint,reale,reale-lp
+# soglie di correlazione per Firefox (vedere confronta.py): la sua elaborazione allontana la registrazione dall'originale
+# piu' di quella di Chromium (sint 0,80, reale 0,85-0,89 contro 0,98-0,99 di 'nulla' e 'dir'); cali, perdite e guadagno restano rigidi.
+# La via 'nulla' (senza elaborazione) ha soglie assolute sempre: correlazione >= 0,90 e perdite <= 3% (confronta.py)
+CORR_MINIMA=${MICROFONO_BROWSER_CORR_MINIMA:-0.65}
+MARGINE_CORR=${MICROFONO_BROWSER_MARGINE_CORR:-0.30}
 SEC=12
 MODO=seq
 VARIANTI=tutto,nulla,aec,ns,agc
@@ -150,7 +157,7 @@ pulizia() {
     set +e
     [ -z "$SERVER_PID" ] || kill "$SERVER_PID" 2>/dev/null
     if [ "$PRIMA_ACCESA" = 1 ]; then
-        sh "rm -f /data/local/tmp/chrome-command-line; am force-stop $PKG" >/dev/null 2>&1
+        sh "am force-stop $PKG" >/dev/null 2>&1
         [ -z "$PORTA_WEB" ] || A reverse --remove "tcp:$PORTA_WEB" >/dev/null 2>&1
     fi
     # uscita imprevista (errore non gestito, segnale): lo stato non resta mai "IN CORSO" e la riga finale c'e' sempre
@@ -293,9 +300,11 @@ sh "pm list packages $PKG" | grep -q "$PKG" || { finale "NO (il browser $PKG non
 echo "versione: $(sh "dumpsys package $PKG" | sed -n 's/.*versionName=//p' | head -n 1)"
 sh "pm grant $PKG android.permission.RECORD_AUDIO" >"$D/grant.txt" || true
 sh "dumpsys package $PKG" | grep -E 'RECORD_AUDIO' | head -n 2 | sed 's/^/  /'
+# preferenze nel profilo di Firefox (permesso di getUserMedia e autoplay senza tocchi a mano)
+firefox_prefs_scrivi sh "$PKG" >"$D/prefs-firefox.txt" 2>&1 || { cat "$D/prefs-firefox.txt"; finale "NO ($(tail -n 1 "$D/prefs-firefox.txt"))"; exit 1; }
+cat "$D/prefs-firefox.txt"
 sh "input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME; settings put global stay_on_while_plugged_in 7" >/dev/null || true
-# --use-fake-ui-for-media-stream: Chromium concede da solo il microfono alla pagina; solo build debug
-sh "printf '%s\n' '_ --disable-fre --no-first-run --no-default-browser-check --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required' >/data/local/tmp/chrome-command-line; chmod 644 /data/local/tmp/chrome-command-line; am force-stop $PKG" >/dev/null || true
+sh "am force-stop $PKG" >/dev/null || true
 
 # misura_voce <nome>: serve la pagina, la apre nel browser, aspetta la fine della serie
 registra_voce() {
@@ -319,9 +328,9 @@ registra_voce() {
         sleep 5
         t=$((t + 5))
         [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$PORTA_WEB/serie-finita" || true)" = 200 ] && { finita=1; break; }
-        # finestre del primo avvio di Chromium, finche' la pagina non ha ancora scritto nulla
-        if [ $t -le 40 ] && [ ! -s "$V/pagina.log" ]; then
-            tocca_testo "No thanks" || tocca_testo "Allow" || tocca_testo "Continue" || tocca_testo "While using the app" || true
+        # finestre del primo avvio di Firefox, finche' la pagina non ha ancora scritto nulla
+        if [ $t -le 90 ] && [ ! -s "$V/pagina.log" ]; then
+            tocca_testo "$FIREFOX_RE_PULSANTI" || true
         fi
     done
     sh "logcat -d -b all" >"$V/logcat.txt" 2>&1 || true
@@ -341,7 +350,7 @@ registra_voce() {
         A exec-out "cat /data/local/tmp/dir.wav" >"$V/dir.wav" 2>/dev/null || true
         [ -s "$V/dir.wav" ] && dir="--dir $V/dir.wav"
     fi
-    python3 -I "$PAGINA_DIR/confronta.py" "$D/voce-$v.raw" "$V" "$v" --colpo-ms "$colpo" --misura "$MISURA" --varianti "$VARIANTI" $dir >"$V/misure.txt" 2>&1 || true
+    python3 -I "$PAGINA_DIR/confronta.py" "$D/voce-$v.raw" "$V" "$v" --colpo-ms "$colpo" --misura "$MISURA" --varianti "$VARIANTI" --corr-minima "$CORR_MINIMA" --margine-corr "$MARGINE_CORR" $dir >"$V/misure.txt" 2>&1 || true
     sed 's/^/   /' "$V/misure.txt"
     local verdetto
     verdetto=$(grep '^VERDETTO:' "$V/misure.txt" | tail -n 1)
@@ -355,7 +364,7 @@ for v in "${VOCI_OK[@]}"; do registra_voce "$v"; done
 
 echo "== SELinux e HAL (tutte le voci)"
 sh "dmesg" >"$D/dmesg-finale.txt"
-cat "$D"/*/logcat.txt "$D/dmesg-finale.txt" 2>/dev/null | grep 'avc:' | grep -E 'scontext=u:r:(hal_audio_default|audioserver|chuwi_audio_volumi|untrusted_app|chromium[a-z_]*):|tcontext=u:object_r:audio_device:' \
+cat "$D"/*/logcat.txt "$D/dmesg-finale.txt" 2>/dev/null | grep 'avc:' | grep -E 'scontext=u:r:(hal_audio_default|audioserver|chuwi_audio_volumi|untrusted_app[a-z_0-9]*|chromium[a-z_]*):|tcontext=u:object_r:audio_device:' \
     | sed -e 's/^[^:]*:[^:]*: *//' | sort -u >"$D/avc-audio.txt" || true
 if [ -s "$D/avc-audio.txt" ]; then
     echo "rifiuti SELinux che riguardano audio o browser ($(wc -l <"$D/avc-audio.txt")): vedere avc-audio.txt (informativo)"
@@ -367,7 +376,6 @@ BUCHI=$(cat "$D"/*/logcat.txt | grep -c 'AHAL.*inserting [0-9]* frames of silenc
 echo "logcat HAL audio: 'inserting ... frames of silence' = $BUCHI"
 [ "$BUCHI" -eq 0 ] || problema "l'HAL audio ha inserito silenzio al posto dei dati d'ingresso $BUCHI volte"
 PRIMA_ACCESA=0
-sh "rm -f /data/local/tmp/chrome-command-line" >/dev/null 2>&1 || true
 QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" --ferma >>"$D/spegnimento.txt" 2>&1 || true
 
 echo "== Riepilogo: via (colonne) per voce (righe): corr / cali / fondo_dB / guad_std_dB"
