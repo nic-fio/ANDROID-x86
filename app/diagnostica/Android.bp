@@ -10,7 +10,7 @@ android_app {
     srcs: ["src/**/*.java"],
     // android.os.SystemProperties (nascosta) serve a scrivere la proprieta' di richiesta
     platform_apis: true,
-    // firma di piattaforma: dominio platform_app, a cui la sepolicy di system_ext (device/sepolicy-system-ext/private/
+    // firma di piattaforma: dominio platform_app, a cui la sepolicy di system_ext (diagnostica/sepolicy-system-ext/private/
     // diagnostica.te) permette di scrivere solo le due proprieta' sys.chuwi.diag.*
     certificate: "platform",
     system_ext_specific: true,

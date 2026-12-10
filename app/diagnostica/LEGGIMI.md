@@ -24,7 +24,7 @@ app Diagnostica (platform_app)                      init                      ra
   Non c'e' nessun processo in attesa: tra una richiesta e l'altra non gira nulla. Si spegne con `chuwi.diagnostica=0` sulla
   riga di comando del kernel; `CHUWI_DIAGNOSTICA=0` in build lo toglie dall'immagine.
 - **Proprieta' di richiesta**: `sys.chuwi.diag.raccogli` e `sys.chuwi.diag.chiavetta` (tipo `chuwi_diagnostica_prop`, sepolicy in
-  `device/sepolicy-system-ext/private/diagnostica.te` e `property_contexts`). Sono proprieta' **di sistema**, non vendor:
+  `app/diagnostica/sepolicy-system-ext/private/diagnostica.te` e `property_contexts`). Sono proprieta' **di sistema**, non vendor:
   AOSP vieta (neverallow in `system/sepolicy/private/property.te`) ai domini di piattaforma di scrivere proprieta' vendor.
   Il tipo e' `system_restricted_prop` (non `internal`): il trigger `on property:` sta in un file `.rc` di `/vendor`, e init rifiuta
   ("unexported property trigger") un trigger su una proprieta' che `vendor_init` non puo' leggere (`get_prop(vendor_init, ...)`).

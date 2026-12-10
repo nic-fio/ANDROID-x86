@@ -2,15 +2,15 @@
 
 Questo elenco accompagna `script/prove/collaudo.sh` (fase 6.5 del piano). Il collaudo automatico lancia le prove
 che si possono fare sul server; qui ci sono tutte le altre, ricavate dai gate dei capitoli 1-5 di `PIANO.md`.
-C'e' una voce per ogni gate (31 in tutto: 1.0-1.6, 2.1-2.6, 3.1-3.7, 4.1-4.6, 5.1-5.5), cosi' nessun gate resta
+C'e' una voce per ogni gate (32 in tutto: 1.0-1.6, 2.1-2.6, 3.1-3.7, 4.1-4.7, 5.1-5.5), cosi' nessun gate resta
 senza prova: `script/prove/collaudo.sh --copertura` controlla che le voci siano esattamente i gate di `PIANO.md`
 e che ognuno abbia almeno una prova, automatica o manuale. Le voci dei gate che sono tutti automatici
 (1.0, 1.2, 1.3, 1.4, 2.1) lo dichiarano e non chiedono nulla all'utente.
 
 ## Tabella di corrispondenza gate -> prove
 
-Un gate per riga: 31 gate (1.0-1.6, 2.1-2.6, 3.1-3.7, 4.1-4.6, 5.1-5.5), uguali alle fasi `### N.N` dei capitoli 1-5 di
-`PIANO.md` (le righe del Registro dei gate e del tabellone che portano un numero di fase sono queste 31; le altre righe
+Un gate per riga: 32 gate (1.0-1.6, 2.1-2.6, 3.1-3.7, 4.1-4.7, 5.1-5.5), uguali alle fasi `### N.N` dei capitoli 1-5 di
+`PIANO.md` (le righe del Registro dei gate e del tabellone che portano un numero di fase sono queste 32; le altre righe
 sono gate di binario, coperti dalle stesse prove). Ogni gate ha almeno una voce, automatica, con hardware o manuale.
 La tabella e' prodotta dal catalogo di `collaudo.sh`: dopo ogni modifica si rigenera con `collaudo.sh --tabella` e
 `collaudo.sh --copertura` controlla che gate e voci coincidano con `PIANO.md`.
@@ -44,6 +44,7 @@ La tabella e' prodotta dal catalogo di `collaudo.sh`: dopo ogni modifica si rige
 | 4.4 | Maschera di primo avvio | `prova-primo-avvio` | - | si (voce Gate 4.4) |
 | 4.5 | Finestre automatiche | `prova-finestre` | - | si (voce Gate 4.5) |
 | 4.6 | Altre app ad hoc | `prova-diagnostica` | - | si (voce Gate 4.6) |
+| 4.7 | Aspetto e personalizzazione | `giro-app` | - | si (voce Gate 4.7) |
 | 5.1 | Driver nel kernel | `check-capitolo-1` | - | si (voce Gate 5.1) |
 | 5.2 | Acquisizione con libcamera | `prova-libcamera` | - | si (voce Gate 5.2) |
 | 5.3 | HAL fotocamera | `prova-fotocamera-hal` | - | si (voce Gate 5.3) |
@@ -304,6 +305,14 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 - **Prova manuale**:
   - [ ] Per ogni app dell'elenco approvato con l'utente, eseguire il suo gate; oggi l'elenco contiene l'app Diagnostica: sul Chuwi il rapporto torna coerente con `ANALISI-TABLET.md` (Wi-Fi Intel CNVi, accelerometro con la sua voce hwdb, IPU6 e due sensori, ALC269) e un amico riesce a mandare il file senza aiuto (zip leggibile da Windows nella partizione `RAPPORTI`). Se si aggiungono altre app, una riga ciascuna; se l'elenco tornasse vuoto, serve la decisione scritta dell'utente in `PIANO.md`.
 - **Dove si annota l'esito**: riga del gate nel Registro dei gate di `PIANO.md` (data, esito, traccia); la casella *validato* nel tabellone la spunta la sessione principale (una riga per app, oppure la decisione di elenco vuoto).
+- **Esito**: [ ] SI   [ ] NO    Data: ________    Traccia: ______________________________
+
+## Gate 4.7 - Aspetto e personalizzazione
+
+- **Prove automatiche collegate**: `giro-app` (voci di Impostazioni senza vicoli ciechi); le schermate di icone, "Sfondo e stile" e suoni si guardano a mano, e `controllo-pacchetti.sh` verifica che non manchino avvisi di licenza.
+- **Prova manuale**:
+  - [ ] Sul Chuwi: icone, "Sfondo e stile" con Electric Blue selezionabile, suoni di suoneria e notifica presenti e riproducibili, Impostazioni senza voci vuote; giudizio dell'utente.
+- **Dove si annota l'esito**: riga del gate nel Registro dei gate di `PIANO.md` (data, esito, traccia); la casella *validato* nel tabellone la spunta la sessione principale.
 - **Esito**: [ ] SI   [ ] NO    Data: ________    Traccia: ______________________________
 
 ## Gate 5.1 - Driver nel kernel

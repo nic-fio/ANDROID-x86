@@ -89,6 +89,8 @@ Opzioni:
   --solo a,b,...      solo queste prove (nomi come nell'elenco di --a-secco)
   --da <prova>        parte da questa prova (le precedenti dell'elenco non vengono eseguite)
   --salta a,b,...     non esegue queste prove
+                      (con prodotti di consegna, cioe' con il file CONSEGNA nella cartella, prova-scatola-nera, prova-diagnostica e
+                      prova-live-tablet non si eseguono da sole: NON APPLICABILE, il collaudo resta completo)
   --hardware          include la sezione hardware: banco Intel (grafica integrata del server passata a una VM)
                       e RX 6800; richiede --rx6800 <BDF> e le schede GIA' preparate con sudo
                       (script/prove/scheda-vera-prepara.sh <BDF>, poi una NUOVA sessione ssh); controllare che
@@ -185,7 +187,7 @@ prova-usb|auto|fg|-|-|3600|^USB: SI|3.7|chiavette, tastiera e mouse USB a caldo|
 # --- capitolo 4
 prova-browser|auto|fg|-|-|3600|^BROWSER: SI|4.1,4.2|Firefox e WebView di sistema: pacchetti, WebView attivo, pagina, app di prova|-|@P@/app/browser/prova-browser.sh --avvia @PRODOTTI@ --senza-esterna
 prova-tastiera-schermo|auto|bg|prova-tastiera-schermo|prova-tastiera-schermo|3600|^TASTIERA SCHERMO: SI|4.1|tastiera a schermo nei campi di testo, quattro tipi di chassis|-|@P@/script/prove/prova-tastiera-schermo.sh @PRODOTTI@
-giro-app|auto|bg|giro-app|giro-app|10800|^GIRO APP: SI|4.3|app di base, APK di prova, voci di Impostazioni, vicoli ciechi|-|@P@/script/prove/giro-app.sh @PRODOTTI@
+giro-app|auto|bg|giro-app|giro-app|10800|^GIRO APP: SI|4.3,4.7|app di base, APK di prova, voci di Impostazioni, vicoli ciechi|-|@P@/script/prove/giro-app.sh @PRODOTTI@
 prova-primo-avvio|auto|fg|-|-|5400|^PRIMO AVVIO: SI|4.4|maschera di primo avvio: tocco, mouse e tastiera, salta|-|@P@/app/primo-avvio/prova-primo-avvio.sh --prodotti @PRODOTTI@
 prova-finestre|auto|bg|prova-finestre|prova-finestre|7200|^FINESTRE: SI|4.5|finestre automatiche con tastiera e mouse a caldo|-|@P@/script/prove/prova-finestre.sh @PRODOTTI@
 prova-diagnostica|auto|fg|-|-|5400|^PROVA DIAGNOSTICA: SI|4.6|app Diagnostica: rapporto zip, partizione chuwi-rapporti FAT, niente serial ne' MAC|-|@P@/script/prove/prova-diagnostica.sh --immagine @LIVES@
@@ -236,6 +238,7 @@ tabella_gate() {
 4.4|Maschera di primo avvio|si
 4.5|Finestre automatiche|si
 4.6|Altre app ad hoc|si
+4.7|Aspetto e personalizzazione|si
 5.1|Driver nel kernel|si
 5.2|Acquisizione con libcamera|si
 5.3|HAL fotocamera|si
@@ -312,6 +315,11 @@ indice_di() { # nome -> indice nel catalogo (stampa niente se manca)
 elenca_nomi() { local i s=""; for i in "${!P_ID[@]}"; do s="$s ${P_ID[$i]}"; done; echo "$s"; }
 
 SEL=()  # indici delle prove da eseguire, nell'ordine del catalogo
+# Prodotti di CONSEGNA (CHUWI_CONSEGNA=true: prepara-tablet.sh --consegna scrive il file CONSEGNA nella cartella dei prodotti):
+# scatola nera, app Diagnostica e partizione chuwi-log non ci sono, quindi queste prove fallirebbero per costruzione e non si
+# eseguono ("NON APPLICABILE" nel riepilogo, senza rendere il collaudo parziale).
+PROVE_NON_DI_CONSEGNA=" prova-scatola-nera prova-diagnostica prova-live-tablet "
+NON_APPLICABILI=()
 PARZIALE=0
 seleziona() {
     local i n lista
@@ -347,6 +355,10 @@ seleziona() {
         if [ "${P_SEZ[$i]}" = chromium ] && [ -z "${solo[$n]:-}" ]; then continue; fi   # richiede Chromium a mano: solo con --solo
         if [ -n "$SOLO" ] && [ -z "${solo[$n]:-}" ]; then continue; fi
         [ -z "${salta[$n]:-}" ] || continue
+        if [ -n "$PRODOTTI" ] && [ -f "$PRODOTTI/CONSEGNA" ] && [[ "$PROVE_NON_DI_CONSEGNA" == *" $n "* ]]; then
+            NON_APPLICABILI+=("$n")
+            continue
+        fi
         SEL+=("$i")
     done
     [ "${#SEL[@]}" -gt 0 ] || errore_uso "nessuna prova selezionata"
@@ -838,6 +850,8 @@ FALLITE=(); NON_ESEGUITE=()
             if [ "${ESITO[$id]}" != SI ]; then FALLITE+=("$id"); echo "                               -> ${DETT[$id]}"; fi
         elif [ "${P_SEZ[$i]}" = hw ] && [ "$HARDWARE" -eq 0 ]; then
             printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON ESEGUITA" - "sezione hardware: serve --hardware" -
+        elif [[ " ${NON_APPLICABILI[*]:-} " == *" $id "* ]]; then
+            printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON APPLICABILE" - "prodotti di consegna: senza scatola nera ne' Diagnostica" -
         elif [ "${P_SEZ[$i]}" = chromium ]; then
             printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON ESEGUITA" - "richiede Chromium installato a mano (non automatica)" -
         else
