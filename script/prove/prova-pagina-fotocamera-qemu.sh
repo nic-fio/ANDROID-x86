@@ -6,7 +6,7 @@
 # Metodo: al posto del tablet c'e' una VM con i prodotti della nostra immagine; la fotocamera e' la webcam finta di
 # prova-webcam.sh (modulo V4L2 nostro che imita i nodi di uvcvideo, MJPEG 640x480 e 1280x720, a 30 fps, sempre lo stesso
 # fotogramma di testsrc2): si compila il modulo, si avvia la VM, si "collega" la webcam a caldo, si aspetta che Android la veda
-# (dumpsys media.camera) e si lancia pagina-fotocamera.sh --automatico --seriale 127.0.0.1:5593. La pagina (Chromium della
+# (dumpsys media.camera) e si lancia pagina-fotocamera.sh --automatico --seriale 127.0.0.1:5593. La pagina (Firefox della
 # VM) mostra l'anteprima, scatta, registra e fa la videochiamata locale (di serie 1 minuto, --minuti per cambiare).
 # Il microfono e' una scheda HDA virtuale con ingresso silenzioso (-audiodev none): c'e', cosi' si prova il percorso con audio,
 # ma non capta voce (la pagina lo dice con un avviso, che non cambia l'esito); --senza-microfono toglie anche la scheda.
@@ -36,7 +36,7 @@ usage() {
 uso: prova-pagina-fotocamera-qemu.sh [--prodotti <cartella>] [--modulo FILE] [--senza-microfono] [--primo-piano] [opzioni della pagina]
      prova-pagina-fotocamera-qemu.sh --stato | --help
 Avvia una VM con la webcam finta di prova-webcam.sh (modulo V4L2 collegato a caldo) e lancia pagina-fotocamera.sh --automatico:
-anteprima, foto, registrazione e videochiamata locale nel Chromium della VM. Ultima riga: PAGINA FOTOCAMERA QEMU: SI/NO (motivo).
+anteprima, foto, registrazione e videochiamata locale nel Firefox della VM. Ultima riga: PAGINA FOTOCAMERA QEMU: SI/NO (motivo).
   --prodotti DIR      prodotti della build (in sola lettura; predefinito aosp/out/target/product/chuwiandroid_x86_64) oppure
                       un'immagine disco UEFI (live.img, avviata con avvio-qemu.sh --disco --uefi)
   --modulo FILE       modulo chuwi_webcam_finta.ko gia' compilato (altrimenti lo compila hal/webcam/prova/modulo/compila.sh)
@@ -82,9 +82,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ "$MINUTI_DATI" = 1 ] || EXTRA_PAGINA+=(--minuti 1)
-# R-A8: l'automatico usa i flag di Chromium (permessi finti): Chromium non e' piu' nell'immagine, va installato a
-# mano (adb install di ChromePublic.apk); senza --browser si resta su Chromium come prima. Da adeguare a Firefox.
-case " ${EXTRA_PAGINA[*]} " in *" --browser "*) ;; *) EXTRA_PAGINA+=(--browser org.chromium.chrome.stable) ;; esac
+# R-A10: il browser e' quello dell'immagine, Firefox (predefinito di pagina-fotocamera.sh); i permessi li da' la prova
+# con le preferenze del profilo (firefox-comune.sh), nessun tocco a mano.
 [ "$SENZA_MIC" = 0 ] || EXTRA_PAGINA+=(--mic no)
 
 mkdir -p "$LOG"

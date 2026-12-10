@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pagina di prova delle fotocamere (binario 5-E, gate 5.5). Gira sul server (utente nicfio, niente sudo) e si stacca subito
 # in background (setsid + nohup): trova il dispositivo (tablet in rete, oppure la VM QEMU con --seriale), avvia il server locale
-# della pagina (pagina-fotocamera/server.py, solo 127.0.0.1) con "adb reverse", apre la pagina in Chromium sul dispositivo
+# della pagina (pagina-fotocamera/server.py, solo 127.0.0.1) con "adb reverse", apre la pagina in Firefox sul dispositivo
 # (http://localhost:<porta>/pagina.html: contesto sicuro, necessario a getUserMedia), aspetta che la pagina scriva
 # "FINE PAGINA", raccoglie foto, video e statistiche e scrive un riepilogo.
 # Ultima riga del registro: "PAGINA FOTOCAMERA: SI" oppure "PAGINA FOTOCAMERA: NO (<motivo>)".
@@ -17,8 +17,8 @@
 #  - a mano (tablet): lo script apre la pagina e aspetta; l'utente tocca "Trova le fotocamere", consente fotocamera e microfono,
 #    e poi "Prova completa" (oppure usa i bottoni fotocamera per fotocamera) e alla fine "Concludi" (la "Prova completa" conclude da sola);
 #  - --automatico (QEMU, senza persona): la pagina parte da sola; il permesso si concede da solo (userdebug: adb root e
-#    chrome-command-line con --use-fake-ui-for-media-stream, tolto alla fine) e lo schermo resta acceso (svc power stayon).
-# Il permesso Android (CAMERA e RECORD_AUDIO) si da' sempre con "pm grant"; al primo uso Chromium puo' chiedere comunque il
+#    user.js nel profilo di Firefox con media.navigator.permission.disabled, tolto alla fine) e lo schermo resta acceso (svc power stayon).
+# Il permesso Android (CAMERA e RECORD_AUDIO) si da' sempre con "pm grant"; al primo uso Firefox puo' chiedere comunque il
 # permesso per il sito localhost: lo si consente toccando (la pagina lo dice).
 # Uscita del lavoratore: 0 = SI, 1 = NO. Il lancio ritorna 0 appena il lavoratore e' partito, 2 = uso errato.
 set -Eeuo pipefail
@@ -33,6 +33,8 @@ LUCCHETTO=$LOG/$NOME.lock
 PIDFILE=$LOG/$NOME.pid
 SELF=$(readlink -f "$0")
 AQUI=$(dirname "$SELF")
+# shellcheck source=../firefox-comune.sh
+source "$AQUI/../firefox-comune.sh"
 PAGINA_DIR=$AQUI
 
 ATTESA=10800        # quanto aspettare il tablet (s)
@@ -71,7 +73,7 @@ uso: pagina-fotocamera.sh [opzioni]
      pagina-fotocamera.sh --help
 
 Da lanciare sul server (utente nicfio, niente sudo). Si stacca in background e ritorna subito. Trova il dispositivo, apre in
-Chromium la pagina di prova delle fotocamere (http://localhost via adb reverse), aspetta che la pagina finisca, raccoglie foto,
+Firefox la pagina di prova delle fotocamere (http://localhost via adb reverse), aspetta che la pagina finisca, raccoglie foto,
 video e statistiche della videochiamata e scrive un riepilogo. Ultima riga del registro: PAGINA FOTOCAMERA: SI/NO (motivo).
 
 Opzioni (durate: 20 = minuti, oppure 90s, 20m, 1h):
@@ -93,9 +95,8 @@ Opzioni (durate: 20 = minuti, oppure 90s, 20m, 1h):
                           la pagina chiede solo il 80 % degli fps della fotocamera, senza interruzioni)
   --browser PACCHETTO     pacchetto del browser (predefinito org.mozilla.firefox, Firefox ufficiale di Mozilla)
   --automatico            prova senza persona (QEMU): la pagina parte da sola, permesso concesso da solo (userdebug), schermo acceso
-                          ATTENZIONE: i flag --use-fake-ui-for-media-stream e --autoplay-policy valgono solo per Chromium: con Firefox
-                          (predefinito) il permesso si consente a mano; l'automatico vero richiede --browser org.chromium.chrome.stable
-                          con Chromium installato a mano (adb install di ChromePublic.apk: non e' piu' nell'immagine, R-A8)
+                          (userdebug: user.js nel profilo di Firefox con media.navigator.permission.disabled e autoplay,
+                          tolto alla fine; vedere ../firefox-comune.sh)
   --primo-piano           non si stacca: resta nel terminale (uso interno delle prove)
   --solo-server           niente dispositivo: avvia solo il server locale e stampa l'indirizzo, per aprire la pagina in un
                           browser desktop (Debian) e provarla li'; si ferma con Ctrl-C. --porta N (predefinita 8765)
@@ -355,7 +356,7 @@ pulizia() { # sempre, anche con segnali o errori
         [ -z "$PORTA_WEB" ] || adb_t 15 reverse --remove "tcp:$PORTA_WEB" >/dev/null 2>&1
         [ "$STAYON_MESSO" != 1 ] || adb_t 20 shell "svc power stayon false" </dev/null >/dev/null 2>&1
         if [ "$CMD_SCRITTA" = 1 ]; then
-            adb_t 20 shell "rm -f /data/local/tmp/chrome-command-line; am force-stop $PKG" </dev/null >/dev/null 2>&1
+            firefox_prefs_togli disp "$PKG"
         fi
     fi
 }
@@ -400,7 +401,7 @@ lavoratore() {
     say "modello: $(disp getprop ro.product.model); build: $(disp getprop ro.build.fingerprint)"
 
     if [ "$AUTOMATICO" = 1 ]; then
-        # solo prove senza persona: adb root e chrome-command-line con --use-fake-ui-for-media-stream (userdebug)
+        # solo prove senza persona: adb root e user.js nel profilo di Firefox (userdebug)
         adb_t 40 root </dev/null >/dev/null 2>&1 || true
         sleep 2
         if [[ $SERIALE == *:* ]]; then adb 40 connect "$SERIALE" >/dev/null 2>&1 || true; fi
@@ -416,7 +417,8 @@ lavoratore() {
     say "fotocamere viste da Android: $(disp "dumpsys media.camera" | grep -m1 -i 'Number of camera devices' || echo '?')"
     if [ "$AUTOMATICO" = 1 ]; then
         CMD_SCRITTA=1
-        disp "printf '%s\n' '_ --disable-fre --no-first-run --no-default-browser-check --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required' >/data/local/tmp/chrome-command-line; chmod 644 /data/local/tmp/chrome-command-line; am force-stop $PKG" >/dev/null
+        firefox_prefs_scrivi disp "$PKG" >"$CART/prefs-firefox.txt" 2>&1 || { cat "$CART/prefs-firefox.txt"; motivo="$(tail -n 1 "$CART/prefs-firefox.txt")"; exit 1; }
+        cat "$CART/prefs-firefox.txt"
         STAYON_MESSO=1
         disp "svc power stayon true" >/dev/null
     fi
@@ -469,7 +471,7 @@ lavoratore() {
             say "la pagina e' partita: $(grep -m1 'INIZIO PAGINA' "$CART/pagina.log" | cut -c14-200)"
         fi
         if [ "$AUTOMATICO" = 1 ] && [ "$trascorso" -le 90 ]; then
-            tocca_testo "No thanks" || tocca_testo "Allow" || tocca_testo "Continue" || tocca_testo "While using the app" || true
+            tocca_testo "$FIREFOX_RE_PULSANTI" || true
         fi
         if [ $((trascorso - ultimo_batt)) -ge 60 ]; then
             ultimo_batt=$trascorso

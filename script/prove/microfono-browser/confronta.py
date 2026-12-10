@@ -3,11 +3,17 @@
 # (tutto, nulla, aec, ns, agc) dice quanto la registrazione segue l'originale e quanto l'elaborazione ha schiacciato il fondo.
 #
 # uso: confronta.py <originale.raw> <cartella> <prefisso> [--colpo-ms N] [--misura <misura-voce.py>] [--dir <file.wav>]
-#                   [--varianti a,b,..]
+#                   [--varianti a,b,..] [--corr-minima X] [--margine-corr X]
 #   originale.raw   PCM 16 bit stereo 44100 Hz (il periodo che la prova suona a ripetizione nella scheda Loopback)
 #   cartella        dove stanno <prefisso>-<variante>.wav (WAV 16 bit mono che la pagina ha rimandato)
 #   --colpo-ms N    i primi N ms dell'originale sono il "colpo" iniettato: non contano ne' come voce ne' come pausa
 #   --dir           registrazione di controllo diretta da ALSA (tinycap), solo per confronto
+#   --corr-minima X     correlazione minima assoluta di ogni via con elaborazione (predefinito 0.80: calibrato su Chromium)
+#   --margine-corr X    quanto la correlazione puo' scendere sotto quella di 'nulla' (predefinito 0.05, Chromium). Firefox
+#                       (AGC e riduzione del rumore di WebRTC piu' invasive) vuole valori piu' larghi: la prova ne passa
+#                       0.65 e 0.30 (prova-microfono-browser.sh); cali, perdite, guadagno instabile restano come sempre.
+#   --nulla-corr-minima X  correlazione minima della via 'nulla' (predefinito 0.90, sempre; perdite massime 3%): le soglie larghe
+#                       di sopra valgono solo per le vie con l'elaborazione
 #   --varianti      elenco delle varianti da misurare (predefinito: tutto,nulla,aec,ns,agc; binario M7: anche quelle con uscita
 #                   audio aperta, es. tutto-sil, che si stampano con il loro profilo di guadagno ma non entrano nel verdetto)
 # Per ogni file: corr, cali e perdite seguono misura-voce.py (la misura di prova-microfono-voce.sh: allineamento,
@@ -238,6 +244,12 @@ def pearson(a, b):
     return num / math.sqrt(da * db_)
 
 
+CORR_MIN = 0.80
+MARGINE_CORR = 0.05
+NULLA_CORR_MIN = 0.90   # soglia assoluta della via 'nulla' (HAL e AAudio senza elaborazione): oggi 0,978-0,989
+NULLA_PERDITE_MAX = 3.0
+
+
 def main():
     a = sys.argv[1:]
     colpo_ms = 0
@@ -246,8 +258,15 @@ def main():
     varianti = VARIANTI
     pos = []
     i = 0
+    global CORR_MIN, MARGINE_CORR, NULLA_CORR_MIN
     while i < len(a):
-        if a[i] == "--varianti":
+        if a[i] == "--corr-minima":
+            CORR_MIN = float(a[i + 1]); i += 2
+        elif a[i] == "--nulla-corr-minima":
+            NULLA_CORR_MIN = float(a[i + 1]); i += 2
+        elif a[i] == "--margine-corr":
+            MARGINE_CORR = float(a[i + 1]); i += 2
+        elif a[i] == "--varianti":
             varianti = [v for v in a[i + 1].split(",") if v]; i += 2
         elif a[i] == "--colpo-ms":
             colpo_ms = int(a[i + 1]); i += 2
@@ -296,6 +315,12 @@ def main():
     if not rif or not rif.get("extra"):
         print("VERDETTO: NO (manca la via 'nulla' di riferimento o non si misura)")
         return
+    # via 'nulla': soglie ASSOLUTE, indipendenti da CORR_MIN/MARGINE_CORR (che allargano solo le vie con l'elaborazione del
+    # browser): un HAL che peggiora tutte le vie allo stesso modo non deve passare
+    if rif["corr_sc"] < NULLA_CORR_MIN:
+        motivi_tutto.append("via 'nulla': correlazione %.2f sotto %.2f" % (rif["corr_sc"], NULLA_CORR_MIN))
+    if rif["perdite_sc"] > NULLA_PERDITE_MAX:
+        motivi_tutto.append("via 'nulla': perdite %.1f%% (massimo %.0f%%)" % (rif["perdite_sc"], NULLA_PERDITE_MAX))
     for nome in ("tutto", "aec", "ns", "agc"):
         r = ris.get(nome)
         if not r or not r.get("extra"):
@@ -304,11 +329,11 @@ def main():
             continue
         e, er = r["extra"], rif["extra"]
         m = []
-        if r["corr_sc"] < 0.80:
-            m.append("correlazione %.2f sotto 0.80" % r["corr_sc"])
+        if r["corr_sc"] < CORR_MIN:
+            m.append("correlazione %.2f sotto %.2f" % (r["corr_sc"], CORR_MIN))
         if r["perdite_sc"] > 3.0:
             m.append("perdite %.1f%% (massimo 3%%)" % r["perdite_sc"])
-        if r["corr_sc"] < rif["corr_sc"] - 0.05:
+        if r["corr_sc"] < rif["corr_sc"] - MARGINE_CORR:
             m.append("corr %.2f contro %.2f di 'nulla'" % (r["corr_sc"], rif["corr_sc"]))
         if r["cali_sc"] > rif["cali_sc"] + 3:
             m.append("%d cali contro %d" % (r["cali_sc"], rif["cali_sc"]))

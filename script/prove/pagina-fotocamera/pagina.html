@@ -500,6 +500,9 @@ async function aggiornaElenco() {
   S.microfoni = nMic;
   for (const c of S.fotocamere) c.assente = !cams.some(d => d.deviceId === c.deviceId && d.deviceId !== "");
   for (const d of cams) {
+    // senza permesso (nessun flusso aperto) Firefox da' una fotocamera anonima con deviceId vuoto: non e' ancora una
+    // fotocamera da provare; la scheda nasce dopo il primo flusso (trovaFotocamere), quando gli id sono veri
+    if (!d.deviceId) continue;
     let cam = S.fotocamere.find(c => c.deviceId === d.deviceId && d.deviceId !== "");
     if (cam) { cam.assente = false; if (d.label && !cam.etichetta) { cam.etichetta = d.label; cam.card.querySelector("h2").textContent = "Fotocamera " + cam.idx + ": " + d.label; } continue; }
     cam = { idx: S.fotocamere.length, deviceId: d.deviceId, etichetta: d.label, assente: false, anteprime: [], foto: [], video_reg: null };

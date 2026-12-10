@@ -13,7 +13,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 
 | Area | Codice | Schede | Aperte |
 |---|---|:-:|:-:|
-| Avvio | AVV | 14 | 1 |
+| Avvio | AVV | 15 | 1 |
 | Kernel e moduli | KER | 31 | 3 |
 | Immagine live e chiavetta | LIV | 25 | 1 |
 | Grafica | GRA | 28 | 10 |
@@ -31,9 +31,9 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
 | Compilazione | CMP | 31 | 2 |
 | Server | SRV | 13 | 0 |
-| Strumenti e prove | STR | 59 | 5 |
+| Strumenti e prove | STR | 60 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **429** | **59** |
+| **Totale** | | **430** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -198,6 +198,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-09
 - **Riferimenti**: AVV-01; SEN-01; SEL-38; PIANO.md (P4, P6)
 - **Fonti**: git, prove QEMU
+
+### AVV-18 · Primo avvio: Firefox, VLC e WebView verificati da ART a ogni avvio (dexpreopt disabilitato)
+- **Sintomo**: in `logcat` (QEMU, build di sviluppo) `UpdatePackagesIfNeeded` dura 1752 ms sul thread principale di system_server (da `boot_progress_pms_ready` a poco prima di `ams_ready`), con il Watchdog in pausa "dexopt". Firefox (1052 ms di dex2oat, vdex 28,9 MB) e VLC (1223 ms, 41,3 MB) sono le due compilazioni più lunghe; WebView 161 ms. La live riparte sempre con i dati in RAM, quindi ogni avvio è un "primo avvio" e il lavoro si ripete ogni volta.
+- **Dove**: `app/browser/prepara-browser.sh` e `app/vlc/scarica-vlc.sh` (generano `prebuilt/Android.bp` con `dex_preopt: { enabled: false }`).
+- **Causa**: il dexpreopt era spento a mano per Firefox e WebView (APK presigned/preprocessed) e per VLC ("40 MB di dex, rallenta la build"). Le app di `/product` e `/system_ext` nostre (LatinIME, Settings, SystemUI, Launcher, Diagnostica...) sono già precompilate; restano fuori solo questi tre APK e gli APK dentro gli APEX (PermissionController, MediaProvider, Bluetooth, ExtServices...: li compila ART a ogni avvio, non si toccano da qui).
+- **Soluzione**: R-A10 punto 3: tolti i blocchi `dex_preopt` disabilitati dai generatori, `PRODUCT_DEX_PREOPT_MODULE_CONFIGS` con `--compiler-filter=verify` per `Firefox`, `ChuwiWebView` e `VLC` (`app/browser/frammento-prodotto.mk`, `app/vlc/frammento-prodotto.mk`): stesso filtro che ART applica da solo al primo avvio, quindi nessun cambiamento di comportamento a runtime, solo il lavoro spostato in compilazione (odex/vdex accanto all'APK, firma intatta; product.img +23 MB). Perché il controllo `enforce_uses_libraries` accetti gli APK, i moduli dichiarano `optional_uses_libs` come il loro manifest (Firefox: `android.car`, `androidx.window.extensions`, `androidx.window.sidecar`; WebView: `android.test.base`, `androidx.window.extensions`, `android.ext.adservices`; VLC: `androidx.window.extensions`, `androidx.window.sidecar`).
+- **Stato**: risolto in QEMU: `UpdatePackagesIfNeeded` da 1752 a 1144 ms, Firefox e VLC "SKIPPED" nel registro di ART. Cinque avvii alternati prima/dopo in QEMU (4 vCPU): `sys.boot_completed` a 7,69-8,41 s (media 7,99) prima, 7,71-7,99 s (media 7,82) dopo, cioe' ~0,2 s e dentro il rumore. Guadagno sul tempo totale piccolo in QEMU (gli altri lavori di system_server, che prima giravano in parallelo mentre il thread principale compilava, restano da fare); atteso maggiore sul tablet, con CPU più lente. Da misurare con la scatola nera.
+- **Regola per altri dispositivi**: un APK precompilato di terzi (Firefox, VLC) va in immagine con odex/vdex anche solo a filtro `verify`: l'APK non si tocca e la firma resta valida; il controllo `uses-library` va accontentato con `optional_uses_libs` presi dal manifest (`aapt2 dump xmltree`). Le prove di avvio vanno ripetute: il rumore fra avvii uguali in QEMU è di ±0,3 s e più se il server ha altre VM accese.
+- **Date**: 2026-12-10
+- **Riferimenti**: AVV-17; APP-33; PIANO.md (R-A10, punto 3)
+- **Fonti**: logcat e `boot_progress_*` di QEMU, build
 
 ## Kernel e moduli
 
@@ -788,7 +799,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-10
 - **Riferimenti**: ramo `binario-A10-consegna`; `USO.md` sezione 8; LIV-25; APP-32
 - **Fonti**: sessione
-- **Vedi anche**: STR-59
+- **Vedi anche**: STR-60
 
 ## Grafica
 
@@ -1895,7 +1906,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi Hi10 X1, sessioni 12-17 (`tablet-16` ... `tablet-20`), poi `tablet-21`/`tablet-22`; QEMU (il difetto non si riproduceva: le firme dei siti non comparivano; misura diretta sul tablet via adb il 2026-12-05 21:17).
 - **Causa**: ricerca lunga (binari M3-M10). Smentiti o non decisivi: HAL (M3, patch 0001), effetti AEC/NS (M4), colpo d'apertura (M5), buffer d'ingresso a 20 ms (M6, patch 0002), orario di cattura (M7, patch 0003); varianti M8 (sp/ctx con rilevatore di copie a +4096 e misura degli orologi); la pagina di prova nostra (MediaStreamTrackProcessor/AudioWorklet/MediaRecorder) registrava perfetta anche con uscita aperta e carico Wi-Fi (M9, `sequenza-rete-tablet.sh`: il carico Wi-Fi non c'entra). Causa trovata in M10: l'uscita dell'HAL "primary" dichiarava ancora 85 ms (`ModulePrimary::getNominalLatencyMs` → il mixer preleva 4096 frame per giro), mentre la traccia di Chromium con `latencyHint interactive` ne tiene 1920 (AAudio legacy, burst 960): a ogni giro metà dei dati era silenzio (underrun crescenti) → orologio 1920/4096 = 0,469. Con `latencyHint: 'playback'` rapporto 1,003, 0 underrun. Il microfono non c'entra. Il "tic" residuo con Online Voice Recorder: difetto dell'app (non nostro), 0 cali e 0 salti nella misura.
 - **Soluzione**: `patch-aosp/audio/0004` (commit 381b7ea, 8f39cae, ae99fa0; correzione di compilazione: nome completo `::android::base`, dentro `aidl::android` `android::base` non si risolve): uscita dell'HAL "primary" a circa 20 ms (mixer a 1024 frame per giro), tubo e buffer ALSA d'uscita invariati a 85 ms. Strumento `orologio-uscita-qemu.sh` → `OROLOGIO USCITA: SI` (QEMU: `interactive` 1,000, a 44100 1,005, `playback` 1,005, ScriptProcessor 0,994; underrun 0). Su `tablet-21` (Chuwi) `dumpsys media.audio_flinger` mostra 1024 frame (prima 4096); l'utente riferisce "risolto". Con `tablet-22` (2026-12-06): giudizio dell'utente "ok al 98%"; resta ogni tanto un "tic" con Online Voice Recorder (con un'altra app di registrazione tutto perfetto): problema chiuso dall'utente, non indagato oltre.
-- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
+- **Prova automatica**: adattata a Firefox (R-A10 punto 1, STR-59): `orologio-uscita-qemu.sh` → `OROLOGIO USCITA: SI` con `org.mozilla.firefox`. Firefox di serie suona con AAudio MMAP esclusivo, che salta il mixer di AudioFlinger (proprio il punto corretto dalla patch 0004): per questo la prova chiede a Gecko il backend audio OpenSL ES (`media.cubeb.backend=opensl` nel `user.js`; `aaudio.mmap_policy=1` provato e non basta: Firefox resta in MMAP) in modo che la traccia passi dal mixer, legge rapporti e underrun come con Chromium e controlla che i thread del mixer girino a circa 1024 frame (massimo 1536); con il browser ancora in MMAP dà NO. `prova-pagina-microfono-qemu.sh`, `prova-sequenza-rete-qemu.sh` → SI; `prova-microfono-browser.sh` con soglie di correlazione larghe per le vie con l'elaborazione di Firefox e soglie assolute sulla via `nulla` (correlazione ≥ 0,90, perdite ≤ 3%). Di nuovo nel collaudo generale.
 - **Stato**: risolto (residuo "tic" solo con Online Voice Recorder, limite noto, non indagato)
 - **Regola per altri dispositivi**: la durata dichiarata dall'uscita dell'HAL audio determina i frame del mixer; con un valore troppo alto rispetto alla traccia del client (Chromium: 1920 frame) il Web Audio gira a metà velocità; la latenza nominale dell'uscita dell'HAL primary deve essere minore del buffer che i client tengono (il valore 85 ms ereditato dall'emulatore dà un orologio dimezzato).
 - **Date**: 2026-12-05 / 2026-12-06
@@ -2447,7 +2458,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi Hi10 X1 (trovato su `tablet-26`, build `tablet-26`-`tablet-29`); sensori gc5035/gc8034 con ISP software; QEMU con HAL sostitutiva.
 - **Causa**: `camera_capabilities.cpp` scartava i flussi non JPEG sotto i 30 FPS (filtro da CTS/IPU3); gc5035/gc8034 con ISP software fanno 24 FPS (frontale) e 19 FPS (posteriore) alla massima risoluzione.
 - **Soluzione**: patch 0007 `0007-android-hal-flussi-yuv-sotto-30fps.patch`: il filtro vale solo se la camera ha almeno un flusso YUV/RGB a 30 FPS o più; altrimenti restano tutti (frame rate annunciato: quello reale del sensore). Il ripiego BGR888/RGB888 era valido (`cam -I` offre BGR888/RGB888). Insieme alla 0008 (vedi scheda successiva): provate con bind mount della HAL; frontale e posteriore funzionano in Chromium (~29 FPS) su `tablet-29`; `tablet-30` crash del provider corretti, 0 tombstone. Ramo `binario-5-C-yuv`.
-- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
+- **Prova automatica**: adattata a Firefox (R-A10 punto 1, STR-59): `prova-pagina-fotocamera-qemu.sh` → `PAGINA FOTOCAMERA QEMU: SI` (anteprima, foto, registrazione, videochiamata locale VP8 di 60 s nel Firefox della VM, permessi dalle preferenze del profilo). Di nuovo nel collaudo generale.
 - **Stato**: risolto
 - **Regola per altri dispositivi**: sensori con ISP software sotto i 30 FPS non vanno filtrati.
 - **Date**: 2026-12-06
@@ -2459,7 +2470,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi; pipeline `simple`; build `tablet-26`-`tablet-29`.
 - **Causa**: le `StreamConfiguration` costruite dalla HAL (patch 0003) avevano `bufferCount` 0; la pipeline `simple` lo corregge e la configurazione risulta "Adjusted" (vimc non controlla bufferCount).
 - **Soluzione**: patch 0008 `0008-android-hal-numero-buffer-predefinito.patch`: le configurazioni portano anche il `bufferCount` predefinito della camera. Provato sul tablet (`tablet-26` con la HAL sostituita a mano): 0x22/0x23 presenti, fotogrammi da entrambe le camere a 640x480, 1280x720, 1920x1080.
-- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
+- **Prova automatica**: adattata a Firefox (R-A10 punto 1, STR-59): `prova-pagina-fotocamera-qemu.sh` → `PAGINA FOTOCAMERA QEMU: SI` (anteprima, foto, registrazione, videochiamata locale VP8 di 60 s nel Firefox della VM, permessi dalle preferenze del profilo). Di nuovo nel collaudo generale.
 - **Stato**: risolto
 - **Date**: 2026-12-06
 - **Riferimenti**: 1189e33; hal/libcamera/patch/0008; hal/fotocamera/LEGGIMI.md patch 0008; storia-piano.md "2026-12-06, pomeriggio — fotocamere nelle app (capitolo 5)"
@@ -2470,7 +2481,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi, Chromium, gralloc minigbm; build `tablet-26`, `tablet-29`.
 - **Causa**: i buffer YCbCr_420_888 di destinazione non sono stretti: il gralloc allinea lo stride; la HAL assumeva NV12 con stride = larghezza e piani contigui (limite noto di libcamera: Android non offre una API per il layout; con minigbm andava per larghezze multiple di 64 e altezze 240-720; 1080 poteva avere l'altezza allineata).
 - **Soluzione**: patch 0009 `0009-android-hal-layout-gralloc-nv12.patch`: `CameraBuffer` (`mm/generic_camera_buffer.cpp`) chiede stride e offset reali del piano dei colori al mapper (`GraphicBufferMapper::lockYCbCr`, solo per leggere il layout); i post processor `yuv`/`rgb` usano stride e lunghezze reali a ogni fotogramma. Se il layout non è NV12 (chroma_step 2, Cr = Cb + 1) o la richiesta fallisce, ripiego sul layout stretto con un avviso nel logcat. Patch 0010: avviso di ripiego una sola volta, controllo stride >= larghezza, commento di `configure()` (osservazioni del revisore). Ramo `binario-5-C-stride`.
-- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
+- **Prova automatica**: adattata a Firefox (R-A10 punto 1, STR-59): `prova-pagina-fotocamera-qemu.sh` → `PAGINA FOTOCAMERA QEMU: SI` (anteprima, foto, registrazione, videochiamata locale VP8 di 60 s nel Firefox della VM, permessi dalle preferenze del profilo). Di nuovo nel collaudo generale.
 - **Stato**: risolto
 - **Date**: 2026-12-06
 - **Riferimenti**: 48e910a; hal/libcamera/patch/0009, 0010; hal/fotocamera/LEGGIMI.md patch 0009 e 0010 e "Limiti e rischi"; PIANO.md Registro dei gate (tablet-26, tablet-30); storia-piano.md "2026-12-06, pomeriggio"
@@ -2481,7 +2492,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi, entrambe le camere; HAL fotocamera.
 - **Causa**: `camera3_jpeg_blob` veniva scritto in fondo al dmabuf arrotondato alla pagina e non in fondo al buffer BLOB logico.
 - **Soluzione**: patch 0011 `0011-android-hal-jpeg-blob-dimensione-logica.patch`: il blob va in fondo al buffer BLOB logico (larghezza gralloc, via `GraphicBufferMapper::getWidth`). Provato sul tablet, entrambe le camere, fino a 3272x2448.
-- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
+- **Prova automatica**: adattata a Firefox (R-A10 punto 1, STR-59): `prova-pagina-fotocamera-qemu.sh` → `PAGINA FOTOCAMERA QEMU: SI` (anteprima, foto, registrazione, videochiamata locale VP8 di 60 s nel Firefox della VM, permessi dalle preferenze del profilo). Di nuovo nel collaudo generale.
 - **Stato**: risolto
 - **Date**: 2026-12-06
 - **Riferimenti**: 4414090; hal/libcamera/patch/0011; hal/fotocamera/LEGGIMI.md patch 0011; difetti-di-terzi.md voce 8
@@ -2607,7 +2618,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chromium (`VideoCaptureCamera2.java`) con HAL libcamera/external.
 - **Causa**: requisiti del codice Chromium.
 - **Soluzione**: la HAL libcamera dichiara LIMITED, BACKWARD_COMPATIBLE, AE ON, AWB AUTO, AF OFF (basta, dedotto). Nei fatti, sul tablet (`tablet-30`, 2026-12-06) Chromium usa le due fotocamere e scatta foto senza questo crash (i crash trovati erano altri, vedi le schede sulle patch 0007-0009); la verifica punto per punto dei metadati non è riportata.
-- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
+- **Prova automatica**: adattata a Firefox (R-A10 punto 1, STR-59): `prova-pagina-fotocamera-qemu.sh` → `PAGINA FOTOCAMERA QEMU: SI` (anteprima, foto, registrazione, videochiamata locale VP8 di 60 s nel Firefox della VM, permessi dalle preferenze del profilo). Di nuovo nel collaudo generale.
 - **Stato**: risolto (nei fatti)
 - **Date**: 2026-11-27 / 2026-12-06
 - **Riferimenti**: c-fotocamere.md sezione 6
@@ -4571,12 +4582,23 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: `script/prove/collaudo.sh`, `script/ricostruisci.sh`, `app/browser/frammento-prodotto.mk`
 - **Causa**: la rete anti-regressione non era stata adeguata al cambio di browser; la condizione del frammento non distingueva "prebuilt/ assente" da "prebuilt/ incompleto".
 - **Soluzione**: le cinque prove sono in una sezione `chromium` del catalogo di `collaudo.sh`: fuori dal collaudo automatico (partono solo con `--solo`), descrizione "richiede Chromium installato a mano (adb install ChromePublic.apk) finché non adeguata a Firefox", fuori da tabella e conteggi; da adeguare a Firefox in seguito. `ricostruisci.sh` ha il passo `firefox-scarica` prima di `browser-prepara` (i passi di Chromium restano: servono al WebView). Il frammento dà `$(error ... esegui app/browser/prepara-browser.sh)` se esiste `prebuilt/Android.bp` ma mancano `Android.mk` o `Firefox.apk`; senza `prebuilt/` il comportamento non cambia (avviso).
-- **Stato**: risolto (prove non ancora adeguate a Firefox)
+- **Stato**: risolto (le prove sono state adeguate a Firefox il 2026-12-10: STR-59)
 - **Date**: 2026-12-09
 - **Riferimenti**: commit 37233e6..3823e8f; APP-33; STR-35
 - **Fonti**: sessione
 
-### STR-59 · `prepara-tablet.sh` rifiutava di partire dentro `coda-build.sh`; `collaudo.sh --a-secco` dava NO per il gate 4.7
+### STR-59 · Prove del browser su Firefox: permessi, autoplay, deviceId anonimi, audio MMAP, soglie del microfono
+- **Sintomo**: le cinque prove del browser (STR-58) aprivano Chromium con `chrome-command-line` (`--use-fake-ui-for-media-stream`, `--autoplay-policy`) e non giravano più; con Firefox (GeckoView) non ci sono parametri di avvio. Adattandole sono usciti quattro comportamenti diversi: (1) senza permesso Firefox dà una fotocamera anonima con `deviceId` vuoto e `getUserMedia({deviceId: {exact: ""}})` fallisce con OverconstrainedError; la pagina di prova saltava la ricerca perché l'elenco non era vuoto; (2) la schermata "Welcome to Firefox" del primo avvio, se resta aperta, blocca `getUserMedia` (la prova scadeva senza errori); (3) Firefox suona con AAudio MMAP esclusivo (thread `AudioMmapOut_*`): AudioFlinger non ha una traccia del mixer né contatori di underrun, `analizza.py` cercava solo quelli e la prova non avrebbe scoperto una regressione della patch audio/0004 (il mixer non è nel percorso); (4) l'AGC e la riduzione del rumore di Firefox allontanano la registrazione dall'originale più di Chromium (voce sintetica 0,80, reale 0,85-0,89, contro 0,98-0,99 di `nulla` e `dir`), e le voci con il colpo iniettato a flusso aperto danno cali e perdite nelle vie con elaborazione.
+- **Dove**: `script/prove/firefox-comune.sh` (nuovo), `prova-microfono-browser.sh`, `prova-pagina-fotocamera-qemu.sh`, `pagina-fotocamera/pagina-fotocamera.sh` e `pagina.html`, `pagina-microfono-tablet.sh`, `orologio-uscita-qemu.sh` e `orologio-uscita/analizza.py`, `microfono-browser/confronta.py`, `collaudo.sh`
+- **Causa**: le prove erano scritte per Chromium; Firefox concede i permessi e l'autoplay solo con le sue preferenze.
+- **Soluzione**: `firefox-comune.sh`: con adb root (userdebug) scrive `user.js` nel profilo (`/data/data/org.mozilla.firefox/files/mozilla/<casuale>.default`): `media.navigator.permission.disabled`, `permissions.default.camera` e `.microphone` = 1 (servono per avere gli id e i nomi veri dei dispositivi), `media.autoplay.default` e `blocking_policy` = 0, `block-webaudio` = false; se il profilo non c'è avvia Firefox una volta (`monkey`) e chiude le schermate di benvenuto; alla fine toglie `user.js` e le preferenze dal `prefs.js`. Il permesso Android resta a `pm grant`. `pagina.html` ignora le fotocamere con id vuoto (la scheda nasce dopo il primo flusso). `orologio-uscita-qemu.sh` costringe AAudio a passare dal mixer con `aaudio.mmap_policy=1` (dopo `adb root` controlla `id -u` = 0, altrimenti NO subito), `analizza.py` accetta più pid del browser (Firefox suona dal processo dei contenuti), controlla i frame per giro dei thread del mixer (≤ 1536) e dà NO se il browser resta in MMAP. `prova-microfono-browser.sh` passa a `confronta.py` `--corr-minima 0.65 --margine-corr 0.30` per le vie con l'elaborazione (cali, perdite, guadagno instabile invariati) e la via `nulla` ha soglie assolute (correlazione ≥ 0,90, perdite ≤ 3%) e di serie usa le voci `sint,reale,reale-lp` (le voci `*-colpo` solo con `--voci`). Le cinque prove tornano nel collaudo (sezione `auto`). `media.navigator.streams.fake` non si usa: darebbe flussi finti di Gecko e salterebbe l'HAL.
+- **Stato**: risolto. Limiti: il permesso si dà solo su build userdebug con adb root; sul tablet in consegna (adb chiuso) il permesso al microfono e alla fotocamera si consente a mano; la qualità dell'elaborazione di Firefox (AGC, riduzione del rumore) resta giudizio dell'utente; `firefox_prefs_togli` cancella dal `prefs.js` anche valori di quelle preferenze messi a mano dall'utente.
+- **Regola per altri dispositivi**: le prove automatiche del browser non devono dipendere dai parametri di avvio di un solo browser: i permessi si concedono dal profilo o dalle preferenze; senza permesso gli id dei dispositivi sono anonimi.
+- **Date**: 2026-12-10
+- **Riferimenti**: STR-58; AUD-19; FOT-23..26, FOT-38; ramo `binario-A10-prove-firefox`
+- **Fonti**: sessione
+
+### STR-60 · `prepara-tablet.sh` rifiutava di partire dentro `coda-build.sh`; `collaudo.sh --a-secco` dava NO per il gate 4.7
 - **Sintomo**: (1) lanciato nello stesso job di `script/coda-build.sh`, `prepara-tablet.sh` usciva con "una build è in corso o in coda (build.lock occupato)": il lucchetto era del job stesso. (2) `collaudo.sh --a-secco` e `--copertura` davano `COPERTURA: NO (il gate 4.7 di PIANO.md manca nella tabella)`.
 - **Dove**: `script/prepara-tablet.sh`, `script/coda-build.sh`, `script/prove/collaudo.sh`, `script/prove/collaudo-manuale.md`
 - **Causa**: (1) il controllo guarda `build.lock` senza distinguere chi lo tiene. (2) `PIANO.md` ha dal 2026-12-08 la fase `### 4.7 Aspetto e personalizzazione`, ma la tabella dei gate di `collaudo.sh` e il file delle prove manuali arrivavano a 4.6 (31 gate).
