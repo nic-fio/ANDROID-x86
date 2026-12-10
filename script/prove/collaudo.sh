@@ -71,8 +71,8 @@ Come funziona (dettagli nell'intestazione dello script):
   - le prove con hardware vero (RX 6800, banco Intel con la grafica del server) sono in una sezione a parte e
     partono solo con --hardware (vedere sotto);
   - cinque prove del browser (prova-microfono-browser, orologio-uscita-qemu, prova-pagina-microfono-qemu,
-    prova-sequenza-rete-qemu, prova-pagina-fotocamera-qemu) richiedono Chromium installato a mano (adb install
-    ChromePublic.apk) finche' non adeguate a Firefox: non fanno parte del collaudo, partono solo con --solo;
+    prova-sequenza-rete-qemu, prova-pagina-fotocamera-qemu) girano su Firefox (il browser dell'immagine; permessi e
+    autoplay dalle preferenze del profilo, firefox-comune.sh) e sono nel collaudo come le altre (dal binario A10);
   - le prove MANUALI (sul tablet, dell'utente) non partono: stanno in script/prove/collaudo-manuale.md, una
     voce per gate, e NON entrano nell'esito. Il riepilogo ricorda quante sono.
 
@@ -142,7 +142,7 @@ mostra_stato() {
 
 # ------------------------------------------------------------------ catalogo e tabella dei gate
 # Una prova per riga, campi separati da | (nessun | dentro i campi):
-#   nome | sezione (auto|hw|chromium: richiede Chromium a mano, mai nel collaudo salvo --solo) | modo (fg = in primo piano, bg = si stacca) | stato | lucchetto (nomi senza estensione
+#   nome | sezione (auto|hw|chromium: richiede Chromium a mano, mai nel collaudo salvo --solo; oggi nessuna prova la usa) | modo (fg = in primo piano, bg = si stacca) | stato | lucchetto (nomi senza estensione
 #   in log/, "-" se non c'e') | tempo massimo in secondi | regex dell'ultima riga che vale SI | gate coperti |
 #   descrizione | file richiesti (separati da virgola, "-" se nessuno) | comando
 # Nel comando e nei file richiesti: @P@ progetto, @PRODOTTI@, @LIVE@ (live.img), @LIVES@ (live-seriale.img),
@@ -193,13 +193,13 @@ prova-diagnostica|auto|fg|-|-|5400|^PROVA DIAGNOSTICA: SI|4.6|app Diagnostica: r
 prova-libcamera|auto|bg|prova-libcamera|-|3600|^LIBCAMERA: SI|5.2|libcamera: cam elenca e salva fotogrammi dalla fotocamera virtuale vimc, anche nel dominio proprio|-|@P@/script/prove/prova-libcamera.sh --prodotti @PRODOTTI@
 prova-fotocamera-hal|auto|bg|prova-fotocamera-hal|-|3600|^FOTOCAMERA HAL: SI|5.3|HAL fotocamera: una fotocamera di tipo libcamera con vimc, anteprima da cameraserver, tre aperture|-|@P@/script/prove/prova-fotocamera-hal.sh --prodotti @PRODOTTI@
 prova-webcam|auto|bg|prova-webcam|-|3600|^WEBCAM: SI|5.4|webcam USB finta collegata e staccata a caldo, anteprima|-|@P@/script/prove/prova-webcam.sh --prodotti @PRODOTTI@
-# --- prove che richiedono Chromium installato a mano (adb install ChromePublic.apk): non sono piu' automatiche, il browser dell'immagine e' Firefox;
-#     partono solo se nominate con --solo, finche' non saranno adeguate a Firefox
-prova-pagina-microfono-qemu|chromium|fg|-|-|5400|^PAGINA MICROFONO QEMU: SI|3.3|pagina del microfono nel browser, voce dalla scheda Loopback [richiede Chromium installato a mano (adb install ChromePublic.apk) finche' non adeguata a Firefox]|-|@P@/script/prove/prova-pagina-microfono-qemu.sh --prodotti @PRODOTTI@
-prova-microfono-browser|chromium|fg|-|-|7200|^MICROFONO BROWSER: SI|3.3,4.1|microfono nel browser con elaborazione accesa e spenta [richiede Chromium installato a mano (adb install ChromePublic.apk) finche' non adeguata a Firefox]|-|@P@/script/prove/prova-microfono-browser.sh --prodotti @PRODOTTI@
-orologio-uscita-qemu|chromium|bg|orologio-uscita-qemu|orologio-uscita-qemu|3600|^OROLOGIO USCITA: SI|3.3,4.1|orologio di Web Audio nel browser alla velocita' vera [richiede Chromium installato a mano (adb install ChromePublic.apk) finche' non adeguata a Firefox]|-|@P@/script/prove/orologio-uscita-qemu.sh --prodotti @PRODOTTI@
-prova-sequenza-rete-qemu|chromium|fg|-|-|5400|^PROVA SEQUENZA RETE QEMU: SI|3.3,4.1|sequenza di rete con voce e audio (la stessa del tablet) in QEMU [richiede Chromium installato a mano (adb install ChromePublic.apk) finche' non adeguata a Firefox]|-|@P@/script/prove/prova-sequenza-rete-qemu.sh --prodotti @PRODOTTI@
-prova-pagina-fotocamera-qemu|chromium|bg|prova-pagina-fotocamera-qemu|-|5400|^PAGINA FOTOCAMERA QEMU: SI|5.5|pagina di prova delle fotocamere in Chromium (webcam finta): anteprima, foto, registrazione, videochiamata locale [richiede Chromium installato a mano (adb install ChromePublic.apk) finche' non adeguata a Firefox]|-|@P@/script/prove/prova-pagina-fotocamera-qemu.sh --prodotti @PRODOTTI@
+# --- prove del browser (Firefox, org.mozilla.firefox; adeguate a Firefox nel binario A10 punto 1: permessi e autoplay con
+#     user.js nel profilo, vedere script/prove/firefox-comune.sh)
+prova-pagina-microfono-qemu|auto|fg|-|-|5400|^PAGINA MICROFONO QEMU: SI|3.3|pagina del microfono nel browser, voce dalla scheda Loopback|-|@P@/script/prove/prova-pagina-microfono-qemu.sh --prodotti @PRODOTTI@
+prova-microfono-browser|auto|fg|-|-|7200|^MICROFONO BROWSER: SI|3.3,4.1|microfono nel browser con elaborazione accesa e spenta|-|@P@/script/prove/prova-microfono-browser.sh --prodotti @PRODOTTI@
+orologio-uscita-qemu|auto|bg|orologio-uscita-qemu|orologio-uscita-qemu|3600|^OROLOGIO USCITA: SI|3.3,4.1|orologio di Web Audio nel browser alla velocita' vera|-|@P@/script/prove/orologio-uscita-qemu.sh --prodotti @PRODOTTI@
+prova-sequenza-rete-qemu|auto|fg|-|-|5400|^PROVA SEQUENZA RETE QEMU: SI|3.3,4.1|sequenza di rete con voce e audio (la stessa del tablet) in QEMU|-|@P@/script/prove/prova-sequenza-rete-qemu.sh --prodotti @PRODOTTI@
+prova-pagina-fotocamera-qemu|auto|bg|prova-pagina-fotocamera-qemu|-|5400|^PAGINA FOTOCAMERA QEMU: SI|5.5|pagina di prova delle fotocamere in Firefox (webcam finta): anteprima, foto, registrazione, videochiamata locale|-|@P@/script/prove/prova-pagina-fotocamera-qemu.sh --prodotti @PRODOTTI@
 # --- sezione hardware (solo con --hardware)
 prova-banco-intel|hw|fg|-|-|3600|^BANCO INTEL: SI|2.4|grafica Intel vera del server passata a una VM: driver intel, nessun crash|@P@/script/prove/scheda-vera-avvia.sh|@P@/grafica/prove/prova-banco-intel.sh --immagine @LIVE@ --bdf @BDF_INTEL@
 prova-scheda-vera|hw|fg|-|-|3600|^SCHEDA VERA: SI|1.5|RX 6800 in passthrough: driver radeon, nessun crash, fotogrammi, codec|@P@/script/prove/scheda-vera-avvia.sh,@P@/grafica/prove/prova-scheda-vera.sh|@fn:scheda_vera
