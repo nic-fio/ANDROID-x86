@@ -60,6 +60,18 @@ file di sysfs). Fa tre cose:
   S0ix dichiarato), `auto-unico` (una sola modalità), `cmdline`, `cmdline-non-disponibile`, `cmdline-scrittura-fallita`,
   `mem_sleep-assente`. Il parametro `mem_sleep_default=` del kernel resta valido (auto non lo tocca).
 - **Sorgenti di risveglio** (punto 2 sopra). `vendor.chuwi.sospensione.risvegli` = quante sorgenti ha riconosciuto.
+- **Bluetooth USB: `power/wakeup` del dispositivo** (BLU-16). Per i chip Realtek `btusb` imposta `reset_resume` alla sospensione di
+  sistema se `device_may_wakeup()` e' falso: il chip viene azzerato a ogni risveglio (`usb 3-10: reset full-speed USB device`), il
+  firmware ricaricato e lo stack Bluetooth riparte. Il servizio, per ogni controller `/sys/class/bluetooth/hciN` (senza `:`) il cui
+  genitore con collegamento `driver` e' `btusb` **ed e' Realtek** (`idVendor` `0bda` oppure `manufacturer` che contiene "Realtek",
+  maiuscole indifferenti; gli altri, come l'Intel dell'Hi10 X1, non si toccano), scrive `enabled` in `power/wakeup` del solo
+  dispositivo USB (il genitore dell'interfaccia; non serve la catena) e ripete il controllo a ogni giro (hotplug, controller
+  ricomparso). Spento con `chuwi.bt_risveglio=0` sulla riga di comando. Esito in `vendor.chuwi.sospensione.btrisveglio` = numero di
+  controller con risveglio abilitato, oppure `nessuno`, `non-realtek` (solo controller non Realtek: nulla da fare),
+  `non-supportato` (il dispositivo Realtek non ha `power/wakeup`), `spento`. Gli avvisi nel log compaiono solo al cambio di stato.
+  Effetto collaterale: il Bluetooth Realtek (mouse, tastiera, telefono) puo' svegliare il tablet: deroga limitata alla regola
+  "mouse e touch non svegliano" (SOS-06), da verificare sul tablet (nessun risveglio spurio). Nessuna regola SELinux nuova: il file ha
+  gia' l'etichetta `sysfs_chuwi_sospensione` (`/sys/devices/.*/power/wakeup`, scrittura permessa) e il resto e' lettura di sysfs.
 - **Bluetooth senza adattatore** (punto 1 sopra), spegnibile con `chuwi.sospensione.bt=0`. Il servizio non può parlare con il
   framework (è un dominio vendor): scrive `vendor.chuwi.sospensione.bt=spegni|accendi` e init lancia, come la shell,
   `cmd bluetooth_manager disable|enable`. Limite: il comando è persistente (scrive `bluetooth_on`); nella live l'utente è in
@@ -80,7 +92,8 @@ In più l'etichetta `sysfs_wakeup` per le statistiche di risveglio.
 - `prova/prova-host.sh` (sul server, senza Android né QEMU): compila `sospensione.c` con `-DCHUWI_PROVA` e lo prova su un finto sysfs:
   scelta del modo (S0ix, S3, unico, forzato, non disponibile, non valido), risvegli abilitati su accensione, coperchio, tastiera PS/2 e
   USB con tutta la catena e NON su mouse, touch e tasti del solo volume, tastiera collegata dopo, guardia Bluetooth (spegni; spegni e poi
-  accendi; adattatore già presente; `bt=0`; `hci0:1` non è un adattatore). Ultima riga `PROVA HOST SOSPENSIONE: SI/NO`.
+  accendi; adattatore già presente; `bt=0`; `hci0:1` non è un adattatore), risveglio del dispositivo USB del controller btusb
+  (presente, assente, comparso dopo, `chuwi.bt_risveglio=0`, driver diverso, senza `power/wakeup`). Ultima riga `PROVA HOST SOSPENSIONE: SI/NO`.
 - `script/prove/cicli-sospensione.sh [N]` (`--help`; ultima riga `CICLI SOSPENSIONE: SI/NO (motivo)`; porta adb 5591): N cicli (20) in
   QEMU con SELinux enforcing; per ogni ciclo schermo spento, VM davvero sospesa (monitor di QEMU `paused (suspended)`,
   `suspend_stats`, `PM: suspend entry/exit` nel dmesg), risveglio da tastiera PS/2 e da `system_wakeup` a rotazione, e controlli di adb, avvio
@@ -119,6 +132,9 @@ In più l'etichetta `sysfs_wakeup` per le statistiche di risveglio.
    arriva doppio (ACPI e intel-hid) controllare che lo schermo non si riaccenda e spenga di colpo.
 5. **Consumo su una notte** con schermo spento, Wi-Fi collegato: percentuale persa in 8 ore e `dumpsys suspend_control_internal` /
    `dumpsys batterystats` per le sorgenti che svegliano; confronto con `chuwi.sospensione=s2idle` (e `deep` se il tablet lo offre).
+6b. Hi10 Max con la scatola nera (BLU-16): `getprop vendor.chuwi.sospensione.btrisveglio` = 1, `cat /sys/class/bluetooth/hci0/device/../power/wakeup`
+   = `enabled`; dopo alcuni cicli nel `kmsg` nessun `usb 3-10: reset full-speed USB device` ne' `rtl_bt/rtl8851bu_fw.bin` ricaricato al
+   risveglio, nessun `Reason is CRASH` dello stack; controllare che il Bluetooth non produca risvegli spuri (mouse/tastiera BT).
 6. Con la guardia del Bluetooth: tablet col Bluetooth acceso deve sospendersi (c'è l'adattatore interno: la guardia non deve scattare, nel
    logcat niente `spengo il Bluetooth`).
 7. Spegnimento e riavvio dal menu (pressione lunga): nessun `Cannot umount` nella console o nella scatola nera.

@@ -7,7 +7,8 @@
  * innocuo). Con "chuwi.live=ram|chiavetta|auto":
  *   1. trova la chiavetta: la partizione con PARTUUID = androidboot.boot_part_uuid (la ESP), il
  *      disco che la contiene e le partizioni sorelle per nome GPT (nessun nome di dispositivo fisso);
- *   2. sceglie la modalita' (auto = RAM se MemTotal >= somma delle partizioni di sistema + margine);
+ *   2. sceglie la modalita' (auto = RAM se MemTotal >= somma delle partizioni di sistema + margine
+ *      E se la copia, stimata da una lettura di prova della chiavetta, dura meno di COPIA_MAX_S);
  *   3. RAM: copia le partizioni erofs in file su tmpfs, collegati a loop device; chiavetta: usa le
  *      partizioni della chiavetta. In ogni caso, per ciascuna, crea un dispositivo device-mapper lineare
  *      con il nome della partizione (vold lo cerca) e un nodo di blocco in /postinstall/dev;
@@ -18,6 +19,8 @@
  *      first_stage_mount di system, vendor, product, system_ext, system_dlkm che puntano a quei nodi:
  *      il primo stadio di Android le monta e passa a system come radice. Poi passa a /init.android.
  * Nessun disco interno viene toccato: si guardano solo i dischi che contengono la ESP.
+ * Messaggi: tutto va in /dev/kmsg (registro completo); a schermo (stderr) solo le poche righe di
+ * avanzamento (avanza()) e gli errori fatali.
  * Un errore con "chuwi.live=" presente: messaggio su console e /dev/kmsg, pausa di 60 s, riavvio.
  * Si compila statico (gcc -static); vedere live/costruisci-stadio-zero.sh.
  */
@@ -31,6 +34,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <linux/dm-ioctl.h>
 #include <linux/loop.h>
 #include <sys/ioctl.h>
@@ -47,6 +51,15 @@
  * di "auto" e' circa 5 GiB: 4 GB di RAM leggono dalla chiavetta, 6 GB e piu' copiano in RAM.
  * Nessun numero legato a un modello di macchina: si cambia solo qui. */
 #define MARGINE_MIB 2048
+
+/* Scelta automatica RAM/chiavetta (P5): oltre alla condizione sulla RAM, "auto" sceglie la RAM
+ * solo se la copia di tutte le partizioni di sistema, stimata dalla velocita' di lettura della
+ * chiavetta (VELOCITA_PROVA_MIB letti prima di decidere), dura meno di COPIA_MAX_S secondi: su una
+ * chiavetta o una porta lenta (~40 MB/s) copiare 3 GB in RAM costa piu' di un minuto, e conviene
+ * avviare dalla chiavetta. La misura si ferma comunque dopo VELOCITA_PROVA_MAX_S secondi. */
+#define COPIA_MAX_S 20
+#define VELOCITA_PROVA_MIB 64
+#define VELOCITA_PROVA_MAX_S 4
 
 /* Parte della RAM data a userdata (zram): spazio virtuale e tetto di memoria realmente usata
  * (il tetto fa dare "disco pieno" invece di far morire il sistema per memoria). */
@@ -68,6 +81,7 @@ static const char *const PARTI[] = {"system", "vendor", "product", "system_ext",
 static int kmsg_fd = -1;
 static int chuwi_live = 0; /* "chuwi.live=" presente: gli errori sono fatali (pausa e riavvio) */
 
+/* Solo nel registro del kernel (/dev/kmsg); senza kmsg, su stderr. */
 static void logm(int livello, const char *fmt, ...)
 {
     char buf[512], riga[560];
@@ -76,20 +90,46 @@ static void logm(int livello, const char *fmt, ...)
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
     snprintf(riga, sizeof riga, "<%d>chuwi-live: %s\n", livello, buf);
-    fprintf(stderr, "chuwi-live: %s\n", buf);
-    if (kmsg_fd >= 0)
+    if (kmsg_fd >= 0) {
         if (write(kmsg_fd, riga, strlen(riga)) < 0) { /* niente */ }
+    } else {
+        fprintf(stderr, "chuwi-live: %s\n", buf);
+    }
+}
+
+/* Riga di avanzamento: nel registro e anche a schermo (stderr = console). */
+static void avanza(const char *fmt, ...)
+{
+    char buf[256];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    logm(6, "%s", buf);
+    if (kmsg_fd >= 0) fprintf(stderr, "chuwi-live: %s\n", buf);
+}
+
+static double ora_s(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec + t.tv_nsec / 1e9;
 }
 
 static void fatale(const char *fmt, ...)
 {
     char buf[400];
+    int err = errno; /* prima di qualunque altra chiamata */
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    logm(3, "ERRORE: %s (errno: %s)", buf, strerror(errno));
+    logm(3, "ERRORE: %s (errno: %s)", buf, strerror(err));
     logm(3, "la live non puo' partire: riavvio fra %d secondi", PAUSA_ERRORE_S);
+    if (kmsg_fd >= 0) { /* senza kmsg, logm() ha gia' scritto su stderr */
+        fprintf(stderr, "chuwi-live: ERRORE: %s (errno: %s)\n", buf, strerror(err));
+        fprintf(stderr, "chuwi-live: la live non puo' partire: riavvio fra %d secondi\n", PAUSA_ERRORE_S);
+    }
     sync();
     sleep(PAUSA_ERRORE_S);
     reboot(RB_AUTOBOOT);
@@ -277,6 +317,49 @@ static int copia(const char *src, const char *dst, unsigned long long byte)
     return 0;
 }
 
+/* Misura la velocita' di lettura sequenziale di "src" (MiB/s): legge fino a VELOCITA_PROVA_MIB dall'inizio
+ * (o per VELOCITA_PROVA_MAX_S secondi, il primo dei due), con O_DIRECT e blocchi da 4 MiB come copia();
+ * ripiego senza O_DIRECT + fadvise DONTNEED (anche se la prima read in O_DIRECT fallisce: una sola riprova), cosi' la lettura non riempie la page cache e non
+ * falsa la copia che segue. Un solo buffer da 4 MiB. 0 = misurata, -1 = non misurabile (chi chiama
+ * si comporta come se la misura non ci fosse). */
+static int misura_velocita(const char *src, unsigned long long byte, double *mib_s)
+{
+    const size_t BLK = 4u << 20;
+    unsigned long long tetto = (unsigned long long)VELOCITA_PROVA_MIB << 20, fatto = 0;
+    int diretto = 1, in = open(src, O_RDONLY | O_DIRECT | O_CLOEXEC);
+    double t0, dt;
+    void *buf = NULL;
+    if (in < 0) {
+        diretto = 0;
+        in = open(src, O_RDONLY | O_CLOEXEC);
+    }
+    if (in < 0) return -1;
+    if (posix_memalign(&buf, 4096, BLK)) { close(in); errno = ENOMEM; return -1; }
+    if (tetto > byte) tetto = byte;
+    t0 = ora_s();
+    while (fatto < tetto && ora_s() - t0 < VELOCITA_PROVA_MAX_S) {
+        ssize_t r = read(in, buf, BLK);
+        if (r < 0 && errno == EINTR) continue;
+        if (r < 0 && diretto && !fatto) { /* O_DIRECT non regge questo dispositivo: una sola riprova senza */
+            close(in);
+            diretto = 0;
+            in = open(src, O_RDONLY | O_CLOEXEC);
+            if (in < 0) { free(buf); return -1; }
+            t0 = ora_s();
+            continue;
+        }
+        if (r <= 0) { free(buf); close(in); if (!r) errno = EIO; return -1; }
+        fatto += r;
+        if (!diretto) posix_fadvise(in, 0, fatto, POSIX_FADV_DONTNEED);
+    }
+    dt = ora_s() - t0;
+    free(buf);
+    close(in);
+    if (!fatto || dt <= 0) { errno = EIO; return -1; }
+    *mib_s = (fatto / 1048576.0) / dt;
+    return 0;
+}
+
 /* Crea (hot_add) una zram e ne imposta algoritmo, dimensione e tetto di memoria. Restituisce
  * il numero del dispositivo, o -1. */
 static int nuova_zram(unsigned long long disksize, unsigned long long mem_limit, const char *algo)
@@ -378,6 +461,7 @@ int main(int argc, char **argv)
     unsigned long long dim[NPARTI], somma = 0, memkib, soglia, dmeta;
     int ram, i, id;
     int attesa;
+    double t_copia;
     (void)argc;
 
     mkdir("/proc", 0755);
@@ -419,6 +503,7 @@ int main(int argc, char **argv)
         errno = ENODEV;
         fatale("chiavetta non trovata entro %d s (PARTUUID %s, o partizioni di sistema mancanti)", ATTESA_CHIAVETTA_S, uuid);
     }
+    avanza("chiavetta trovata (disco %s)", disco);
     logm(6, "chiavetta: disco %s (ESP %s, PARTUUID %s)", disco, esp, uuid);
     for (i = 0; i < (int)NPARTI; i++) {
         dim[i] = dimensione_byte(dev[i]);
@@ -437,9 +522,23 @@ int main(int argc, char **argv)
     if (!strcmp(modo, "ram")) ram = 1;
     else if (!strcmp(modo, "chiavetta")) ram = 0;
     else ram = (memkib * 1024ULL >= soglia);
-    logm(6, "soglia di auto: MemTotal %llu MiB, partizioni di sistema %llu MiB, margine %d MiB, soglia %llu MiB: modalita' scelta = %s%s",
-         memkib >> 10, somma >> 20, MARGINE_MIB, soglia >> 20, ram ? "ram" : "chiavetta",
-         strcmp(modo, "auto") ? " (imposta dal parametro)" : " (auto)");
+    logm(6, "soglia di auto: MemTotal %llu MiB, partizioni di sistema %llu MiB, margine %d MiB, soglia %llu MiB: RAM sufficiente = %s",
+         memkib >> 10, somma >> 20, MARGINE_MIB, soglia >> 20, memkib * 1024ULL >= soglia ? "si" : "no");
+    if (ram && !strcmp(modo, "auto")) {
+        /* la RAM basta: la si usa solo se la copia e' abbastanza rapida (chiavetta veloce) */
+        double mib_s, stima_s;
+        snprintf(p, sizeof p, "/dev/%s", dev[0]);
+        if (misura_velocita(p, dim[0], &mib_s)) {
+            logm(4, "velocita' della chiavetta non misurabile (%s): resta la scelta sulla sola RAM", strerror(errno));
+        } else {
+            stima_s = (somma / 1048576.0) / mib_s;
+            ram = (stima_s <= COPIA_MAX_S);
+            avanza("lettura chiavetta %.0f MiB/s, copia stimata %.0f s (limite %d s)", mib_s, stima_s, COPIA_MAX_S);
+        }
+    }
+    avanza("modalita' %s (%s)", ram ? "RAM" : "chiavetta",
+           strcmp(modo, "auto") ? "imposta dal parametro" : ram ? "automatica: RAM sufficiente e copia rapida" : "automatica: RAM scarsa o copia lenta");
+    logm(6, "modalita' scelta = %s%s", ram ? "ram" : "chiavetta", strcmp(modo, "auto") ? " (imposta dal parametro)" : " (auto)");
     if (ram && memkib * 1024ULL < somma + (512ULL << 20)) {
         errno = ENOMEM;
         fatale("modalita' ram impossibile: MemTotal %llu MiB, servono almeno %llu MiB", memkib >> 10, (somma >> 20) + 512);
@@ -472,6 +571,8 @@ int main(int argc, char **argv)
     logm(6, "metadata montata da %s", q);
 
     /* 4. sistema */
+    if (ram) avanza("copia del sistema in RAM in corso (%llu MiB)", somma >> 20);
+    t_copia = ora_s();
     /* Le partizioni di sistema non le monta lo stadio zero: lo fa il primo stadio di Android, che
      * monta system su /system e poi passa a system come radice (SwitchRoot: system.img e' "system as
      * root"). Qui gli si prepara tutto: in ogni caso un NODO DI BLOCCO in RAM_DIR/dev/<nome>, che il
@@ -509,6 +610,8 @@ int main(int argc, char **argv)
         logm(6, "%s: nodo %s = dm %u:%u (%s)", PARTI[i], nodo, maj, min, ram ? "copia in RAM" : dev[i]);
     }
 
+    if (ram) avanza("copia in RAM finita in %.0f s", ora_s() - t_copia);
+
     /* 5. fstab del primo stadio (/first_stage_ramdisk/fstab.<hardware>, e' quello che legge): una voce
      * first_stage_mount per partizione di sistema, con il nodo preparato sopra. userdata e swap li
      * vede solo il secondo stadio (fstab del vendor, vedi device/live/live.rc). */
@@ -526,6 +629,7 @@ int main(int argc, char **argv)
         fclose(f);
         logm(6, "fstab del primo stadio scritto in %s", dst);
     }
+    avanza("avvio di Android");
     logm(6, "stadio zero finito, passo all'init di Android");
     if (kmsg_fd >= 0) close(kmsg_fd);
     passa_ad_android(argv);

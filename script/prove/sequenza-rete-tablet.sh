@@ -52,7 +52,7 @@ CARICO_MIN=0.5        # MB/s: sotto questa media la prova B non e' valida
 SENZA_CONTROLLO_WIFI=0
 CARTELLE_COPIA="Download Music Recordings Movies Documents Podcasts"
 PORTA_TABLET=5555
-PKG=${SEQUENZA_RETE_PKG:-org.chromium.chrome.stable}
+PKG=${SEQUENZA_RETE_PKG:-org.mozilla.firefox}
 AUTOMATICO=0
 PRIMO_PIANO=0
 
@@ -89,7 +89,7 @@ Opzioni (durate: 20 = minuti, oppure 90s, 20m, 1h):
   --attesa-c DURATA        quanto aspettare il file scaricato nella prova C (predefinito 30m)
   --sec N                  secondi di voce per variante in A e B (predefinito 20)
   --varianti LISTA         varianti di A e B (predefinito nulla,tutto,tutto-sp; con "nulla" dentro: serve al confronto)
-  --browser PACCHETTO      pacchetto del browser (predefinito org.chromium.chrome.stable)
+  --browser PACCHETTO      pacchetto del browser (predefinito org.mozilla.firefox, Firefox ufficiale di Mozilla)
   --indirizzo-server IP    indirizzo del server come lo vede il tablet (predefinito: quello della rete del tablet; 10.0.2.2 se il tablet e' 127.x)
   --flussi N               flussi paralleli del carico di B (predefinito 3)
   --carico-min MBS         soglia di B in MB/s (media nella finestra della registrazione; predefinito 0.5)

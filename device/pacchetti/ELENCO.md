@@ -15,15 +15,15 @@ Categorie: **app visibile** (ha un'icona o è ciò che l'utente usa), **servizio
 
 | Pacchetto | Che cos'è | Categoria | Note |
 |---|---|---|---|
-| `Chromium` | il nostro browser, compilato da noi (cartella `app/browser/`, `org.chromium.chrome.stable`) | app visibile | in build dal 2026-12-04 (app di sistema in `/product`), se `prepara-browser.sh` ha preparato `prebuilt/` |
-| `ChuwiWebView` | WebView di sistema (`com.android.webview`), compilato da noi dagli stessi sorgenti del browser: il motore che le app usano per mostrare pagine web | servizio | prende il posto di `webview` di AOSP (`overrides`); `webview` resta nell'elenco come `@opz` solo per le build senza `prebuilt/` |
+| `Firefox` | il browser: Firefox ufficiale di Mozilla, APK x86_64 non modificato e con la firma di Mozilla (cartella `app/browser/`, `org.mozilla.firefox`), browser predefinito | app visibile | al posto di Chromium dal 2026-12-09 (R-A8, richiesta dell'utente; app di sistema in `/product`), se `scarica-firefox.sh` e `prepara-browser.sh` hanno preparato `prebuilt/`; non si aggiorna da solo |
+| `ChuwiWebView` | WebView di sistema (`com.android.webview`), compilato da noi dai sorgenti di Chromium: il motore che le app usano per mostrare pagine web | servizio | prende il posto di `webview` di AOSP (`overrides`); `webview` resta nell'elenco come `@opz` solo per le build senza `prebuilt/` |
 | `DocumentsUI` | file manager (anche l'elenco «Download») | app visibile | |
 | `PackageInstaller` | installa gli APK | app visibile | nucleo di AOSP |
 | `LatinIME` | tastiera a schermo | app visibile | |
 | `Settings` | Impostazioni | app visibile | |
 | `Launcher3QuickStep` | schermata iniziale, con modalità a finestre e schermata dei Recenti | app visibile | è il Launcher3 di AOSP nella variante che gestisce i Recenti: la variante semplice (`Launcher3`) non li ha |
 | `PrimoAvvio` | la nostra maschera di primo avvio (lingua, tastiera, fuso) | app visibile | **non ancora in build** (`app/primo-avvio/`): voce `@opz`; prende il posto di `Provision` |
-| `VLC` | riproduttore multimediale VLC per Android 3.7.1 (VideoLAN, GPL), APK ufficiale x86_64 precompilato (cartella `app/vlc/`) | app visibile | **solo build di sviluppo** (userdebug/eng; `PRODUCT_PACKAGES_DEBUG`): voce `@opz`; deciso dall'utente il 2026-12-04 per provare audio e video sul tablet, insieme a uno spezzone di Big Buck Bunny (CC BY 3.0) che non è un pacchetto |
+| `VLC` | riproduttore multimediale VLC per Android 3.7.1 (VideoLAN, GPL), APK ufficiale x86_64 precompilato (cartella `app/vlc/`) | app visibile | in ogni variante (`PRODUCT_PACKAGES`, dal 2026-12-09; prima solo build di sviluppo, deciso dall'utente il 2026-12-04): voce `@opz`; resta, solo nelle build di sviluppo (non nell'immagine amici, `CHUWI_IMMAGINE_AMICI=true`), lo spezzone di Big Buck Bunny (CC BY 3.0) che non è un pacchetto |
 
 Nient'altro di visibile: nessun telefono, SMS, rubrica, calendario, e-mail, musica, galleria, fotocamera, sveglia, calcolatrice, sfondi animati.
 
@@ -50,6 +50,10 @@ Nient'altro di visibile: nessun telefono, SMS, rubrica, calendario, e-mail, musi
 | `PacProcessor`, `ProxyHandler` | proxy di rete automatico e manuale | servizio | |
 | `MtpService` | trasferimento file via USB | servizio | USB: sì |
 | `SoundPicker` | scelta dei suoni per le Impostazioni | servizio | `Settings` lo richiama |
+| `ThemePicker` | "Sfondo e stile" di AOSP (include WallpaperPicker2): sfondo, colori, modo scuro, griglia (4-H2, approvato dall'utente il 2026-12-08) | app | `Settings` e Launcher3 (pressione lunga) lo richiamano |
+| `ChuwiSfondi` | sfondi preinstallati, per ora Electric Blue (4-H3, approvato dall'utente il 2026-12-08) | app senza codice, nostra | `ThemePicker` ne legge le risorse |
+| `ChuwiTemiStub` | colori predefiniti del selettore, con Electric Blue (4-H3, approvato dall'utente il 2026-12-08) | app senza codice, nostra | `ThemePicker` ne legge le risorse |
+| `Diagnostica` | app con l'elenco dei componenti, il loro esito e il rapporto in zip (`app/diagnostica/`, binario 4-G) | app, nostra | voce `@opz`: solo build di sviluppo (userdebug/eng), spenta con `CHUWI_DIAGNOSTICA=0`; approvata il 2026-12-08 |
 | `StorageManager` | gestione dello spazio | servizio | `Settings`, pagina Memoria |
 | `CredentialManager` | gestione di password e chiavi d'accesso | servizio | il sistema lo dichiara (`android.software.credentials`) |
 | `IntentResolver` | il selettore «apri con» | nucleo | `base_system.mk:143` |
@@ -104,8 +108,9 @@ Il controllo segnala quattro cose: componenti **Google**, **proprietari**, **sen
 | Componente | Perché lo segnala | Perché lo si ammette |
 |---|---|---|
 | `webview` | binario precompilato (Chromium 145 compilato da Google) | solo transitorio (`@opz`): sostituito da `ChuwiWebView` quando c'è `prebuilt/` di `app/browser` |
-| `VLC` | APK ufficiale di VideoLAN, precompilato (`android_app_import`, firmato di nuovo con la chiave di sviluppo della build) | solo build di sviluppo, GPL e senza servizi Google; sha256 fissato in `app/vlc/scarica-vlc.sh` e uguale a quello pubblicato da VideoLAN (decisione dell'utente del 2026-12-04) |
-| `Chromium`, `ChuwiWebView` | importati come precompilati (`android_app_import`, firmati di nuovo con la chiave di sviluppo della build) | li compiliamo noi dai sorgenti ufficiali di Chromium (`app/browser/`), codec H.264/AAC accesi (decisione del 2026-11-27) |
+| `VLC` | APK ufficiale di VideoLAN, precompilato (`android_app_import`, firmato di nuovo con la chiave di sviluppo della build) | in ogni variante, firmato di nuovo con la chiave di prova di AOSP come tutto il resto (decisione dell'utente sulle chiavi di prova); GPL e senza servizi Google; sha256 fissato in `app/vlc/scarica-vlc.sh` e uguale a quello pubblicato da VideoLAN (decisione dell'utente del 2026-12-04) |
+| `Firefox` | APK ufficiale di Mozilla, precompilato (`android_app_import`, `presigned` e `preprocessed`: la build non lo tocca, resta la firma di Mozilla) | richiesta dell'utente del 2026-12-09; MPL-2.0, nessun servizio Google obbligatorio; versione in `app/browser/VERSIONE-FIREFOX`, controlli in `app/browser/scarica-firefox.sh` |
+| `ChuwiWebView` | importato come precompilato (`android_app_import`, firmato di nuovo con la chiave di sviluppo della build) | lo compiliamo noi dai sorgenti ufficiali di Chromium (`app/browser/`), codec H.264/AAC accesi (decisione del 2026-11-27) |
 | `apex:com.android.apex.cts.shim` | precompilato di AOSP in `system/apex/shim/prebuilts` | APEX di prova vuoto che AOSP richiede |
 | firmware (`firmware:*`, `modulo:linux_firmware_*`) | blob senza sorgente, licenze dei produttori | pacchetto completo dei firmware Linux: scelta già presa (capitolo 1.3); nell'immagine di riferimento non ce ne sono |
 
@@ -121,7 +126,7 @@ Nell'immagine di riferimento **non c'è nessun componente Google**: in AOSP i mo
 | Stampa (3) | `BuiltInPrintService`, `PrintSpooler`, `PrintRecommendationService` | stampa: no |
 | NFC (1) | `Tag` | NFC: no (il modulo `nfcservices` resta, vedi dubbi) |
 | Sfondi e temi (4) | `LiveWallpapersPicker`, `ThemePicker`, `WallpaperCropper`, `AvatarPicker` | niente sfondi animati; sfondo fisso |
-| Sistema che non serve (13) | `ManagedProvisioning`, `PrivateSpace`, `EyeDropper`, `ContactsPicker`, `CalendarProvider`, `BluetoothMidiService`, `BookmarkProvider`, `PartnerBookmarksProvider`, `SharedStorageBackup`, `DeviceDiagnostics`, `Traceur`, `EasterEgg`, `AccessibilityMenu` | invisibili o ridondanti con Chromium; senza una app che li usi |
+| Sistema che non serve (13) | `ManagedProvisioning`, `PrivateSpace`, `EyeDropper`, `ContactsPicker`, `CalendarProvider`, `BluetoothMidiService`, `BookmarkProvider`, `PartnerBookmarksProvider`, `SharedStorageBackup`, `DeviceDiagnostics`, `Traceur`, `EasterEgg`, `AccessibilityMenu` | invisibili o ridondanti con il browser; senza una app che li usi |
 | Solo emulatore o legati a un modello (62) | 3 app (`SdkSetup`, `MultiDisplayProvider`, `EmulatorRadioConfig`); 51 overlay (`*Emulation*` per i modelli Pixel, `DisplayCutout*`, `RanchuCommonOverlay`, `UwbOverlay`, `EmulatorTetheringConfigOverlay`, `TransparentNavigationBarOverlay`, `NotesRoleEnabledOverlay`, `FontNotoSerifSourceOverlay`, `NavigationBarMode2ButtonOverlay`, `goldfish_overlay_connectivity_gsi`); 6 HAL (radio, gnss, impronte e codec multimediali dell'emulatore, `identity-service.example`, `uwb-service`); 2 APEX (`hardware.uwb`, `hardware.threadnetwork-simulation-rcp`) | nessun valore fisso legato a un modello o a un emulatore |
 
 Totale: 14 + 10 + 6 + 3 + 1 + 4 + 13 + 62 = 113. Il resto del riferimento (233 − 113 = 120 voci) resta.
@@ -196,7 +201,7 @@ Nessuno di questi è stato tolto o aggiunto: li ho misurati e descritti (che cos
 | **`SecureElement`** (`com.android.se`) | gestisce i «chip di sicurezza» (pagamenti con il telefono, carte intelligenti) | 164 KB | niente, finché non c'è un lettore NFC o una carta: il tablet non ha nulla del genere in programma | in `userdebug` parte da solo ad ogni avvio e prova a scrivere una cache di compilazione che SELinux non gli permette: nessun errore visibile, solo una riga nel registro |
 | **`TeleService`, `TelephonyProvider`, `CarrierConfig`** («seconda ondata») | il motore del telefono: chiamate, SMS, SIM | circa 10,6 MB | niente su un tablet senza modem; le Impostazioni non mostrano più le voci del telefono | misurato e provato in enforcing: vedi sotto, «seconda ondata» |
 | `ContactsProvider`, `E2eeContactKeysProvider` | archivio dei contatti e delle loro chiavi; nessuna app lo usa | 0,96 MB | se un giorno si vuole una rubrica, bisogna rimetterli | sono nel «cuore» di AOSP: per toglierli si cambia il cuore |
-| `HTMLViewer` | mostra file HTML locali (aprire un `.html` dal file manager) | 276 KB | si apre il file con il browser nostro (Chromium) o non si apre | |
+| `HTMLViewer` | mostra file HTML locali (aprire un `.html` dal file manager) | 276 KB | si apre il file con il browser (Firefox) o non si apre | |
 | `LocalTransport`, `WallpaperBackup`, `BackupRestoreConfirmation` | copia di sicurezza e ripristino delle app e dello sfondo | 0,7 MB | niente backup dei dati delle app | la live non ha backup |
 | `StatementService` | controlla che un sito «appartenga» a un'app (collegamenti diretti) | 2,0 MB | i link dei siti non aprono l'app giusta; con un solo browser nessuna differenza | |
 | `CompanionDeviceManager` | associa accessori (orologi, cuffie, tastiere) con un permesso unico | 1,6 MB | alcune app di accessori non possono associarli | il Bluetooth normale funziona uguale |
@@ -218,3 +223,9 @@ Prova del 2026-11-29: immagine compilata con `CHUWI_SECONDA_ONDATA=true` (tolti 
 | Tempo fino alla home | 5,5 s (5,4 / 5,5 / 5,5) | 7,6 s (8,5 / 7,6 / 5,4) |
 
 Il tempo di avvio oscilla di qualche secondo da un avvio all'altro (la VM gira su un server condiviso): la differenza di tempo non e' significativa e quella di memoria (21 MiB) e' dello stesso ordine della variazione fra avvii (1010-1027 MiB); quella di spazio e' certa ma piccola. Esiti senza telefonia: `avvio-qemu.sh` AVVIO: SI, `moduli-automatici.sh` MODULI: SI, nessuna `FATAL EXCEPTION` ne' ANR nel registro, `getenforce` = Enforcing; `controllo-pacchetti.sh` dice 3 mancanti (esattamente i tre tolti: si toglierebbero anche dall'elenco). Si perde: un tablet senza modem non perde nulla di visibile; non sono state provate app che interrogano il servizio telefonico (`TelephonyManager`), che senza il motore del telefono possono rispondere «nessun servizio». Guadagno piccolo (5 MiB di immagine compressa su 2,9 GiB, 11 MiB di file): decide l'utente se vale il rischio.
+
+## 11. Aggiunta del 2026-12-08 (R-A6, screenshot)
+
+| Pacchetto | Che cos'è | Categoria | Note |
+|---|---|---|---|
+| `chuwi_overlay_cattura` | nostro overlay di `SystemUI` (`device/overlay-cattura`): accende `config_enableLargeScreenScreencapture` | servizio | senza, sul tablet il riquadro "Registra schermo" registra soltanto; con l'overlay apre la barra di cattura (screenshot intero o di una porzione, registrazione). Approvato dall'utente con R-A6 |

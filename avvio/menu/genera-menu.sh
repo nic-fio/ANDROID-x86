@@ -13,17 +13,19 @@ uso: genera-menu.sh --out <cartella> --cmdline <testo> [--titolo T] [--timeout S
 Scrive <cartella>/loader/loader.conf e <cartella>/loader/entries/<id>.conf, una voce per ogni
 riga di voci.conf (predefinito: quello accanto a questo script). Ogni voce usa i file
 /android/bzImage e /android/ramdisk.img della partizione EFI e la riga di comando
-"<--cmdline> <parametri della voce>": i parametri di crea-immagine.sh arrivano quindi intatti
-al kernel, con in coda quello scelto. Il timeout si ferma al primo tasto premuto.
+"<parametri della voce> <--cmdline>": i parametri di crea-immagine.sh arrivano quindi intatti
+al kernel e, venendo dopo quelli della voce, un --cmdline (es. chuwi.live=ram) li scavalca: lo stadio
+zero prende l'ULTIMA occorrenza di chuwi.live. Con timeout 0 il menu non si vede e parte la voce
+predefinita; si apre tenendo premuto un tasto all'avvio (con timeout > 0 il conto si ferma al primo tasto).
   --titolo T     titolo base delle voci (predefinito: CHUWI-ANDROID)
-  --timeout SEC  attesa prima dell'avvio della voce predefinita (predefinito: 3)
+  --timeout SEC  attesa prima dell'avvio della voce predefinita (predefinito: 0 = menu nascosto)
 EOF
 }
 
 out=""
 cmdline=""
 titolo="CHUWI-ANDROID"
-timeout_menu=3
+timeout_menu=0
 voci=$DIR/voci.conf
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -59,7 +61,7 @@ while IFS='|' read -r id suffisso parametri; do
         echo "sort-key $(printf '%02d' "$n")"
         echo "linux   /android/bzImage"
         echo "initrd  /android/ramdisk.img"
-        echo "options $cmdline${parametri:+ $parametri}"
+        echo "options ${parametri:+$parametri }$cmdline"
     } >"$out/loader/entries/$id.conf"
     echo "$id.conf"
 done <"$voci"

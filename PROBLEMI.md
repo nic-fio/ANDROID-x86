@@ -13,27 +13,27 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 
 | Area | Codice | Schede | Aperte |
 |---|---|:-:|:-:|
-| Avvio | AVV | 12 | 1 |
+| Avvio | AVV | 14 | 1 |
 | Kernel e moduli | KER | 31 | 3 |
-| Immagine live e chiavetta | LIV | 21 | 1 |
+| Immagine live e chiavetta | LIV | 24 | 1 |
 | Grafica | GRA | 28 | 10 |
-| Tocco, schermo e finestre | TOC | 26 | 4 |
-| Wi-Fi | WIF | 12 | 1 |
-| Bluetooth | BLU | 15 | 1 |
-| Audio | AUD | 19 | 1 |
-| Sensori | SEN | 9 | 1 |
+| Tocco, schermo e finestre | TOC | 28 | 4 |
+| Wi-Fi | WIF | 14 | 2 |
+| Bluetooth | BLU | 16 | 1 |
+| Audio | AUD | 20 | 1 |
+| Sensori | SEN | 11 | 1 |
 | Batteria e alimentazione | BAT | 9 | 4 |
-| Sospensione | SOS | 6 | 2 |
-| Fotocamere | FOT | 37 | 6 |
-| Browser e app | APP | 24 | 4 |
-| SELinux | SEL | 35 | 7 |
+| Sospensione | SOS | 8 | 3 |
+| Fotocamere | FOT | 42 | 6 |
+| Browser e app | APP | 32 | 3 |
+| SELinux | SEL | 41 | 8 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
 | Compilazione | CMP | 31 | 2 |
 | Server | SRV | 13 | 0 |
-| Strumenti e prove | STR | 55 | 5 |
+| Strumenti e prove | STR | 58 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **390** | **57** |
+| **Totale** | | **427** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -43,8 +43,8 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: moduli con inizializzazione lunga "possono bloccare gli eventi seguenti" (README ueventd); esperienza Android-x86 (Android 6): regressioni di ordine (`gpio_keys` caricato prima di `i2c_designware`, tasti non rilevati), moduli di troppo (driver Broadcom `wl`), blacklist ignorata, dipendenza dall'ordine di `modules.alias`.
 - **Dove**: ueventd su hardware con molti driver
 - **Causa**: ciclo principale non parallelo di default; dipende da `modules.softdep`/`dep` corretti.
-- **Soluzione**: da misurare in QEMU e sul tablet; opzioni `parallel_ueventd_main_loop*`; test su più hardware.
-- **Stato**: aperto (rischio dell'analisi, nessuna misura)
+- **Soluzione**: da misurare in QEMU e sul tablet; opzioni `parallel_ueventd_main_loop*`; test su più hardware. Provato il 2026-12-09 (R-A9, AVV-17): `parallel_ueventd_main_loop` in QEMU lascia `/dev/dri` vuota e Android non parte, quindi è spento; resta `parallel_restorecon`.
+- **Stato**: aperto (`parallel_restorecon` in uso, ciclo parallelo scartato: AVV-17)
 - **Regola per altri dispositivi**: provare l'ordine di caricamento su ogni hardware (input prima di i2c).
 - **Date**: 2026-11-27
 - **Riferimenti**: a-moduli.md sezione 2 (Android-x86), Rischi
@@ -54,8 +54,8 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: il sistema parte in inglese e arriva alla schermata di blocco; l'ora può essere sbagliata (all'avvio fuso UTC/GMT, da cambiare a mano); la maschera che chiede lingua e fuso orario esiste (`PRIMO AVVIO: SI`) ma nella live è spenta (`CHUWI_PRIMO_AVVIO=0`) perché, se accesa, ricomparirebbe a ogni avvio.
 - **Dove**: Chuwi Hi10 X1 (immagini `tablet-22` e precedenti; `tablet-10` per la maschera), immagine live
 - **Causa**: nessun fuso orario predefinito impostato (rimandato alla maschera di primo avvio, voce (p) "rifiniture rimandate"); la live riparte da capo a ogni avvio, quindi la maschera ricomparirebbe sempre.
-- **Soluzione**: fuso predefinito `persist.sys.timezone=Europe/Rome` in `PRODUCT_SYSTEM_PROPERTIES` (binario R2, modificabile dall'utente, incluso in `tablet-23`); maschera pronta ma spenta fino alla versione installabile. La lingua resta l'inglese.
-- **Stato**: aggirato. Fonti discordi sul fuso: `USO.md` (documenti, 2026-12-06) lo dà ancora aperto ("ora in GMT, da cambiare a mano, build di oggi"); piano/storia/git (2026-12-06) lo danno risolto con `Europe/Rome` (verifica finale sul tablet non riportata esplicitamente). AVV-08 (stesso problema) conferma: GMT su `tablet-22`, fuso Europe/Rome su `tablet-23` (soluzione non descritta nella fonte del registro dei gate).
+- **Soluzione**: fuso predefinito `persist.sys.timezone=Europe/Rome` in `PRODUCT_SYSTEM_PROPERTIES` (binario R2, modificabile dall'utente, incluso in `tablet-23`); maschera pronta ma spenta fino alla versione installabile. Lingua: dal 2026-12-09 (R-A9 P2, decisione dell'utente) predefinito l'inglese americano: `PRODUCT_LOCALES := en_US it_IT` (`ro.product.locale=en-US`, italiano selezionabile); prima (4-H6, 2026-12-08) era `it_IT en_US` (`it-IT`). L'elenco completo delle lingue resta. Il fuso e la lingua restano modificabili da Impostazioni (`persist.sys.timezone`, `persist.sys.locale` in `/data` prevalgono).
+- **Stato**: lingua cambiata il 2026-12-09 (R-A9 P2): su una build di sviluppo di `binario-A9` avviata in QEMU `getprop ro.product.locale` = `en-US` (e `persist.sys.locale` vuota), anche nel `build.prop` di system e product. Storico, risolto in QEMU (4-H6, 2026-12-08): su una build del ramo 4-H-rifiniture `ro.product.locale=it-IT`, interfaccia in italiano ("Cerca", ora a 24 ore), `persist.sys.timezone=Europe/Rome`, `auto_time_zone=1`; con la rete (NTP da time.android.com, nessun NITZ) il fuso resta Europe/Rome (`cmd time_zone_detector get_time_zone_state` = Europe/Rome). Resta da vedere sul tablet. La maschera di primo avvio resta spenta (binario 4-H7). Storico: fonti discordi sul fuso: `USO.md` (2026-12-06) lo dava aperto, piano/git lo davano risolto con `Europe/Rome`; AVV-08 confermava GMT su `tablet-22` e Europe/Rome su `tablet-23`.
 - **Date**: 2026-12-04 (maschera); 2026-12-06 (fuso)
 - **Riferimenti**: commit babb614; binario R2; `USO.md` sezioni 4 e 7; `FATTIBILITA.md` "Scelte già prese" (Lingua); storia-piano.md "Dove siamo (2026-12-04, 15:53)", "Decisioni dell'utente del 2026-12-06", "Rifiniture rimandate"; PIANO.md Registro dei gate (tablet-22, tablet-23)
 - **Fonti**: documenti, git, storia, piano
@@ -85,7 +85,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: serve una tastiera (anche USB) per scegliere dal menu di avvio; se il menu non compare tenere premuta la barra spaziatrice subito dopo il logo del firmware.
 - **Dove**: Chuwi Hi10 X1 e in generale la chiavetta live.
 - **Causa**: il menu non risponde al tocco (la fonte non dà altro).
-- **Soluzione**: nessuna; senza tastiera parte da sola la prima voce dopo circa 3 s.
+- **Soluzione**: nessuna; senza tastiera parte da sola l'unica voce. Dal 2026-12-09 (R-A9 P1, LIV-25) il menu è nascosto (`timeout 0`, niente più attesa di 3 s) e si apre tenendo premuto un tasto subito dopo il logo del firmware; senza tastiera non si possono aggiungere i parametri (`chuwi.live=ram|chiavetta`, `chuwi.diagnosi=1`).
 - **Stato**: limite noto
 - **Regola per altri dispositivi**: tenere a portata una tastiera USB; il tasto del menu di avvio del firmware dipende dal produttore (Chuwi: F7).
 - **Date**: 2026-12-06
@@ -115,6 +115,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
 ### AVV-08 · Fuso orario UTC/GMT all'avvio
 - **Unita a**: AVV-02 (stesso problema; dettagli nella scheda principale)
+- **Stato**: vedi AVV-02 (verificato in QEMU il 2026-12-08)
 
 ### AVV-09 · Emulatore di riferimento che si blocca saltuariamente all'avvio (GLAsyncSwap)
 - **Unita a**: STR-33 (stesso problema; dettagli nella scheda principale)
@@ -174,6 +175,29 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: hal/libcamera/LEGGIMI.md sezione "Che cosa c'e'"; hal/webcam/LEGGIMI.md
 - **Fonti**: leggimi
 - **Vedi anche**: FOT-37
+
+### AVV-16 · Messaggi a schermo e registro del kernel troncato all'avvio
+- **Sintomo**: all'avvio a schermo passa tutto (nessun `quiet`/`loglevel`) e il primo stadio della live scriveva ogni riga due volte (stderr e `/dev/kmsg`); il buffer del kernel era da 128 KiB: la scatola nera perdeva i primi 20-80 s (nel dmesg di `tablet-36` in QEMU la prima riga è a 10,3 s).
+- **Dove**: tutti i tablet, immagine live; prove QEMU che leggono la seriale.
+- **Causa**: riga di comando senza `quiet`/`loglevel`/`log_buf_len`; `logm()` dello stadio zero scriveva su due canali.
+- **Soluzione**: R-A9 P3. `avvio/crea-immagine.sh` passa sempre `quiet loglevel=3 log_buf_len=16M`; `--console-seriale` (immagine-da-prodotti, crea-immagine-live) aggiunge `console=ttyS0 loglevel=7` in coda (l'ultimo `loglevel` vince), `avvio/prova-isolata.sh` ha `loglevel=7` e `--timeout 3`. Lo stadio zero (`live/stadio-zero/chuwi-live-init.c`) scrive tutto solo in `/dev/kmsg`; a schermo (stderr) solo `avanza()`: chiavetta trovata, velocità e stima, modalità con il motivo, copia in corso e finita con il tempo, avvio di Android, più gli errori fatali. La riga `modalita' scelta = ...` resta nel registro (la legge `prova-live.sh`).
+- **Stato**: risolto in QEMU (dmesg da 0,0 s, 3223 righe; `prova-live`, `prova-live-schermo`, `prova-diagnostica`, `prova-isolata` SI). Resta da vedere sui tablet.
+- **Regola per altri dispositivi**: con `quiet` le prove che leggono la seriale devono aggiungere `loglevel=7`; il buffer del kernel va dimensionato (`log_buf_len`) se i registri devono coprire l'intero avvio.
+- **Date**: 2026-12-09
+- **Riferimenti**: PIANO.md "Avvio più rapido e pulito" (P3); AVV-04; LIV-01
+- **Fonti**: git, prove QEMU
+
+### AVV-17 · Coldboot lento: ISH in timeout e coda di ueventd; `parallel_ueventd_main_loop` rompe `/dev/dri` in QEMU
+- **Sintomo**: sull'Hi10 X1 `sys.boot_completed` a 56,7 s, coldboot 11 s di cui 7,8 s di `intel_ish_ipc` in timeout ("ISH: hw start failed") e init fermo ad aspettare `/dev/dri` dietro la coda di ueventd. Con `parallel_ueventd_main_loop` acceso, in QEMU (bochs) `/dev/dri` restava vuota (45 s dopo l'avvio), `vendor.graphics.allocator` (minigbm) usciva con status 1 in ciclo ("Failed to initialize Minigbm AIDL allocator"), surfaceflinger e system_server non partivano e `sys.boot_completed` non arrivava.
+- **Dove**: Hi10 X1 (ISH); QEMU con bochs (ciclo parallelo).
+- **Causa**: ISH: il modulo si caricava per modalias nel coldboot e il probe bloccava ueventd. Ciclo parallelo: la causa del meccanismo non è stata analizzata a fondo (il nodo `card0` non veniva creato dopo il caricamento del modulo); tolto il ciclo, l'avvio torna normale.
+- **Soluzione**: R-A9 P4: `intel-ish-ipc.ko` in `device/moduli/blocklist.txt` e, a `on init`, `exec_background` del modprobe di `intel_ish_ipc` (`device/moduli/init.moduli.rc`, dominio `vendor_modprobe`): il driver resta disponibile ai PC con sensori sull'ISH; `prova-softdep.sh` controlla (punto 7) blocklist e caricamento in background da init. R-A9 P6: in `device/moduli/ueventd.rc` resta solo `parallel_restorecon enabled`; `parallel_ueventd_main_loop` è stato TOLTO (decisione già presa: via se le prove QEMU cadono).
+- **ISH e sensori (decisione 2026-12-09 dopo la rete anti-regressione)**: caricato a sys.boot_completed, l'ISH sarebbe comparso dopo l'unica ricerca dei dispositivi IIO dell'HAL sensori (`hal/sensori/src/logica/Sensori.cpp:122`, classe hal), quindi sui PC con accelerometro o touch HID dietro l'ISH la rotazione non avrebbe funzionato. Perciò il `modprobe` è spostato a `on init` (subito dopo il coldboot, prima della classe hal), sempre `exec_background`: resta fuori dalla coda di ueventd e non blocca l'avvio; dove l'ISH funziona i dispositivi compaiono prima dell'HAL. Limite residuo: corsa teorica se l'ISH è lento (il probe finisce dopo la ricerca dell'HAL). Non si riavvia `vendor.sensors-chuwi` dopo il modprobe: la morte dell'HAL sensori può far cadere system_server.
+- **Stato**: risolto in QEMU (avvio a 17,5 s di uptime del kernel contro 26,8 s di `tablet-36`; softdep SI). Da misurare sull'X1 con la scatola nera; da verificare su un PC con sensori dietro l'ISH (corsa teorica se l'ISH è lento).
+- **Regola per altri dispositivi**: non accendere `parallel_ueventd_main_loop` senza provare che i nodi `/dev/dri` compaiano su ogni GPU (QEMU bochs lo ha mostrato); i moduli lenti o con timeout vanno fuori dal coldboot (blocklist più caricamento esplicito dopo l'avvio).
+- **Date**: 2026-12-09
+- **Riferimenti**: AVV-01; SEN-01; SEL-38; PIANO.md (P4, P6)
+- **Fonti**: git, prove QEMU
 
 ## Kernel e moduli
 
@@ -724,6 +748,37 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: app/vlc/LEGGIMI.md, sezione "Come entra nella build"
 - **Fonti**: leggimi
 
+### LIV-23 · Hi10 Max: Wi-Fi trovato scollegato al mattino e nessuna traccia del perché nella scatola nera
+- **Sintomo**: al mattino (2026-12-08) il tablet dell'amico aveva il Wi-Fi scollegato. Nei registri c'è solo il riavvio di `wpa_supplicant` alle 07:06 (kmsg: `rtw89_8851be: Update probe request failed`, `WARNING ieee80211_del_chanctx`), ricollegato in 9 s; nessun `CTRL-EVENT-DISCONNECTED` né `reason=`; di notte il tablet si è sospeso 777 volte e non si sa se il Wi-Fi fosse collegato (le fotografie ogni 60 s non ci sono nelle sospensioni e vengono potate).
+- **Dove**: Chuwi Hi10 Max dell'amico (`amici-4`, scheda `rtw89` 8851BE), scatola nera.
+- **Causa**: del Wi-Fi scollegato: non nota. Della mancanza di tracce: la scatola nera non registrava né gli eventi di connessione e disconnessione (con il motivo) né lo stato del Wi-Fi ai risvegli.
+- **Soluzione**: nessuna correzione del Wi-Fi (SN-5, 2026-12-08). La scatola nera (`chuwi-scatola-nera.sh`) scrive ora una cronaca compatta `wifi-NNN.txt` (stesse righe anche in kmsg come `chuwi-nera: WIFI ...`, quindi mai filtrate da LIV-01): 1) `EVENTO`: `iw event -t` ascolta i messaggi nl80211 del kernel (connected, disconnected con "by AP"/"local request" e reason, deauth/disassoc con reason, assoc, roamed, beacon loss) e scrive tipo, chi l'ha causato (`da=ap|locale`), `motivo=<codice> (<testo>)`, BSSID, frequenza; fonte scelta perché indipendente da `wpa_supplicant` e dal framework (si vede anche se il supplicante muore o viene riavviato), senza canali di controllo di `wpa_supplicant` né modifiche al suo comportamento; `iw` è già nell'immagine e il dominio `su` (permissive) può aprire il socket nl80211; al massimo 40 righe ogni 60 s, scarti contati; 2) `STATO`: a ogni `PM: suspend exit` di kmsg (lettore fermo `dmesg -W`, nessun wakelock, nessun risveglio periodico; al massimo una riga ogni 5 s) lo stato di wlan0 (collegato o no, BSSID, frequenza, segnale, IP), più una riga 2 s dopo ogni connessione. Alle righe `STATO risveglio=N` si aggiunge il motivo del risveglio (SN-4: `/sys/kernel/wakeup_reasons` non esiste nel nostro kernel): `irq=<n>(<nome>)` da `/sys/power/pm_wakeup_irq` e `/proc/interrupts`, `fonti=` con al massimo 3 sorgenti di `/sys/class/wakeup/*` il cui `event_count` è cresciuto dal risveglio precedente, lette solo al risveglio. Limite: l'ora di `iw event` è quella della lettura, quindi un evento avvenuto durante la sospensione porta l'ora del risveglio. Le righe `CTRL-EVENT-DISCONNECTED reason=... locally_generated=` di `wpa_supplicant` restano nel logcat (livello I) quando il supplicante vive; la `onDisconnected` del framework con il reason si scrive solo a log verboso, per questo non è la fonte. Prove: `prova-scatola-nera.sh --solo F` (funzioni con un `iw` finto, senza VM) e `--solo E` (QEMU con `mac80211_hwsim`: disconnessione locale e dall'AP provocate, motivo letto dalla partizione).
+- **Stato**: aperto (strumento di registrazione pronto; causa del Wi-Fi da trovare con la prossima registrazione dell'amico)
+- **Date**: 2026-12-08
+- **Riferimenti**: `app/scatola-nera/chuwi-scatola-nera.sh` (blocco `wifi`), `app/scatola-nera/LEGGIMI.md`, `script/prove/prova-scatola-nera.sh` (parti E e F); PIANO.md "Correzioni dalla scatola nera" (SN-5); LIV-01; WIF-13
+- **Fonti**: analisi
+
+### LIV-24 · Scelta automatica RAM/chiavetta senza guardare la velocità della chiavetta
+- **Sintomo**: sull'Hi10 Max con `auto` la copia in RAM di ~3,1 GB andava a ~40 MB/s e l'avvio durava 95 s (~82 s prima di init).
+- **Dove**: stadio zero della live, `chuwi.live=auto`.
+- **Causa**: `auto` guardava solo `MemTotal >= partizioni + margine`, non quanto costa la copia.
+- **Soluzione**: R-A9 P5. `misura_velocita()` (`chuwi-live-init.c`) legge fino a 64 MiB dalla partizione `system` con O_DIRECT (ripiego senza O_DIRECT + `fadvise DONTNEED`, un solo buffer da 4 MiB, tetto di 4 s) e stima il tempo di copia di tutte le partizioni; `auto` sceglie la RAM solo se la stima è <= 20 s (`COPIA_MAX_S`). Se la misura fallisce resta la sola condizione sulla RAM, con una riga di log; `ram` e `chiavetta` espliciti non cambiano. Velocità, stima e scelta vanno nel registro e a schermo.
+- **Stato**: risolto in QEMU (8 GB: 602-867 MiB/s, stima 4-5 s, scelta RAM, copia 2-4 s; 4 GB: chiavetta). Da verificare sul Max (attesi ~40-50 s).
+- **Date**: 2026-12-09
+- **Riferimenti**: PIANO.md (P5); LIV-01
+- **Fonti**: git, prove QEMU
+
+### LIV-25 · Menu di avvio ridotto a una voce e nascosto
+- **Sintomo**: quattro voci (auto, RAM, chiavetta, diagnosi) e 3 s di attesa a ogni avvio.
+- **Dove**: systemd-boot nella ESP della live.
+- **Causa**: scelta di prodotto (decisione dell'utente, 2026-12-09): le modalità RAM/chiavetta le sceglie ora in automatico lo stadio zero (LIV-24) e la diagnosi è uno strumento di sviluppo, quindi le voci non servono più all'utente; l'attesa di 3 s rallentava ogni avvio.
+- **Soluzione**: R-A9 P1: una sola voce " - Avvia live" (`chuwi.live=auto`) e `timeout 0` (menu nascosto: si apre tenendo premuto un tasto; editor attivo). I parametri `chuwi.live=ram|chiavetta` e `chuwi.diagnosi=1` funzionano ancora (`--cmdline` o tasto `e`). `prova-menu.sh` controlla `loader.conf` e la voce unica e avvia tre copie dell'immagine con i parametri tolti; `prova-live-schermo.sh` non usa più i tasti ma patcha `android.conf` in una copia.
+- **File aggiornati**: `avvio/menu/voci.conf`, `avvio/menu/genera-menu.sh` (parametri della voce PRIMA della cmdline comune: un `--cmdline` o un parametro scritto con **e** viene dopo e vince, lo stadio zero legge l'ultima occorrenza di `chuwi.live`), `avvio/crea-immagine.sh` (timeout 0), `avvio/menu/prova-menu.sh`, `live/prove/prova-live-schermo.sh`, `live/diagnosi/prova/prova-live-tablet.sh`; documentazione utente: `USO.md` (sezione 4), `avvio/menu/istruzioni-utente.md`, `live/istruzioni-utente.md`, `live/diagnosi/istruzioni-utente.md`.
+- **Stato**: risolto in QEMU; l'apertura del menu con un tasto non è provabile in QEMU (solo sul tablet).
+- **Date**: 2026-12-09
+- **Riferimenti**: PIANO.md (P1); AVV-05
+- **Fonti**: git, prove QEMU
+
 ## Grafica
 
 ### GRA-01 · Schede Nvidia: solo il driver libero NVK, supporto parziale e mai verificato
@@ -1011,8 +1066,8 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: lettura dello `status` dei connettori fallisce con EACCES/EPERM.
 - **Dove**: avvio, scelta della GPU (`gpu-scelta`).
 - **Causa**: dopo il boot ueventd può non aver ancora messo l'etichetta `sysfs_gpu`.
-- **Soluzione**: fino a 10 tentativi da 100 ms per connettore, scadenza unica di 2 s per la scansione, riga nel log se resta illeggibile; `leggi_riga` conserva errno; altri errori invariati.
-- **Stato**: risolto
+- **Soluzione**: prima versione (2026-12-07): tentativi su sysfs `status`. Dal 2026-12-09 (R-A7, SEL-38) la soluzione è l'ioctl DRM su `/dev/dri/cardN` (nessuna attesa, vedi SEL-38); sysfs `status` resta solo come ripiego se l'ioctl fallisce, con fino a 10 tentativi da 100 ms su EACCES/EPERM e scadenza unica di 1 s per scheda, poi «considerato non collegato» con riga nel log; `leggi_riga` conserva errno; altri errori invariati.
+- **Stato**: risolto come ripiego; la via principale è l'ioctl (da verificare in amici-8, SEL-38)
 - **Date**: 2026-12-07
 - **Riferimenti**: 01162a3
 - **Fonti**: git
@@ -1225,6 +1280,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi Hi10 X1; QEMU con chassis 30, 10, 31; tablet in generale (chassis_type 30 tablet e 32 staccabile).
 - **Causa**: il kernel crea sempre la porta i8042 della tastiera (`AT Translated Set 2 keyboard`, `serio0`) anche su un tablet senza tastiera; Android la conta come tastiera fisica alfabetica (completa) e nasconde la tastiera a schermo. Nessun IDC può toglierle la qualità di "alfabetica" senza toglierle i caratteri. Il rimedio intermedio accendeva `show_ime_with_hard_keyboard`, che faceva comparire sempre la tastiera.
 - **Soluzione**: servizio `chuwi-tastiera-scelta` (`tastiera_scelta.c`, binario T): legge `/sys/class/dmi/id/chassis_type`; su tablet (30/32) `vendor.chuwi.tastiera.tablet=1`; con `EVIOCGKEYCODE_V2`/`EVIOCSKEYCODE_V2` rimappa a `KEY_RESERVED` ogni scancode il cui keycode non è un "tasto di sistema" (lista bianca: accensione, sospensione/risveglio, volume, muto microfono, luminosità, cambio uscita video, multimediali, rotazione, home/indietro, radio); il kernel toglie dal bitmap il vecchio keycode; EventHub guarda `ALPHAKEY`; senza lettere il dispositivo è "tastiera non alfabetica". Passaggi: prima chassis 30/31/32 con la i8042 staccata e `show_ime_with_hard_keyboard` (revisione: chassis 31 tolto, scrittura ristretta all'etichetta `sysfs_chuwi_serio_i8042` / genfscon, niente scritture su tutto sysfs); poi `show_ime_with_hard_keyboard` tolto (778b071); infine (binario V) la i8042 resta collegata e "ridotta" ai soli tasti di sistema. Tastiere USB e Bluetooth non toccate; con una tastiera fisica collegata la tastiera a schermo sparisce (richiesta dell'utente del 2026-12-04). Ripiego: `androidboot.chuwi.tastiera=fisica|schermo`. Prova: `prova-tastiera-schermo.sh` (`TASTIERA SCHERMO: SI` con chassis 30, 10 e 31; tablet + tastiera USB). Sessione 10: "tastiera a schermo a posto" (a posto dal 2026-12-05).
+- **Aggiornamento R-D6 (2026-12-08, `binario-D6-tastiera`)**: Hi10 Max (chassis 31, nessun `SW_TABLET_MODE`, tastiera del dock staccabile, porta i8042 sempre presente) restava con la i8042 completa: tastiera a schermo assente senza dock e modo finestre acceso con il solo mouse. Ora, sul chassis 31 senza `androidboot.chuwi.tastiera`, se c'è un touchscreen (nodo evdev `INPUT_PROP_DIRECT` con assi assoluti) e nessun interruttore, la i8042 parte "ridotta" in modo provvisorio (`vendor.chuwi.tastiera.provvisoria=1`) e il servizio resta in ascolto sul suo nodo: al primo `EV_MSC/MSC_SCAN` di uno scancode rimappato da lui (verificato in `atkbd.c` 7.3: `MSC_SCAN` parte anche per i keycode rimappati a `KEY_RESERVED`, che coincide con `ATKBD_KEY_UNKNOWN`) stacca e riattacca la porta e la tastiera torna completa; quel primo tasto si perde (costo accettato). I tasti di sistema in lista bianca non contano. Condizione "touchscreen" solo per il chassis 31: portatili (8, 9, 10...) con touchscreen restano com'erano (tastiera vera, il primo tasto perso sarebbe un danno senza vantaggio). Se compare un `SW_TABLET_MODE` dopo, la riduzione si annulla. Sepolicy: solo `EVIOCGPROP` ed `EVIOCGBIT(EV_ABS)` in più. Trappola di prova: il banco `avvio-qemu.sh` manda `sendkey shift` ogni 5 s in attesa dell'avvio, che è un tasto vero: il caso usa `QEMU_SVEGLIO=0`. Prova: `prova-tastiera-schermo.sh`, caso `convertibile-touch` (`virtio-multitouch-pci`); vedi `device/tastiera/LEGGIMI.md`.
 - **Stato**: risolto (con più passaggi)
 - **Regola per altri dispositivi**: chassis 30/32 = tablet; per le macchine tablet la i8042 non va contata come tastiera fisica; i portatili restano com'erano; convertibili (31) e portatili: la tastiera non si tocca; per un convertibile senza tastiera vera `androidboot.chuwi.tastiera=schermo`, per un tablet con tastiera vera su PS/2 `=fisica`; i convertibili con tastiera i8042 vera (chassis 31) devono mantenere la tastiera fisica.
 - **Date**: 2026-12-04 / 2026-12-05
@@ -1308,6 +1364,28 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-11-27 (circa, insieme al chiarimento del touchscreen)
 - **Riferimenti**: `ANALISI-TABLET.md`, "Punti aperti" 4
 - **Fonti**: documenti
+
+### TOC-29 · Tre tasti di navigazione a destra del centro a 1280x800 (e rialzati nella home a tutto schermo)
+- **Sintomo**: a 1280x800 (160 dpi) i tasti indietro, home e recenti stanno fra x=900 e x=1040, cioè a destra del centro e lontani dal bordo; nella home a tutto schermo (solo tocco) stanno inoltre alla quota dell'icona del hotseat, quindi più in alto della barra delle finestre (`prove/1.6-home-enforcing.png`; confronto in `lavoro/4-H-rifiniture/schermate/nav-prima-*.png`).
+- **Dove**: immagine Android, Launcher3QuickStep (taskbar), schermi larghi circa 1280 dp.
+- **Causa**: non è un difetto di configurazione nostro ma il disegno standard di AOSP: lo schermo da 1280x800 a 160 dpi è classificato "tablet" (profilo 6_by_5 di `device_profiles.xml`, `inlineNavButtonsEndSpacing = taskbar_button_margin_6_5`) e in orizzontale quel valore è 219,6 dp (`quickstep/res/values-land/dimens.xml`): pensato per un pannello da 1600 dp, dove i tasti stanno a destra delle icone centrali. Con 1280 dp il margine è troppo grande. Nella home a tutto schermo (nessuna tastiera né mouse) la taskbar è nascosta e i tasti si allineano alla riga dell'hotseat di Launcher3 (taskbar di 56 dp, hotseat sopra), da cui la quota più alta. In QEMU con tastiera e mouse PS/2 il display passa a finestre e la barra è piena e a filo del bordo (tasti comunque a destra del centro).
+- **Soluzione**: nessuna; decisione dell'utente (2026-12-08): i tasti restano come in AOSP. La proposta (overlay `chuwi_overlay_launcher`, margine `taskbar_button_margin_6_5` a 48 dp, tasti vicino al bordo destro; provata in QEMU) è stata tolta dal ramo (commit cfe4daf, poi rimossa); si può riprendere da lì.
+- **Stato**: chiuso, resta il comportamento AOSP (decisione dell'utente)
+- **Regola per altri dispositivi**: le dimensioni della taskbar di Launcher3 dipendono dal profilo scelto per larghezza e densità; con schermi diversi da quelli di riferimento di AOSP guardare `dumpsys activity service com.android.launcher3/com.android.quickstep.TouchInteractionService` (`inlineNavButtonsEndSpacingPx`).
+- **Date**: 2026-12-08
+- **Riferimenti**: `device/overlay-launcher/`; `prove/1.6-home-enforcing.png`
+- **Fonti**: prova in QEMU (4-H6)
+
+### TOC-30 · Barra di ricerca fissa nella fila in basso della home, non eliminabile
+- **Sintomo**: nella home di Launcher3 compare sempre una pillola di ricerca sopra o accanto alle icone della fila in basso; senza servizi Google apre solo il browser e le impostazioni del launcher non permettono di toglierla (segnalata dall'utente sui due tablet con `amici-6`, R-A6; c'era anche prima).
+- **Dove**: immagine Android, Launcher3QuickStep (`com.android.launcher3`), profilo tablet `6_by_5`.
+- **Causa**: `Hotseat.java` crea sempre la vista con `QsbWidgetFactory.createView` (layout `qsb_container_hotseat.xml`, `OseWidgetView`); l'altezza viene da `qsb_widget_height` (63 dp), con `qsb_shadow_height` (6 dp) e `qsb_default_widget_height` (52 dp, barra di riserva). `DeviceProfile` e `HotseatProfileInitialValues.kt` prevedono già altezza 0 (`canQsbInline && qsbHeight > 0`; `qsbVisualHeight = qsbHeight - 2 * qsbShadowHeight`; altezza della fila = icone + `qsbSpace` + spazio sotto): con 0 la barra non occupa spazio. Nel profilo `6_by_5` `hotseatQsbSpace` non è dichiarato (vale 0), quindi non resta un vuoto sopra le icone.
+- **Soluzione**: overlay statico `chuwi_overlay_launcher` (`device/overlay-launcher/`, `isStatic`, priorità 2, `targetPackage` `com.android.launcher3`, senza `targetName` perché Launcher3 non ha `<overlayable>`, come l'overlay vecchio di TOC-29) che porta a 0dp `qsb_widget_height`, `qsb_shadow_height` e `qsb_default_widget_height` (valori di default, valgono in ogni orientamento: Launcher3 non li ridefinisce in altre cartelle). Nessuna patch ad AOSP. Voce nell'elenco approvato dei pacchetti. Prova: `script/prove/prova-qsb.sh <prodotti>` (`QSB: SI/NO`).
+- **Stato**: da provare in QEMU (prova scritta, non ancora lanciata)
+- **Regola per altri dispositivi**: per togliere la barra di ricerca di Launcher3 senza toccare il codice basta azzerare con un overlay `qsb_widget_height`, `qsb_shadow_height` e `qsb_default_widget_height`; controllare con `dumpsys activity service com.android.launcher3/com.android.quickstep.TouchInteractionService` (`hotseatQsbHeight`) e con la foto della home che non resti uno spazio vuoto (profili con `hotseatQsbSpace` diverso da 0). Se serve un vuoto zero garantito, `NoOpQsbFactory` è il punto di patch.
+- **Date**: 2026-12-08
+- **Riferimenti**: `device/overlay-launcher/`; `script/prove/prova-qsb.sh`; `device/pacchetti/elenco-approvato.txt`; TOC-29
+- **Fonti**: Launcher3 in `packages/apps/Launcher3` (Hotseat.java, DeviceProfile.java, HotseatProfileInitialValues.kt)
 
 ## Wi-Fi
 
@@ -1433,6 +1511,28 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-06 (correzione) / 2026-12-07 (conferma)
 - **Riferimenti**: difetti-di-terzi.md voce 1; hi10max.md (registri scatola nera, Wi-Fi); hal/wifi/LEGGIMI.md, sezione "Schede senza P2P Device dedicato"; `patch-aosp/wifi/0002`; `prova-wifi.sh --senza-p2p-device`; commit 6d44d1c, 3b9d2ea, 45a1148, 058a1a9; PIANO.md: Punto di ripresa; storia-piano.md: "2026-12-06, notte — prova dell'amico e app Diagnostica", "Dove siamo (2026-12-07, tarda mattinata)"
 - **Fonti**: analisi, git, leggimi, piano, storia
+
+### WIF-14 · Wi-Fi scollegato di continuo e sospensione bloccata: WoWLAN con rtw89_8851be
+- **Sintomo**: l'amico dice che il Wi-Fi "continua a disconnettersi". Nella cronaca Wi-Fi della scatola nera: beacon loss (CQM) a ogni risveglio, deauth del router con motivo 7 (Class 3 frame received from non-authenticated station), disconnessioni con motivo 2, 3 e 4 (inactivity). Nel kmsg: 112 `rtw89_8851be 0000:02:00.0: c2h reg timeout` (6 per ciclo, uno ogni ~6 s), 19 `Unknown wakeup reason 0`, `wiphy_resume [cfg80211] returns -110`, 20 cicli su 36 con "Some devices failed to suspend". Con il Wi-Fi scollegato (17:42-17:56) nessun timeout.
+- **Dove**: `hal/wifi/etc/wpa_supplicant.conf` (installato in `/vendor/etc/wifi/wpa_supplicant.conf` da `hal/wifi/frammento-prodotto.mk`); Chuwi Hi10 Max dell'amico (RTL8851BE, `rtw89_8851be`), chiave `amici-5`, registri della scatola nera del 2026-12-08 17:00-18:35 (archivio `~/log-chiavetta-android-20261208.zip`).
+- **Causa**: la riga `wowlan_triggers=magic_pkt`, copiata dal modello di AOSP (`external/wpa_supplicant_8/wpa_supplicant/wpa_supplicant_template.conf`), fa entrare la scheda in WoWLAN a ogni sospensione s2idle; il firmware 8851B non risponde ai comandi (c2h), la sospensione e la ripresa durano decine di secondi e il router ci scollega.
+- **Soluzione**: riga tolta, con un commento al suo posto (ramo `binario-A5-wowlan`); `wowlan_disconnect_on_deinit=1` resta (innocuo). Nessun altro punto del ramo attiva WoWLAN.
+- **Stato**: risolto: confermato sull'Hi10 Max con `amici-8` (scatola nera del 2026-12-09 12:29-16:20: 6 cicli s2idle col tasto, nessun `c2h`/timeout in sospensione, Wi-Fi riassociato ~4,4 s dopo ogni risveglio). Restano due errori del firmware in power save durante l'uso (vedi WIF-15)
+- **Regola per altri dispositivi**: WoWLAN spento di serie: il risveglio dalla rete dipende dal firmware e su alcune schede (rtw89 8851BE) blocca ogni sospensione; Android si ricollega da solo al risveglio.
+- **Date**: 2026-12-08
+- **Riferimenti**: PIANO.md R-A5; WIF-13; SOS-01; SOS-08
+- **Fonti**: registri, sorgenti
+
+### WIF-15 · Hi10 Max: errori del firmware rtw89_8851be in power save (LPS) durante l'uso, recuperati da SER
+- **Sintomo**: due episodi nella scatola nera di `amici-8` (2026-12-09 ~15:19 e ~15:57): `firmware failed to ack for leaving ps mode` / `entering ps mode`, `SER catches error: 0x4000`, `failed to leave lps state`, serie di `[ERR]fw PC`. Nessuna disconnessione registrata (wifi-001.txt) e l'utente non ha notato problemi.
+- **Dove**: Chuwi Hi10 Max (RTL8851BE, `rtw89_8851be`), kernel 7.3, registro `max-amici8-log/chuwi-log/avvio-0001-20261209-122921` (kmsg-001.log:5110-5206, 5693-5699).
+- **Causa**: firmware/driver Realtek nel risparmio energetico (LPS); il driver lo recupera da solo con il System Error Recovery. Non dipende da WoWLAN (WIF-14).
+- **Soluzione**: nessuna per ora (innocuo). Se comparissero disconnessioni: `rtw89_core disable_ps_mode=1` (costa batteria) o firmware più recente.
+- **Stato**: osservato, da tenere d'occhio
+- **Regola per altri dispositivi**: con rtw89 gli errori LPS recuperati da SER senza disconnessione non richiedono interventi; intervenire solo se l'utente vede cadute.
+- **Date**: 2026-12-09
+- **Riferimenti**: WIF-14
+- **Fonti**: registro
 
 ## Bluetooth
 
@@ -1584,6 +1684,16 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: hal/bluetooth/LEGGIMI.md, sezione "Strada scelta"; commit a688f93, 44d36bd, 4971f43, baa866b
 - **Fonti**: leggimi, git
 
+### BLU-16 · Bluetooth in ciclo sull'Hi10 Max: il chip RTL8851BU viene ri-registrato a ogni risveglio e l'HAL abortisce (754 crash in 3,5 ore)
+- **Sintomo**: scatola nera dell'Hi10 Max (`amici-4`): a ogni risveglio da s2idle il kernel registra di nuovo il controller (hci0 e hci1 si alternano, firmware `rtl_bt/rtl8851bu_fw.bin` ricaricato 163 volte in `kmsg-002.log`, nessun "USB disconnect"); il nostro HAL riceve `fatal error reading from UART (Broken pipe)` e abortisce, lo stack scrive "The Bluetooth HAL died", init riavvia l'HAL, dopo ~3 s il tablet si riaddormenta: ciclo di ~6 s tutta la notte (754 crash dalle 00:04 alle 03:30), con probabile consumo di batteria.
+- **Dove**: Chuwi Hi10 Max (combo Realtek RTL8851BE, Bluetooth USB 0bda:b850, `btusb` + `btrtl`); `hal/bluetooth/hal/BluetoothHci.cpp`; kernel `drivers/bluetooth/btusb.c`.
+- **Causa**: due livelli. (1) Kernel: per i chip Realtek (`BTUSB_WAKEUP_AUTOSUSPEND`) `btusb_suspend()` fa, alla sospensione di sistema senza wakeup USB abilitato sul dispositivo, `udev->reset_resume = 1` perche' il chip perde il firmware; il log mostra `usb 3-10: reset full-speed USB device ... using xhci_hcd` a ogni risveglio; `btusb_driver` non ha `.reset_resume`, quindi il core USB scollega e riassocia l'interfaccia: nuovo `hciN`, nuovo setup con firmware. E' un comportamento voluto upstream, non un difetto del nostro kernel. (2) HAL: il kernel chiude il canale utente con EPIPE quando il controller sparisce, e `H4Protocol::OnDataReady()` di AOSP (`hardware/interfaces/bluetooth/hci/h4_protocol.cc`) su EPIPE chiama `LOG_ALWAYS_FATAL`.
+- **Soluzione**: HAL: la lettura del canale e' nostra (`H4Sicuro::leggi`, pacchettizzatore di AOSP invariato); alla sparizione (EPIPE, fine del flusso o altro errore) l'HAL non abortisce, chiude in ordine (watcher fermo, descrittori chiusi, thread a parte) ed esce con codice 0. L'interfaccia AIDL non ha una callback "controller perso": il segnale previsto e' la morte del servizio (il death recipient dello stack, `hci_backend_aidl.cc`, termina lo stack, che `system_server` riavvia pulito, e il servizio, riavviato da init, si ri-registra solo quando il kernel ha un adattatore pronto, con qualunque indice: `service.cpp`). Niente abort ne' tombstone, niente busy-loop. Prova: `prova-bluetooth.sh`, punto 6b (controller che sparisce e ricompare 4 volte, anche in fretta). Ma l'HAL che chiude in ordine non basta: nei registri `amici-5` (Hi10 Max, 2026-12-08 17:00-18:35, 36 cicli) il reset USB c'e' ancora 32 volte, il firmware viene ricaricato 33 volte (5 `download fw command failed (-110)` e `tx timeout`), l'HAL chiude 22 volte e lo stack riparte con "Reason is CRASH" 23 volte. Kernel invariato (comportamento voluto upstream, `btusb.c` righe ~4452-4466 e ~4706-4719: `BTUSB_WAKEUP_AUTOSUSPEND`, `reset_resume = 1` se `device_may_wakeup(udev)` e' falso; con `power/wakeup` = enabled il dispositivo resta alimentato con remote wakeup e non si azzera). Correzione alla radice: `chuwi_sospensione` (`hal/sospensione/sospensione.c`, punto 2b, SOS-06) scrive `enabled` in `power/wakeup` del dispositivo USB di ogni controller `/sys/class/bluetooth/hciN` legato a `btusb` (genitore dell'interfaccia, criterio generico come ChromeOS), al boot e a ogni giro (hotplug); spento con `chuwi.bt_risveglio=0`; esito in `vendor.chuwi.sospensione.btrisveglio` (n. controller, `nessuno`, `non-supportato`, `spento`). SELinux: nessuna regola nuova (`/sys/devices/.*/power/wakeup` e' gia' `sysfs_chuwi_sospensione` con scrittura; lettura di sysfs gia' permessa; nessun neverallow toccato). Prova host: casi E1-E6 di `hal/sospensione/prova/prova-host.sh`. Effetto collaterale atteso: il Bluetooth puo' svegliare il tablet. Il risveglio del dispositivo USB si abilita solo per i controller Realtek (criterio da sysfs: `idVendor` 0bda o `manufacturer` Realtek; gli altri esito `non-realtek`), come deroga alla regola SOS-06 ("mouse e touch non svegliano"); gli avvisi nel registro compaiono solo al cambio di stato. Da verificare sul tablet: nessun risveglio spurio da Bluetooth (mouse, tastiera, telefono).
+- **Stato**: HAL risolto (prova in QEMU, `BLUETOOTH: SI`, registri `log/prova-bluetooth-2026-12-08-130728/`); ri-registrazione al risveglio: risolto, confermato sull'Hi10 Max con `amici-8` (2026-12-09: `hci0: risveglio del dispositivo Bluetooth USB abilitato: .../usb3/3-10`, nessun reset/disconnect USB in 6 risvegli, nessun errore btusb/btrtl, nessun risveglio dovuto al Bluetooth)
+- **Data**: 2026-12-08
+- **Riferimenti**: hal/bluetooth/LEGGIMI.md (sezione "Sparizione del controller"); hal/sospensione/LEGGIMI.md; SOS-06; `lavoro/rapporti-amici/hi10max-20261208-scatola/kmsg-002.log`, `logcat-024.log`; BLU-09, BLU-07
+- **Fonti**: kernel 7.3 `drivers/bluetooth/btusb.c` (`btusb_suspend`, `btusb_driver`), AOSP `h4_protocol.cc`, `hci_backend_aidl.cc`
+
 ## Audio
 
 ### AUD-01 · Cuffie con filo: uscita e microfono delle cuffie non gestiti dalla policy, non confermati
@@ -1597,15 +1707,16 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Fonti**: documenti, leggimi, piano, storia
 
 ### AUD-02 · Uscita audio fissa su scheda ALSA 0 dispositivo 0: scelta automatica non fatta
-- **Sintomo**: nell'HAL audio di AOSP scheda e dispositivo ALSA sono fissi nel codice (`kAlsaCard = 0`, `kAlsaDevice = 0`); su un PC dove la scheda 0 è l'HDMI della GPU l'audio non esce dall'altoparlante (effetto su altre macchine dedotto); l'indirizzo è diverso da `CARD_x_DEV_y` del policy XML, che il mixer non legge.
+- **Sintomo**: nell'HAL audio di AOSP scheda e dispositivo ALSA erano fissi nel codice (`kAlsaCard = 0`, `kAlsaDevice = 0`); su un PC dove la scheda 0 è l'HDMI della GPU l'audio non esce dall'altoparlante (effetto su altre macchine dedotto); l'indirizzo è diverso da `CARD_x_DEV_y` del policy XML, che il mixer non legge. La policy offriva sempre il microfono interno, anche con una scheda senza cattura.
 - **Dove**: AOSP `hardware/interfaces/audio/aidl/default/primary/PrimaryMixer.h:27-28`, `include/core-impl/StreamPrimary.h:61-62`, `primary/StreamPrimary.cpp:181,189`; Chuwi Hi10 X1.
 - **Causa**: valori fissi nel codice; scelta di semplicità del passo 3.3-a (disposizione tipica PC).
-- **Soluzione**: decisa una patch (15-25 righe, 3 file): scheda e dispositivo letti da proprietà (default 0/0), impostate all'avvio da uno script init che legge `/proc/asound/cards` e preferisce l'uscita non HDMI; il mixer è un singleton e va creato dopo che la scheda esiste; ripiego: modulo derivato da `ModuleAlsa`. Non ancora fatta: la scelta automatica resta per il resto della 3.3; intanto `snd-pcsp` è in blocklist così la prima scheda reale è la 0 (HAL audio funzionante sul Chuwi, schede HDA semplici).
-- **Stato**: limite noto (scelta automatica non fatta). **Fonti discordi**: analisi e documenti (2026-11-27) dicono "risolto (soluzione decisa)"; leggimi e piano (2026-12-04, più recente) dicono "aperto/limite noto, nessuna soluzione ancora".
-- **Regola per altri dispositivi**: non fidarsi della scheda 0; scegliere la scheda con uscita analogica a ogni avvio; sulle schede HDA semplici funziona, sui portatili con DSP serve lavoro modello per modello.
-- **Date**: 2026-11-27 / 2026-12-04
-- **Riferimenti**: b-hal.md sezione 3 e Verifica 3; FATTIBILITA.md risposta b e "Cosa va costruito"; hal/audio/LEGGIMI.md, sezioni "Configurazione audio" e "Microfono (binario M)"; PIANO.md: 3.3-a; Registro dei gate (Gate M)
-- **Fonti**: analisi, documenti, leggimi, piano
+- **Soluzione**: lavoro R-D4 (decisione D4 dell'utente, 2026-12-08: niente XML generato, scelta dentro l'HAL), patch audio `0005-hal-audio-scheda-alsa-scelta-all-avvio` (nuovi `primary/AlsaSelection.{h,cpp}`, 5 file toccati). La policy resta unica e fissa (sovrainsieme Speaker + Built-In Mic, XML invariato); all'avvio l'HAL legge `/proc/asound` e sceglie: (1) schede escluse USB (hanno il modulo `usb`), Loopback, PC-Speaker, Dummy; (2) PCM di riproduzione HDMI/DisplayPort/DP/iDisp mai come altoparlante, una scheda senza altro PCM di riproduzione non è candidata; (3) fra le candidate prima HDA/SOF, poi il numero più basso; nel PCM "Analog" prima di "Alt Analog", altri, "Digital"/SPDIF; (4) cattura = primo PCM di cattura della stessa scheda, se manca `pruneUnavailablePrimaryPorts` toglie dal modulo la porta Built-In Mic, le rotte e gli ingressi collegati (audioserver prende le porte dall'HAL: `AudioFlinger::getAudioPolicyConfig`, non dall'XML); (5) nessun candidato: 0/0 come prima, policy intatta, avviso nel registro. Il probe HDA è differito (AUD-12): se al primo giro non c'è un candidato l'HAL riprova ogni 100 ms fino a 3 s, solo all'avvio e prima di creare i moduli (i flussi non attendono mai). Esito in `vendor.chuwi.audio.scheda` = `<scheda>:<dev riproduzione>:<dev cattura>[:ripiego]` (`-1` = nessuna cattura), scrivibile da `hal_audio_default` con una sola regola `set_prop` sulla proprietà già `vendor_public_prop`; `proc_asound` era già leggibile da `hal_audio`. L'indirizzo esplicito `CARD_x_DEV_y` resta prioritario. Provato in QEMU con `hal/audio/prova-scelta-scheda.sh` (5 scenari, tono sul wav della scheda scelta, nessun avc): base 0:0:0 con microfono; solo riproduzione 0:0:-1 senza microfono (0 voci "Built-In Mic" in `dumpsys media.audio_policy`); analogica come scheda 1 (`snd_hda_intel.index=1`) 1:0:0; scheda USB come 0 e HDA come 1 → 1:0:0; due HDA → la più bassa. Non provati in QEMU (nessun codec HDMI virtuale): i nomi HDMI/DP/iDisp (regola scritta sui nomi di HDA e SOF, da confermare su una macchina vera con HDMI prima dell'analogica); schede ASoC non HDA/SOF (candidate dopo le HDA/SOF).
+- **Stato**: risolto (da confermare sui due tablet; limiti: SOF con topologie e UCM, vedi AUD-03)
+- **Regola per altri dispositivi**: non fidarsi della scheda 0; la scelta si fa a ogni avvio dentro l'HAL, con la policy fissa come sovrainsieme.
+- **Date**: 2026-11-27 / 2026-12-04 / 2026-12-08
+- **Riferimenti**: b-hal.md sezione 3 e Verifica 3; FATTIBILITA.md risposta b e "Cosa va costruito"; hal/audio/LEGGIMI.md, sezioni "Configurazione audio" e "Microfono (binario M)"; PIANO.md: 3.3-a e "Riconoscimento hardware: lavori D1-D6"; `patch-aosp/audio/0005`; `hal/audio/prova-scelta-scheda.sh`
+- **Fonti**: analisi, documenti, leggimi, piano, git
+- **Vedi anche**: AUD-11, AUD-12, AUD-21
 
 ### AUD-03 · Audio su portatili con DSP (SOF): topologie e UCM non gestiti, punto più debole
 - **Sintomo**: su portatili con DSP SOF servono topologie e UCM che l'HAL non conosce; l'audio è il punto debole: bene le schede HDA semplici, lavoro modello per modello sui portatili con DSP.
@@ -1694,7 +1805,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: macchine con il cicalino del PC; QEMU e tablet.
 - **Causa**: ordine di caricamento dei moduli ALSA.
 - **Soluzione**: `device/moduli/blocklist.txt` esclude `snd-pcsp` (come `snd-aloop` e `pcspkr`), così la prima scheda reale è la 0.
-- **Stato**: risolto (limite: scheda 0 dispositivo 0 per scelta; la selezione automatica è del resto della 3.3)
+- **Stato**: risolto (la selezione automatica della scheda è ora dell'HAL, AUD-02; il cicalino resta in blocklist per sicurezza)
 - **Regola per altri dispositivi**: `snd-pcsp` va messo in blocklist perché prende la scheda 0.
 - **Date**: 2026-12-04
 - **Riferimenti**: hal/audio/LEGGIMI.md, sezione "Scheda 0 = uscita analogica: snd-pcsp in blocklist"; commit cd3726a, c1e1113
@@ -1773,6 +1884,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi Hi10 X1, sessioni 12-17 (`tablet-16` ... `tablet-20`), poi `tablet-21`/`tablet-22`; QEMU (il difetto non si riproduceva: le firme dei siti non comparivano; misura diretta sul tablet via adb il 2026-12-05 21:17).
 - **Causa**: ricerca lunga (binari M3-M10). Smentiti o non decisivi: HAL (M3, patch 0001), effetti AEC/NS (M4), colpo d'apertura (M5), buffer d'ingresso a 20 ms (M6, patch 0002), orario di cattura (M7, patch 0003); varianti M8 (sp/ctx con rilevatore di copie a +4096 e misura degli orologi); la pagina di prova nostra (MediaStreamTrackProcessor/AudioWorklet/MediaRecorder) registrava perfetta anche con uscita aperta e carico Wi-Fi (M9, `sequenza-rete-tablet.sh`: il carico Wi-Fi non c'entra). Causa trovata in M10: l'uscita dell'HAL "primary" dichiarava ancora 85 ms (`ModulePrimary::getNominalLatencyMs` → il mixer preleva 4096 frame per giro), mentre la traccia di Chromium con `latencyHint interactive` ne tiene 1920 (AAudio legacy, burst 960): a ogni giro metà dei dati era silenzio (underrun crescenti) → orologio 1920/4096 = 0,469. Con `latencyHint: 'playback'` rapporto 1,003, 0 underrun. Il microfono non c'entra. Il "tic" residuo con Online Voice Recorder: difetto dell'app (non nostro), 0 cali e 0 salti nella misura.
 - **Soluzione**: `patch-aosp/audio/0004` (commit 381b7ea, 8f39cae, ae99fa0; correzione di compilazione: nome completo `::android::base`, dentro `aidl::android` `android::base` non si risolve): uscita dell'HAL "primary" a circa 20 ms (mixer a 1024 frame per giro), tubo e buffer ALSA d'uscita invariati a 85 ms. Strumento `orologio-uscita-qemu.sh` → `OROLOGIO USCITA: SI` (QEMU: `interactive` 1,000, a 44100 1,005, `playback` 1,005, ScriptProcessor 0,994; underrun 0). Su `tablet-21` (Chuwi) `dumpsys media.audio_flinger` mostra 1024 frame (prima 4096); l'utente riferisce "risolto". Con `tablet-22` (2026-12-06): giudizio dell'utente "ok al 98%"; resta ogni tanto un "tic" con Online Voice Recorder (con un'altra app di registrazione tutto perfetto): problema chiuso dall'utente, non indagato oltre.
+- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
 - **Stato**: risolto (residuo "tic" solo con Online Voice Recorder, limite noto, non indagato)
 - **Regola per altri dispositivi**: la durata dichiarata dall'uscita dell'HAL audio determina i frame del mixer; con un valore troppo alto rispetto alla traccia del client (Chromium: 1920 frame) il Web Audio gira a metà velocità; la latenza nominale dell'uscita dell'HAL primary deve essere minore del buffer che i client tengono (il valore 85 ms ereditato dall'emulatore dà un orologio dimezzato).
 - **Date**: 2026-12-05 / 2026-12-06
@@ -1790,16 +1902,28 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Fonti**: git
 - **Vedi anche**: STR-53
 
+### AUD-21 · Policy audio fissa a sovrainsieme: le porte che mancano si tolgono dall'HAL, non dall'XML
+- **Sintomo**: la policy fissa offre Speaker e Built-In Mic; su una macchina la cui scheda scelta non ha cattura il microfono interno risultava comunque presente (provato in QEMU con `hda-output`: 6 voci "Built-In Mic" in `dumpsys media.audio_policy`). Primo tentativo di pulizia senza effetto: il filtro cercava il modulo "primary" ma `AudioPolicyConfigXmlConverter::init` lo chiama "default".
+- **Dove**: AOSP `hardware/interfaces/audio/aidl/default/main.cpp`, `AudioPolicyConfigXmlConverter.cpp:182-196`; `frameworks/av` `AudioFlinger::getAudioPolicyConfig` (`AudioFlinger.cpp:2563-2585`).
+- **Causa**: con l'HAL AIDL audioserver non legge l'XML: costruisce la policy dalle porte e dalle rotte che gli dà l'HAL (`getAudioPorts`/`getAudioRoutes`); togliere voci dall'XML o creare un frammento generato non serve e un XML sbagliato può bloccare audioserver (AUD-05).
+- **Soluzione**: `pruneUnavailablePrimaryPorts` (patch audio 0005) agisce sulla `Module::Configuration` del modulo `default` dopo la lettura dell'XML e prima di `createModule`; l'XML resta unico. Verifica: scenario "senza-mic" di `prova-scelta-scheda.sh` (0 voci "Built-In Mic").
+- **Stato**: risolto
+- **Regola per altri dispositivi**: la policy audio resta il sovrainsieme; ciò che l'hardware non ha si toglie dalla configurazione del modulo nell'HAL (il nome del modulo nella configurazione è `default`, non `primary`); verificare con `dumpsys media.audio_policy`, non con l'XML.
+- **Date**: 2026-12-08
+- **Riferimenti**: `patch-aosp/audio/0005`; `hal/audio/prova-scelta-scheda.sh`; `analisi/riconoscimento-hardware-revisione-fable.md` (riga D4, ramo `binario-arch-hw`)
+- **Fonti**: git, prove QEMU
+- **Vedi anche**: AUD-02, AUD-05
+
 ## Sensori
 
 ### SEN-01 · Hub sensori Intel (ISH): non chiaro se espone altri sensori
 - **Sintomo**: l'ISH (8086:54fc) è presente e il driver `intel_ish_ipc` è caricato, ma non si sa se dietro ci siano sensori utili (giroscopio, luce ambiente).
 - **Dove**: Chuwi Hi10 X1.
 - **Causa**: non trovata (da indagare).
-- **Soluzione**: nessuna
+- **Soluzione**: nessuna. Dal 2026-12-09 (R-A9 P4, AVV-17) `intel_ish_ipc` non si carica più nel coldboot ma in background a `sys.boot_completed=1`. Dopo la rete anti-regressione il caricamento è a `on init` (subito dopo il coldboot, prima dell'HAL sensori, che cerca i dispositivi IIO una volta sola in `Sensori.cpp:122`): i sensori dietro l'ISH compaiono prima della ricerca; resta una corsa teorica se l'ISH è lento.
 - **Stato**: aperto
 - **Date**: 2026-11-25
-- **Riferimenti**: `ANALISI-TABLET.md`, "Punti aperti" 3
+- **Riferimenti**: `ANALISI-TABLET.md`, "Punti aperti" 3; AVV-17
 - **Fonti**: documenti
 
 ### SEN-02 · Funzione sensori dichiarata staticamente anche senza accelerometro
@@ -1884,6 +2008,28 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-07
 - **Riferimenti**: commit 20b60e8
 - **Fonti**: git
+
+### SEN-10 · Rotazione automatica accesa di serie solo con una fonte verificata della matrice (R-D3)
+- **Sintomo**: la rotazione automatica era accesa di serie per tutti (overlay `chuwi_overlay_impostazioni`): su una macchina senza matrice dichiarata si passa da "non ruota" a "ruota storto al primo avvio".
+- **Dove**: progetto, revisione dell'architettura del riconoscimento (D3).
+- **Causa**: la condizione era "e' un tablet", non "la matrice del sensore ha una fonte".
+- **Soluzione**: `init_dev_config` (`hal/riconoscimento`) cerca in early-init, tra i dispositivi ACPI, uno con una `ACCEL_MOUNT_MATRIX` valida nelle voci hwdb (stessa logica `Hwdb`/`Matrice` dell'HAL sensori, chiave `sensor:modalias:acpi:<ID>:<DMI>`) e pubblica `ro.vendor.chuwi.hw.rotazione.auto`; l'overlay ha `requiredSystemPropertyName`/`Value` su quella proprieta'. Senza fonte resta il predefinito di AOSP (rotazione spenta, pulsante di suggerimento). Limite: la matrice del firmware (ROTM) si vede solo a driver caricato, e i sensori HID non sono cercati: restano a rotazione spenta.
+- **Stato**: risolto in QEMU (ID ACPI finto, solo build di sviluppo); da confermare sul tablet
+- **Regola per altri dispositivi**: una scelta che deve valere prima di zygote va decisa dall'identita' (DMI, ID ACPI), non dal dispositivo del driver; l'overlay con `requiredSystemProperty` e' valutato dal package manager all'avvio di system_server (attenzione a cache dei pacchetti persistenti).
+- **Date**: 2026-12-08
+- **Riferimenti**: ramo `binario-init-dev-config`; SEL-37
+- **Fonti**: prova
+
+### SEN-11 · Registro della rotazione acceso di serie: 753.729 righe nel logcat della scatola nera
+- **Sintomo**: nel logcat dell'Hi10 Max (immagine amici-4) la prima etichetta per volume è `V WindowOrientationListener` (753.729 righe: "Raw acceleration vector", "Filtered acceleration vector", "Predicted"), che riempiva la scatola nera e con il Bluetooth ha fatto potare le prime ore.
+- **Dove**: Chuwi Hi10 Max, immagine amici-4 (ramo integrazione-33); `frameworks/base/services/core/java/com/android/server/wm/WindowOrientationListener.java:61` (`LOG` = proprietà `debug.orientation.log`, campo statico).
+- **Causa**: il commit dec3fd8 (strumenti per la rotazione, amici-3) metteva `debug.orientation.log=true` di serie in `hal/sensori/frammento-prodotto.mk` (`CHUWI_ROTAZIONE_LOG ?= 1`) in ogni build non "user"; la campagna delle pose della Diagnostica ne usa i campioni, ma nessuno lo spegneva dopo. Nessun altro punto del progetto imposta la proprietà.
+- **Soluzione**: `CHUWI_ROTAZIONE_LOG ?= 0` (come AOSP): il registro si accende solo con `CHUWI_ROTAZIONE_LOG=1` in build per una campagna di diagnosi. Nota: il blocco sta nel ramo di amici-4 (integrazione-33, non in main/integrazione-34): nell'unione con integrazione-33 il conflitto in `hal/sensori/frammento-prodotto.mk` si risolve tenendo il valore 0.
+- **Stato**: risolto (prova: nessuna riga di WindowOrientationListener nel logcat in QEMU)
+- **Regola per altri dispositivi**: i registri verbosi di AOSP (V a ogni campione di un sensore) non vanno accesi di serie in un'immagine con scatola nera; solo a richiesta in build.
+- **Date**: 2026-12-08
+- **Riferimenti**: commit dec3fd8; hal/sensori/frammento-prodotto.mk; PIANO.md "Correzioni dalla scatola nera" SN-3
+- **Fonti**: registri, git
 
 ## Batteria e alimentazione
 
@@ -2037,12 +2183,34 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: una macchina sospesa non si sveglierebbe con la tastiera (in QEMU non si vede perché QEMU sveglia comunque).
 - **Dove**: tablet e PC; immagine Android.
 - **Causa**: il kernel abilita `power/wakeup` solo del tasto di accensione ACPI e di poco altro; inoltre un `dontaudit` di `system_suspend` nascondeva i rifiuti sulle sorgenti di risveglio.
-- **Soluzione**: `chuwi-sospensione` abilita `power/wakeup` per ogni dispositivo di input che sia tasto di accensione/sospensione/risveglio, coperchio o tastiera con le lettere, e di tutti i suoi antenati in sysfs (interfaccia USB, hub, controller xHCI: la catena per intero); mouse e touch non svegliano; dispositivi USB comparsi dopo sono visti entro 3 s; `vendor.chuwi.sospensione.risvegli` = quante sorgenti. Tolto il `dontaudit` di `system_suspend` sulle sorgenti di risveglio (ora etichettate da hal/sospensione).
+- **Soluzione**: `chuwi-sospensione` abilita `power/wakeup` per ogni dispositivo di input che sia tasto di accensione/sospensione/risveglio, coperchio o tastiera con le lettere, e di tutti i suoi antenati in sysfs (interfaccia USB, hub, controller xHCI: la catena per intero); mouse e touch non svegliano; dispositivi USB comparsi dopo sono visti entro 3 s; `vendor.chuwi.sospensione.risvegli` = quante sorgenti. Tolto il `dontaudit` di `system_suspend` sulle sorgenti di risveglio (ora etichettate da hal/sospensione). Deroga (BLU-16): `chuwi-sospensione` abilita `power/wakeup` anche del dispositivo USB dei soli controller Bluetooth Realtek (`idVendor` 0bda o `manufacturer` Realtek, gli unici per cui `btusb` fa `reset_resume`), per non azzerare il chip a ogni risveglio; gli altri controller (es. Intel dell'Hi10 X1) non si toccano. Rischio: il Bluetooth Realtek puo' svegliare il tablet, da verificare sul tablet.
 - **Stato**: risolto (limite: tastiere con mappa insolita potrebbero non essere viste, in quanto il riconoscimento è dalle capacità del dispositivo: Invio, Q e spazio insieme)
 - **Regola per altri dispositivi**: abilitare `power/wakeup` lungo tutta la catena di antenati sysfs, non solo sul dispositivo.
 - **Date**: 2026-12-05
 - **Riferimenti**: hal/sospensione/LEGGIMI.md, sezioni "Che cosa mancava" (punto 2) e "Limiti e cosa NON si prova in QEMU"; commit 2b21941, eee52d9
 - **Fonti**: leggimi, git
+
+### SOS-07 · suspend-service: "failed to read wakeup reasons: Bad file descriptor" a ogni risveglio
+- **Sintomo**: `android.system.suspend-service` scrive 778 volte "failed to read wakeup reasons: Bad file descriptor", con "failed to read suspend time", "Re-opening wakeup_reason file" e "Error opening file, using path: /proc/self/fd/-1" (3-4 righe a ogni risveglio, logcat-024.log riga 638 dei registri dell'Hi10 Max del 2026-12-08).
+- **Dove**: `system/hardware/interfaces/suspend/aidl/default/main.cpp:56-57` (apre `/sys/kernel/wakeup_reasons/last_resume_reason` e `last_suspend_time`), `SystemSuspend.cpp` (`readWakeupReasons`, `readSuspendTime`, riapertura da `/proc/self/fd/`).
+- **Causa**: quei file li crea `kernel/power/wakeup_reason.c`, che esiste solo nel ramo Android del kernel (Android Common Kernel), non in Linux (controllato nei sorgenti del nostro kernel: assente). L'`open` fallisce una volta all'avvio, poi il servizio tiene fd = -1 e a ogni risveglio lo legge (EBADF) e prova a riaprirlo. Non è SELinux né un'etichetta.
+- **Soluzione**: patch AOSP minima `patch-aosp/sospensione/0001-...`: con fd non valido si restituisce subito "motivo sconosciuto" / tempi a zero, senza leggere né riaprire (il risultato è lo stesso di prima, spariscono gli errori). Con un kernel che ha i file il comportamento non cambia. Il kernel non è stato modificato: non esiste un'opzione di config che crei i file; portare `wakeup_reason.c` (ganci in `kernel/irq`) è un lavoro a parte.
+- **Stato**: risolto per il rumore nel registro; il motivo vero del risveglio resta non disponibile (limite del kernel di Linux)
+- **Regola per altri dispositivi**: con un kernel di Linux (non ACK) mancano `/sys/kernel/wakeup_reasons/*`: i risvegli appaiono come "Unknown"; non è un guasto.
+- **Date**: 2026-12-08
+- **Riferimenti**: patch-aosp/sospensione/0001-suspend-senza-wakeup_reasons-niente-errori-ripetuti.patch; PIANO.md SN-4
+- **Fonti**: registri, sorgenti
+
+### SOS-08 · Ripresa dallo standby molto lenta (fino a ~18 s) con il Wi-Fi collegato
+- **Sintomo**: riferito dall'amico. Logcat: `PowerManagerService: Screen on took 18552 ms` (17:18:45) e 8020 ms (17:42:45), `Looper: Slow delivery took 12491ms` in system_server. Ogni ciclo con il Wi-Fi collegato dura ~36 s (≈18 s per entrare, ≈18 s per uscire), mentre senza i timeout il riavvio dei processi richiede 60-100 ms.
+- **Dove**: Chuwi Hi10 Max dell'amico (RTL8851BE, `rtw89_8851be`), chiave `amici-5`, registri della scatola nera del 2026-12-08 17:00-18:35 (archivio `~/log-chiavetta-android-20261208.zip`).
+- **Causa**: la stessa di WIF-14 (WoWLAN con `wowlan_triggers=magic_pkt`: il firmware non risponde ai comandi c2h in sospensione).
+- **Soluzione**: la stessa di WIF-14 (riga tolta da `wpa_supplicant.conf`, ramo `binario-A5-wowlan`).
+- **Stato**: confermato sull'Hi10 X1 (amici-7, scatola nera del 2026-12-09: 33 cicli S3 col tasto, ripresa del kernel 1,9-2,8 s, `Screen on took` 2,85-3,67 s, Wi-Fi ricollegato in 1,3-3,5 s, nessun timeout); confermato sull'Hi10 Max (amici-8, 2026-12-09: `Screen on took` 531-725 ms contro 8-18 s di amici-5)
+- **Regola per altri dispositivi**: vedi WIF-14 (WoWLAN spento di serie).
+- **Date**: 2026-12-08
+- **Riferimenti**: WIF-14; SOS-01; PIANO.md R-A5
+- **Fonti**: registri
 
 ## Fotocamere
 
@@ -2194,8 +2362,8 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: prodotto/build.
 - **Causa**: le funzioni (`android.hardware.camera`, `.any`, `.front`) sono file statici, dichiarati di serie per decisione dell'utente (2026-12-06).
 - **Soluzione**: `CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=false` per un prodotto senza fotocamere integrate; `prova-webcam.sh` non esige più l'assenza di `camera.any`.
-- **Stato**: aggirato
-- **Date**: 2026-12-06
+- **Stato**: aggirato; dal 2026-12-08 superata da FOT-41 (funzioni in due APEX accesi o spenti all'avvio secondo l'hardware; l'interruttore resta per i prodotti senza fotocamere)
+- **Date**: 2026-12-06 / 2026-12-08
 - **Riferimenti**: hal/fotocamera/LEGGIMI.md "Funzioni dichiarate"; hal/webcam/LEGGIMI.md
 - **Fonti**: leggimi
 
@@ -2268,6 +2436,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi Hi10 X1 (trovato su `tablet-26`, build `tablet-26`-`tablet-29`); sensori gc5035/gc8034 con ISP software; QEMU con HAL sostitutiva.
 - **Causa**: `camera_capabilities.cpp` scartava i flussi non JPEG sotto i 30 FPS (filtro da CTS/IPU3); gc5035/gc8034 con ISP software fanno 24 FPS (frontale) e 19 FPS (posteriore) alla massima risoluzione.
 - **Soluzione**: patch 0007 `0007-android-hal-flussi-yuv-sotto-30fps.patch`: il filtro vale solo se la camera ha almeno un flusso YUV/RGB a 30 FPS o più; altrimenti restano tutti (frame rate annunciato: quello reale del sensore). Il ripiego BGR888/RGB888 era valido (`cam -I` offre BGR888/RGB888). Insieme alla 0008 (vedi scheda successiva): provate con bind mount della HAL; frontale e posteriore funzionano in Chromium (~29 FPS) su `tablet-29`; `tablet-30` crash del provider corretti, 0 tombstone. Ramo `binario-5-C-yuv`.
+- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
 - **Stato**: risolto
 - **Regola per altri dispositivi**: sensori con ISP software sotto i 30 FPS non vanno filtrati.
 - **Date**: 2026-12-06
@@ -2279,6 +2448,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi; pipeline `simple`; build `tablet-26`-`tablet-29`.
 - **Causa**: le `StreamConfiguration` costruite dalla HAL (patch 0003) avevano `bufferCount` 0; la pipeline `simple` lo corregge e la configurazione risulta "Adjusted" (vimc non controlla bufferCount).
 - **Soluzione**: patch 0008 `0008-android-hal-numero-buffer-predefinito.patch`: le configurazioni portano anche il `bufferCount` predefinito della camera. Provato sul tablet (`tablet-26` con la HAL sostituita a mano): 0x22/0x23 presenti, fotogrammi da entrambe le camere a 640x480, 1280x720, 1920x1080.
+- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
 - **Stato**: risolto
 - **Date**: 2026-12-06
 - **Riferimenti**: 1189e33; hal/libcamera/patch/0008; hal/fotocamera/LEGGIMI.md patch 0008; storia-piano.md "2026-12-06, pomeriggio — fotocamere nelle app (capitolo 5)"
@@ -2289,6 +2459,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi, Chromium, gralloc minigbm; build `tablet-26`, `tablet-29`.
 - **Causa**: i buffer YCbCr_420_888 di destinazione non sono stretti: il gralloc allinea lo stride; la HAL assumeva NV12 con stride = larghezza e piani contigui (limite noto di libcamera: Android non offre una API per il layout; con minigbm andava per larghezze multiple di 64 e altezze 240-720; 1080 poteva avere l'altezza allineata).
 - **Soluzione**: patch 0009 `0009-android-hal-layout-gralloc-nv12.patch`: `CameraBuffer` (`mm/generic_camera_buffer.cpp`) chiede stride e offset reali del piano dei colori al mapper (`GraphicBufferMapper::lockYCbCr`, solo per leggere il layout); i post processor `yuv`/`rgb` usano stride e lunghezze reali a ogni fotogramma. Se il layout non è NV12 (chroma_step 2, Cr = Cb + 1) o la richiesta fallisce, ripiego sul layout stretto con un avviso nel logcat. Patch 0010: avviso di ripiego una sola volta, controllo stride >= larghezza, commento di `configure()` (osservazioni del revisore). Ramo `binario-5-C-stride`.
+- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
 - **Stato**: risolto
 - **Date**: 2026-12-06
 - **Riferimenti**: 48e910a; hal/libcamera/patch/0009, 0010; hal/fotocamera/LEGGIMI.md patch 0009 e 0010 e "Limiti e rischi"; PIANO.md Registro dei gate (tablet-26, tablet-30); storia-piano.md "2026-12-06, pomeriggio"
@@ -2299,6 +2470,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chuwi, entrambe le camere; HAL fotocamera.
 - **Causa**: `camera3_jpeg_blob` veniva scritto in fondo al dmabuf arrotondato alla pagina e non in fondo al buffer BLOB logico.
 - **Soluzione**: patch 0011 `0011-android-hal-jpeg-blob-dimensione-logica.patch`: il blob va in fondo al buffer BLOB logico (larghezza gralloc, via `GraphicBufferMapper::getWidth`). Provato sul tablet, entrambe le camere, fino a 3272x2448.
+- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
 - **Stato**: risolto
 - **Date**: 2026-12-06
 - **Riferimenti**: 4414090; hal/libcamera/patch/0011; hal/fotocamera/LEGGIMI.md patch 0011; difetti-di-terzi.md voce 8
@@ -2424,6 +2596,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: Chromium (`VideoCaptureCamera2.java`) con HAL libcamera/external.
 - **Causa**: requisiti del codice Chromium.
 - **Soluzione**: la HAL libcamera dichiara LIMITED, BACKWARD_COMPATIBLE, AE ON, AWB AUTO, AF OFF (basta, dedotto). Nei fatti, sul tablet (`tablet-30`, 2026-12-06) Chromium usa le due fotocamere e scatta foto senza questo crash (i crash trovati erano altri, vedi le schede sulle patch 0007-0009); la verifica punto per punto dei metadati non è riportata.
+- **Prova automatica**: sospesa finché non è adattata a Firefox (prove del browser spostate nella sezione chromium del collaudo, commit fe7aa39: dal passaggio a Firefox non fanno più parte del collaudo).
 - **Stato**: risolto (nei fatti)
 - **Date**: 2026-11-27 / 2026-12-06
 - **Riferimenti**: c-fotocamere.md sezione 6
@@ -2431,6 +2604,59 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
 ### FOT-39 · Fotocamera posteriore morta dopo la sospensione
 - **Unita a**: FOT-28 (stesso problema; dettagli nella scheda principale)
+
+### FOT-40 · Camere USB interne dichiarate EXTERNAL dal provider `external` (nessun verso frontale/posteriore)
+- **Sintomo**: sull'Hi10 Max le due fotocamere sono USB UVC interne ("HY QSXGA 8908 Camera: Front Cam" e "HY USB2.0 2MIC: HY 8M 8058 Came"); Android le vede come due camere "esterne" 100 e 102 (rapporto dell'amico 2026-12-07, `dati/fotocamere.txt`). Un'app non può sapere quale è frontale; `camera.front` e `camera` erano dichiarate fisse, ma nessuna camera aveva verso FRONT o BACK.
+- **Dove**: AOSP `hardware/interfaces/camera/device/default/ExternalCameraDevice.cpp:423-424` (`ANDROID_LENS_FACING_EXTERNAL` per tutte le camere del provider).
+- **Causa**: il provider `external` non legge nessuna informazione del firmware: ogni nodo UVC è "esterno". Gli indizi esistono in sysfs: `removable` del dispositivo USB (da `_UPC`+`_PLD` ACPI o dall'hub, `drivers/usb/core/hub.c:2580-2632`, `usb-acpi.c:203-243`), `physical_location/panel` (da `_PLD`, `drivers/base/physical_location.c:14-34`) e il nome del nodo ("Front Cam").
+- **Soluzione**: R-D5a (decisione dell'utente del 2026-12-08): intestazione `hal/webcam/verso-usb/include/chuwi/verso_usb.h` (solo libreria standard, radice di sysfs come parametro) e patch di 3 file al provider (`patch-aosp/fotocamere/0001-...`, `facing` e `android.info.deviceType`); ordine degli indizi `removable` -> `physical_location/panel` -> nome; solo `removable=fixed` vale come interna (`removable`, `unknown` o assente = esterna, come fa libcamera); interna senza indizi = FRONTALE; fra esattamente due camere interne, se una è indicata esplicitamente e l'altra no, l'altra è l'opposta (caso Hi10 Max: "Front Cam" + "8M"). Il livello hardware resta EXTERNAL; `deviceType` BUILT_IN per le interne, EXTERNAL per le altre. SELinux: `hal_camera_default` legge `sysfs` e `sysfs_usb`. Provato sull'host su 14 alberi sysfs finti (`script/prove/prova-verso-usb.sh`) e in QEMU con il modulo finto esteso (file `idVendor`, `removable`, `physical_location/panel`, `nome_v4l2`; sezione 5b di `script/prove/prova-webcam.sh`).
+- **Stato**: risolto nel codice e provato in QEMU a livello 1 (la catena firmware -> kernel -> sysfs non è provata: servirebbe una tavola ACPI vera); **da confermare sull'Hi10 Max** (non sappiamo ancora se il BIOS dia `fixed`/`panel` per HS08 e HS09: dati in arrivo dalla Diagnostica, ramo `integrazione-34`)
+- **Regola per altri dispositivi**: una camera USB è interna solo se il firmware lo dice (`removable=fixed`); se il BIOS non compila `_UPC`/`_PLD` la camera resta esterna (nessun danno, ma niente verso).
+- **Date**: 2026-12-08
+- **Riferimenti**: `analisi/fotocamere-usb-verso.md`; `hal/webcam/LEGGIMI.md`; FOT-11, FOT-13, FOT-41
+- **Fonti**: analisi, git
+
+### FOT-41 · Funzioni `camera`, `camera.front`, `camera.any` fisse, non coerenti con le fotocamere presenti
+- **Sintomo**: le funzioni di fotocamera erano file fissi in `/vendor/etc/permissions` (decisione del 2026-12-06): un tablet senza fotocamere dichiarava `camera` e `camera.front`, uno con la sola frontale dichiarava anche la posteriore.
+- **Dove**: `hal/fotocamera/frammento-prodotto.mk`; `SystemConfig.java:745-760, 827-838` (le funzioni si leggono una volta all'avvio di `system_server`, da `etc/permissions` di vendor/odm, dalla cartella `sku_<valore>` unica e da ogni APEX attivo).
+- **Causa**: le funzioni sono statiche; le cartelle SKU hanno una sola dimensione; l'USB può non essere enumerata in early-init (quindi niente decisione in `init_dev_config`).
+- **Soluzione**: R-D5b: due APEX vendor di soli permessi, `com.chuwiandroid.camera.front` (camera.front + camera.any) e `com.chuwiandroid.camera.back` (camera + camera.any), con chiave e certificato di `com.android.hardware`; accesi di serie. Il servizio `chuwi-camere-funzioni` (`hal/fotocamera/camere_funzioni.cpp`, `exec_start` in `on post-fs`, prima del `restart apexd` di `post-fs-data`, `init.rc:750-751`) aspetta che l'USB si assesti (nessun nuovo dispositivo per 500 ms, al massimo 3 s), conta le camere USB interne con lo stesso codice del provider e i sensori di immagine ACPI presenti (`_STA` bit 0: uno = frontale, due o più = frontale e posteriore) e spegne gli APEX senza hardware con `ro.boot.vendor.apex.<nome>=none` (`apex_file_repository.cpp:85-137`; il dominio ha `set_prop(..., apexd_select_prop)` come `init_dev_config`). Se il servizio non gira restano accesi (stato di prima). Ripiego manuale: `androidboot.chuwi.camere=auto|nessuna|frontale|posteriore|entrambe`. Esito in `vendor.chuwi.camere.*`. Le MIPI del Hi10 X1 (due sensori ACPI) restano `camera` + `camera.front`. La webcam esterna collegata a caldo non cambia nulla: `camera.external` fissa. Provato: host (`prova-verso-usb.sh`) e QEMU con il ripiego (`prova-camere-funzioni.sh`, `prova-webcam.sh`, `prova-fotocamera-hal.sh`).
+- **Stato**: la parte "spegnimento degli APEX" è SUPERATA da FOT-44 (non regge: apexd va in crash); restano il rilevamento e le funzioni fisse. Rilevamento provato in QEMU; **da confermare** sul Hi10 X1 e sull'Hi10 Max (camera USB interne)
+- **Regola per altri dispositivi**: il costo è fino a 3 s di avvio solo se l'USB è lenta ad assestarsi; l'elenco dei sensori ACPI è un elenco di prefissi di HID (`camere_funzioni.cpp`): un sensore con HID nuovo non viene contato (funzioni spente) finché non lo si aggiunge.
+- **Date**: 2026-12-08
+- **Riferimenti**: `analisi/fotocamere-usb-verso.md` §5; `hal/fotocamera/LEGGIMI.md`; FOT-15
+- **Fonti**: analisi, git
+
+### FOT-42 · Camere USB con libcamera (pipeline `uvcvideo`): scartata
+- **Sintomo**: la revisione proponeva di accendere la pipeline `uvcvideo` di libcamera per distinguere interne ed esterne.
+- **Dove**: `hal/libcamera/prepara-libcamera.sh:338-339` (`-Dpipelines=simple,vimc`, `-Dudev=disabled`); `libcamera/pipeline/uvcvideo/uvcvideo.cpp:573-598`.
+- **Causa**: la pipeline conosce solo frontale (`fixed`) ed esterna, mai posteriore (`\todo` nel sorgente); le UVC danno YUYV/MJPEG e la HAL vuole NV12 (FOT-18: servirebbero 200-300 righe di conversione YUY2/MJPEG verso NV12); senza udev l'enumerazione è unica e una webcam collegata a caldo non comparirebbe; il provider `external` andrebbe comunque patchato per non vedere le stesse camere.
+- **Soluzione**: nessuna: scelta la strada con il provider `external` (FOT-40). Resta come progetto a parte se servisse supportare le webcam solo-YUYV (FOT-11).
+- **Stato**: limite noto (strada scartata)
+- **Date**: 2026-12-08
+- **Riferimenti**: `analisi/fotocamere-usb-verso.md` §4.b; FOT-11, FOT-13, FOT-18
+- **Fonti**: analisi
+
+### FOT-43 · Camere USB interne: `removable=unknown`, niente rotazione del sensore
+- **Sintomo**: se il BIOS non compila `_UPC`/`_PLD` per la porta della camera (o l'hub la nasconde), `removable` è `unknown` e la camera resta esterna; `physical_location` non porta la rotazione del sensore (`_PLD` ha il campo, il kernel espone solo panel, posizione, dock, lid).
+- **Dove**: `drivers/base/physical_location.c:14-34`; `hal/webcam/external_camera_config.xml` (`<Orientation>`, uno per tutte le webcam).
+- **Causa**: qualità del firmware dei produttori; limite dell'interfaccia sysfs.
+- **Soluzione**: nessuna per ora: la camera funziona come esterna. Se serve, eccezione per `vid:pid` in un file di configurazione (non generica) e orientamento da misurare sul tablet.
+- **Stato**: limite noto
+- **Date**: 2026-12-08
+- **Riferimenti**: `analisi/fotocamere-usb-verso.md` §2, §8; FOT-40
+- **Fonti**: analisi
+
+### FOT-44 · Android non parte se una fotocamera manca: gli APEX delle funzioni spenti dopo apexd-bootstrap
+- **Sintomo**: con una fotocamera mancante (QEMU `androidboot.chuwi.camere=frontale|posteriore|nessuna`) l'avvio finisce in `reboot,apexd-failed`; riusciva solo con `entrambe`. Su un tablet senza una delle due camere Android non si sarebbe avviato. Seriale `avvio-qemu-2026-12-08-114221.seriale.log` righe 1329-1335 e 1473-1582: "Skipping APEX ... disabled via sysprop", poi SIGABRT di `apexd`.
+- **Dove**: `hal/fotocamera/camere_funzioni.cpp`, `chuwi-camere-funzioni.rc` (`exec_start` in `post-fs`); `system/core/rootdir/init.rc:91` (`exec_start apexd-bootstrap` in early-init); `system/apex/apexd/apex_file_repository.cpp:85-137`.
+- **Causa**: `apexd-bootstrap` gira in early-init e ha già montato entrambi gli APEX vendor; la proprietà `ro.boot.vendor.apex.<nome>=none` impostata dopo (post-fs) fa saltare all'`apexd` normale un APEX che trova già montato, e `apexd` va in SIGABRT. La proprietà va impostata prima di `apexd-bootstrap` (e `init_dev_config` può scriverla, `apexd_select_prop`), ma lì le camere USB non sono ancora enumerate: xhci è nel kernel, ma i dispositivi compaiono dopo circa 1-3 s, `init_dev_config` è limitato a 700 ms e init non ha timeout.
+- **Soluzione**: ripiego deciso dall'utente (D5, funzioni fisse): gli APEX non si spengono mai (`com.chuwiandroid.camera.front`/`.back` sempre accesi, funzioni `camera`, `camera.front`, `camera.any` dichiarate come prima); `chuwi-camere-funzioni` resta come rilevamento (verso e presenza delle camere, `vendor.chuwi.camere.*`) ma parte in `on boot` senza bloccare init e non imposta più `ro.boot.vendor.apex.*` (tolto anche `set_prop apexd_select_prop` dal dominio). Il verso delle camere USB (FOT-40) non cambia. Prove: `prova-camere-funzioni.sh` ora controlla che in tutti i casi gli APEX siano attivi, le funzioni tutte dichiarate e `apexd` non vada in crash; `prova-webcam.sh` idem.
+- **Stato**: risolto nel codice; provato in QEMU (vedere i registri `D5-*.txt`); spegnere gli APEX secondo l'hardware resta possibile solo per i sensori ACPI (statici) da `init_dev_config`, se servirà
+- **Regola per altri dispositivi**: una proprietà che seleziona un APEX (`ro.boot.vendor.apex.*`) si imposta solo prima di `apexd-bootstrap` (early-init) e solo da informazioni disponibili allora (ACPI, DMI, PCI, riga di comando del kernel); mai da un servizio successivo. Le funzioni hardware che dipendono da dispositivi enumerati dopo (USB) non si possono scegliere per APEX.
+- **Date**: 2026-12-08
+- **Riferimenti**: FOT-41, FOT-40, SEL-36; `hal/fotocamera/LEGGIMI.md`
+- **Fonti**: log, sorgenti AOSP, git
 
 ## Browser e app
 
@@ -2678,12 +2904,95 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: nel rapporto dell'Hi10 Max il touchscreen compare come `TP738200:00 <ipv6>` invece del suo nome I2C.
 - **Dove**: app Diagnostica, rapporto `hi10max-20261207-0759/dati/ingressi.txt` (Hi10 Max dell'amico)
 - **Causa**: il filtro della privacy riconosce come IPv6 sequenze esadecimali separate da due punti; i nomi ACPI/I2C del tipo `XXXX0000:00` ci cadono dentro.
-- **Soluzione**: da correggere (filtro IPv6 più stretto: almeno tre gruppi, o esclusione dei nomi `HID:NN`).
-- **Stato**: aperto
+- **Soluzione**: filtro IPv6 più stretto in `sanea()` (ramo `integrazione-34`): serve almeno un gruppo da 4 cifre (2000::/3) seguito da altri due gruppi, quindi `TP738200:00`, gli id HID `222A:0001` e `0003:222A:0001` restano; provato su nomi ACPI/I2C, MAC e IPv6 veri (globali, compressi, `fe80::`). Nello stesso ramo la Diagnostica raccoglie anche le proprietà di riconoscimento e i dati delle camere USB.
+- **Stato**: risolto
 - **Regola per altri dispositivi**: i filtri dei dati personali vanno provati su nomi di dispositivi reali (ACPI `ABCD1234:00`, MAC, UUID) per non cancellare informazioni utili.
 - **Date**: 2026-12-08
 - **Riferimenti**: `app/diagnostica/chuwi-diagnostica.sh`
 - **Fonti**: rapporto dell'amico
+
+### APP-26 · "Sfondo e stile" assente: ThemePicker non nel prodotto, voce di Impostazioni vuota, colori e sfondi preinstallati da aggiungere
+- **Sintomo**: nell'immagine non c'è il selettore di sfondi e colori; la voce "Wallpaper" di Impostazioni portava a una pagina vuota (per questo l'overlay di Impostazioni la nascondeva).
+- **Dove**: immagine `chuwiandroid_x86_64`, binari 4-H2/4-H3/4-H4
+- **Causa**: il prodotto non eredita i prodotti monolitici di AOSP; `ThemePicker` (che sostituisce `WallpaperPicker2`, `overrides` in `packages/apps/ThemePicker/Android.bp`) e il suo `ThemesStub` (pacchetto `com.android.customization.themes`, da cui legge i colori predefiniti) non sono in nessun `PRODUCT_PACKAGES` di questo albero; gli sfondi preinstallati si leggono dal "partner customization" (app di sistema con un ricevitore `com.android.launcher3.action.PARTNER_CUSTOMIZATION` e un array `partner_wallpapers` con i disegni `X` e `X_small`).
+- **Soluzione**: `device/sfondo-stile/`: `ThemePicker` (come `aosp_product.mk`); `ChuwiSfondi` (partner customization: Electric Blue, sfumatura #030c1a -> #0b3d6b, e gli 8 sfondi scelti, WebP preparati da `prepara-sfondi.sh` a revisione fissa, `CREDITI` e testi delle licenze CC-BY-SA-4.0, LGPL-3.0, GPL-3.0 in `/product/etc/chuwiandroid/sfondi`); `ChuwiTemiStub` (copia di `ThemesStub` con in più il colore Electric Blue #38c6ff fra i colori di base). Un overlay (RRO) di `ThemesStub` non basta: idmap2 mappa solo risorse già presenti nel bersaglio, quindi non può aggiungere una voce all'array `color_bundles`. L'overlay di Impostazioni (`device/app-base/overlay/.../Settings`) ora punta a `com.android.wallpaper` (classe di stili e sfondo = alias `com.android.customization.picker.CustomizationPickerActivity`). Electric Blue e' selezionabile, non predefinito. Nessun sfondo verticale: il partner dà un solo disegno per sfondo.
+- **Stato**: risolto in QEMU (schermate in `lavoro/4-H-aspetto/schermate/`); da giudicare sul tablet. Elenco pacchetti: `ThemePicker`, `ChuwiSfondi`, `ChuwiTemiStub` aggiunti come PROPOSTA da approvare.
+- **Date**: 2026-12-08
+- **Riferimenti**: PIANO.md 4.7 (4-H2, 4-H3, 4-H4); `device/sfondo-stile/`; `versioni` (SFONDI_*)
+- **Fonti**: prove in QEMU
+
+### APP-27 · Nessun suono nell'immagine: `Effect_Tick.ogg` e `ChargingStarted.ogg` ENOENT, nessuna suoneria
+- **Sintomo**: `/product/media/audio` vuota; nel logcat ENOENT sugli `.ogg` dei suoni dell'interfaccia; nessuna suoneria, notifica o sveglia selezionabile.
+- **Dove**: immagine `chuwiandroid_x86_64`, binario 4-H5
+- **Causa**: i suoni arrivano da `frameworks/base/data/sounds/AllAudio.mk`, incluso dai prodotti di riferimento (`aosp_product.mk`, goldfish `base_handheld.mk`) che il nostro prodotto minimo non eredita.
+- **Soluzione**: `device/suoni/frammento-prodotto.mk` eredita `AllAudio.mk` e imposta `ro.config.ringtone`, `ro.config.notification_sound` (come `aosp_product.mk`) e `ro.config.alarm_alert` (come `handheld_system.mk`) in `PRODUCT_PRODUCT_PROPERTIES`.
+- **Stato**: risolto in QEMU (nessun ENOENT sugli `.ogg`, selettore sveglia con l'elenco dei suoni, anteprima in riproduzione); da giudicare sul tablet.
+- **Date**: 2026-12-08
+- **Riferimenti**: PIANO.md 4.7 (4-H5)
+- **Fonti**: prove in QEMU
+### APP-28 · Launcher3 non ha un punto di configurazione per un set di icone (tema Kora)
+- **Sintomo**: nessuna risorsa o classe di configurazione per un icon pack; `grayscale_icon_map` tocca solo le icone a tema; `IconProcessorPlugin` non gira nelle build non debuggable.
+- **Dove**: AOSP `packages/apps/Launcher3` (`LauncherIconProvider.java`, `quickstep/.../LauncherIconProviderImpl.kt`, `quickstep/.../dagger/Modules.kt:156`), `frameworks/base/packages/SystemUI/shared/.../plugins/PluginActionManager.kt:230`.
+- **Causa**: scelta di progetto di AOSP: le icone vengono dall'APK di ogni app.
+- **Soluzione**: patch `patch-aosp/launcher/0001-launcher3-icone-kora.patch` (una classe): `loadPackageIcon` cerca prima nel pacchetto `org.chuwiandroid.iconekora` (`app/icone-kora/`) l'alias `kora_pkg_<pacchetto>`; vale per app di sistema e installate dopo. Il drawable è avvolto in un'icona adattiva (strato in primo piano rimpicciolito a 72/108, fondo bianco: un fondo trasparente esce nero) perché il PNG pieno non resti piccolo dentro la forma. App senza voce: icona originale.
+- **Stato**: tolto da integrazione-37 su decisione dell'utente (2026-12-08): sfondo bianco intorno alle icone; si usano le icone standard di Android
+- **Regola per altri dispositivi**: un set di icone per tutte le app va cercato per nome di pacchetto nel launcher, non nelle app; i nomi di risorsa vanno ricavati dal pacchetto (minuscolo, `.` in `_`).
+- **Date**: 2026-12-08
+- **Riferimenti**: `app/icone-kora/LEGGIMI.md` (alternative valutate), `PIANO.md` 4.7 (4-H1)
+- **Fonti**: sorgenti AOSP, prova in QEMU
+
+### APP-29 · Conversione degli SVG di Kora: né `rsvg-convert` né sudo a disposizione
+- **Sintomo**: sul server c'è `librsvg2-2` (libreria) ma non `rsvg-convert`; installare pacchetti richiede sudo, e un programma scaricato a mano non è un metodo ripetibile.
+- **Dove**: `app/icone-kora/converti-svg.py`, `scarica-kora.sh`
+- **Causa**: YASDE converte dentro un container che installa `librsvg2-bin`; il server no.
+- **Soluzione**: `converti-svg.py` usa `librsvg-2.so.2` e `libcairo.so.2` già presenti, via ctypes (solo libreria standard di Python): nessun pacchetto in più.
+- **Stato**: tolto da integrazione-37 su decisione dell'utente (2026-12-08): sfondo bianco intorno alle icone; si usano le icone standard di Android
+- **Regola per altri dispositivi**: gli script di preparazione non devono richiedere pacchetti non elencati in `dopo-riavvio.sh`.
+- **Date**: 2026-12-08
+- **Riferimenti**: `app/icone-kora/LEGGIMI.md`
+- **Fonti**: prova
+### APP-30 · Censimento delle voci di Impostazioni (4-H6): nessuna rotta, tre da decidere
+- **Sintomo**: richiesta di verificare che nessuna voce di Impostazioni non apra nulla o vada in errore.
+- **Dove**: immagine Android in QEMU (prodotti di `tablet-34`), `giro-app.sh` (uiautomator, livelli 1 e 2) su 16 voci di primo livello e 81 di secondo: 93 aprono una pagina, 1 apre una pagina con elenco vuoto legittimo (Dispositivi collegati > Mostra tutto, nessun dispositivo), 1 mostra solo un avviso a comparsa (Archiviazione > Cestino, cestino vuoto), 1 non apre nulla (Password e passkey > Nessun servizio selezionato), 1 non verificabile con uiautomator (secondo livello di Info sul tablet: controllato a mano, si apre). Nessun crash o ANR. Telefonia, SIM e NFC non compaiono (già tolte in 4-C: `device/app-base/`).
+- **Causa**: voci di AOSP che dipendono da servizi assenti: selettore di servizio password (nessun gestore di password installato); "Riepilogo notifiche" e "Organizzatore notifiche" aprono una pagina di spiegazione ma richiedono un servizio di IA sul dispositivo che non c'è.
+- **Soluzione**: decisioni dell'utente (2026-12-08): "Password e passkey" resta; "Riepilogo notifiche" e "Organizzatore notifiche" nascoste con `config_notificationDefaultUnsupportedAdjustments` (`key_summarization`, `key_type`) in `device/overlay-sistema/res/values/config.xml`: è il modo di AOSP (NotificationManagerService li dichiara non supportati e Impostazioni non mostra le voci). Nessuna patch.
+- **Stato**: risolto in QEMU (le due voci non compaiono, il resto di Notifiche funziona)
+- **Date**: 2026-12-08
+- **Riferimenti**: `device/app-base/LEGGIMI.md`; `device/app-base/voci-accettate.txt`; giro `giro-app-2026-12-08-141955`
+- **Fonti**: prova in QEMU (4-H6)
+
+### APP-31 · Nessuno screenshot: la barra di cattura di Android 17 è accesa solo per i desktop
+- **Sintomo**: sui due tablet (`amici-6`) il riquadro "Registra schermo" registra soltanto; non c'è modo di fare lo screenshot, intero o di una porzione, dal pannello rapido.
+- **Dove**: SystemUI (`ScreenRecordTile`, `ScreenCaptureRecordFeaturesInteractor`, `ScreenCaptureDeviceStateRepositoryImpl`), risorsa `config_enableLargeScreenScreencapture` (`SystemUI/res-product/values/config.xml`).
+- **Causa**: il riquadro apre la barra di cattura unificata (screenshot o registrazione; schermo intero, porzione, finestra) solo se i flag `large_screen_screencapture`, `large_screen_recording`, `new_screen_record_toolbar` (tutti ENABLED, sola lettura, in `build/release/aconfig/cp2a/com.android.systemui/`) e la risorsa sono veri. AOSP la mette a true solo per `product="desktop"`; per default e tablet è false, e il nostro prodotto è `PRODUCT_CHARACTERISTICS := tablet`. Con la risorsa falsa resta la sola registrazione.
+- **Soluzione**: overlay statico `chuwi_overlay_cattura` (`device/overlay-cattura`, partizione vendor, bersaglio `com.android.systemui`) con la risorsa a true. SystemUI non dichiara `<overlayable>`, quindi nessun gruppo o politica da rispettare (stessa via di `chuwi_overlay_scatola_nera_qs`). Verificato sui sorgenti: la voce "Screenshot" del menu del tasto di accensione (`config_globalActionsList` del framework) non è tolta da nessun nostro overlay; `screenrecord` è fra i riquadri predefiniti di AOSP (le due liste di `quick_settings_tiles_default*`, riprese anche dall'overlay della scatola nera). Restano anche Meta+Ctrl+S e il tasto Stamp da tastiera. Prova: `script/prove/prova-cattura.sh <prodotti>` (`CATTURA: SI/NO`).
+- **Stato**: in prova (overlay scritto; build e prova in QEMU da fare)
+- **Regola per altri dispositivi**: le risorse di `res-product` di SystemUI scelgono per tipo di prodotto (`tablet`, `desktop`): un tablet non ottiene le funzioni "per schermi grandi" accese per i desktop; si accendono con un overlay statico.
+- **Date**: 2026-12-08
+- **Riferimenti**: `device/overlay-cattura/res/values/config.xml`; `script/prove/prova-cattura.sh`; STR-25 (tocco sul riquadro)
+- **Fonti**: sorgenti AOSP (android17-release), `PIANO.md` R-A6 (passo A6-4)
+
+### APP-32 · Browser: Firefox al posto di Chromium su richiesta dell'utente
+- **Sintomo**: dopo la prova di `amici-8` l'utente chiede Firefox come browser dell'immagine al posto del nostro Chromium; sull'Hi10 Max l'amico aveva già installato Firefox come app utente con `amici-8` e funzionava (rifiuti SELinux innocui di `untrusted_app`: `sysfs_chuwi_dmi` "id" search, `proc_version`, `netlink_route` bind).
+- **Dove**: `app/browser/` (`scarica-firefox.sh`, `VERSIONE-FIREFOX`, `prepara-browser.sh`, `frammento-prodotto.mk`, `prova-browser.sh`), `device/overlay-sistema` (browser predefinito), `device/pacchetti/`, script di prova.
+- **Causa**: scelta dell'utente (non un difetto). Con Firefox ufficiale cade anche la compilazione di Chromium per il browser (APP-09: resta solo quella del WebView).
+- **Soluzione**: Firefox ufficiale di Mozilla (`org.mozilla.firefox`, APK x86_64 della 162.0 da `archive.mozilla.org/pub/fenix/releases/`; Mozilla non pubblica checksum per gli APK di Android: `scarica-firefox.sh` controlla l'MD5 dell'ETag, il pacchetto, l'ABI x86_64 e la firma di Mozilla con `apksigner`, e annota lo sha256) come modulo `Firefox` (`android_app_import`, `presigned` + `preprocessed`: la build non tocca lo zip, resta la firma di Mozilla; `skip_preprocessed_apk_checks` perché le librerie native dell'APK sono compresse) più il gruppo `FirefoxLibs` (un `Android.mk` generato in `prebuilt/`, perché Soong non installa file in una sottocartella di `/product/app`) che installa le 20 librerie, estratte dall'APK da `prepara-browser.sh`, in `/product/app/Firefox/lib/x86_64/` (un'app di sistema non ha le librerie estratte da PackageManager: `PackageAbiHelperImpl` usa la cartella `lib/` accanto all'APK, che deve esistere nell'immagine), app di sistema in `/product/app`, non privilegiata, senza dex preopt. Browser predefinito con `config_defaultBrowser = org.mozilla.firefox` nell'overlay `chuwi_overlay_framework` (AOSP la lascia vuota). Il modulo `Chromium` non si genera più in `prebuilt/Android.bp`; il WebView di sistema nostro (`ChuwiWebView`, `com.android.webview`, da Chromium con H.264/AAC) resta, perché le app lo usano per mostrare pagine web. Licenze: MPL-2.0, binario ufficiale non modificato (marchio Mozilla). Firefox non si aggiorna da solo: si aggiorna con l'immagine (`scarica-firefox.sh --ultima`) o installando l'APK nuovo.
+- **Stato**: da verificare in amici-9 (QEMU: apertura, pagina caricata, browser predefinito, WebView nostro attivo; poi sui tablet)
+- **Regola per altri dispositivi**: un APK già firmato con targetSdkVersion >= 30 si importa con `presigned` + `preprocessed` (altrimenti Soong/Make riscrivono lo zip e rompono la firma v2); se è un'app di sistema con le librerie native compresse, le librerie vanno preinstallate nella cartella `lib/<abi>/` dell'app (PackageManager non le estrae), senza toccare l'APK; Firefox ufficiale resta firmato da Mozilla e gli aggiornamenti manuali dell'APK ufficiale si installano sopra. Il browser di sistema predefinito si sceglie con `config_defaultBrowser`; il WebView di sistema è un'altra cosa e resta da Chromium.
+- **Date**: 2026-12-09
+- **Riferimenti**: `app/browser/LEGGIMI.md`; `app/browser/scarica-firefox.sh`; APP-09; `PIANO.md` R-A8
+- **Fonti**: richiesta dell'utente, prova di `amici-8`
+
+### APP-33 · Android 17: Firefox non apre pagine della rete locale finché ACCESS_LOCAL_NETWORK non è concesso
+- **Sintomo**: nella prova in QEMU Firefox mostrava la finestra "Consentire a Firefox di trovare i dispositivi vicini, connettersi e stabilirne la posizione relativa?" e, aprendo `http://10.0.2.2:<porta>/`, la pagina restava vuota ("Connessione non riuscita"): il server non riceveva nessuna richiesta. Il tocco automatico su "Consenti" (uiautomator, `input tap`) lasciava il permesso `granted=false` (flag USER_SET); `pm grant` invece lo concedeva e la pagina si caricava.
+- **Dove**: Firefox come app di sistema (`/product/app/Firefox`), `app/browser/default-permissions-firefox.xml`, `app/browser/prova-browser.sh`.
+- **Causa**: Android 17 protegge gli indirizzi privati con il permesso a tempo di esecuzione `ACCESS_LOCAL_NETWORK` (gruppo "dispositivi vicini"); senza concessione le connessioni verso la rete locale falliscono. Perché il tocco automatico sul pulsante non lo concedesse non è chiarito (tocco iniettato o finestra dei permessi).
+- **Soluzione**: eccezione di default-permissions installata in `/product/etc/default-permissions/` da `app/browser/frammento-prodotto.mk` (`PRODUCT_COPY_FILES`): `ACCESS_LOCAL_NETWORK` concesso di serie a `org.mozilla.firefox` con `fixed="false"`, quindi l'utente lo può revocare da Impostazioni. Verificato nei sorgenti (`DefaultPermissionGrantPolicy`): legge anche la cartella di `product`, vale per un'app di sistema non privilegiata e il permesso è "dangerous". `prova-browser.sh` controlla che sia già `granted=true` prima di aprire la pagina.
+- **Stato**: da verificare in amici-9 (QEMU: concesso di serie; sui tablet: dopo l'avvio Firefox deve aprire una pagina della rete locale, per esempio il router; poi togliere il permesso a Firefox da Impostazioni, riaprire la pagina, toccare "Consenti" col dito e controllare che si apra: se no il difetto è del sistema e riguarda anche altre app, per esempio VLC con le cartelle di rete)
+- **Regola per altri dispositivi**: le app che devono raggiungere indirizzi privati hanno bisogno di `ACCESS_LOCAL_NETWORK` (Android 17); per un browser di sistema si concede di serie con un file in `etc/default-permissions/`.
+- **Date**: 2026-12-09
+- **Riferimenti**: APP-32; `app/browser/default-permissions-firefox.xml`
+- **Fonti**: prova in QEMU di `prova-browser.sh`
 
 ## SELinux
 
@@ -2864,7 +3173,8 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Soluzione**: tolti i tre `dontaudit` (entrato con la 6-A); da verificare in enforcing se compaiono rifiuti veri o solo rumore; eventualmente spegnere `CONFIG_DEVTMPFS`.
 - **Stato**: aggirato (da verificare nel giro completo di `rifiuti-selinux.sh`)
 - **Regola per altri dispositivi**: non usare `dontaudit` larghi: nascondono guasti veri.
-- **Date**: 2026-12-07
+- **Date**: 2026-12-07 (rifiuti veri visti sul Max, 2026-12-08: SEL-41)
+- **Vedi anche**: SEL-41
 - **Riferimenti**: selinux-6.1.md E8-E10, Correzioni applicate; commit della 6-A
 - **Fonti**: analisi, git
 
@@ -2980,6 +3290,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Soluzione**: "da trattare in 6.1"; regole strette 6-A unite in main (`4f4b9f8`). Nelle fonti non c'è una regola puntuale per `system_app` binder e `kernel` perf_event.
 - **Stato**: risolto (in blocco dal piano; verifica puntuale non riportata, da riverificare nel giro completo di `rifiuti-selinux.sh`)
 - **Date**: 2026-12-06
+- **Vedi anche**: SEL-40 (`system_app` binder sul Max: rumore AOSP)
 - **Riferimenti**: `log/avc-tablet23-uso.txt`, `log/scatola-nera-tablet23/`; PIANO.md: Registro dei gate (tablet-22, 23), Stato (6.1)
 - **Fonti**: piano
 
@@ -3001,6 +3312,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Stato**: risolto
 - **Regola per altri dispositivi**: etichettare con espressione generica `power_supply` in `file_contexts`; i percorsi sysfs variano da macchina a macchina. L'HAL di salute deve poter leggere i nodi etichettati `sysfs_batteryinfo`.
 - **Date**: 2026-12-04
+- **Vedi anche**: sul Max (2026-12-08) un solo `read type` rifiutato a `hal_health_default` (3 righe, 17:00:46) per `hidpp_battery_0` (batteria di una periferica HID++ comparsa dopo l'avvio): è la corsa descritta sopra fra uevent e restorecon; la batteria `BAT1` si legge e `healthd` riporta il livello.
 - **Riferimenti**: hal/alimentazione/LEGGIMI.md, sezione "Che cosa si e' trovato" (Difetto trovato e corretto: SELinux); commit 2c5ab96, 651efb3, 9c96f67, fccb8ad
 - **Fonti**: leggimi, git
 
@@ -3056,6 +3368,80 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-11-27
 - **Riferimenti**: g-kernel.md (Rischi); `FATTIBILITA.md`, risposta g e "Cosa va costruito"
 - **Fonti**: analisi, documenti
+
+### SEL-36 · `init_dev_config` non può impostare la SKU (`ro.boot.product.vendor.sku`): divieto di AOSP
+- **Sintomo**: con `set_prop(init_dev_config, exported_default_prop)` la policy non compila (controllo neverallow); senza la regola, in enforcing, "Unable to set property ... SELinux permission check failed".
+- **Dove**: QEMU, prova di `init_dev_config` (AOSP 17, enforcing), 2026-12-08.
+- **Causa**: in AOSP 17 la SKU è `exported_default_prop`; `system/sepolicy/private/domain.te:851` (e la gemella per `vendor_default_prop`, riga 853) la riservano a `init` e `vendor_init`. Vale per tutte le proprietà `exported_*`. Due osservazioni collegate: `/dev/kmsg` è 0600 root e il binario gira come `system` (si scrive su `/dev/kmsg_debug`, solo build debuggable); gli attributi PCI `vendor`/`device` diventano `sysfs_gpu` dopo il coldboot (letti presto vanno, letti tardi danno errno 13).
+- **Soluzione**: il binario scrive una proprietà nostra (`ro.vendor.chuwi.hw.sku` (prototipo: `ro.vendor.chuwi.initdev.sku`), tipo `vendor_chuwi_hw_prop`); un ponte in `vendor_init` (`on property:ro.vendor.chuwi.hw.sku=*` → `setprop ro.boot.product.vendor.sku …`) imposta la SKU. Esito: `hi10max-v2` / `generico` a sistema avviato. Alternativa non adottata: patch a `system/sepolicy` che tolga `init_dev_config` dai due neverallow. `ro.boot.vendor.apex.*` invece è ammessa da AOSP.
+- **Stato**: aggirato (resta da verificare che libvintf legga la SKU in tempo per `manifest_<sku>.xml`)
+- **Regola per altri dispositivi**: ciò che il riconoscimento precoce deve decidere va scritto in proprietà vendor proprie e tradotto da `vendor_init`; leggere l'identità PCI prima del coldboot o dare le regole per `sysfs_gpu`.
+- **Date**: 2026-12-08
+- **Riferimenti**: ramo `binario-init-dev-config` (`cd4aee5`); `analisi/prova-init-dev-config.md`; `hal/riconoscimento/`
+- **Fonti**: prova
+
+### SEL-37 · Proprietà `vendor_public_prop` illeggibile da `system_server`, `zygote` e `shell`: l'overlay condizionato resta spento
+- **Sintomo**: `ro.vendor.chuwi.hw.rotazione.auto=1` (letta da root) ma l'overlay con `requiredSystemPropertyName` non si applica: logcat `Skipping target and overlay pair ... overlay ignored due to required system property`; `getprop` da `shell` vuoto.
+- **Dove**: QEMU, prova di `init_dev_config` (R-D3), 2026-12-08.
+- **Causa**: `vendor_public_prop(...)` dichiara la proprietà ma non dà il `get_prop` ai domini di sistema: `avc: denied { read } ... vendor_chuwi_hw_prop` per `system_server` (controllo del package manager, `ApkLiteParseUtils`/`FrameworkParsingPackageUtils.checkRequiredSystemProperties`), `zygote` e `shell`. Il controllo vede una proprietà vuota e scarta l'overlay senza errore.
+- **Soluzione**: `get_prop(system_server|zygote|shell, vendor_chuwi_hw_prop)` in `hal/riconoscimento/sepolicy/property.te`.
+- **Stato**: risolto
+- **Regola per altri dispositivi**: una proprietà vendor letta dal framework (condizione di un overlay, regola rc, app) richiede un `get_prop` esplicito per ogni dominio che la legge; con SELinux enforcing la mancanza non dà errori, solo un valore vuoto. Si prova con una scheda in enforcing e `logcat -b all | grep avc`.
+- **Date**: 2026-12-08
+- **Riferimenti**: ramo `binario-init-dev-config`; `hal/riconoscimento/LEGGIMI.md`
+- **Fonti**: prova
+
+### SEL-38 · Hi10 Max (amici-5): `chuwi_gpu_scelta` non legge la cartella `drm` del dispositivo, `drm_hwcomposer` non legge `bl_power`
+- **Sintomo**: nel registro in enforcing del Max 600 righe `avc: denied { read } ... name="drm" ... tcontext=sysfs tclass=dir` (comm `chuwi-gpu-scelt`, 404 + 202 nei due registri), 33 `{ read } name="status" ... tcontext=sysfs tclass=file` e 6 `{ read } name="bl_power"` di `hal_graphics_composer_default`. Conseguenze nel logcat: `chuwi-gpu: status di card1-HDMI-A-1 non leggibile (EACCES): considerato non collegato`, `nodi DRM della card1: mancano renderD* dopo 10038 ms (presenti: card1)`, `diagnosi: sysfs della card1 dichiara: (niente)` (il nodo `renderD128` c'era, e `open` riuscita), `drmhwc: Could not read power from /sys/class/backlight/intel_backlight/bl_power`.
+- **Dove**: Chuwi Hi10 Max dell'amico (Intel, `card1`, `intel_backlight`), immagine amici-5, avvio 2026-12-08.
+- **Causa**: il servizio apre `/sys/class/drm/card1/device/drm` (`grafica/scelta/gpu_scelta.c`, elenco dei nodi render e diagnosi) e il collegamento porta al percorso vero `/sys/devices/pci.../drm`, che nessuna voce etichettava: `genfs_contexts` copre solo `/class/drm`, le voci di `file_contexts` solo file. Ogni controllo costava un tentativo fino alla scadenza di 10 s. La retroilluminazione di i915 (e amdgpu) è figlia del connettore (`.../drm/card1/card1-eDP-1/intel_backlight/bl_power`), senza cartella `backlight` nel percorso: la voce `/sys/devices/.*/backlight/...` non la prendeva. Letto da AOSP (`system/sepolicy`): nessun neverallow su `sysfs_gpu` e `sysfs_backlight` (tipi nostri); `r_dir_file(chuwi_gpu_scelta, sysfs_gpu)` e le regole di `hal_graphics.te` c'erano già.
+- **Soluzione**: due voci in `grafica/sepolicy/file_contexts`: `/sys/devices/.*/drm` come `sysfs_gpu` (solo la cartella) e `/sys/devices/.*/drm/card[0-9]+/card[0-9]+-[^/]+/[^/]+/(brightness|actual_brightness|max_brightness|scale|bl_power|type)` come `sysfs_backlight`; nessuna regola `allow` nuova. Espressioni provate con Python e sintassi con `sefcontext_compile` dell'host; l'esistenza dei tipi si verifica alla prossima build. NON risolto in modo certo: `status` di `card1-HDMI-A-1` non letto pur essendo la voce già presente (le altre letture di `status` andarono a buon fine, un solo inode, 57490): ipotesi, ueventd non ha ancora fatto il restorecon dell'evento `add` del connettore quando il servizio parte (il servizio ritenta fino alla scadenza e poi dichiara "non collegato"; la scelta finale è comunque corretta, `card1 ... collegata, boot_vga`).
+- **Effetto visibile all'utente**: su entrambi i tablet Intel (Hi10 X1 e Hi10 Max) il cursore della luminosità non regola lo schermo. `drm_hwcomposer` (`SysfsBacklightController.cpp`, `HasBacklight` in `ComposerClient.cpp`) non legge `bl_power` (`avc` scontext=`hal_graphics_composer_default` tcontext=`sysfs`, `drmhwc: Could not read power from /sys/class/backlight/intel_backlight/bl_power`), quindi non dichiara la capability Brightness e Android non mostra/applica la regolazione. Il difetto c'era già in amici-5 e si vede nei registri di entrambi i tablet (`avvio-0001-20261208-211450` del X1, `avvio-0001-20261208-170029` del Max).
+- **Prova**: `grafica/prove/prova-scelta.sh`, caso «i915: retroilluminazione sotto il connettore» (struttura vera `.../0000:00:02.0/drm/card1/card1-eDP-1/intel_backlight/*`, anche card0): i sei file sono `sysfs_backlight`, `status`/`enabled`/`modes`/`edid`/`dpms` del connettore, `power`/`uevent` della retroilluminazione e `ddc/uevent` no. La voce resta larga sul nome della cartella (`[^/]+/`), ma la limitano i nomi dei file: sotto un connettore non esistono altri file con quei nomi.
+- **Esito amici-7 (Hi10 X1, 2026-12-09)**: luminosità risolta (`drmhwc: Backlight ... intel_backlight`, nessun rifiuto su `bl_power`, cursore verificato dall'utente, valori da 1% a 100% nel registro); nessun rifiuto sulla cartella `drm`. Resta il rifiuto su `status` dei connettori: tutti (HDMI-A-1, DP-1/2/3, DSI-1) restano `sysfs` e il servizio perde ~4,7 s all'avvio in tentativi (c'era già in amici-6), indagine in corso.
+- **Causa vera del rifiuto su `status` (R-A7, 2026-12-09)**: non la regex (corretta, `vendor_file_contexts`) ma una corsa con la coda di ueventd: dopo un coldboot di ~12 s (i915 caricato per modalias durante il coldboot) gli eventi `add` dei connettori sono gestiti dopo l'avvio del servizio, che parte in `on init`; il `restorecon` di `.../cardN-<conn>/status` arriva tardi e la lettura dà EACCES.
+- **Soluzione status (R-A7)**: lo stato dei connettori si legge con le ioctl DRM (`GETRESOURCES` + `GETCONNECTOR`) su `/dev/dri/cardN`, senza libdrm; `GETCONNECTOR` con `count_modes = 1` così il kernel legge lo stato in cache e non rifà la rilevazione (da master, come siamo in `on init`, con `count_modes == 0` farebbe `fill_modes`, lento sui Type-C); sysfs `status` resta solo ripiego, con tentativi su EACCES/EPERM entro 1 s per scheda (come GRA-29) e avviso nel registro. Nessuna regola SELinux nuova: `rw_file_perms` su `gpu_device` comprende `ioctl` e il dominio non usa `allowxperm`. Nel registro compare «connettori via ioctl: cardN ...».
+- **Esito amici-8 (Hi10 X1, 2026-12-09 13:34)**: l'ioctl non è mai usata: quando il servizio legge i connettori `/dev/dri/card1` non esiste ancora (`ioctl DRM non riuscita (No such file or directory), ripiego su sysfs status`): anche i nodi `/dev` li crea ueventd nella stessa coda arretrata. Il servizio finisce quando compaiono i nodi (`nodi DRM della card1 presenti ... dopo 3435 ms`, 34,99 s), quindi i ~4,7 s non erano persi per il rifiuto ma attesa dei nodi: `sys.boot_completed` 56,7 s contro 56,3 s di amici-7, nessun guadagno né peggioramento. Collo di bottiglia vero: la coda di ueventd (coldboot 11 s + moduli per modalias), da affrontare a parte (ueventd parallelo, moduli in blocklist). Da fare: leggere i connettori dopo l'attesa dei nodi, così l'ioctl serve davvero.
+- **Stesso valore di sysfs**: anche sysfs `status` legge lo stato in cache (`status_show` usa `READ_ONCE(connector->status)`, kernel `drivers/gpu/drm/drm_sysfs.c:236`, nessuna rilevazione): l'ioctl con `count_modes = 1` dà esattamente lo stesso valore di prima, «unknown» compreso.
+- **Stato status**: da verificare in amici-8 (nel logcat: riga «connettori via ioctl», nessun «status di ... non leggibile», servizio senza i ~4,7 s di attesa)
+- **Stato**: aggirato (regola scritta nel ramo `binario-6-A-hw`; da verificare in enforcing: `renderD*` trovato subito, nessun rifiuto su `drm`, `bl_power` letto, nella scatola nera di amici-7 la riga `drmhwc: Backlight ... (powered=yes ...)` e il cursore che regola lo schermo; luminosità confermata sull'X1 con amici-7; il rifiuto su `status` ha causa trovata, corsa con ueventd, corretto in amici-8 con l'ioctl DRM)
+- **Regola per altri dispositivi**: un collegamento in `/sys/class/...` porta a un percorso sotto il dispositivo: etichettare anche quel percorso (cartelle comprese), non basta `genfscon` sulla classe; i dispositivi figli di un connettore DRM (retroilluminazione) non stanno sotto `backlight/`.
+- **Date**: 2026-12-08
+- **Riferimenti**: SEL-18, GRA-* (scelta della grafica); registro `avvio-0001-20261208-170029` (logcat-001...004, kmsg-001)
+- **Fonti**: registro, codice
+
+### SEL-39 · Hi10 Max (amici-5): `netd` non scrive l'MTU delle interfacce (`/sys/devices/.../net/wlan0/mtu`)
+- **Sintomo**: 29 righe in enforcing (netd, thread binder, `{ write } name="mtu" ... tcontext=sysfs tclass=file`) e nessuna scrittura riuscita dell'MTU di `wlan0`.
+- **Dove**: Chuwi Hi10 Max, Wi-Fi `wlan0`, amici-5.
+- **Causa**: `netd` scrive `/sys/class/net/<if>/mtu`. AOSP etichetta `sysfs_net` solo `/class/net` e `/devices/virtual/net` (`private/genfs_contexts`) e dà a `netd` `w_file_perms` su `sysfs_net` (`private/netd.te:96`); per un'interfaccia vera (PCI/USB/SDIO) il percorso vero sta sotto il bus e resta `sysfs` generico. Non è rumore: il vendor deve etichettare il percorso (come AOSP lascia fare alle schede dei produttori). Nessun neverallow tocca l'etichetta (solo `netd sysfs_net:dir` in scrittura, `netd.te:214`).
+- **Soluzione**: `/sys/devices/.*/net/[^/]+/mtu` come `sysfs_net` in `device/sepolicy/file_contexts` (applicata da ueventd alla comparsa dell'interfaccia). Nessun `allow`.
+- **Stato**: aggirato (regola scritta nel ramo `binario-6-A-hw`; da verificare sul Max con un MTU diverso da quello predefinito: il caso si presenta con DHCP/rete che impone l'MTU)
+- **Regola per altri dispositivi**: le interfacce di rete vere hanno il file `mtu` sotto il bus: servono etichette `sysfs_net` per percorso generico, non per modello.
+- **Date**: 2026-12-08
+- **Riferimenti**: SEL-30 (stesso meccanismo di etichetta generica)
+- **Fonti**: registro, sorgenti AOSP
+
+### SEL-40 · Settings (`system_app`) a ogni apertura chiede a tutti i servizi: `call` verso HAL e `find` di servizi esclusi da AOSP
+- **Sintomo**: in un secondo (17:02:49) 15 `{ call }` binder di `system_app` verso `hal_audio_default`, `hal_bluetooth_default`, `hal_authsecret_default` e 3 `{ find }` di `tracing.proxy`, `suspend_control`, `suspend_control_internal`. Mai più nei tre registri successivi (circa due ore).
+- **Dove**: Chuwi Hi10 Max, processo `com.android.settings` (pid 1753, uid 1000), thread `AsyncTask #4`, subito dopo l'apertura di Settings dalla ricerca.
+- **Causa**: difetto/abitudine di AOSP, non nostro: la regola `system_app` ottiene `find` su quasi tutti i `service_manager_type` ("TODO: scope this down? Too broad?", `private/system_app.te:107`) ma esclude di proposito `tracingproxy_service` e i due `system_suspend_control_*`; Settings li enumera comunque e prova a contattare ogni HAL. I rifiuti sono quelli che AOSP stesso si aspetta (i servizi esclusi non vanno aperti); nessuna funzione visibile si rompe nel registro.
+- **Soluzione**: nessuna regola (consentire `call` a HAL audio/bluetooth/authsecret da un'app di sistema allargherebbe senza motivo; i `find` esclusi sono voluti da AOSP). Si segnala fra i difetti di terzi se il rumore disturba.
+- **Stato**: limite noto
+- **Regola per altri dispositivi**: non scrivere regole per i rifiuti di `system_app` verso HAL e servizi di tracciamento/sospensione: sono rumore AOSP. (vedi anche SEL-16, SEL-28)
+- **Date**: 2026-12-08
+- **Riferimenti**: SEL-28
+- **Fonti**: registro, sorgenti AOSP
+
+### SEL-41 · Hi10 Max (amici-5): `kernel` (kdevtmpfs) rifiutato su `device` per nodi `input` e `hidraw`
+- **Sintomo**: 16 righe nei registri: `{ write }` su `device:dir` (`/` e `input`) e `{ setattr }` su `device:chr_file` (`event3`, `event5`, `hidraw1`), comm `kdevtmpfs`, all'avvio e a ogni nodo nuovo (tastiera/dispositivi HID collegati).
+- **Dove**: Chuwi Hi10 Max, tutte le immagini con `CONFIG_DEVTMPFS=y`.
+- **Causa**: il thread del kernel `kdevtmpfs` crea i nodi nella sua istanza di devtmpfs, mentre Android monta un proprio `tmpfs` su `/dev` e i nodi veri li crea `ueventd`: il rifiuto è quello che SEL-17 prevedeva ("da verificare in enforcing"). Non c'è nessun nodo mancante: tastiera, tocco e `hidraw` funzionano (registri del Max). `CONFIG_DEVTMPFS` serve solo alla fase zero della live (`live/stadio-zero/chuwi-live-init.c`, `kernel/prova/init-minimo.c`), quindi non si può spegnere senza rifare la fase zero.
+- **Soluzione**: nessuna regola (concedere `kernel device:*` darebbe al kernel scrittura sui nodi veri, e un `dontaudit` largo è escluso dalle regole del progetto); resta rumore documentato. Opzione futura: spegnere `CONFIG_DEVTMPFS` per l'immagine Android (non per la live) con un kernel separato; SELinux non filtra per nome del thread, quindi un `dontaudit` coprirebbe anche rifiuti veri del kernel.
+- **Stato**: aperto (innocuo; decisione fra rumore accettato e kernel senza devtmpfs per la build installata)
+- **Regola per altri dispositivi**: i rifiuti `kernel device` di kdevtmpfs sono innocui dove `ueventd` crea i nodi; non coprirli con `dontaudit`.
+- **Date**: 2026-12-08
+- **Riferimenti**: SEL-17
+- **Fonti**: registro, codice
 
 ## Sicurezza e aggiornamenti
 
@@ -3274,9 +3660,10 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
 ### CMP-16 · APK già firmato incluso con `android_app_import` (`presigned`/`preprocessed`); VLC con JNI compresse
 - **Sintomo**: il percorso `presigned: true` senza `preprocessed` decomprime le librerie JNI (`app_import.go:445`) e rifà lo `zipalign` (:538-540): su un APK già firmato v2/v3 può invalidare la firma (il pacchetto perde la firma durante la compilazione). Caso VLC: l'APK ufficiale x86_64 era rifiutato dalla build (controllo di firma e JNI) e non si può includere così com'è.
-- **Dove**: AOSP `build/soong/java/app_import.go`; importazione di Brave/Cromite e VLC; server (build dell'immagine, solo userdebug/eng)
+- **Dove**: AOSP `build/soong/java/app_import.go`; importazione di Brave/Cromite e VLC; server (build dell'immagine; VLC in ogni variante dal 2026-12-09)
 - **Causa**: comportamento del modulo Soong; le JNI di VideoLAN sono compresse, `presigned` e `preprocessed` non passano il controllo della build; `android_app_import` richiede `preprocessed` per APK con targetSdk >= 30 già firmati.
 - **Soluzione**: per APK di terzi già firmati usare `preprocessed: true` (copia l'APK com'è; JNI e dex devono già essere non compressi: controllo `check_prebuilt_presigned_apk.py:35,41`; altrimenti `skip_preprocessed_apk_checks` a nostro rischio). Per VLC (JNI compresse): prima `preprocessed` obbligatorio (0b522ac), poi VLC firmato di nuovo dalla build con la chiave di sviluppo (`default_dev_cert`, 59e8185) con `android_app_import` in `/product`, senza precompilazione dex. Correzione del rapporto: dove si scriveva `presigned: true` leggere `preprocessed: true`.
+- **Aggiornamento 2026-12-09 (R-A9)**: VLC è ora in `PRODUCT_PACKAGES`, quindi in ogni variante (non solo userdebug/eng), firmato di nuovo con la chiave di prova di AOSP (`default_dev_cert`) come tutto il resto dell'immagine (decisione dell'utente sulle chiavi di prova del 2026-11-27); resta solo nelle build di sviluppo lo spezzone di prova (non nell'immagine amici).
 - **Stato**: risolto
 - **Regola per altri dispositivi**: per importare APK firmati di terzi usare `preprocessed: true`; un APK con JNI compresse va rifirmato con la chiave di sviluppo.
 - **Date**: 2026-11-27 (analisi); 2026-12-04 (VLC)
@@ -3556,7 +3943,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: file `__pycache__` nel repository
 - **Dove**: repository
 - **Causa**: non trovata
-- **Soluzione**: bytecode tolto, `__pycache__` ignorato.
+- **Soluzione**: bytecode tolto, `__pycache__` ignorato. Il file `script/prove/microfono-browser/__pycache__/confronta.cpython-313.pyc` era rimasto tracciato: tolto con `git rm` (soluzione precedente incompleta).
 - **Stato**: risolto
 - **Date**: 2026-12-06
 - **Riferimenti**: 7f2f766
@@ -3929,7 +4316,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: controlli che falliscono o risultano casuali negli script.
 - **Dove**: server (script di prova e preparazione).
 - **Causa**: `grep -q` chiude la pipe prima della fine e provoca SIGPIPE con `pipefail`.
-- **Soluzione**: `grep` direttamente sui file, o senza `-q`, negli script.
+- **Soluzione**: `grep` direttamente sui file, o senza `-q`, negli script. Riscontrato di nuovo in `script/prove/prova-cattura.sh` (overlay e crash di SystemUI, `grep -q` in pipeline): riscritto con `grep -c` su variabile/file; `script/prove/prova-qsb.sh` controllato, senza il difetto.
 - **Stato**: risolto
 - **Regola per altri dispositivi**: negli script con `pipefail` evitare `grep -q` in pipeline.
 - **Date**: 2026-12-03 / 2026-12-04
@@ -4146,6 +4533,38 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Fonti**: storia
 - **Vedi anche**: SRV-12
 
+### STR-56 · `sincronizza.sh` non toglieva da `aosp/vendor/chuwiandroid` le cartelle assenti dal ramo
+- **Sintomo**: dopo aver compilato un ramo con `hal/riconoscimento/`, passando a un altro ramo la cartella `aosp/vendor/chuwiandroid/riconoscimento/` restava e rompeva la sepolicy della build successiva.
+- **Dove**: `script/sincronizza.sh`, server.
+- **Causa**: ogni destinazione era uno specchio (`rsync --delete`) solo del proprio contenuto; le cartelle intere assenti dal ramo non erano più la destinazione di nessuna coppia e nessuno le toccava.
+- **Soluzione**: `sincronizza.sh` toglie ora le cartelle di primo livello di `aosp/vendor/chuwiandroid/` che il progetto non gestisce (`--prova` e `--verifica` le elencano come "ORFANA" e le contano come differenze). Di una cartella orfana si lascia sempre `prebuilt/` (Mesa, libcamera, Chromium, VLC: generati sul server, non in git).
+- **Stato**: risolto
+- **Date**: 2026-12-08
+- **Riferimenti**: ramo `binario-sincronizza`; PIANO.md "Riconoscimento hardware: lavori D1-D6"
+- **Fonti**: sessione
+- **Vedi anche**: SEL-36, STR-55
+
+### STR-57 · `prepara-tablet.sh` non copiava `super.img`: il collaudo sulla copia dei prodotti non partiva
+- **Sintomo**: `script/prove/collaudo.sh` (e `avvio-qemu.sh`) sulla cartella `lavoro/<nome>/prodotti` si fermava con "non sembra una cartella di prodotti (mancano super.img o kernel)"; la sera dell'8 dicembre `super.img` è stato copiato a mano per `tablet-34`.
+- **Dove**: `script/prepara-tablet.sh`, server.
+- **Causa**: `FILE_PRODOTTI` non contiene `super.img` (le immagini della live non lo usano, ma il collaudo e il banco QEMU sì).
+- **Soluzione**: `super.img` è ora un file facoltativo (`FILE_FACOLTATIVI`): copiato con `cp --reflink=auto --sparse=always` e incluso in `SHA256-prodotti.txt` se c'è; se manca, avviso nel registro e si prosegue (la build ne produce uno solo a fine riuscita, quindi con `FINITO OK` di norma c'è).
+- **Stato**: risolto
+- **Date**: 2026-12-08
+- **Riferimenti**: ramo `binario-prepara-super`; `script/prove/collaudo.sh`
+- **Fonti**: sessione
+- **Vedi anche**: STR-55
+
+### STR-58 · Prove automatiche dipendenti da Chromium dopo il passaggio a Firefox
+- **Sintomo**: dopo la sostituzione di Chromium con Firefox (`org.mozilla.firefox`) nell'immagine, cinque prove del collaudo (`prova-microfono-browser`, `orologio-uscita-qemu`, `prova-pagina-microfono-qemu`, `prova-sequenza-rete-qemu`, `prova-pagina-fotocamera-qemu`) avrebbero fallito: cercano il pacchetto `org.chromium.chrome.stable` o usano opzioni di `chrome-command-line`. Inoltre `ricostruisci.sh` non scaricava l'APK di Firefox (`prepara-browser.sh` si ferma con "Firefox: APK non trovato") e `frammento-prodotto.mk`, con `prebuilt/` parziale, saltava il frammento in silenzio: immagine senza browser e senza WebView.
+- **Dove**: `script/prove/collaudo.sh`, `script/ricostruisci.sh`, `app/browser/frammento-prodotto.mk`
+- **Causa**: la rete anti-regressione non era stata adeguata al cambio di browser; la condizione del frammento non distingueva "prebuilt/ assente" da "prebuilt/ incompleto".
+- **Soluzione**: le cinque prove sono in una sezione `chromium` del catalogo di `collaudo.sh`: fuori dal collaudo automatico (partono solo con `--solo`), descrizione "richiede Chromium installato a mano (adb install ChromePublic.apk) finché non adeguata a Firefox", fuori da tabella e conteggi; da adeguare a Firefox in seguito. `ricostruisci.sh` ha il passo `firefox-scarica` prima di `browser-prepara` (i passi di Chromium restano: servono al WebView). Il frammento dà `$(error ... esegui app/browser/prepara-browser.sh)` se esiste `prebuilt/Android.bp` ma mancano `Android.mk` o `Firefox.apk`; senza `prebuilt/` il comportamento non cambia (avviso).
+- **Stato**: risolto (prove non ancora adeguate a Firefox)
+- **Date**: 2026-12-09
+- **Riferimenti**: commit 37233e6..3823e8f; APP-33; STR-35
+- **Fonti**: sessione
+
 ## Altro
 
 ### ALT-01 · Difetti di terzi trovati (AOSP, drm_hwcomposer, libcamera, systemd, Raspberry Vanilla)
@@ -4186,6 +4605,9 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 - Per avviare in permissive usare gli strumenti che sostituiscono `androidboot.selinux`: Android legge solo il primo parametro, l'override sostituisce e non aggiunge. (AVV-07)
 - La live non A/B non dichiara l'HAL `boot` (muore senza `misc` e slot); non esiste una descrizione AOSP per un PC fisico, quindi si parte dai device virtuali di riferimento e si dichiarano solo gli HAL necessari. (AVV-03, CMP-09)
 - Il fuso orario di fabbrica va impostato nell'immagine (`persist.sys.timezone`), perché la live riparte da capo a ogni avvio e la maschera di primo avvio è spenta. (AVV-02, AVV-08)
+- Scegliere RAM o chiavetta anche dalla velocità di lettura della chiavetta, non solo dalla memoria: con una chiavetta o una porta lente (~40 MB/s) la copia in RAM di 3 GB costa più di un minuto; misurare con una lettura breve in O_DIRECT (o con fadvise) per non sporcare la page cache. (LIV-24)
+- Con `quiet` sulla riga di comando le prove che leggono la seriale devono aggiungere `loglevel=7` dopo; dimensionare `log_buf_len` (16M) perché i registri coprano tutto l'avvio, e tenere a schermo solo poche righe di avanzamento. (AVV-16)
+- Non accendere `parallel_ueventd_main_loop` senza provare che i nodi `/dev/dri` compaiano su ogni GPU (in QEMU con bochs restava vuota e Android non partiva); i moduli lenti o con timeout (ISH) vanno fuori dal coldboot con blocklist più caricamento esplicito in background subito dopo (`on init`, prima dell'HAL che li cerca). (AVV-17)
 - Il modo "in RAM" richiede circa 5 GB di memoria (il firmware da solo pesa 3,1 GB); sotto usare "dalla chiavetta". (LIV-06)
 - Nella live `/data` sta in RAM e parte vuota: dati, app e impostazioni spariscono allo spegnimento e i file di prova vanno ricopiati a ogni avvio; la persistenza richiede la versione installabile. (LIV-05, LIV-22)
 - Perché vold veda i dischi USB rimovibili serve in fstab una voce `voldmanaged=usb:auto` (vale per ogni controller USB, non per NVMe, SATA, eMMC/SD); le app diverse dal file manager non vedono i volumi non adottabili e il disco di avvio compare fra i dischi di vold. (LIV-18, LIV-10, LIV-09)
@@ -4218,7 +4640,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 ### Grafica (scelta del driver per GPU)
 
 - Non fidarsi che i nodi DRM esistano appena la scheda compare in sysfs: aspettare `/dev/dri/cardN` e `renderD*`, ripetere la verifica Vulkan prima di ripiegare sul software e, se si ripiega, dirlo in modo ben visibile nei registri restando comunque utilizzabili. (GRA-28, GRA-30)
-- La lettura degli attributi dei connettori subito dopo il boot può essere negata finché ueventd non ha dato le etichette: ritentare con una scadenza breve. (GRA-29)
+- La lettura degli attributi dei connettori subito dopo il boot può essere negata finché ueventd non ha dato le etichette: leggere lo stato con le ioctl DRM sul nodo `/dev/dri/cardN` (nessuna etichetta sysfs necessaria); sysfs solo come ripiego, con tentativi e scadenza breve (1 s per scheda). (GRA-29, SEL-38)
 - La scelta del driver Vulkan per produttore (Intel, AMD, Nvidia) letto all'avvio è l'unica scelta necessaria (EGL, gralloc e hwcomposer sono fissi); il loader di Android carica un solo driver `vulkan.<nome>.so`. (GRA-13)
 - Con una GPU senza Vulkan, vecchia o sconosciuta, il comportamento atteso è il ripiego software lento, non un errore; per forzare il driver in diagnosi usare `androidboot.hardware.vulkan=<intel|radeon|nouveau|pastel>`. (GRA-17)
 - I numeri `cardN` non sono stabili (la scheda del firmware può sparire): impostare `vendor.hwc.drm.device` in `on init`, prima dell'avvio del compositore, che la legge una sola volta; senza, resta "headless". (GRA-25, AVV-12)
@@ -4262,6 +4684,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 - Un chip Wi-Fi senza firmware in `/vendor/firmware` non produce nessuna interfaccia: il firmware va aggiunto al pacchetto del componente moduli. (WIF-04)
 - Con l'HAL generico le funzioni di chip (gscan, RTT, NAN) sono "non supportate" (messaggio normale) e il SoftAP non riceve il country code. (WIF-03, WIF-02)
 - Falsi allarmi da non inseguire: con Ethernet attivo il Wi-Fi non si collega da solo (comportamento standard), e il kernel chiama sempre `wlanN` le interfacce nl80211. (WIF-08, WIF-07)
+- WoWLAN spento di serie: il risveglio dalla rete dipende dal firmware e su alcune schede (rtw89 8851BE) blocca ogni sospensione; Android si ricollega da solo al risveglio. (WIF-14, SOS-08)
 
 ### Rete: Bluetooth
 
@@ -4277,7 +4700,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 ### Audio
 
 - Su Android i driver dei codec HDA vanno caricati con `softdep` su `snd_hda_intel` (riga `pre:` generica con tutti i `snd_hda_codec_*`, senza elenchi per modello), altrimenti "Cannot probe codecs"; vale per tutti i codec, non solo il Realtek. (AUD-10)
-- Non fidarsi della scheda ALSA 0: `snd-pcsp` (cicalino del PC) va in blocklist perché prende il numero 0, e la scheda con uscita analogica va scelta a ogni avvio perché l'HAL di AOSP ha scheda e dispositivo fissi a 0/0 (su un PC con l'HDMI della GPU come scheda 0 l'audio non esce). (AUD-11, AUD-02)
+- Non fidarsi della scheda ALSA 0: `snd-pcsp` (cicalino del PC) va in blocklist perché prende il numero 0, e la scheda con uscita analogica va scelta a ogni avvio perché l'HAL di AOSP ha scheda e dispositivo fissi a 0/0 (su un PC con l'HDMI della GPU come scheda 0 l'audio non esce). Dal 2026-12-08 la scelta la fa l'HAL (patch audio 0005: analogica HDA/SOF, mai HDMI/DP né USB, cattura della stessa scheda, ripiego 0/0, esito in `vendor.chuwi.audio.scheda`); la policy resta il sovrainsieme e l'HAL toglie le porte assenti (nome del modulo `default`). (AUD-11, AUD-02, AUD-21)
 - Le schede HDA spesso partono mute: serve un servizio che accenda e regoli per nome i comandi standard (Master, Speaker, PCM, Headphone, Capture), senza riferimenti al modello. (AUD-12)
 - Se l'ingresso HDA è solo stereo la policy audio deve offrire solo ingressi stereo a 44100/48000 Hz e il Capture Switch, che può partire muto, va acceso. (AUD-14)
 - Leggere l'hardware prima di scrivere codice (codec, pin, tipo di collegamento, scale dei comandi) e verificare se il microfono interno è digitale (DMIC, "Conn = Digital") o analogico; con un DMIC il Mic Boost satura e si parte da Boost 0 (il microfono analogico delle cuffie potrebbe risultare basso, da verificare). (AUD-14, AUD-15)
@@ -4290,6 +4713,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 
 ### Sensori e orientamento
 
+- Un modulo che porta sensori (ISH Intel) va caricato prima della ricerca unica dei dispositivi IIO dell'HAL (qui a `on init`, in background), non dopo l'avvio; non riavviare l'HAL sensori a metà vita (può far cadere system_server). (AVV-17, SEN-01)
 - I sensori vanno riconosciuti per nome di canale IIO con la `mount_matrix`: un HAL IIO generico elenca ciò che il kernel espone (con due accelerometri sceglie quello nello schermo), mentre l'HAL di AOSP è finto; sensori e rotazione dipendono dal modello (non è chiaro se l'hub ISH Intel espone altri sensori). (SEN-05, SEN-01)
 - Le funzioni `android.hardware.sensor.*` sono dichiarate in file statici e non seguono i sensori presenti: allinearle all'hardware (di serie solo l'accelerometro). (SEN-02)
 - Le matrici dell'hwdb di systemd (`60-sensor.hwdb`) sono in convenzione Linux e riferimento del pannello nativo, con x e y opposti ad Android: l'HAL applica `diag(-1,-1,1)` più la rotazione del pannello; se il verso è sbagliato si controlla la formula sui pannelli orizzontali. (SEN-04)
@@ -4309,6 +4733,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 
 - Controllare `mem_sleep` e `mem_sleep_default`: l'HAL scrive sempre `mem` e il kernel decide se è s2idle (S0ix) o deep (S3); la sospensione è legata al modello e non è validata sull'hardware vero. (SOS-01)
 - Sui dispositivi senza adattatore Bluetooth il Bluetooth va spento per consentire la sospensione, altrimenti il wakelock `bluetooth_gd_timer` resta preso. (SOS-03)
+- Bluetooth USB Realtek: abilitare `power/wakeup` del dispositivo USB (`btusb` altrimenti imposta `reset_resume` e azzera il chip a ogni risveglio, con firmware ricaricato e stack Bluetooth riavviato); effetto: il Bluetooth puo' svegliare la macchina. (BLU-16)
 - Abilitare `power/wakeup` lungo tutta la catena di antenati sysfs (interfaccia USB, hub, controller xHCI), non solo sul dispositivo: di serie il kernel abilita solo il tasto di accensione ACPI. (SOS-06)
 - Le prove di sospensione in QEMU hanno limiti (niente tasto ACPI né coperchio in risveglio, adb da riaprire, S3 su virtio-gpu rotto per un difetto del driver kernel: usare la scheda `std`/bochs); risvegli da mouse, tocco, tasto e coperchio vanno confermati sul tablet. (SOS-04, SOS-05, GRA-19, SOS-02)
 
@@ -4326,7 +4751,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 - Le webcam USB funzionano solo se trasmettono in MJPEG (l'external HAL di AOSP accetta solo MJPEG e Z16); gli id `/dev/videoN` non sono stabili, quindi non basare liste `ignore` sugli id. (FOT-11, FOT-12, FOT-13)
 - I nodi `/dev/video*` (e `/dev/media*`, `/dev/v4l-subdev*`) devono essere `0660 system camera` con una regola ueventd, altrimenti il provider non può aprirli; l'external HAL ha bisogno dell'accesso all'allocatore grafico (`hal_client_domain`) e `external_camera_config.xml` vuole `<ignore/>`. (FOT-37, AVV-15, FOT-34, FOT-36)
 - Con gralloc in-process, cameraserver e `hal_camera_default` devono poter leggere le proprietà della grafica (`vendor.chuwi.gpu.*`, `vendor.minigbm.*`), e le proprietà della HAL camera non etichettate vanno etichettate (`ro.camera.*`). (FOT-35, SEL-10)
-- Un prodotto senza fotocamere integrate (solo webcam USB) deve spegnere le funzioni camera dichiarate di serie (`CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=false`). (FOT-15)
+- Un prodotto senza fotocamere integrate (solo webcam USB) deve spegnere le funzioni camera dichiarate di serie (`CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=false`). (FOT-15) Dal 2026-12-08 le funzioni sono in due APEX accesi o spenti all avvio secondo le fotocamere presenti (FOT-41); una camera USB è interna solo se il firmware dà `removable=fixed` (FOT-40).
 - Il firmware IPU6 Intel proprietario (`ipu6epadln_fw.bin`) è necessario al probe del driver e va incluso nell'immagine. (FOT-33)
 
 ### Firmware e quirk dei produttori
@@ -4351,6 +4776,10 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 - Una regola usata da più componenti va messa fuori dai componenti, così escluderne uno non la fa mancare agli altri. (SEL-09)
 - Un trigger `on property:` in `/vendor` richiede una proprietà leggibile da `vendor_init`, e le proprietà che le app di piattaforma scrivono devono essere di sistema, non vendor. (SEL-31)
 - Le proprietà `system_restricted_prop` (come `persist.wm.debug.*`) si scrivono da un `.rc` in `system_ext`, non da `vendor_init`. (SEL-32)
+- Un collegamento in `/sys/class/...` porta al percorso vero sotto il dispositivo: etichettare anche quel percorso (cartelle comprese) in `file_contexts`; `genfscon` sulla classe non basta, e la retroilluminazione dei driver DRM sta sotto il connettore, non sotto `backlight/`. (SEL-38, SEL-39)
+- Le etichette sysfs di `file_contexts` si provano sulla struttura vera di ogni driver (i915: retroilluminazione sotto il connettore, amdgpu: `backlight/amdgpu_bl0`), non su una struttura immaginata, e ogni voce larga ha un controllo negativo. (SEL-38)
+- I servizi che partono in `on init` non devono dipendere dalle etichette sysfs dei dispositivi nati nel coldboot (ueventd le mette in ritardo): meglio le ioctl sul nodo `/dev`. (SEL-38)
+- Non scrivere regole per i rifiuti `system_app` verso HAL e servizi di tracciamento/sospensione, né coprire con `dontaudit` quelli di `kdevtmpfs`: sono rumore noto. (SEL-40, SEL-41)
 - Un dominio vendor dedicato per i servizi di diagnosi non passa i neverallow: si usa il dominio `su` (solo userdebug); per una build `user` serve un dominio proprio con permessi stretti. (SEL-07)
 - Il gate SELinux va eseguito su un'immagine senza servizi nel dominio `su` (permissive), elencando a parte le righe `permissive=1`. (SEL-11)
 - I componenti di debug vanno copiati nell'immagine solo se la variante non è `user`. (SEL-22)

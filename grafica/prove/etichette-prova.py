@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # Simula la risoluzione di file_contexts (grafica/sepolicy/file_contexts) su una finta cartella sysfs: per ogni file
-# regolare stampa "<contesto> <percorso relativo>" (solo i file che hanno un'etichetta); il percorso reale e' quello
+# regolare e per ogni cartella (non collegamento) stampa "<contesto> <percorso relativo>" (solo i file che hanno un'etichetta); il percorso reale e' quello
 # che il kernel mostrerebbe sotto /sys. Precedenza come libselinux (selabel_file): fra le voci che corrispondono per
 # intero vince quella con il prefisso letterale piu' lungo, a parita' la stringa piu' lunga, a parita' l'ultima.
-# uso: etichette-prova.py <file_contexts> <radice della finta sysfs>
+# uso: etichette-prova.py <file_contexts>... <radice della finta sysfs>  (piu' file_contexts: voci unite, l'ultima vince a parita')
 import os
 import re
 import sys
@@ -26,10 +26,12 @@ def voci(percorso):
 
 
 def main():
-    fc, radice = sys.argv[1], sys.argv[2]
-    regole = voci(fc)
-    for cartella, _dirs, files in os.walk(radice):
-        for nome in files:
+    radice = sys.argv[-1]
+    regole = []
+    for fc in sys.argv[1:-1]:
+        regole += [(a, b, len(regole) + c, d, e) for a, b, c, d, e in voci(fc)]
+    for cartella, dirs, files in os.walk(radice):
+        for nome in dirs + files:
             p = os.path.join(cartella, nome)
             if os.path.islink(p):
                 continue

@@ -12,7 +12,8 @@
 #   3. lo stesso per ALIAS (stringa modalias PCI di una scheda Intel, come la passa ueventd);
 #   4. brcmfmac porta con se' i moduli dei fornitori (brcmfmac_wcc, _cyw, _bca);
 #   5. mac80211 porta con se' ccm (prima si scarica ccm, se non e' in uso);
-#   6. nessun avviso "softdep lines in modules.softdep must have at least 4 entries".
+#   6. nessun avviso "softdep lines in modules.softdep must have at least 4 entries";
+#   7. intel_ish_ipc e' in blocklist (non lo carica il coldboot) ma init lo carica in background a "on init".
 # Porta adb dell'host: 5586 (QEMU_PORTA_ADB). Ferma solo la QEMU della propria porta.
 set -Eeuo pipefail
 
@@ -145,6 +146,15 @@ motivo="ueventd (o init) ha stampato l'avviso sulle righe di modules.softdep dur
 n=$(g "dmesg | grep -c 'at least 4 entries'" 2>/dev/null | tr -d '\r' || true)
 [ "${n:-0}" = 0 ] || exit 1
 say "6. nessun avviso 'at least 4 entries' (ne' nei modprobe ne' nel registro del kernel)"
+
+# ---------- 7. ISH caricato da init, fuori dal coldboot (R-A9 P4) ----------
+motivo="modules.blocklist senza intel-ish-ipc (il modalias lo caricherebbe nel coldboot)"
+blocklist=$(g cat $MOD/modules.blocklist | tr -d '\r')
+grep -E 'blocklist intel[-_]ish[-_]ipc' <<<"$blocklist" >/dev/null || exit 1
+motivo="intel_ish_ipc non e' stato caricato in background da init (on init, init.moduli.rc)"
+for _ in $(seq 30); do presenti intel_ish_ipc && break; sleep 1; done
+presenti intel_ish_ipc || exit 1
+say "7. intel_ish_ipc in blocklist e caricato in background da init a \"on init\" (non dal coldboot)"
 
 finale=1
 echo "FINITO OK" >"$STATO"

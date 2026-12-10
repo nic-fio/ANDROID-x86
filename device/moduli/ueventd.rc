@@ -6,6 +6,12 @@
 # Nessun elenco di moduli legato a un modello: l'unico elenco è modules.alias, prodotto da depmod.
 modalias_handling enabled
 
+# Coldboot piu' rapido (R-A9 P6, 2026-12-09): il restorecon di /sys si fa in parallelo.
+# NON si accende parallel_ueventd_main_loop: in QEMU (bochs) l'evento del nodo DRM dopo il caricamento del
+# modulo non portava mai alla creazione di /dev/dri/card0 (vuota dopo 45 s), il minigbm allocator usciva con
+# status 1 in ciclo e Android non partiva (vedere PROBLEMI.md AVV-17).
+parallel_restorecon enabled
+
 # Retroilluminazione (/sys/class/backlight/<nome>: intel_backlight, amdgpu_bl0, acpi_video0...): nel
 # kernel brightness e bl_power sono di root, 0644, e drm_hwcomposer (utente system) non puo' scriverli:
 # ogni cambio di luminosita' (anche l'attenuazione prima dello spegnimento) falliva con EACCES e, prima

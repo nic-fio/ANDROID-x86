@@ -61,15 +61,20 @@ SELinux (`sepolicy/`): dominio `chuwi_audio_volumi`, solo `audio_device` (dir: l
 Sulle macchine con il cicalino del PC il modulo `snd-pcsp` registra una scheda "PC-Speaker" e, caricato prima della
 scheda HDA, prendeva il numero 0 (provato in QEMU: pcsp scheda 0, HDA scheda 1, e l'HAL suonava sul cicalino). Android
 non lo usa: `device/moduli/blocklist.txt` ora lo esclude (come `snd-aloop` e `pcspkr`), cosi' la prima scheda reale e'
-la 0. Resta il limite dichiarato: scheda 0 dispositivo 0 per scelta (la selezione automatica e' del resto della 3.3).
+la 0. La selezione automatica della scheda (non piu' 0/0 fisso) e' ora dell'HAL (patch 0005, vedi "Configurazione audio").
 
 ## Configurazione audio
 
 `frammento-prodotto.mk` eredita `device/audio-stub.mk` (HAL AIDL di AOSP con modulo `primary` su ALSA,
 policy, audio Bluetooth): resta definita in un solo posto. L'esistenza del frammento spegne l'inclusione diretta di
 quel file nel prodotto principale (test `chuwi-ha-frammento audio`), quindi non ci sono copie doppie.
-Uscita: scheda 0 dispositivo 0 (indirizzo del dispositivo diverso da `CARD_x_DEV_y`); limite dichiarato, la scelta
-automatica e' del resto della 3.3.
+Scheda e dispositivo ALSA non sono piu' fissi a 0/0: li sceglie l'HAL all'avvio (patch `patch-aosp/audio/0005`, lavoro
+R-D4, AUD-02). La policy resta unica e fissa (sovrainsieme: Speaker + Built-In Mic, XML invariato); l'HAL legge
+`/proc/asound`, sceglie la scheda interna analogica (HDA/SOF con un PCM di riproduzione che non e' HDMI/DP; mai USB,
+Loopback, cicalino, Dummy), per la cattura il primo PCM di cattura della stessa scheda, e se la scheda non ha cattura
+toglie dal modulo `primary` il microfono interno. Nessun candidato: 0/0 come prima, policy intatta, avviso nel registro
+(`logcat -s AHAL_AlsaSelection`). Esito nella proprieta' `vendor.chuwi.audio.scheda` = `<scheda>:<dev riproduzione>:<dev
+cattura>[:ripiego]` (`-1` = nessuna cattura; la legge anche la Diagnostica). L'indirizzo `CARD_x_DEV_y` resta prioritario.
 
 ## Prova
 
@@ -77,6 +82,10 @@ automatica e' del resto della 3.3.
 `ProvaAudio` (AudioTrack, 440 Hz, 4 s) che passa da audioserver e HAL, misura del wav (non silenzio, 440 Hz),
 nessun `Cannot probe codecs`, tutti i driver dei codec caricati, servizio dei volumi, 0 rifiuti SELinux.
 `prova-audio.sh --compila` costruisce l'app (non e' nell'immagine). Ultima riga `AUDIO: SI/NO (motivo)`.
+`prova-scelta-scheda.sh` ripete `prova-audio.sh` con schede virtuali diverse (base, senza cattura, analogica come scheda 1
+con `snd_hda_intel.index=1`, scheda USB davanti, due HDA) e controlla la scelta pubblicata, il microfono nella policy e
+il tono sulla scheda scelta; ultima riga `SCELTA SCHEDA: SI/NO (scenari falliti)`. Le varianti di `prova-audio.sh` si
+danno con `PROVA_AUDIO_DISPOSITIVI`, `PROVA_AUDIO_SCHEDA`, `PROVA_AUDIO_ATTESO`, `PROVA_AUDIO_MIC`.
 
 ## Microfono (binario M)
 

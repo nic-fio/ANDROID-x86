@@ -6,13 +6,14 @@ set -Eeuo pipefail
 LAVORO=/media/CHUWI-ANDROID
 AOSP=$LAVORO/aosp
 LOG=$LAVORO/log
-PROGETTO=$LAVORO/progetto
+PROGETTO=${PROGETTO:-$LAVORO/progetto} # variabile: copia del progetto da cui prendere le prove (es. un worktree)
 NOME=prepara-tablet
 STATO=$LOG/$NOME.stato
 LUCCHETTO=$LOG/$NOME.lock
 PORTA=5588
 PRODOTTO=chuwiandroid_x86_64
 FILE_PRODOTTI="kernel kernel_cmdline.txt product.img ramdisk.img super_empty.img system_dlkm.img system_ext.img system.img vendor.img vendor_ramdisk.img"
+FILE_FACOLTATIVI="super.img" # copiati se ci sono (senza super.img il collaudo e avvio-qemu.sh sulla copia non partono)
 USCITA=${OUT_DIR:-out}
 case $USCITA in /*) ;; *) USCITA=$AOSP/$USCITA ;; esac
 CARTELLA_OUT=$USCITA/target/product/$PRODOTTO
@@ -27,7 +28,8 @@ uso: prepara-tablet.sh <nome>      (es. tablet-10)
 Da lanciare sul server dopo una build riuscita. Si stacca in background e ritorna subito.
 Lavora in /media/CHUWI-ANDROID/lavoro/<nome> (il nome non deve esistere già):
   1. copia i prodotti da aosp/${OUT_DIR:-out}/target/product/chuwiandroid_x86_64 in prodotti/
-     (errore se ne manca uno) e scrive SHA256-prodotti.txt;
+     (errore se ne manca uno; super.img e' facoltativo: se manca, avviso e si prosegue; serve al
+     collaudo generale e ad avvio-qemu.sh sulla copia, con cp --sparse=always) e scrive SHA256-prodotti.txt;
   2. crea live.img (+ live.img.sha256) e live-seriale.img (con --console-seriale);
   3. lancia in sequenza, mai in parallelo, tutte sulla porta adb 5588 salvo la bluetooth:
      prova-live (live-seriale.img), prova-live-schermo (live-seriale.img: legge il menu dalla
@@ -37,7 +39,9 @@ Lavora in /media/CHUWI-ANDROID/lavoro/<nome> (il nome non deve esistere già):
      "PREPARA TABLET: SI" oppure "PREPARA TABLET: NO (<prove fallite>)".
 Controlli iniziali: cartella out presente, ultima build finita con FINITO OK (log/compila.stato),
 nessuna build in corso o in coda, nessuna VM sulla porta 5588, nome libero.
-Le prove usano la copia del progetto in /media/CHUWI-ANDROID/progetto (inviarla prima con invia-progetto.sh).
+Le prove usano la copia del progetto in /media/CHUWI-ANDROID/progetto (inviarla prima con invia-progetto.sh), o quella indicata
+nella variabile PROGETTO (per esempio il worktree di un ramo di integrazione). Il nome puo' coincidere con la cartella di un worktree
+(lavoro/<nome>/progetto): conta solo che lavoro/<nome>/prodotti non esista.
 Variabile OUT_DIR come in compila.sh. Uscite delle prove: lavoro/<nome>/prove/<prova>.out
 Registro: /media/CHUWI-ANDROID/log/prepara-tablet-<AAAA-MM-GG-HHMM>.log
 Stato (una riga): /media/CHUWI-ANDROID/log/prepara-tablet.stato
@@ -79,7 +83,7 @@ porta_occupata() {
 # --- Lavoratore (parte staccato in background) ---
 lavoratore() {
     local nome=$1 D=$LAVORO/lavoro/$1
-    local prod=$D/prodotti fallite="" riepilogo=() f p
+    local prod=$D/prodotti fallite="" riepilogo=() f p elenco
     passo="errore imprevisto"
     finale=0
     trap 'rc=$?; if [ "$rc" -ne 0 ] && [ "$finale" -eq 0 ]; then
@@ -94,7 +98,16 @@ lavoratore() {
         [ -f "$CARTELLA_OUT/$f" ] || fallisci "manca $CARTELLA_OUT/$f"
         cp --reflink=auto "$CARTELLA_OUT/$f" "$prod/$f"
     done
-    (cd "$prod" && sha256sum $FILE_PRODOTTI >"$D/SHA256-prodotti.txt")
+    elenco=$FILE_PRODOTTI
+    for f in $FILE_FACOLTATIVI; do
+        if [ -f "$CARTELLA_OUT/$f" ]; then
+            cp --reflink=auto --sparse=always "$CARTELLA_OUT/$f" "$prod/$f"
+            elenco="$elenco $f"
+        else
+            echo "[$(date +%T)] ATTENZIONE: $CARTELLA_OUT/$f assente, non copiato (il collaudo sulla copia non potra' partire)"
+        fi
+    done
+    (cd "$prod" && sha256sum $elenco >"$D/SHA256-prodotti.txt")
     echo "[$(date +%T)] prodotti copiati in $prod"
 
     passo="creazione di live.img"
@@ -164,7 +177,7 @@ for f in "$PROGETTO/live/crea-immagine-live.sh" "$PROGETTO/live/prove/prova-live
     "$PROGETTO/script/prove/prova-softdep.sh" "$PROGETTO/hal/bluetooth/prova-bluetooth.sh"; do
     [ -f "$f" ] || fallisci "manca $f (inviare il progetto con invia-progetto.sh)"
 done
-[ ! -e "$LAVORO/lavoro/$nome" ] || fallisci "il nome $nome è già usato ($LAVORO/lavoro/$nome esiste)"
+[ ! -e "$LAVORO/lavoro/$nome/prodotti" ] || fallisci "il nome $nome è già usato ($LAVORO/lavoro/$nome/prodotti esiste)"
 ! porta_occupata || fallisci "la porta $PORTA è occupata (VM ancora accesa?): spegnerla prima"
 
 exec 8>>"$LUCCHETTO"

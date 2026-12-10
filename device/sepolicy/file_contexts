@@ -31,3 +31,9 @@
 # a macchina (platform, i2c dietro un controller PCI, USB, hub di sensori): niente percorso fisso.
 /sys/devices/.*/iio:device[0-9]+(/.*)?   u:object_r:sysfs_chuwi_iio:s0
 /sys/devices/.*/modalias   u:object_r:sysfs_chuwi_modalias:s0
+
+# MTU delle interfacce di rete (/sys/class/net/<interfaccia>/mtu): lo scrive netd (InterfaceController::setMtu). AOSP etichetta
+# sysfs_net solo /sys/class/net e /sys/devices/virtual/net (genfs_contexts), ma per le interfacce vere il collegamento porta
+# al percorso sotto il bus (PCI, USB, SDIO: /sys/devices/.../net/wlan0/mtu), "sysfs" generico: rifiuto a ogni scrittura
+# (Hi10 Max, amici-5, SEL-38). netd ha gia' w_file_perms su sysfs_net (private/netd.te:96): basta l'etichetta, nessuna regola.
+/sys/devices/.*/net/[^/]+/mtu   u:object_r:sysfs_net:s0

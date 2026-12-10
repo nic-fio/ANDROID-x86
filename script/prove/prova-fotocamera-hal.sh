@@ -134,7 +134,9 @@ cat "$D/autoprova.txt"
 # ---- 1. VM e contenuto dell'immagine ----------------------------------------------------------------------------
 echo "== 1. VM e contenuto dell'immagine"
 PRIMA_ACCESA=1
-QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" "$PRODOTTI" 600 >"$D/avvio-qemu.txt" 2>&1 || true
+# R-D5b: in QEMU con vimc nessun sensore ACPI ne' camera USB interna: le funzioni di fotocamera (APEX com.chuwiandroid.camera.*) si
+# accendono con il ripiego androidboot.chuwi.camere=entrambe (hal/fotocamera/camere_funzioni.cpp).
+QEMU_CMDLINE="androidboot.chuwi.camere=entrambe ${QEMU_CMDLINE:-}" QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" "$PRODOTTI" 600 >"$D/avvio-qemu.txt" 2>&1 || true
 if ! tail -n 1 "$D/avvio-qemu.txt" | grep -q '^AVVIO: SI'; then
     finale "NO (la VM non si avvia: $(tail -n 1 "$D/avvio-qemu.txt"))"
     exit 1
@@ -170,9 +172,12 @@ sh "grep -rl 'ICameraProvider/libcamera/0' /vendor/etc/vintf" >"$D/vintf.txt" ||
 [ -s "$D/vintf.txt" ] || problema "la dichiarazione VINTF di ICameraProvider/libcamera/0 non e' in /vendor/etc/vintf"
 sh "pm list features" >"$D/funzioni.txt"
 echo "funzioni di fotocamera dichiarate: $(grep -i camera "$D/funzioni.txt" | tr '\n' ' ')"
-for f in android.hardware.camera.any android.hardware.camera.front; do
-    grep -q "$f" "$D/funzioni.txt" || problema "manca la funzione $f (CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=true, predefinito)"
+for f in android.hardware.camera.any android.hardware.camera.front android.hardware.camera; do
+    grep -qE "^feature:$f( |$)" "$D/funzioni.txt" || problema "manca la funzione $f (CHUWI_FOTOCAMERE_INTEGRATE_FUNZIONI=true, predefinito, con androidboot.chuwi.camere=entrambe)"
 done
+sh "ls -d /apex/com.chuwiandroid.camera.front /apex/com.chuwiandroid.camera.back 2>&1; getprop vendor.chuwi.camere.fonte" >"$D/apex-funzioni.txt"
+echo "APEX delle funzioni: $(tr '\n' ' ' <"$D/apex-funzioni.txt")"
+[ "$(grep -c '^/apex/com.chuwiandroid.camera\.\(front\|back\)$' "$D/apex-funzioni.txt")" = 2 ] || problema "gli APEX delle funzioni di fotocamera non sono entrambi attivi con il ripiego entrambe"
 
 cs_prov() { sh "pidof $BINARIO" | tr -d ' '; }
 cs_ext() { sh "pidof $PROVIDER_ESTERNO" | tr -d ' '; }

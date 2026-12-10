@@ -35,7 +35,7 @@ usa: con AVB spento nel fstab non serve (e crea-immagine.sh passa lo stato "oran
 Nessun nome di dispositivo e' scritto qui: tutto viene dai file dei prodotti.
 
 Opzioni:
-  --console-seriale   aggiunge console=ttyS0 (per le prove in QEMU; non per la chiavetta)
+  --console-seriale   aggiunge console=ttyS0 loglevel=7 (per le prove in QEMU; non per la chiavetta)
   --cmdline TESTO     altri parametri per il kernel (ripetibile)
   --bootloader FILE   binario EFI di systemd-boot (predefinito: quello di crea-immagine.sh)
   --titolo TESTO      titolo della voce di menu
@@ -149,7 +149,7 @@ for e in "${extra[@]}"; do
 done
 [ -z "$hardware" ] || args+=(--hardware "$hardware")
 [ "${#resto[@]}" -eq 0 ] || args+=(--cmdline "${resto[*]}")
-[ "$console" -eq 0 ] || args+=(--cmdline console=ttyS0)
+[ "$console" -eq 0 ] || args+=(--cmdline console=ttyS0 --cmdline loglevel=7)
 for e in "${extra[@]}"; do args+=(--cmdline "$e"); done
 args+=("${passa[@]}")
 

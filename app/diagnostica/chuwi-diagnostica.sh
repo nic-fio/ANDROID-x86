@@ -50,9 +50,10 @@ sanea() {
         -e 's/([0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2})[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}/\1:xx:xx:xx/g' \
         -e 's/([Ff][Ee]80::)[0-9A-Fa-f:]+/\1xxxx/g' \
         -e 's/(^|[^0-9.])(10|127|192\.168|172\.(1[6-9]|2[0-9]|3[01])|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))(\.[0-9]{1,3}){1,3}([^0-9.]|$)/\1<ip>\6/g' \
-        -e 's/(^|[^0-9A-Fa-f:])[23][0-9A-Fa-f]{3}:[0-9A-Fa-f:]{4,}/\1<ipv6>/g'
+        -e 's/(^|[^0-9A-Fa-f:])[23][0-9A-Fa-f]{3}(:[0-9A-Fa-f]{0,4}){2,7}([^0-9A-Fa-f:]|$)/\1<ipv6>\3/g'
 # Indirizzi IP: si nascondono quelli di rete locale (10/8, 172.16/12, 192.168/16, 127/8) e 100.64/10 (Tailscale e
-# CGNAT), piu' gli IPv6 globali (2000::/3); non tutti gli IPv4, perche' le versioni a quattro numeri (firmware
+# CGNAT), piu' gli IPv6 globali (2000::/3, almeno tre gruppi: i nomi ACPI/I2C e gli id HID come TP738200:00 o
+# 222A:0001 devono restare leggibili, APP-25); non tutti gli IPv4, perche' le versioni a quattro numeri (firmware
 # 0.29.41.5, Chromium) devono restare leggibili.
 }
 
@@ -308,6 +309,8 @@ riga() { echo "$1|$2|$3|$4" >>"$RIEP"; } # chiave|titolo|esito|motivo (esito: fu
     getenforce
     sez "variabili di build (ro.vendor.chuwi.*)"
     getprop | grep -E '^\[ro\.vendor\.chuwi'
+    sez "riconoscimento hardware (ro.vendor.chuwi.hw.*, vendor.chuwi.audio.scheda, vendor.chuwi.tastiera.*)"
+    getprop | grep -E '^\[(ro\.vendor\.chuwi\.hw\.|vendor\.chuwi\.audio\.scheda|vendor\.chuwi\.tastiera\.)'
 } >"$D/sistema.txt" 2>&1
 
 {
@@ -568,7 +571,48 @@ tocco_valuta
     grep -E '^pci\|' "$W/dev.lst" | awk -F'|' '$4 ~ /^04/' | tr '|' '\t'
     sez "messaggi del kernel (fotocamere)"
     grep -iE 'ipu[0-9]|v4l2|uvc|camera|gc5035|gc8034|ov[0-9]{4}|imx[0-9]{3}|csi' "$W/dmesg.txt" | grep -vE '\] (init|servicemanager|audit|selinux):' | head -n 60
+    # Camere USB: dati per decidere interna/esterna e frontale/posteriore (analisi/fotocamere-usb-verso.md, R-D5a).
+    # Per ogni nodo video con un antenato USB: percorso, removable, physical_location, stringhe USB, nome ACPI
+    # (firmware_node), porta del root hub (connect_type, location, physical_location) e hub padre.
+    sez "fotocamere USB: removable, physical_location, firmware_node e porta del root hub (per nodo video)"
+    for v in /sys/class/video4linux/video*; do
+        [ -e "$v" ] || continue
+        cu_u=$(readlink -f "$v/device" 2>/dev/null)
+        while [ -n "$cu_u" ] && [ "$cu_u" != / ] && [ ! -e "$cu_u/idVendor" ]; do cu_u=${cu_u%/*}; done
+        echo "--- ${v##*/}: $(leggi $v/name) ($(readlink -f $v))"
+        if [ ! -e "$cu_u/idVendor" ]; then echo "(nessun antenato USB)"; continue; fi
+        echo "dispositivo USB: $cu_u"
+        echo "idVendor:idProduct = $(leggi $cu_u/idVendor):$(leggi $cu_u/idProduct)  manufacturer=$(leggi $cu_u/manufacturer)  product=$(leggi $cu_u/product)  bDeviceClass=$(leggi $cu_u/bDeviceClass)"
+        echo "removable = $(leggi $cu_u/removable)"
+        for cu_f in "$cu_u"/physical_location/*; do [ -f "$cu_f" ] && echo "physical_location/${cu_f##*/} = $(leggi $cu_f)"; done
+        echo "firmware_node = $(readlink -f $cu_u/firmware_node 2>/dev/null)  path = $(leggi $cu_u/firmware_node/path)"
+        echo "stringa interface del nodo = $(leggi $v/device/interface)"
+        echo "uevent del dispositivo USB:"; cat "$cu_u/uevent" 2>/dev/null
+        # porta del root hub (usbN/N-0:1.0/usbN-portM) e hub padre; il dispositivo e' N-M o N-M.K...
+        cu_n=${cu_u##*/}
+        cu_p=${cu_u%/*}
+        cu_bus=${cu_n%%-*}
+        cu_porta=${cu_n#*-}
+        cu_porta=${cu_porta%%.*}
+        for cu_pp in "/sys/bus/usb/devices/usb$cu_bus/$cu_bus-0:1.0/usb$cu_bus-port$cu_porta" "$cu_u/port" "$cu_p/$cu_n/port"; do
+            [ -d "$cu_pp" ] || continue
+            echo "porta $cu_pp: connect_type=$(leggi $cu_pp/connect_type) location=$(leggi $cu_pp/location) usb3_lpm_permit=$(leggi $cu_pp/usb3_lpm_permit)"
+            for cu_f in "$cu_pp"/physical_location/*; do [ -f "$cu_f" ] && echo "  physical_location/${cu_f##*/} = $(leggi $cu_f)"; done
+            [ -e "$cu_pp/firmware_node" ] && echo "  firmware_node = $(readlink -f $cu_pp/firmware_node) path = $(leggi $cu_pp/firmware_node/path)"
+        done
+        if [ -e "$cu_p/idVendor" ]; then
+            echo "hub padre $cu_p: $(leggi $cu_p/idVendor):$(leggi $cu_p/idProduct) $(leggi $cu_p/product) bDeviceClass=$(leggi $cu_p/bDeviceClass) removable=$(leggi $cu_p/removable)"
+        else
+            echo "padre $cu_p: root hub (nessun hub intermedio)"
+        fi
+    done
 } >"$D/fotocamere.txt" 2>&1
+
+# Tavole ACPI DSDT/SSDT in binario (per leggere _UPC/_PLD delle porte USB con iasl, fuori dal filtro di testo; senza numeri di serie).
+mkdir -p "$D/acpi-tavole" 2>/dev/null
+for f in /sys/firmware/acpi/tables/DSDT /sys/firmware/acpi/tables/SSDT*; do
+    [ -f "$f" ] && cp "$f" "$D/acpi-tavole/${f##*/}.aml" 2>/dev/null
+done
 
 # --- Wi-Fi e Bluetooth (niente SSID, MAC mascherati dal filtro finale) ---------------------------------------------------
 {

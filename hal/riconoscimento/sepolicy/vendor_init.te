@@ -1,0 +1,3 @@
+# Il ponte della SKU (chuwi-init-dev-config.rc) gira in vendor_init: legge ro.vendor.chuwi.hw.sku scritta da
+# init_dev_config e imposta ro.boot.product.vendor.sku (exported_default_prop, che vendor_init puo' scrivere).
+get_prop(vendor_init, vendor_chuwi_hw_prop)

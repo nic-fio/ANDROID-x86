@@ -63,14 +63,14 @@ app Diagnostica (platform_app)                      init                      ra
 
 `RAPPORTO.txt` (in testa il riepilogo per componente: *funziona* / *driver con errori* / *nessun driver* / *non trovato*, con il motivo; per Wi-Fi e Bluetooth un *funziona* con la radio spenta porta la nota "spento: accenderlo e rifare il rapporto per provarlo": il driver c'è, la radio non è stata provata),
 `riepilogo.txt` (la stessa tabella, `chiave|titolo|esito|motivo`) e `dati/`:
-sistema (versione dell'immagine, kernel, riga di comando, SELinux), DMI, processore e memoria, PCI, USB, ACPI, I2C/HID/SPI
+sistema (versione dell'immagine, kernel, riga di comando, SELinux, proprieta' di riconoscimento `ro.vendor.chuwi.hw.*`, `vendor.chuwi.audio.scheda`, `vendor.chuwi.tastiera.*`), DMI, processore e memoria, PCI, USB, ACPI, I2C/HID/SPI
 (con il driver agganciato o assente), moduli (caricati e disponibili per dispositivi senza driver), errori di firmware e di
 driver dal kernel, schermo e grafica (connettori DRM, modo, orientamento del pannello, renderer), ingressi e schermi tattili,
 audio, sensori (IIO e la diagnosi dell'HAL: voce hwdb scelta e matrice finale, cioe' la diagnosi della rotazione, con tutti i file `in_accel_*`), `rotazione.txt` (impostazioni di rotazione e di modo finestre,
 proprieta' chuwi, `dumpsys window` filtrato, `dumpsys sensorservice` con gli ultimi eventi, `device_state`, tablet mode di
 `dumpsys input`; in fondo al riepilogo la riga informativa *Rotazione*: automatica on/off, rotazione del display, eventi recenti
 del sensore), fotocamere
-(video4linux, HAL, libcamera `cam -l`), Wi-Fi, Bluetooth, batteria, `/sys/power`, partizioni, e `registri/` (dmesg e logcat dei
+(video4linux, HAL, libcamera `cam -l`; per ogni camera USB `removable`, `physical_location`, nome ACPI e porta del root hub, e in `dati/acpi-tavole/` le tavole DSDT/SSDT in binario per leggere `_UPC`/`_PLD` con `iasl`), Wi-Fi, Bluetooth, batteria, `/sys/power`, partizioni, e `registri/` (dmesg e logcat dei
 buffer system e crash dell'avvio corrente; kmsg degli ultimi due avvii precedenti della scatola nera, se c'e').
 
 I componenti sono: Grafica, Schermo, Tocco (schermo e tocco separati), Wi-Fi, Bluetooth, Audio, Fotocamere, Sensori, Batteria,

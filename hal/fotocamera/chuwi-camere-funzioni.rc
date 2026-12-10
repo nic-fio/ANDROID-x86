@@ -1,0 +1,14 @@
+# Rilevamento delle fotocamere presenti (R-D5b, SN-1). Vedi camere_funzioni.cpp e LEGGIMI.md.
+# Il servizio NON decide piu' quali funzioni dichiarare: gli APEX com.chuwiandroid.camera.front/.back restano sempre accesi (funzioni
+# camera, camera.front, camera.any fisse). Scegliere gli APEX dopo l'avvio e' impossibile: apexd-bootstrap li monta in early-init,
+# prima di qualunque nostro servizio, e spegnerli dopo con ro.boot.vendor.apex.*=none manda apexd in SIGABRT (reboot,apexd-failed,
+# PROBLEMI.md FOT-44). Qui il servizio gira a sistema avviato, senza bloccare init (attesa USB fino a 3 s), e scrive solo l'esito in
+# vendor.chuwi.camere.*.
+service chuwi_camere_funzioni /vendor/bin/chuwi-camere-funzioni
+    user system
+    group system
+    oneshot
+    disabled
+
+on boot
+    start chuwi_camere_funzioni

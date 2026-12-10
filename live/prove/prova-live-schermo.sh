@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Prova (binario 2-J) delle voci del menu della live: "auto", "in RAM" e "dalla chiavetta" devono arrivare alla
+# Prova (binario 2-J) delle modalita' della live: "auto", "ram" e "chiavetta" devono arrivare alla
 # home CON LO SCHERMO, cioe' drm_hwcomposer deve agganciare un connettore ("Attaching connector ...") e non
 # partire senza schermo ("No pipelines available. Creating null-display for headless mode", il difetto visto sul
 # Chuwi il 2026-12-03 con le voci auto e RAM). Da lanciare sul server come utente nicfio, senza root.
 # uso: prova-live-schermo.sh <immagine live> [--voci auto,ram,chiavetta] [--attesa SEC]
-# L'immagine va creata con --console-seriale (il menu si legge dalla console: crea-immagine-live.sh --help).
-# Per ogni voce: QEMU/UEFI con chiavetta USB virtuale e schermo bochs (-vga std, come prova-live.sh); la voce
-# si sceglie dal menu con i tasti (giu' x N, invio, dal monitor di QEMU); poi si controlla via adb:
+# L'immagine va creata con --console-seriale (crea-immagine-live.sh --help).
+# Per ogni voce: QEMU/UEFI con chiavetta USB virtuale e schermo bochs (-vga std, come prova-live.sh). Dal
+# 2026-12-09 (R-A9) il menu e' nascosto e ha la sola voce "auto": per "ram" e "chiavetta" si prova una copia
+# dell'immagine con chuwi.live=<voce> aggiunto in coda alla riga di comando (come --cmdline); poi si controlla via adb:
 #   - sys.boot_completed;
 #   - nel logcat nessun "No pipelines available" di drm_hwcomposer (compositore partito senza schermo) e SurfaceFlinger
 #     con il display vero ("QEMU Monitor" dall'EDID: un display nullo di drm_hwcomposer non ha EDID);
@@ -31,7 +32,7 @@ attesa=420
 IMG=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        -h | --help) sed -n '2,19p' "$0"; exit 0 ;;
+        -h | --help) sed -n '2,20p' "$0"; exit 0 ;;
         --voci) voci=$2; shift 2 ;;
         --attesa) attesa=$2; shift 2 ;;
         -*) echo "opzione sconosciuta: $1" >&2; exit 2 ;;
@@ -64,12 +65,27 @@ ferma() {
 }
 adbq() { timeout 30 "$ADB" -s "$SER" "$@"; }
 
-# prova <voce> <MB> <numero di "giu'" nel menu>
+# immagine_con_voce <voce>: l'immagine da usare; per ram/chiavetta una copia con chuwi.live=<voce> in coda
+# alle "options" della voce android (il menu non ha piu' voci per le modalita').
+immagine_con_voce() {
+    local voce=$1 copia=$RUN/chiave-$1.img
+    [ "$voce" != auto ] || { echo "$IMG"; return 0; }
+    cp --sparse=always "$IMG" "$copia" || return 1
+    MTOOLS_SKIP_CHECK=1 mtype -i "$copia@@1M" ::/loader/entries/android.conf \
+        | sed "s|^\(options .*\)\$|\1 chuwi.live=$voce|" >"$copia.voce" || return 1
+    grep -q "chuwi.live=$voce\$" "$copia.voce" || return 1
+    MTOOLS_SKIP_CHECK=1 mcopy -o -i "$copia@@1M" "$copia.voce" ::/loader/entries/android.conf || return 1
+    echo "$copia"
+}
+
+# prova <voce> <MB>
 prova() {
-    local voce=$1 mem=$2 giu=$3 es=$CART/live-schermo/$1
+    local voce=$1 mem=$2 es=$CART/live-schermo/$1
     ferma; rm -rf "$RUN" "$es"; mkdir -p "$RUN" "$es"
-    local seriale=$RUN/seriale.log
-    qemu-img create -q -f qcow2 -b "$IMG" -F raw "$RUN/chiave.qcow2"
+    local seriale=$RUN/seriale.log base
+    motivo="[$voce] preparazione dell'immagine con chuwi.live=$voce non riuscita"
+    base=$(immagine_con_voce "$voce") || return 1
+    qemu-img create -q -f qcow2 -b "$base" -F raw "$RUN/chiave.qcow2"
     cp /usr/share/OVMF/OVMF_VARS_4M.fd "$RUN/vars.fd"
     local cpu=() v a
     v=$(tr -d '[:space:]' </sys/devices/cpu_core/cpus 2>/dev/null || true)
@@ -87,15 +103,7 @@ prova() {
         -drive "file=$RUN/chiave.qcow2,if=none,id=chiave,format=qcow2,cache=unsafe" \
         -device usb-storage,drive=chiave,bus=xhci.0,id=chiavetta,bootindex=0 \
         -daemonize >>"$REG" 2>&1 || return 1
-    say "[$voce] QEMU avviato ($mem MB), voce del menu: $giu x giu'"
-    # il menu e' pronto quando il titolo compare sulla console seriale; il primo tasto ferma il conto alla rovescia
-    motivo="[$voce] il menu non e' comparso entro 90 s (console: $seriale)"
-    local i
-    for ((i = 0; i < 90; i++)); do grep -aq 'CHUWI-ANDROID' "$seriale" 2>/dev/null && break; sleep 1; done
-    grep -aq 'CHUWI-ANDROID' "$seriale" 2>/dev/null || return 1
-    mon "sendkey shift" >/dev/null; sleep 1
-    for ((i = 0; i < giu; i++)); do mon "sendkey down" >/dev/null; sleep 0.5; done
-    sleep 0.5; mon "sendkey ret" >/dev/null
+    say "[$voce] QEMU avviato ($mem MB), nessun tasto (menu nascosto)"
     motivo="[$voce] avvio non completato in ${attesa}s (console: $seriale)"
     local t=0
     while [ $t -lt "$attesa" ]; do
@@ -143,9 +151,9 @@ PY
 IFS=',' read -r -a lista <<<"$voci"
 for v in "${lista[@]}"; do
     case "$v" in
-        auto) prova auto 8192 0 || exit 1 ;;
-        ram) prova ram 8192 1 || exit 1 ;;
-        chiavetta) prova chiavetta 4096 2 || exit 1 ;;
+        auto) prova auto 8192 || exit 1 ;;
+        ram) prova ram 8192 || exit 1 ;;
+        chiavetta) prova chiavetta 4096 || exit 1 ;;
         *) motivo="voce sconosciuta: $v"; exit 1 ;;
     esac
 done

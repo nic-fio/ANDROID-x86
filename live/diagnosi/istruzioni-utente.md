@@ -2,7 +2,7 @@
 
 A cosa serve: se il tablet non arriva alla home (schermo nero, blocco), i registri dell'avvio
 arrivano comunque al server, attraverso il telefono collegato al tablet con un cavo USB.
-Vale per la voce di menu **CHUWI-ANDROID con diagnosi**. Con le altre voci non parte nulla.
+Parte solo con il parametro `chuwi.diagnosi=1` sulla riga di comando (la voce di menu "con diagnosi" non c'è più dal 2026-12-09). Senza il parametro non parte nulla.
 
 Nota: la diagnosi è uno strumento di debug e funziona solo nelle immagini userdebug (quelle di
 oggi). In un'immagine "user" futura il servizio non parte e la diagnosi non c'è: va bene così.
@@ -21,7 +21,7 @@ oggi). In un'immagine "user" futura il servizio non parte e la diagnosi non c'è
    toccala e scegli **Tethering USB** (oppure Impostazioni, Connessioni, Hotspot e tethering,
    Tethering USB: interruttore acceso). Lascia il telefono sbloccato e collegato al Wi-Fi.
    Il tethering USB si accende solo con il cavo già inserito: se lo spegni, riaccendilo.
-3. **Sul tablet**: avvia dalla chiavetta e nel menu scegli **CHUWI-ANDROID con diagnosi**.
+3. **Sul tablet**: avvia dalla chiavetta tenendo premuto un tasto (barra spaziatrice) subito dopo il logo del firmware, per aprire il menu nascosto; sulla voce premi **e**, aggiungi in fondo alla riga `chuwi.diagnosi=1` e premi Invio.
 4. **Cosa vedere**: nulla di speciale sul tablet. Sul server, dopo pochi secondi, compare una
    cartella `/media/CHUWI-ANDROID/log/tablet/<data-ora>/` (una per ogni avvio del tablet) con
    i file `kmsg.log` (kernel e init), `logcat.log` (sistema, quando parte), `stato.log`
@@ -48,4 +48,4 @@ oggi). In un'immagine "user" futura il servizio non parte e la diagnosi non c'è
 - Il tablet non compare: controlla che il telefono abbia il tethering USB acceso e il Wi-Fi
   collegato, e che il ricevitore sul server sia in ascolto (`--stato`).
 - Se il server non è 192.168.0.2 o la porta 8765 è occupata, avvisa: l'indirizzo si cambia
-  con il parametro del kernel `chuwi.diagnosi.server=IP:PORTA` (voce di menu da modificare).
+  con il parametro del kernel `chuwi.diagnosi.server=IP:PORTA` (si aggiunge nella stessa riga, con **e** sulla voce del menu).

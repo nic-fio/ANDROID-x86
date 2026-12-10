@@ -115,6 +115,13 @@ endif
 # (tipo timezone_prop): sta quindi qui con sys.use_memfd, non fra quelle del vendor.
 PRODUCT_SYSTEM_PROPERTIES += persist.sys.timezone=Europe/Rome
 
+# Lingua predefinita: inglese americano (en_US), con it_IT subito dopo (decisione dell'utente del 2026-12-09,
+# R-A9; prima era l'italiano). ro.product.locale (build.prop di system) e' la prima voce di PRODUCT_LOCALES
+# (build/soong/scripts/gen_build_prop.py). L'elenco completo delle lingue resta quello di
+# languages_default.mk (ereditato dopo, in coda): non si toglie nessuna lingua. La scelta dell'utente in
+# Impostazioni > Sistema > Lingue e' persist.sys.locale e prevale su questo valore.
+PRODUCT_LOCALES := en_US it_IT
+
 # Funzioni software dichiarate; quelle hardware (tocco, sensori, Wi-Fi, ...) le dichiara ogni
 # componente col proprio frammento, perché dipendono da ciò che il componente porta.
 PRODUCT_COPY_FILES += \

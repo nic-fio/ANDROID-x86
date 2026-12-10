@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Permessi concessi di serie a Firefox (installato in /product/etc/default-permissions/ da
+     frammento-prodotto.mk; letto da DefaultPermissionGrantPolicy al primo avvio dell'utente).
+     ACCESS_LOCAL_NETWORK (Android 17, gruppo "dispositivi vicini"): senza, Firefox non apre pagine della rete
+     locale (router, stampante, 10.0.2.2 di QEMU) finche' l'utente non risponde alla finestra del permesso; nelle
+     prove automatiche il tocco su "Consenti" lasciava il permesso negato. fixed="false": l'utente lo puo'
+     sempre revocare da Impostazioni > App > Firefox > Autorizzazioni. -->
+<exceptions>
+    <exception package="org.mozilla.firefox">
+        <permission name="android.permission.ACCESS_LOCAL_NETWORK" fixed="false" />
+    </exception>
+</exceptions>

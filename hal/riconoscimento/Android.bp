@@ -1,0 +1,28 @@
+// Riconoscimento hardware all'avvio: punto d'ingresso init_dev_config di AOSP 17 (binario init-dev-config).
+// Vedi LEGGIMI.md. Come l'esempio di cuttlefish (device/google/cuttlefish/guest/commands/init_dev_config):
+// gira prima di apexd-bootstrap, quindi bionic di bootstrap; sta in /vendor/bin.
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+cc_binary {
+    name: "chuwi_init_dev_config",
+    srcs: ["src/main.cpp"],
+    shared_libs: ["libbase"],
+    // Hwdb e Matrice dell'HAL sensori (hal/sensori): stesso confronto delle voci hwdb, non duplicato.
+    static_libs: ["libchuwisensorilogica"],
+    bootstrap: true,
+    vendor: true,
+    init_rc: ["chuwi-init-dev-config.rc"],
+    cflags: ["-Wall", "-Werror"],
+    required: [
+        "chuwi-sensori-hwdb",
+        "chuwi-sensori-hwdb-chuwiandroid",
+    ],
+    product_variables: {
+        // Scenari di prova (fallisci, crash, lento, blocca) e ID ACPI finto: solo build di sviluppo.
+        debuggable: {
+            cflags: ["-DCHUWI_SVILUPPO"],
+        },
+    },
+}

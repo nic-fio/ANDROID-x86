@@ -17,4 +17,23 @@
          (config_shortPressOnPowerBehavior = 1: spegne/accende lo schermo). Vale per qualunque
          dispositivo di input che mandi KEYCODE_POWER (ACPI, soc_button_array, intel-hid). -->
     <integer name="config_longPressOnPowerBehavior" translatable="false">1</integer>
+
+    <!-- "Riepilogo notifiche" e "Organizzatore notifiche" (Impostazioni > Notifiche): sono funzioni di un assistente
+         di notifiche (NAS) con IA sul dispositivo, che nel nostro sistema non c'e'; la pagina si apriva ma non poteva
+         fare nulla. Il modo previsto da AOSP: NotificationManagerService parte da questo elenco di tipi di
+         adattamento non supportati (getUnsupportedAdjustmentTypes) e Impostazioni nasconde le voci
+         (NotificationBackend.isNotificationSummarizationSupported / isNotificationBundlingSupported, con il flag
+         nm_summarization_all spento). Valori: Adjustment.KEY_SUMMARIZATION e Adjustment.KEY_TYPE. Decisione
+         dell'utente 2026-12-08 (4-H6). Se un giorno si installa un assistente con IA, si toglie da qui. -->
+    <string-array name="config_notificationDefaultUnsupportedAdjustments" translatable="false">
+        <item>key_summarization</item>
+        <item>key_type</item>
+    </string-array>
+    <!-- Browser predefinito (ruolo android.app.role.BROWSER): PermissionController prende il titolare iniziale
+         da questa risorsa (defaultHolders="config_defaultBrowser" in roles.xml) e AOSP la lascia vuota
+         (@string/default_browser); senza una scelta dell'utente non c'e' un browser predefinito, e con un
+         solo browser di sistema Android non lo sceglie da solo. Firefox ufficiale di Mozilla (app/browser/,
+         richiesta dell'utente 2026-12-09, PROBLEMI.md APP). Se il pacchetto non c'e' nell'immagine, AOSP
+         ignora il valore. L'utente puo' sempre cambiarlo da Impostazioni > App > App predefinite. -->
+    <string name="config_defaultBrowser" translatable="false">org.mozilla.firefox</string>
 </resources>

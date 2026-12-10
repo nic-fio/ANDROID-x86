@@ -78,10 +78,12 @@ Opzionali:
                     (predefinito: /usr/lib/systemd/boot/efi/systemd-bootx64.efi,
                     pacchetto Debian systemd-boot-efi)
   --titolo TESTO    titolo della voce di menu (predefinito: CHUWI-ANDROID)
-  --timeout SEC     attesa del menu in secondi (predefinito: 3)
+  --timeout SEC     attesa del menu in secondi (predefinito: 0 = menu nascosto: parte subito la voce
+                    predefinita; il menu si apre tenendo premuto un tasto all'avvio)
   --menu            al posto della sola voce predefinita, il menu di avvio di avvio/menu/ (voci.conf):
-                    CHUWI-ANDROID, in RAM, dalla chiavetta, con diagnosi; ognuna aggiunge il suo
-                    parametro (chuwi.live=..., chuwi.diagnosi=1) in coda ai parametri del kernel
+                    oggi una sola voce, "CHUWI-ANDROID" (chuwi.live=auto); le modalita' ram e
+                    chiavetta e la diagnosi non sono nel menu ma i parametri chuwi.live=ram|chiavetta
+                    e chuwi.diagnosi=1 restano validi (--cmdline, o modifica della voce nel menu)
   --rapporti-mib N  dimensione della partizione chuwi-rapporti (predefinito: 64; 0 = non crearla; minimo 34)
   --esp-mib N       dimensione della partizione EFI (predefinito: contenuto + 32 MiB, min 64)
   --uuid-esp UUID   UUID della partizione EFI (predefinito: casuale)
@@ -93,6 +95,10 @@ Parametri che l'immagine passa sempre al kernel:
   androidboot.verifiedbootstate=orange       Secure Boot spento, chiavi di prova di AOSP:
   androidboot.vbmeta.device_state=unlocked   la verifica AVB non blocca l'avvio
   [androidboot.hardware=NOME]                solo con --hardware
+  quiet loglevel=3 log_buf_len=16M           a schermo solo gli errori del kernel; il registro (dmesg,
+                                             scatola nera) resta completo dal primo istante, con buffer da
+                                             16 MiB (predefinito 128 KiB). Per vedere tutto (prove in QEMU,
+                                             --console-seriale): --cmdline loglevel=7, che viene dopo
   poi quanto dato con --cmdline.
 Si usa la riga di comando e non il bootconfig (il nostro kernel non ha CONFIG_BOOT_CONFIG).
 
@@ -128,7 +134,7 @@ extra=()
 hardware=""
 bootloader=$BOOTLOADER_PREDEFINITO
 titolo="CHUWI-ANDROID"
-timeout_menu=3
+timeout_menu=0
 menu=0
 esp_mib=""
 uuid_esp=""
@@ -367,7 +373,7 @@ motivo="spazio insufficiente in $(dirname "$out"): servono ${totale_mib} MiB, li
 uuid_disco=$(tr 'A-F' 'a-f' </proc/sys/kernel/random/uuid)
 
 # --- Parametri del kernel ---
-cmdline="androidboot.boot_part_uuid=$uuid_esp androidboot.verifiedbootstate=orange androidboot.vbmeta.device_state=unlocked"
+cmdline="androidboot.boot_part_uuid=$uuid_esp androidboot.verifiedbootstate=orange androidboot.vbmeta.device_state=unlocked quiet loglevel=3 log_buf_len=16M"
 [ -z "$hardware" ] || cmdline="$cmdline androidboot.hardware=$hardware"
 for e in "${extra[@]}"; do cmdline="$cmdline $e"; done
 motivo="i parametri del kernel contengono un a capo"

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Prova in isolamento del binario 2-B (menu di avvio): costruisce con immagine-da-prodotti.sh --menu
-# l'immagine disco UEFI dei prodotti di una build, la avvia in QEMU con OVMF, cattura la schermata
-# del menu (screendump dal monitor di QEMU, in PNG) e sceglie in automatico ogni voce coi tasti
-# (sendkey dal monitor); per ognuna aspetta l'avvio di Android e controlla via adb che
-# /proc/cmdline contenga il parametro atteso (e nessuno di quelli delle altre voci).
-# Prima prova: nessun tasto, il timeout deve far partire la voce predefinita.
+# l'immagine disco UEFI dei prodotti di una build e la avvia in QEMU con OVMF. Dal 2026-12-09 (R-A9)
+# il menu e' nascosto (timeout 0) e ha una sola voce: si controllano in immagine loader.conf e le voci,
+# poi un avvio senza tasti (voce predefinita, parametri comuni) e tre avvii con i parametri usciti dal
+# menu (chuwi.live=ram, chuwi.live=chiavetta, chuwi.diagnosi=1) aggiunti alla voce come farebbe --cmdline:
+# in ogni giro si aspetta l'avvio di Android e si controlla via adb /proc/cmdline.
 # Da lanciare sul server come nicfio, senza root. Porta adb dell'host: 5582 (QEMU_PORTA_ADB).
 # Ultima riga: "MENU: SI" oppure "MENU: NO (<motivo>)".
 set -Eeuo pipefail
@@ -28,13 +28,13 @@ uso: prova-menu.sh [--prodotti <cartella>] [--cartella <cartella di lavoro>] [--
      prova-menu.sh --stato
      prova-menu.sh --help
 
-Costruisce l'immagine con il menu (immagine-da-prodotti.sh --menu --console-seriale) e, per ogni
-voce di voci.conf, avvia Android in QEMU/UEFI (disco NVMe, adb inoltrato sulla porta 5582):
-  0. nessun tasto: dopo il timeout parte la voce predefinita                  (chuwi.live=auto)
-  1. tasti: giu' x N, invio, per ognuna delle voci
-Controlla in /proc/cmdline (via adb) il parametro della voce scelta e l'assenza di quelli delle
-altre voci, e che i parametri comuni (androidboot.boot_part_uuid=...) ci siano ancora.
-La schermata del menu (con la selezione spostata) si salva in <cartella>/menu.png.
+Costruisce l'immagine con il menu (immagine-da-prodotti.sh --menu --console-seriale) e controlla:
+  - loader.conf con "timeout 0" (menu nascosto) e una sola voce per riga di voci.conf;
+  0. nessun tasto: parte la voce predefinita (chuwi.live=auto) con i parametri comuni
+     (androidboot.boot_part_uuid, quiet loglevel=3 log_buf_len=16M, console=ttyS0 loglevel=7);
+  1. i parametri usciti dal menu (chuwi.live=ram, chuwi.live=chiavetta, chuwi.diagnosi=1), aggiunti alla
+     voce dell'immagine come farebbe --cmdline, arrivano ancora al kernel.
+Il controllo e' su /proc/cmdline via adb (adb inoltrato sulla porta 5582, disco NVMe).
   --prodotti DIR   prodotti della build, in sola lettura
                    (predefinito: aosp/out/target/product/chuwiandroid_x86_64)
   --cartella DIR   cartella di lavoro (predefinito: /media/CHUWI-ANDROID/lavoro/2-B)
@@ -185,51 +185,38 @@ leggi()
 ' "$MON" "$1"
 }
 
-# Un giro: giro <numero> <voce scelta (indice)> <modo: tempo | tasti> <schermata: si | no>
+# Copia dell'immagine con un parametro in piu' nella voce "android" (equivale a --cmdline di
+# crea-immagine.sh, senza ricostruire l'immagine): parametro e' aggiunto in coda ad "options".
+immagine_con_parametro() { # <parametro> <destinazione>
+    local voce
+    cp --sparse=always "$img" "$2" || return 1
+    voce=$(MTOOLS_SKIP_CHECK=1 mtype -i "$2@@1M" ::/loader/entries/android.conf) || return 1
+    printf '%s\n' "$voce" | sed "s|^\(options .*\)\$|\1 $1|" >"$2.voce" || return 1
+    MTOOLS_SKIP_CHECK=1 mcopy -o -i "$2@@1M" "$2.voce" ::/loader/entries/android.conf || return 1
+    rm -f "$2.voce"
+}
+
+# Un giro: giro <numero> <immagine> <parametri attesi in /proc/cmdline> <parametri vietati>
+# Nessun tasto: il menu e' nascosto (timeout 0) e parte subito la voce predefinita.
 giro() {
-    local n=$1 scelta=$2 modo=$3 schermata=$4 id par seriale tmp sono i altri base atteso
-    id=${ids[$scelta]}
-    par=${parametri[$scelta]}
+    local n=$1 imm=$2 par=$3 vietati=$4 seriale tmp sono i base atteso
     tmp=$cartella/giro-$n
     rm -rf "$tmp"
     mkdir -p "$tmp"
     seriale=$LOG/$NOME-$data.seriale-$n
     MON=$tmp/monitor.sock
     cp "$ovmf_vars" "$tmp/vars.fd"
-    say "--- giro $n: voce \"$id\" ($par), scelta con $modo ---"
+    say "--- giro $n: attesi \"$par\" ---"
     "${vincolo[@]}" qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 4 -m 4096 \
         -drive if=pflash,format=raw,readonly=on,file="$ovmf_code" \
         -drive if=pflash,format=raw,file="$tmp/vars.fd" \
-        -drive if=none,id=disco,format=raw,file="$img",snapshot=on -device nvme,serial=menu0,drive=disco \
+        -drive if=none,id=disco,format=raw,file="$imm",snapshot=on -device nvme,serial=menu0,drive=disco \
         -display none -vga std -no-reboot -rtc base=utc \
         -serial "file:$seriale" -monitor "unix:$MON,server,nowait" \
         -device virtio-rng-pci -device qemu-xhci -device usb-kbd \
         -netdev "user,id=rete0,hostfwd=tcp:127.0.0.1:$PORTA-:5555" -device virtio-net-pci,netdev=rete0 \
         >"$tmp/qemu.out" 2>&1 </dev/null &
     qpid=$!
-
-    # Il menu e' pronto quando il titolo della prima voce compare sulla console seriale.
-    motivo="giro $n: il menu non e' comparso entro 90 s (console: $seriale)"
-    for ((i = 0; i < 90; i++)); do
-        grep -aq 'CHUWI-ANDROID' "$seriale" 2>/dev/null && break
-        kill -0 "$qpid" 2>/dev/null || { motivo="giro $n: QEMU e' terminato prima del menu (vedere $tmp/qemu.out)"; return 1; }
-        sleep 1
-    done
-    grep -aq 'CHUWI-ANDROID' "$seriale" 2>/dev/null || return 1
-    if [ "$modo" = tasti ]; then
-        # Il primo tasto (shift: non sposta la selezione) ferma il conto alla rovescia; poi si
-        # scende di "scelta" voci. Da qui in poi si sceglie con calma.
-        monitor "sendkey shift" || { motivo="giro $n: monitor di QEMU non raggiungibile"; return 1; }
-        sleep 1
-        for ((i = 0; i < scelta; i++)); do monitor "sendkey down"; sleep 0.5; done
-        if [ "$schermata" = si ]; then
-            sleep 1
-            monitor "screendump $cartella/menu.png -f png" || true
-            say "schermata del menu: $cartella/menu.png"
-        fi
-        sleep 0.5
-        monitor "sendkey ret" || { motivo="giro $n: invio non consegnato"; return 1; }
-    fi
 
     motivo="giro $n: Android non e' partito entro ${attesa}s (console: $seriale)"
     sono=""
@@ -247,35 +234,47 @@ giro() {
     base=$(timeout 15 "$ADB" -s "127.0.0.1:$PORTA" shell cat /proc/cmdline | tr -d '\r')
     say "/proc/cmdline: $base"
     echo "$base" >"$tmp/cmdline.txt"
-    motivo="giro $n: /proc/cmdline non contiene \"$par\""
     for atteso in $par; do
+        motivo="giro $n: /proc/cmdline non contiene \"$atteso\""
         case " $base " in *" $atteso "*) ;; *) return 1 ;; esac
     done
-    for i in "${!ids[@]}"; do
-        [ "$i" -ne "$scelta" ] || continue
-        for altri in ${parametri[$i]}; do
-            case " $par " in *" $altri "*) continue ;; esac
-            motivo="giro $n: /proc/cmdline contiene \"$altri\" di un'altra voce"
-            case " $base " in *" $altri "*) return 1 ;; esac
-        done
+    for atteso in $vietati; do
+        motivo="giro $n: /proc/cmdline contiene \"$atteso\""
+        case " $base " in *" $atteso "*) return 1 ;; esac
     done
-    motivo="giro $n: mancano i parametri comuni (androidboot.boot_part_uuid, androidboot.hardware)"
-    case "$base" in *androidboot.boot_part_uuid=*androidboot.hardware=*) ;; *androidboot.hardware=*androidboot.boot_part_uuid=*) ;; *) return 1 ;; esac
-    say "  [ok] giro $n: voce \"$id\""
+    say "  [ok] giro $n"
     spegni
     sleep 2
     rm -rf "$tmp"
 }
 
-giro 0 0 tempo no
-giro 1 0 tasti no
-for ((k = 1; k < ${#ids[@]}; k++)); do
-    sch=no
-    [ "$k" -ne 1 ] || sch=si
-    giro $((k + 1)) "$k" tasti "$sch"
+# Parametri che l'immagine passa sempre (crea-immagine.sh) e quelli della console seriale di prova.
+comuni="quiet loglevel=3 log_buf_len=16M console=ttyS0 loglevel=7"
+tutti_ids="${ids[*]}"
+say "voci attese nel menu: $tutti_ids"
+
+# Contenuto della ESP: una sola voce per riga di voci.conf, menu nascosto.
+motivo="mtools (mtype) non installato: serve a leggere la configurazione di avvio dell'immagine"
+[ "$mtools_ok" -eq 1 ] || exit 1
+loader=$(MTOOLS_SKIP_CHECK=1 mtype -i "$img@@1M" ::/loader/loader.conf)
+say "loader.conf: $(echo "$loader" | tr '\n' ';')"
+motivo="loader.conf senza \"timeout 0\" (menu non nascosto)"
+grep -x 'timeout 0' <<<"$loader" >/dev/null || exit 1
+voci_img=$(MTOOLS_SKIP_CHECK=1 mdir -b -i "$img@@1M" ::/loader/entries 2>/dev/null | sed 's|.*/||' | wc -l)
+motivo="il menu ha $voci_img voci, attese ${#ids[@]}"
+[ "$voci_img" -eq "${#ids[@]}" ] || exit 1
+
+# 0. nessun tasto: voce predefinita (parametri di voci.conf)
+giro 0 "$img" "${parametri[0]} $comuni" "chuwi.live=ram chuwi.live=chiavetta chuwi.diagnosi=1"
+# 1. parametri tolti dal menu, dati come --cmdline: devono arrivare ancora al kernel
+k=0
+for extra in chuwi.live=ram chuwi.live=chiavetta chuwi.diagnosi=1; do
+    k=$((k + 1)) # il numero del giro finisce in percorsi passati a QEMU: niente "=" nel nome
+    motivo="copia dell'immagine con $extra non riuscita"
+    immagine_con_parametro "$extra" "$cartella/menu-$k.img" || exit 1
+    giro "$k" "$cartella/menu-$k.img" "${parametri[0]} $extra $comuni" ""
+    rm -f "$cartella/menu-$k.img"
 done
-[ -s "$cartella/menu.png" ] || { motivo="schermata del menu non catturata"; exit 1; }
-say "schermata: $cartella/menu.png ($(stat -c %s "$cartella/menu.png") byte)"
 
 finale=1
 echo "FINITO OK" >"$STATO"

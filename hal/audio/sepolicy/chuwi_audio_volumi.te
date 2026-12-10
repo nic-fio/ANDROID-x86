@@ -17,3 +17,6 @@ allow chuwi_audio_volumi device:dir { r_dir_perms watch };
 
 # Esito pubblicato nella proprieta' vendor.chuwi.audio.volumi (la prova la legge: logcat perde i messaggi dei primi secondi)
 set_prop(chuwi_audio_volumi, vendor_chuwi_audio_prop)
+
+# Scelta della scheda ALSA all'avvio (patch audio 0005): l'HAL pubblica la sua scelta in vendor.chuwi.audio.scheda
+set_prop(hal_audio_default, vendor_chuwi_audio_prop)

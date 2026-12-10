@@ -1,8 +1,17 @@
-Chromium (browser e WebView di sistema) - compilato da CHUWI-ANDROID dai sorgenti ufficiali.
+Firefox (browser) - binario ufficiale di Mozilla per Android (Fenix), scaricato da archive.mozilla.org e
+installato com'e', senza modifiche e con la firma di Mozilla (versione in VERSIONE-FIREFOX, sha256 in
+prebuilt/VERSIONE.txt dopo prepara-browser.sh).
+Codice di Firefox: Mozilla Public License 2.0. Testo: https://www.mozilla.org/MPL/2.0/
+Componenti di terzi: ciascuno con la propria licenza libera; elenco nella pagina about:license del browser.
+Sorgenti: https://hg.mozilla.org/mozilla-central (versione corrispondente alla release).
+Marchio: "Mozilla" e "Firefox" sono marchi di Mozilla; il binario ufficiale non modificato puo' portare il
+marchio. Se un giorno lo si ricompila o lo si modifica va usata la versione senza marchio o chiesta
+l'autorizzazione (https://www.mozilla.org/foundation/trademarks/policy/).
 
+WebView di sistema (com.android.webview) - compilato da CHUWI-ANDROID dai sorgenti ufficiali di Chromium.
 Codice di Chromium: licenza BSD a tre clausole
   Copyright 2015 The Chromium Authors. Testo: https://chromium.googlesource.com/chromium/src/+/main/LICENSE
 Componenti di terzi (Skia, V8, Blink, ANGLE, ffmpeg e altri): ciascuno con la propria licenza libera;
-l'elenco completo e' nella pagina chrome://credits del browser e in LicenseActivity del WebView.
+l'elenco completo e' in LicenseActivity del WebView.
 ffmpeg (decodificatori H.264/AAC, attivi con proprietary_codecs = true in args.gn): LGPL-2.1-or-later.
 Sorgenti: https://chromium.googlesource.com/chromium/src (versione in VERSIONE).

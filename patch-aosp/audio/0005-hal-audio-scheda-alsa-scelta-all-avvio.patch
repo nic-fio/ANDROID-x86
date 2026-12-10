@@ -1,0 +1,455 @@
+Patch 0005 (audio) - hardware/interfaces/audio/aidl/default: scheda e dispositivo ALSA del modulo "primary" scelti all'avvio dell'HAL
+=======================================================================================================================
+File toccati (sotto hardware/interfaces/audio/aidl/default): Android.bp, main.cpp, primary/PrimaryMixer.h,
+primary/StreamPrimary.cpp, include/core-impl/StreamPrimary.h; nuovi: primary/AlsaSelection.cpp e
+include/core-impl/AlsaSelection.h. Va applicata dopo la 0001-0004 (le righe toccate non sono quelle delle precedenti).
+Si applica con patch-aosp/applica-patch.sh (--componente audio); per toglierla: --componente audio --togli.
+
+Problema (AUD-02, lavoro R-D4): l'HAL suonava e registrava sempre sulla scheda 0 dispositivo 0 (kAlsaCard/kAlsaDevice,
+indirizzo "CARD_x_DEV_y" assente dalla policy). Su altre macchine la scheda giusta ha un altro numero (HDMI della GPU
+prima dell'analogica, piu' schede HDA, SOF con piu' PCM) e la policy offre un microfono interno anche dove non c'e'.
+
+Soluzione: la policy audio resta UNICA e FISSA (sovrainsieme: Speaker + Built-In Mic, XML invariato); l'HAL, all'avvio,
+legge /proc/asound e decide.
+ 1. AlsaSelection.cpp: schede registrate in /proc/asound/cards, PCM in card<N>/pcm<D>[pc]/info. Escluse le schede USB
+    (hanno un modulo loro), Loopback, PC-Speaker, Dummy. PCM "uscita digitale" (HDMI, DisplayPort, DP, iDisp) mai come
+    altoparlante: una scheda senza altri PCM di riproduzione non e' candidata. Fra le candidate prima HDA/SOF, poi il
+    numero piu' basso; nella scheda il PCM "Analog" (non "Alt") prima del resto, "Digital"/"SPDIF" per ultimi. Cattura:
+    primo PCM di cattura della stessa scheda (-1 se manca). Nessun candidato: 0/0 come prima, policy intatta, avviso nel
+    registro. Il probe HDA e' differito: se non c'e' un candidato si riprova ogni 100 ms fino a 3 s (solo all'avvio).
+ 2. main.cpp: la scelta si risolve (modulo "default" della configurazione = "primary" del file XML) prima di creare i moduli (i flussi non attendono mai) e, se la scheda non ha cattura,
+    pruneUnavailablePrimaryPorts toglie la porta Built-In Mic, le rotte che ne restano senza sorgenti e i loro ingressi
+    ("primary input", "mmap_no_irq_in"), con le configurazioni collegate. Telephony Rx e FM Tuner restano.
+ 3. StreamPrimary: senza indirizzo CARD_x_DEV_y (o con indirizzo non valido) scheda e dispositivo vengono dalla scelta,
+    uno per direzione; l'indirizzo esplicito resta prioritario. PrimaryMixer usa la scheda scelta (volumi, guadagno).
+ 4. Esito: proprieta' vendor.chuwi.audio.scheda = <scheda>:<dev riproduzione>:<dev cattura>[:ripiego] e riga di registro.
+
+Con la scheda 0 completa (Chuwi Hi10 X1, QEMU intel-hda + hda-duplex) il risultato e' 0/0/0: nessun cambiamento visibile.
+
+--- a/hardware/interfaces/audio/aidl/default/Android.bp
++++ b/hardware/interfaces/audio/aidl/default/Android.bp
+@@ -75,6 +75,7 @@
+         "bluetooth/ModuleBluetooth.cpp",
+         "bluetooth/StreamBluetooth.cpp",
+         "deprecated/StreamSwitcher.cpp",
++        "primary/AlsaSelection.cpp",
+         "primary/PrimaryMixer.cpp",
+         "primary/StreamPrimary.cpp",
+         "r_submix/ModuleRemoteSubmix.cpp",
+--- /dev/null
++++ b/hardware/interfaces/audio/aidl/default/include/core-impl/AlsaSelection.h
+@@ -0,0 +1,47 @@
++/*
++ * CHUWI-ANDROID (patch audio 0005): scelta della scheda ALSA del modulo "primary" all'avvio dell'HAL.
++ *
++ * La policy audio resta unica e fissa (sovrainsieme: Speaker + Built-In Mic); qui si decide, da /proc/asound, su
++ * quale scheda e dispositivo ALSA stanno davvero, e si tolgono dalla configurazione del modulo le porte che sulla
++ * macchina non esistono. Nessun candidato: scheda 0, dispositivo 0 (come prima della patch) e policy intatta.
++ */
++
++#pragma once
++
++#include <string>
++#include <vector>
++
++#include "core-impl/Module.h"
++
++namespace aidl::android::hardware::audio::core::primary {
++
++struct AlsaSelection {
++    int card = 0;
++    int playbackDevice = 0;
++    int captureDevice = 0;  // -1: la scheda scelta non ha un PCM di cattura (niente microfono interno)
++    bool fallback = true;   // true: nessun candidato, valori di ripiego (0/0)
++};
++
++// Risolta una sola volta (la prima chiamata puo' attendere fino a ~3 s che la scheda compaia: il probe HDA e'
++// differito); main() la chiama prima di creare i moduli, quindi i flussi non attendono mai.
++const AlsaSelection& primaryAlsaSelection();
++
++// Toglie dalla configurazione del modulo "primary" il microfono interno (porta, ingressi collegati, rotte) se la
++// scheda scelta non ha cattura. Con la selezione di ripiego non toglie nulla.
++void pruneUnavailablePrimaryPorts(Module::Configuration* config, const AlsaSelection& selection);
++
++// Parte pura della scelta, separata dalla lettura di /proc/asound (usata dalla prova e dai controlli).
++struct AlsaPcmInfo {
++    int device;
++    bool playback;
++    std::string name;
++};
++struct AlsaCardInfo {
++    int card;
++    std::string driver;  // seconda colonna di /proc/asound/cards (HDA-Intel, USB-Audio, sof-hda-dsp, ...)
++    std::string id;
++    std::vector<AlsaPcmInfo> pcms;
++};
++AlsaSelection chooseAlsaSelection(const std::vector<AlsaCardInfo>& cards);
++
++}  // namespace aidl::android::hardware::audio::core::primary
+--- a/hardware/interfaces/audio/aidl/default/include/core-impl/StreamPrimary.h
++++ b/hardware/interfaces/audio/aidl/default/include/core-impl/StreamPrimary.h
+@@ -59,13 +59,14 @@
+   private:
+     using AlsaDeviceId = std::pair<int, int>;
+ 
+-    static constexpr StreamPrimary::AlsaDeviceId kDefaultCardAndDeviceId{
+-            primary::PrimaryMixer::kAlsaCard, primary::PrimaryMixer::kAlsaDevice};
+     static constexpr StreamPrimary::AlsaDeviceId kStubDeviceId{
+             primary::PrimaryMixer::kInvalidAlsaCard, primary::PrimaryMixer::kInvalidAlsaDevice};
+ 
++    // Senza indirizzo CARD_x_DEV_y: scheda e dispositivo scelti all'avvio (patch 0005), per direzione.
++    static AlsaDeviceId getDefaultCardAndDeviceId(bool isInput);
+     static AlsaDeviceId getCardAndDeviceId(
+-            const std::vector<::aidl::android::media::audio::common::AudioDevice>& devices);
++            const std::vector<::aidl::android::media::audio::common::AudioDevice>& devices,
++            bool isInput);
+     static bool useStubStream(bool isInput,
+                               const ::aidl::android::media::audio::common::AudioDevice& device);
+ 
+--- a/hardware/interfaces/audio/aidl/default/main.cpp
++++ b/hardware/interfaces/audio/aidl/default/main.cpp
+@@ -26,6 +26,7 @@
+ #include <android/binder_manager.h>
+ #include <android/binder_process.h>
+ 
++#include "core-impl/AlsaSelection.h"
+ #include "core-impl/AudioPolicyConfigXmlConverter.h"
+ #include "core-impl/ChildInterface.h"
+ #include "core-impl/Config.h"
+@@ -93,6 +94,13 @@
+     auto configs(audioPolicyConverter.releaseModuleConfigs());
+     for (std::pair<std::string, std::unique_ptr<Module::Configuration>>& configPair : *configs) {
+         std::string name = configPair.first;
++        if (name == "default" && configPair.second != nullptr) {  // "primary" nel file XML
++            // Scheda ALSA risolta qui, prima di creare i moduli (i flussi non attendono mai), e porte che non
++            // esistono sulla macchina tolte dalla policy fissa (patch audio 0005).
++            aidl::android::hardware::audio::core::primary::pruneUnavailablePrimaryPorts(
++                    configPair.second.get(),
++                    aidl::android::hardware::audio::core::primary::primaryAlsaSelection());
++        }
+         if (auto instance = createModule(name, std::move(configPair.second)); instance) {
+             moduleInstances.push_back(std::move(instance));
+         }
+--- /dev/null
++++ b/hardware/interfaces/audio/aidl/default/primary/AlsaSelection.cpp
+@@ -0,0 +1,260 @@
++/*
++ * CHUWI-ANDROID (patch audio 0005): vedi core-impl/AlsaSelection.h.
++ *
++ * Regola di scelta (motivata in PROBLEMI.md, AUD-02):
++ *  - schede escluse: USB (l'audio USB ha un modulo suo), Loopback, PC-Speaker (cicalino), Dummy;
++ *  - un PCM di riproduzione e' "uscita digitale" se il nome dice HDMI, DisplayPort, DP o iDisp: non e' mai
++ *    l'altoparlante; una scheda senza altri PCM di riproduzione (la GPU, l'HDMI di una scheda HDA) non e' candidata;
++ *  - fra le schede candidate vince HDA/SOF (le schede interne dei PC e dei tablet x86), poi il numero piu' basso;
++ *  - nella scheda il PCM "Analog" (non "Alt") prima degli altri, "Digital"/"SPDIF" per ultimi, poi il numero piu' basso;
++ *  - cattura: il primo PCM di cattura (numero piu' basso) della stessa scheda; se manca, -1.
++ */
++
++#define LOG_TAG "AHAL_AlsaSelection"
++
++#include <algorithm>
++#include <cctype>
++#include <chrono>
++#include <cstdio>
++#include <dirent.h>
++#include <fstream>
++#include <set>
++#include <thread>
++
++#include <Log.h>
++#include <android-base/properties.h>
++
++#include "core-impl/AlsaSelection.h"
++
++using aidl::android::media::audio::common::AudioDeviceType;
++using aidl::android::media::audio::common::AudioPort;
++using aidl::android::media::audio::common::AudioPortExt;
++
++namespace aidl::android::hardware::audio::core::primary {
++
++namespace {
++
++constexpr auto kMaxWait = std::chrono::milliseconds(3000);
++constexpr auto kPollInterval = std::chrono::milliseconds(100);
++constexpr char kResultProperty[] = "vendor.chuwi.audio.scheda";
++
++std::string lower(std::string s) {
++    std::transform(s.begin(), s.end(), s.begin(),
++                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
++    return s;
++}
++
++bool contains(const std::string& s, const char* what) { return s.find(what) != std::string::npos; }
++
++// Uscita verso un monitor: HDMI, DisplayPort ("DP", "DP-1", "DisplayPort"), iDisp (SOF/Intel).
++bool isDisplayPcm(const std::string& lowerName) {
++    if (contains(lowerName, "hdmi") || contains(lowerName, "displayport") ||
++        contains(lowerName, "idisp")) {
++        return true;
++    }
++    for (size_t pos = lowerName.find("dp"); pos != std::string::npos;
++         pos = lowerName.find("dp", pos + 1)) {
++        const bool startOk = pos == 0 || !std::isalnum(static_cast<unsigned char>(lowerName[pos - 1]));
++        const bool endOk = pos + 2 >= lowerName.size() ||
++                           !std::isalpha(static_cast<unsigned char>(lowerName[pos + 2]));
++        if (startOk && endOk) return true;
++    }
++    return false;
++}
++
++bool isExcludedDriver(const std::string& lowerDriver) {
++    return contains(lowerDriver, "usb-audio") || contains(lowerDriver, "loopback") ||
++           contains(lowerDriver, "pc-speaker") || contains(lowerDriver, "dummy");
++}
++
++bool isHdaOrSof(const std::string& lowerDriver) {
++    return contains(lowerDriver, "hda") || contains(lowerDriver, "sof");
++}
++
++// Minore = migliore. -1 = non adatto come altoparlante.
++int playbackRank(const std::string& name) {
++    const std::string n = lower(name);
++    if (isDisplayPcm(n)) return -1;
++    if (contains(n, "digital") || contains(n, "spdif") || contains(n, "s/pdif")) return 3;
++    if (contains(n, "analog")) return contains(n, "alt") ? 1 : 0;
++    return 2;
++}
++
++}  // namespace
++
++AlsaSelection chooseAlsaSelection(const std::vector<AlsaCardInfo>& cards) {
++    struct Best {
++        int hdaRank = 0;
++        int card = 0;
++        int rank = 0;
++        int device = 0;
++        const AlsaCardInfo* info = nullptr;
++    };
++    Best best;
++    for (const AlsaCardInfo& c : cards) {
++        const std::string drv = lower(c.driver);
++        if (isExcludedDriver(drv) || isExcludedDriver(lower(c.id))) continue;
++        int bestRank = -1;
++        int bestDevice = -1;
++        for (const AlsaPcmInfo& p : c.pcms) {
++            if (!p.playback) continue;
++            const int rank = playbackRank(p.name);
++            if (rank < 0) continue;
++            if (bestRank < 0 || rank < bestRank || (rank == bestRank && p.device < bestDevice)) {
++                bestRank = rank;
++                bestDevice = p.device;
++            }
++        }
++        if (bestRank < 0) continue;
++        const int hdaRank = isHdaOrSof(drv) ? 0 : 1;
++        if (best.info == nullptr || hdaRank < best.hdaRank ||
++            (hdaRank == best.hdaRank && c.card < best.card)) {
++            best = Best{hdaRank, c.card, bestRank, bestDevice, &c};
++        }
++    }
++    AlsaSelection result;
++    if (best.info == nullptr) return result;  // ripiego 0/0
++    result.fallback = false;
++    result.card = best.card;
++    result.playbackDevice = best.device;
++    result.captureDevice = -1;
++    for (const AlsaPcmInfo& p : best.info->pcms) {
++        if (!p.playback && (result.captureDevice < 0 || p.device < result.captureDevice)) {
++            result.captureDevice = p.device;
++        }
++    }
++    return result;
++}
++
++namespace {
++
++// Valore di una riga "chiave: valore" in un file di /proc/asound/.../info.
++std::string readInfoField(const std::string& path, const std::string& key) {
++    std::ifstream in(path);
++    std::string line;
++    const std::string prefix = key + ": ";
++    while (std::getline(in, line)) {
++        if (line.compare(0, prefix.size(), prefix) == 0) return line.substr(prefix.size());
++    }
++    return {};
++}
++
++// Schede registrate in /proc/asound/cards (appaiono a registrazione conclusa, quindi con tutti i loro PCM).
++std::vector<AlsaCardInfo> readCards() {
++    std::vector<AlsaCardInfo> cards;
++    std::ifstream in("/proc/asound/cards");
++    std::string line;
++    while (std::getline(in, line)) {
++        // " 0 [PCH            ]: HDA-Intel - HDA Intel PCH"
++        int card = -1;
++        char id[64] = {0};
++        char driver[64] = {0};
++        if (sscanf(line.c_str(), " %d [%63[^]]]: %63s", &card, id, driver) != 3 || card < 0) continue;
++        AlsaCardInfo info;
++        info.card = card;
++        info.id = id;
++        while (!info.id.empty() && info.id.back() == ' ') info.id.pop_back();
++        info.driver = driver;
++        const std::string dir = "/proc/asound/card" + std::to_string(card);
++        if (DIR* d = opendir(dir.c_str()); d != nullptr) {
++            while (dirent* e = readdir(d)) {
++                int dev = -1;
++                char dirChar = 0;
++                int used = 0;
++                if (sscanf(e->d_name, "pcm%d%c%n", &dev, &dirChar, &used) != 2 || dev < 0 ||
++                    (dirChar != 'p' && dirChar != 'c') || e->d_name[used] != '\0') {
++                    continue;
++                }
++                info.pcms.push_back(AlsaPcmInfo{
++                        dev, dirChar == 'p',
++                        readInfoField(dir + "/" + e->d_name + "/info", "name")});
++            }
++            closedir(d);
++        }
++        cards.push_back(std::move(info));
++    }
++    return cards;
++}
++
++AlsaSelection resolveWithWait() {
++    const auto start = std::chrono::steady_clock::now();
++    AlsaSelection selection = chooseAlsaSelection(readCards());
++    while (selection.fallback && std::chrono::steady_clock::now() - start < kMaxWait) {
++        std::this_thread::sleep_for(kPollInterval);
++        selection = chooseAlsaSelection(readCards());
++    }
++    const auto waited = std::chrono::duration_cast<std::chrono::milliseconds>(
++                                std::chrono::steady_clock::now() - start)
++                                .count();
++    if (selection.fallback) {
++        LOG(WARNING) << __func__ << ": nessuna scheda ALSA adatta come altoparlante dopo " << waited
++                     << " ms: ripiego su scheda 0 dispositivo 0 (come prima), policy intatta";
++    } else {
++        LOG(INFO) << __func__ << ": scheda " << selection.card << ", riproduzione dispositivo "
++                  << selection.playbackDevice << ", cattura dispositivo " << selection.captureDevice
++                  << " (dopo " << waited << " ms)";
++    }
++    // Esito leggibile dalla Diagnostica (logd perde i messaggi dei primi secondi: AUD-13).
++    const std::string value = std::to_string(selection.card) + ":" +
++                              std::to_string(selection.playbackDevice) + ":" +
++                              std::to_string(selection.captureDevice) +
++                              (selection.fallback ? ":ripiego" : "");
++    if (!::android::base::SetProperty(kResultProperty, value)) {
++        LOG(WARNING) << __func__ << ": proprieta' " << kResultProperty << " non scritta";
++    }
++    return selection;
++}
++
++}  // namespace
++
++const AlsaSelection& primaryAlsaSelection() {
++    static const AlsaSelection kSelection = resolveWithWait();
++    return kSelection;
++}
++
++void pruneUnavailablePrimaryPorts(Module::Configuration* config, const AlsaSelection& selection) {
++    if (selection.fallback || selection.captureDevice >= 0) return;
++    std::set<int32_t> removed;
++    for (const AudioPort& port : config->ports) {
++        if (port.ext.getTag() == AudioPortExt::device) {
++            const auto& device = port.ext.get<AudioPortExt::device>().device;
++            if (device.type.type == AudioDeviceType::IN_MICROPHONE && device.type.connection.empty()) {
++                removed.insert(port.id);
++            }
++        }
++    }
++    if (removed.empty()) return;
++    // Le rotte che restano senza sorgenti tolgono anche il loro punto d'arrivo (gli ingressi "primary input" e
++    // "mmap_no_irq_in"); telephony_rx e fm_tuner hanno un loro dispositivo e restano.
++    for (auto it = config->routes.begin(); it != config->routes.end();) {
++        std::vector<int32_t> kept;
++        for (int32_t id : it->sourcePortIds) {
++            if (!removed.count(id)) kept.push_back(id);
++        }
++        if (kept.size() == it->sourcePortIds.size()) {
++            ++it;
++        } else if (kept.empty()) {
++            removed.insert(it->sinkPortId);
++            it = config->routes.erase(it);
++        } else {
++            it->sourcePortIds = std::move(kept);
++            ++it;
++        }
++    }
++    auto isRemoved = [&](int32_t id) { return removed.count(id) != 0; };
++    config->ports.erase(std::remove_if(config->ports.begin(), config->ports.end(),
++                                       [&](const AudioPort& p) { return isRemoved(p.id); }),
++                        config->ports.end());
++    auto dropConfigs = [&](auto& configs) {
++        configs.erase(std::remove_if(configs.begin(), configs.end(),
++                                     [&](const auto& c) { return isRemoved(c.portId); }),
++                      configs.end());
++    };
++    dropConfigs(config->portConfigs);
++    dropConfigs(config->initialConfigs);
++    for (int32_t id : removed) config->connectedProfiles.erase(id);
++    LOG(INFO) << __func__ << ": la scheda " << selection.card << " non ha cattura: tolte " << removed.size()
++              << " porte del modulo primary (microfono interno e ingressi collegati)";
++}
++
++}  // namespace aidl::android::hardware::audio::core::primary
+--- a/hardware/interfaces/audio/aidl/default/primary/PrimaryMixer.h
++++ b/hardware/interfaces/audio/aidl/default/primary/PrimaryMixer.h
+@@ -17,6 +17,7 @@
+ #pragma once
+ 
+ #include "alsa/Mixer.h"
++#include "core-impl/AlsaSelection.h"
+ 
+ namespace aidl::android::hardware::audio::core::primary {
+ 
+@@ -30,7 +31,8 @@
+     static PrimaryMixer& getInstance();
+ 
+   private:
+-    PrimaryMixer() : alsa::Mixer(kAlsaCard) {}
++    // Scheda scelta all'avvio da primaryAlsaSelection() (patch 0005); kAlsaCard resta il valore di ripiego.
++    PrimaryMixer() : alsa::Mixer(primaryAlsaSelection().card) {}
+ };
+ 
+ }  // namespace aidl::android::hardware::audio::core::primary
+--- a/hardware/interfaces/audio/aidl/default/primary/StreamPrimary.cpp
++++ b/hardware/interfaces/audio/aidl/default/primary/StreamPrimary.cpp
+@@ -219,7 +219,7 @@
+     {
+         const bool useStubDriver = devices.empty() || useStubStream(mIsInput, devices[0]);
+         std::lock_guard l(mLock);
+-        mAlsaDeviceId = useStubDriver ? kStubDeviceId : getCardAndDeviceId(devices);
++        mAlsaDeviceId = useStubDriver ? kStubDeviceId : getCardAndDeviceId(devices, mIsInput);
+     }
+     if (!devices.empty()) {
+         auto streamDataProcessor = getContext().getStreamDataProcessor().lock();
+@@ -243,10 +243,17 @@
+ }
+ 
+ // static
++StreamPrimary::AlsaDeviceId StreamPrimary::getDefaultCardAndDeviceId(bool isInput) {
++    const auto& selection = primary::primaryAlsaSelection();
++    // Scheda senza cattura (captureDevice -1): il microfono interno non e' esposto, ma si resta prudenti.
++    return {selection.card, isInput ? std::max(selection.captureDevice, 0) : selection.playbackDevice};
++}
++
++// static
+ StreamPrimary::AlsaDeviceId StreamPrimary::getCardAndDeviceId(
+-        const std::vector<AudioDevice>& devices) {
++        const std::vector<AudioDevice>& devices, bool isInput) {
+     if (devices.empty() || devices[0].address.getTag() != AudioDeviceAddress::id) {
+-        return kDefaultCardAndDeviceId;
++        return getDefaultCardAndDeviceId(isInput);
+     }
+     std::string deviceAddress = devices[0].address.get<AudioDeviceAddress::id>();
+     AlsaDeviceId cardAndDeviceId;
+@@ -254,7 +261,7 @@
+         suffixPos == std::string::npos ||
+         sscanf(deviceAddress.c_str() + suffixPos, "CARD_%d_DEV_%d", &cardAndDeviceId.first,
+                &cardAndDeviceId.second) != 2) {
+-        return kDefaultCardAndDeviceId;
++        return getDefaultCardAndDeviceId(isInput);
+     }
+     LOG(DEBUG) << __func__ << ": parsed with card id " << cardAndDeviceId.first << ", device id "
+                << cardAndDeviceId.second;

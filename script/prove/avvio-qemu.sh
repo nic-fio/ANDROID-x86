@@ -717,6 +717,10 @@ while [ "$SECONDS" -lt "$attesa" ]; do
         esac
     fi
     timeout 5 "$ADB" connect "$SERIALE_ADB" >/dev/null 2>&1 || true
+    # Appena adb risponde si accende "stayon": con l'avvio piu' rapido (R-A9) il guest senza wake lock va in
+    # sospensione profonda (~17 s) prima che il giro d'attesa riesca a leggere sys.boot_completed, e poi
+    # si riaddormenta dopo ogni system_wakeup (visto in prova-diagnosi C e prova-live-tablet).
+    [ "$SVEGLIO" != 1 ] || timeout 8 "$ADB" -s "$SERIALE_ADB" shell svc power stayon true >/dev/null 2>&1 || true
     if [ "$(timeout 15 "$ADB" -s "$SERIALE_ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n' || true)" = "1" ]; then
         avviato=1
         break

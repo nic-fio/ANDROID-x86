@@ -53,8 +53,8 @@ $(call inherit-product-if-exists, external/hyphenation-patterns/patterns.mk)
 $(call inherit-product-if-exists, frameworks/base/data/keyboards/keyboards.mk)
 
 # ---------------------------------------------------------------- app di base concordate
-# Browser: il nostro Chromium e il nostro WebView di sistema arrivano da app/browser/frammento-prodotto.mk
-# (raccolto da device/raccolta.mk; moduli Chromium e ChuwiWebView, il secondo sostituisce il "webview"
+# Browser: Firefox ufficiale di Mozilla e il nostro WebView di sistema (da Chromium) arrivano da
+# app/browser/frammento-prodotto.mk (raccolto da device/raccolta.mk; moduli Firefox e ChuwiWebView, il secondo sostituisce il "webview"
 # di media_product.mk con "overrides"). La maschera di primo avvio (app/primo-avvio/) arriva allo stesso
 # modo o da CHUWI_PACCHETTI_EXTRA.
 CHUWI_PACCHETTI_EXTRA ?=

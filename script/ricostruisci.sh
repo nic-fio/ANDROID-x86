@@ -38,7 +38,7 @@ uso: ricostruisci.sh [--a-secco]
      ricostruisci.sh --help
 
 Ricostruzione da zero dell'immagine live: allestimento del server, sorgenti AOSP fissati al manifest
-salvato, kernel, patch, libcamera, Mesa, Chromium, VLC, compilazione con OUT_DIR=out-zero, immagine live e prove.
+salvato, kernel, patch, libcamera, Mesa, Chromium (solo per il WebView), Firefox, VLC, compilazione con OUT_DIR=out-zero, immagine live e prove.
 Le versioni dei componenti esterni stanno nel file "versioni" (radice del progetto); il manifest AOSP con le
 revisioni esatte in script/ricostruisci/manifest-aosp.xml.
 
@@ -215,8 +215,15 @@ definisci_passi() {
     CMD[$p]="$VENDOR/browser/compila-chromium.sh $LAVORI_CHROMIUM"
     ATTESA[$p]=chromium-compila.stato
 
+    p=firefox-scarica
+    passo_def $p "scarica l'APK di Firefox (Mozilla, versione di app/browser/VERSIONE-FIREFOX) per prepara-browser" SCRIPT
+    SCR[$p]=app/browser/scarica-firefox.sh
+    USO[$p]=$VENDOR/browser/scarica-firefox.sh
+    ATTESI[$p]="--ultima --help"
+    CMD[$p]="$VENDOR/browser/scarica-firefox.sh"
+
     p=browser-prepara
-    passo_def $p "mette gli APK di Chromium in vendor/chuwiandroid/browser/prebuilt" SCRIPT
+    passo_def $p "mette gli APK (Firefox e WebView da Chromium) in vendor/chuwiandroid/browser/prebuilt" SCRIPT
     SCR[$p]=app/browser/prepara-browser.sh
     USO[$p]=$VENDOR/browser/prepara-browser.sh
     ATTESI[$p]="--stato BROWSER PREPARATO"
@@ -506,6 +513,8 @@ verifica_versioni() {
     confronta "VLC versione" "$VLC_VERSIONE" "$(valore "$PROGETTO/app/vlc/scarica-vlc.sh" VLC_VERSIONE)"
     confronta "VLC sha256" "$VLC_SHA256" "$(valore "$PROGETTO/app/vlc/scarica-vlc.sh" VLC_SHA256)"
     confronta "Big Buck Bunny sha256" "$BBB_ZIP_SHA256" "$(valore "$PROGETTO/app/vlc/scarica-vlc.sh" BBB_ZIP_SHA256)"
+    confronta "Sfondi: commit KDE" "$SFONDI_KDE_COMMIT" "$(valore "$PROGETTO/device/sfondo-stile/prepara-sfondi.sh" KDE_COMMIT)"
+    confronta "Sfondi: commit elementary" "$SFONDI_ELEMENTARY_COMMIT" "$(valore "$PROGETTO/device/sfondo-stile/prepara-sfondi.sh" ELEMENTARY_COMMIT)"
     confronta "Chromium (app/browser/VERSIONE)" "$CHROMIUM_VERSIONE" "$(tr -d '[:space:]' <"$PROGETTO/app/browser/VERSIONE")"
     confronta "manifest AOSP: progetti" "$AOSP_PROGETTI" "$(grep -c '<project ' "$MANIFEST_FISSATO")"
     confronta "manifest AOSP: progetti con sha1 completo" "$AOSP_PROGETTI" "$(grep -c 'revision="[0-9a-f]\{40\}"' "$MANIFEST_FISSATO")"

@@ -21,6 +21,7 @@ PRODOTTI=
 ATTESA=300
 CASI=a,b,c,d,e,f,g
 PACCHETTO=org.chuwiandroid.provatastiera
+BROWSER=${PROVA_FINESTRE_BROWSER:-org.mozilla.firefox}
 GUEST_TMP=/data/local/tmp
 
 usage() {
@@ -43,7 +44,7 @@ isDesktopFirst=") e dal registro "ChuwiFinestre" della patch (una riga per ogni 
      della finestra); tolti a caldo -> torna a tutto schermo, UN solo passaggio
   c  avviato GIA' con tastiera e mouse: parte a finestre
   d  a finestre: una finestra si SPOSTA e si RIDIMENSIONA (bounds del task prima e dopo un trascinamento iniettato
-     con "input touchscreen swipe" sulla barra del titolo e su un angolo) e Chromium si apre in una finestra
+     con "input touchscreen swipe" sulla barra del titolo e su un angolo) e il browser (Firefox) si apre in una finestra
   e  nessun rimbalzo: tre scollegamenti e ricollegamenti rapidi (0,3 s) di tastiera e mouse non provocano piu' di un
      passaggio per verso (con l'attesa della patch: nessuno); uno scollegamento lento ne provoca uno solo
   f  parametro di avvio androidboot.chuwi.finestre=sempre: parte a finestre anche senza tastiera e mouse
@@ -269,7 +270,7 @@ prepara_guest() {
 
 # Chiude tutte le app standard e torna alla home (le nuove aperture partono cosi' da una home senza app a tutto schermo)
 pulisci_app() {
-    sh "am force-stop com.android.settings; am force-stop org.chromium.chrome.stable; am force-stop $PACCHETTO; input keyevent KEYCODE_HOME" >/dev/null || true
+    sh "am force-stop com.android.settings; am force-stop $BROWSER; am force-stop $PACCHETTO; input keyevent KEYCODE_HOME" >/dev/null || true
     sleep 2
 }
 
@@ -413,17 +414,17 @@ caso_a() {
             problema "d: prima del trascinamento non si leggono le bounds della finestra ($b1)"
         fi
         schermata d-sposta-ridimensiona
-        # Chromium in una finestra
+        # il browser in una finestra
         pulisci_app
-        sh "am start -a android.intent.action.VIEW -d about:blank -p org.chromium.chrome.stable" >/dev/null || true
+        sh "am start -a android.intent.action.VIEW -d about:blank -p $BROWSER" >/dev/null || true
         sleep 8
-        r=$(info_task org.chromium.chrome.stable)
-        echo "Chromium: $r"
+        r=$(info_task $BROWSER)
+        echo "Browser ($BROWSER): $r"
         case $r in
             *mode=freeform*) ;;
-            *) problema "d: Chromium non si e' aperto in una finestra ($r)" ;;
+            *) problema "d: il browser ($BROWSER) non si e' aperto in una finestra ($r)" ;;
         esac
-        schermata d-chromium
+        schermata d-browser
     }
 
     voglio e && {
