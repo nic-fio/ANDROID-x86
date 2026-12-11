@@ -704,6 +704,7 @@ say "QEMU avviato (pid $(cat "$PIDFILE" 2>/dev/null || echo '?')), attendo il co
 
 # --- Attesa dell'avvio, con tempo limite ---
 avviato=0
+t_attesa0=$SECONDS
 while [ "$SECONDS" -lt "$attesa" ]; do
     if ! qemu_vivo; then
         motivo="QEMU si e' fermato prima di completare l'avvio ($(indizio_console); vedere il registro)"
@@ -711,7 +712,9 @@ while [ "$SECONDS" -lt "$attesa" ]; do
     fi
     if [ "$SVEGLIO" = 1 ]; then
         # attivita' utente dal monitor: funziona anche se adb non e' ancora raggiungibile
-        monitor "sendkey shift" >/dev/null 2>&1 || true
+        # niente tasti nei primi 40 s: con un menu di avvio visibile (immagini live, timeout 5 s, R-I) il primo
+        # tasto ne fermerebbe il conto
+        [ $((SECONDS - t_attesa0)) -lt 40 ] || monitor "sendkey shift" >/dev/null 2>&1 || true
         case "$(monitor "info status" 2>/dev/null || true)" in
             *suspended*) monitor "system_wakeup" >/dev/null 2>&1 || true; say "Guest sospeso: mandato system_wakeup" ;;
         esac

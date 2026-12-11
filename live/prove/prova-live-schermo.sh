@@ -6,7 +6,7 @@
 # uso: prova-live-schermo.sh <immagine live> [--voci auto,ram,chiavetta] [--attesa SEC]
 # L'immagine va creata con --console-seriale (crea-immagine-live.sh --help).
 # Per ogni voce: QEMU/UEFI con chiavetta USB virtuale e schermo bochs (-vga std, come prova-live.sh). Dal
-# 2026-12-09 (R-A9) il menu e' nascosto e ha la sola voce "auto": per "ram" e "chiavetta" si prova una copia
+# 2026-12-11 (R-I) il menu e' visibile (5 s, nessun tasto: parte la voce "auto"): per "ram" e "chiavetta" si prova una copia
 # dell'immagine con chuwi.live=<voce> aggiunto in coda alla riga di comando (come --cmdline); poi si controlla via adb:
 #   - sys.boot_completed;
 #   - nel logcat nessun "No pipelines available" di drm_hwcomposer (compositore partito senza schermo) e SurfaceFlinger
@@ -103,7 +103,7 @@ prova() {
         -drive "file=$RUN/chiave.qcow2,if=none,id=chiave,format=qcow2,cache=unsafe" \
         -device usb-storage,drive=chiave,bus=xhci.0,id=chiavetta,bootindex=0 \
         -daemonize >>"$REG" 2>&1 || return 1
-    say "[$voce] QEMU avviato ($mem MB), nessun tasto (menu nascosto)"
+    say "[$voce] QEMU avviato ($mem MB), nessun tasto (parte da sola la voce predefinita dopo 5 s)"
     motivo="[$voce] avvio non completato in ${attesa}s (console: $seriale)"
     local t=0
     while [ $t -lt "$attesa" ]; do
