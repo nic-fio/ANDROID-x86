@@ -126,12 +126,14 @@ sh "dumpsys usb" >"$D/dumpsys-usb.txt"
 grep -qi 'alsa\|audio' "$D/dumpsys-usb.txt" || problema "dumpsys usb non mostra la scheda audio (UsbAlsaManager)"
 sh "dumpsys audio" >"$D/dumpsys-audio.txt"
 sh "dumpsys media.audio_policy" >"$D/policy-collegata.txt"
-grep -i 'usb' "$D/dumpsys-audio.txt" | head -n 8
-grep -qi 'usb_headset\|usb_device\|USB Headset\|USB Device' "$D/dumpsys-audio.txt" "$D/policy-collegata.txt" || problema "Android non vede il dispositivo audio USB (dumpsys audio / audio_policy)"
+{ grep -i 'usb' "$D/dumpsys-audio.txt" | head -n 8; } || true
+awk 'index($0,"Available output devices"){f=1;next} f&&/^ [A-Za-z]/{f=0} f&&/Port ID/{print}' "$D/policy-collegata.txt" >"$D/disp-usb-out.txt"
+cat "$D/disp-usb-out.txt"
+grep -q 'AUDIO_DEVICE_OUT_USB' "$D/disp-usb-out.txt" || problema "la policy non ha collegato l'uscita USB (Available output devices)"
 suona usb
 grep -q 'TRACCIA: stato=1' "$D/suono-usb.txt" || problema "AudioTrack non inizializzata con la scheda USB"
-sh "dumpsys media.audio_policy" | grep -i 'usb' | head -n 8
-sh "logcat -d -s AHAL_ModuleUsb:V AHAL_StreamUsb:V" >"$D/hal-usb.txt"
+{ sh "dumpsys media.audio_policy" | grep -i 'usb' | head -n 8; } || true
+sh "logcat -d -b all" >"$D/logcat-usb.txt"; grep -E "AHAL|AudioDeviceInventory|UsbAlsa|AudioPolicy" "$D/logcat-usb.txt" | tail -n 150 >"$D/hal-usb.txt" || true
 
 echo "== 3. device_del"
 hmp "device_del chuwiusb" >"$D/device_del.txt"

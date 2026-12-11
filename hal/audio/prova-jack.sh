@@ -43,11 +43,21 @@ sleep 6;  echo "== cuffie+mic";  sh "dumpsys audio" >"$D/audio-cuffie-mic.txt"; 
 sleep 6;  echo "== fuori";       sh "dumpsys audio" >"$D/audio-fuori.txt";    sh "dumpsys media.audio_policy" >"$D/policy-fuori.txt"
 wait || true
 cat "$D/uinput.txt"
-sh "logcat -d -s WiredAccessoryManager:V AudioService:V" | tail -n 40 >"$D/log-wired.txt"
-grep -qi 'wired_headphone\|Wired Headphones\|headphone' "$D/audio-cuffie.txt" "$D/policy-cuffie.txt" || problema "con SW_HEADPHONE_INSERT la policy non vede le cuffie"
-grep -qi 'wired_headset\|Wired Headset' "$D/audio-cuffie-mic.txt" "$D/policy-cuffie-mic.txt" || problema "con SW_MICROPHONE_INSERT la policy non vede il Wired Headset"
-grep -qi 'Wired Headset Mic\|wired_headset' "$D/policy-cuffie-mic.txt" || problema "microfono delle cuffie non presente in policy"
-if grep -qi 'AUDIO_DEVICE_OUT_WIRED\|Wired Headphones\|Wired Headset' "$D/policy-fuori.txt" && grep -qiE 'Available output devices:.*(WIRED|Wired)' "$D/policy-fuori.txt"; then problema "dopo lo scollegamento le cuffie risultano ancora collegate"; fi
+sh "logcat -d -b all" >"$D/logcat.txt"
+grep -E "WiredAccessory|AudioDeviceInventory|AudioDeviceBroker|AudioPolicy|AHAL|ModulePrimary|connectExternal|setWiredDeviceConnectionState|AudioService" "$D/logcat.txt" | tail -n 120 >"$D/log-wired.txt" || true
+disp() { # disp <file> <output|input>: nomi dei dispositivi nella sezione "Available <x> devices" del dump della policy
+    awk -v k="Available $2 devices" 'index($0,k){f=1;next} f&&/^ [A-Za-z]/{f=0} f&&/Port ID/{print}' "$1"
+}
+disp "$D/policy-prima.txt" output >/dev/null 2>&1 || true
+disp "$D/policy-cuffie.txt" output >"$D/disp-cuffie-out.txt"; disp "$D/policy-cuffie.txt" input >"$D/disp-cuffie-in.txt"
+disp "$D/policy-cuffie-mic.txt" output >"$D/disp-cuffie-mic-out.txt"; disp "$D/policy-cuffie-mic.txt" input >"$D/disp-cuffie-mic-in.txt"
+disp "$D/policy-fuori.txt" output >"$D/disp-fuori-out.txt"; disp "$D/policy-fuori.txt" input >"$D/disp-fuori-in.txt"
+echo "-- cuffie (uscite)"; cat "$D/disp-cuffie-out.txt"; echo "-- cuffie+mic (uscite/ingressi)"; cat "$D/disp-cuffie-mic-out.txt" "$D/disp-cuffie-mic-in.txt"; echo "-- fuori (uscite)"; cat "$D/disp-fuori-out.txt"
+grep -q 'WIRED_HEADPHONE' "$D/disp-cuffie-out.txt" || problema "con SW_HEADPHONE_INSERT la policy non ha collegato Wired Headphones"
+grep -q 'WIRED_HEADSET' "$D/disp-cuffie-mic-out.txt" || problema "con SW_MICROPHONE_INSERT la policy non ha collegato Wired Headset (uscita)"
+grep -q 'IN_WIRED_HEADSET' "$D/disp-cuffie-mic-in.txt" || problema "con SW_MICROPHONE_INSERT la policy non ha collegato Wired Headset Mic (ingresso)"
+! grep -q 'WIRED' "$D/disp-fuori-out.txt" || problema "dopo lo scollegamento le cuffie risultano ancora collegate (uscita)"
+! grep -q 'IN_WIRED' "$D/disp-fuori-in.txt" || problema "dopo lo scollegamento il microfono delle cuffie risulta ancora collegato"
 sh "dmesg" | grep 'avc:' | grep -E 'uinput|hal_audio|audioserver|system_server' | sed -e 's/^[^:]*:[^:]*: *//' | sort -u >"$D/avc.txt" || true
 [ ! -s "$D/avc.txt" ] || problema "rifiuti SELinux ($(wc -l <"$D/avc.txt")): vedere $D/avc.txt"
 if [ ${#PROBLEMI[@]} -eq 0 ]; then fine SI; exit 0; fi
