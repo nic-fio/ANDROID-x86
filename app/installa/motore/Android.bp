@@ -1,0 +1,16 @@
+// Motore di installazione su disco (R-I, I2): programma C statico che elenca i dischi e installa il sistema.
+// Lo usa il ponte dell'app grafica (dominio SELinux chuwi_installa); lo stesso sorgente e' compilato con
+// gcc -static da live/costruisci-stadio-zero.sh per la ramdisk della live (versione a testo).
+// Elenco di cio' che legge e scrive: commento in testa a chuwi-installa.c e app/installa/LEGGIMI.
+cc_binary {
+    name: "chuwi-installa",
+    srcs: ["chuwi-installa.c"],
+    system_ext_specific: true,
+    static_executable: true,
+    stl: "none",
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-D_GNU_SOURCE",
+    ],
+}

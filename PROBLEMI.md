@@ -15,7 +15,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 |---|---|:-:|:-:|
 | Avvio | AVV | 16 | 1 |
 | Kernel e moduli | KER | 31 | 3 |
-| Immagine live e chiavetta | LIV | 28 | 1 |
+| Immagine live e chiavetta | LIV | 29 | 1 |
 | Grafica | GRA | 28 | 10 |
 | Tocco, schermo e finestre | TOC | 28 | 4 |
 | Wi-Fi | WIF | 14 | 1 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 62 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **444** | **57** |
+| **Totale** | | **445** | **57** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcolati il 2026-12-11 contando le schede reali (R-I: integrazione I1+I2).
 
@@ -814,7 +814,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 
 ### LIV-27 · Il sistema installato non può usare le partizioni della live così come sono
 - **Sintomo**: copiando le partizioni della chiavetta su un altro disco e togliendo `chuwi.live=` dalla riga di comando, Android non avrebbe trovato il sistema: il fstab dell'avvio normale (`device/fstab.chuwiandroid`) cerca `system`, `vendor`, ... come partizioni logiche dentro `super`, ma la `super` della chiavetta è un segnaposto (`super_empty.img`, solo metadati vuoti) e il sistema sta in cinque partizioni erofs separate; inoltre `/data` della live è una zram (`device/live/live.rc`).
-- **Dove**: `live/stadio-zero/chuwi-live-init.c`, `live/installa/chuwi-installa.c`
+- **Dove**: `live/stadio-zero/chuwi-live-init.c`, `app/installa/motore/chuwi-installa.c`
 - **Causa**: il piano R-I (I2) dava per scontato che bastasse copiare esp, super, vbmeta e metadata e togliere `chuwi.live=`; la live invece monta le partizioni di sistema da sé (nodi dm lineari in `/postinstall/dev`, fstab del primo stadio scritto dallo stadio zero).
 - **Soluzione**: nuovo parametro `chuwi.installato=1` (scritto dal motore nella voce di avvio del disco installato, mai insieme a `chuwi.live=`): lo stadio zero fa come per "chuwi.live=chiavetta" (stesse partizioni erofs del disco, stessi nodi dm, stesso fstab del primo stadio) ma senza zram e senza copia di metadata (`/metadata` si monta dalla partizione). `/data` è la partizione `userdata` vera di `by-name`: `live.rc` non scatta perché la voce non ha `androidboot.chuwi_live=1`; Android la formatta ext4 al primo avvio (`formattable`). Il motore copia perciò tutte le partizioni della chiavetta tranne `userdata`, `chuwi-log` e `chuwi-rapporti` (non solo esp/super/metadata) e ne crea una `userdata` che occupa il resto del disco.
 - **Stato**: risolto
@@ -824,7 +824,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 
 ### LIV-28 · Motore di installazione su disco: regole di sicurezza e ordine delle scritture
 - **Sintomo**: nessuno (funzione nuova); il rischio è cancellare il disco sbagliato o lasciare un disco a metà.
-- **Dove**: `live/installa/chuwi-installa.c`, `live/prove/prova-motore-installa.sh`, `live/prove/prova-installa-testo.sh`
+- **Dove**: `app/installa/motore/chuwi-installa.c`, `live/prove/prova-motore-installa.sh`, `live/prove/prova-installa-testo.sh`
 - **Causa**: n/a (progetto R-I, I2).
 - **Soluzione**: `chuwi-installa` (C statico) con `--elenca`, `--installa <disco> --conferma CANCELLA`, `--interattivo`. Esclusioni fisse, rifatte dentro `--installa`: disco sorgente e ogni disco la cui GPT contiene il PARTUUID della ESP di avvio (letta dalla GPT di ogni disco, non da sysfs: copre anche i cloni), `mmcblk*boot*`, `*rpmb`, zram, loop, ram, dm-, md, nbd, sr, mtdblock, dischi di sola lettura, sotto 16 GiB, partizioni, dischi con partizioni montate (`/proc/self/mountinfo` per major:minor), in swap, sotto device-mapper o collegati a un loop; apertura con `O_EXCL`. Ordine delle scritture: pulizia di primo e ultimo MiB, copia a blocchi con CRC32, azzeramento di testa e coda di `userdata`, rilettura senza cache e confronto, e SOLO POI la GPT (riserva, primaria, MBR protettivo): un'interruzione lascia un disco senza tabella, non una tabella a metà. Poi `BLKRRPART`, mount della ESP nuova e riscrittura della voce (una sola, PARTUUID nuovo, senza `chuwi.live=`/`chuwi.installa=`/`androidboot.chuwi_live=`, con `chuwi.installato=1`, `timeout 0`, titolo "AOSP Live"), rilettura e controllo della GPT. Righe per l'app: `FASE`, `AVANZAMENTO 0-100` (una per ogni 1%), `ESITO: SI|NO (motivo)`; la diagnostica va su stderr. Prove: `prova-motore-installa.sh` (senza root, su una radice finta con dischi-file: `--radice-prova`) e `prova-installa-testo.sh` (QEMU end-to-end). Da verificare sul tablet: il firmware Chuwi deve trovare `EFI/BOOT/BOOTX64.EFI` sull'eMMC interno anche con la vecchia voce di avvio ("Windows Boot Manager").
 - **Stato**: risolto (installazione sull'eMMC del tablet ancora da provare)
@@ -840,6 +840,16 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Stato**: risolto
 - **Date**: 2026-12-11
 - **Riferimenti**: ramo `binario-I2-motore`; LIV-25
+- **Fonti**: sessione
+
+### LIV-30 · Il motore di installazione deve poter girare nel dominio SELinux dell'app: niente mount, mknod, nodi di partizione
+- **Sintomo**: la prima versione di `chuwi-installa` montava la ESP nuova (vfat) su una cartella in `/dev` e apriva `/dev/<nome>`: in AOSP 17 un coredomain non apre `block_device`, `mknod` e `mount` sono vietati, e i file sysfs con etichetta generica non si leggono.
+- **Dove**: `app/installa/motore/chuwi-installa.c`, `app/installa/motore/Android.bp`, `live/costruisci-stadio-zero.sh`
+- **Causa**: scelta di prima versione (LIV-28), buona per la ramdisk della live, non per l'app grafica (I4, dominio `chuwi_installa` con `chuwi_installa_disco_device` solo sui nodi dei dischi interi).
+- **Soluzione**: (1) nodo del disco: `/dev/block/<nome>` se esiste, altrimenti `/dev/<nome>`; mai nodi di partizione (si lavora con gli scostamenti della GPT). (2) niente mount, in tutti e due i modi: dopo la copia a blocchi della ESP il motore modifica la FAT32 della ESP di destinazione sul nodo del disco intero (BPB controllato, directory con nomi 8.3 e lunghi, catene di cluster con tetto, ogni scostamento verificato contro i confini della partizione): riscrive `android.conf` nei cluster che ha gia' (accorciando la catena se serve, altrimenti errore `voce-troppo-grande-per-i-cluster-di-...` e disco senza tabella), `loader.conf` (timeout 0), cancella le altre voci (0xE5, voci di nome lungo comprese) liberando i cluster nella FAT (tutte le copie) e in FSInfo, rilegge e confronta. La GPT si scrive dopo la voce. `BLKRRPART` non e' piu' fatale. (3) GUID da `getrandom(2)` (niente `/dev/urandom`); elenco esplicito di cio' che si legge in `/sys`, `/proc` e `/dev` in testa al sorgente e in `app/installa/motore/LEGGIMI.md`; holders e loop/backing_file sono facoltativi (servono solo nella ramdisk della live). (4) il sorgente sta ora in `app/installa/motore/` (sincronizza.sh copia solo `app/<nome>/`), con `Android.bp` (cc_binary `chuwi-installa`, `system_ext_specific`, statico). Prove: `live/prove/prova-motore-installa.sh` (voce letta con mtools, `fsck.vfat -n`, voce troppo grande) e `prova-installa-testo.sh` (QEMU).
+- **Stato**: risolto
+- **Date**: 2026-12-12
+- **Riferimenti**: ramo `integrazione-I`; LIV-28; PIANO.md R-I (I4)
 - **Fonti**: sessione
 
 ## Grafica

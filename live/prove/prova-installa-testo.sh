@@ -162,7 +162,13 @@ grep -q 'chuwi.installato=1' "$W/voce.conf" || exit 1
 grep -qx 'title   AOSP Live' "$W/voce.conf" || exit 1
 grep -q 'timeout 0' "$W/loader.inst" || exit 1
 [ "$(wc -l <"$W/entries.txt")" -eq 1 ] || exit 1
-say "[ok] voce di avvio riscritta dal motore (mount della ESP vero)"
+ESP_START=$(grep 'name="esp"' "$W/nvme.dump" | sed -n 's/.*start=\s*\([0-9]*\),.*/\1/p')
+ESP_SIZE=$(grep 'name="esp"' "$W/nvme.dump" | sed -n 's/.*size=\s*\([0-9]*\),.*/\1/p')
+dd if="$N" of="$W/esp-dst.img" bs=512 skip="$ESP_START" count="$ESP_SIZE" status=none
+motivo="fsck.vfat -n segnala problemi sulla ESP installata"
+fsck.vfat -n "$W/esp-dst.img" >>"$REG" 2>&1 || exit 1
+rm -f "$W/esp-dst.img"
+say "[ok] voce di avvio riscritta dal motore direttamente nella FAT32 della ESP (fsck.vfat -n pulito)"
 
 # --- avvio dal solo disco installato ---
 avvia_installato() { # <n>

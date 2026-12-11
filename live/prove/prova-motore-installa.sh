@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prova ripetibile del motore di installazione (live/installa/chuwi-installa.c) SENZA root e senza AOSP:
+# Prova ripetibile del motore di installazione (app/installa/motore/chuwi-installa.c) SENZA root e senza AOSP:
 # compila il motore per il server (gcc -static) e lo fa lavorare su una "radice di prova" (--radice-prova):
 # /sys, /proc e /dev finti, con i dischi come file sparsi. Controlla:
 #   - l'elenco: il disco sorgente (e un suo clone con lo stesso PARTUUID) mai elencati; ESCLUSO per disco piccolo,
@@ -9,13 +9,14 @@
 #     partizioni e tipi come la sorgente (senza userdata/chuwi-log/chuwi-rapporti), GUID nuovi, contenuti identici (cmp),
 #     userdata azzerata in testa, righe FASE/AVANZAMENTO ben formate e crescenti fino a 100, ultima riga ESITO: SI;
 #   - la voce di avvio riscritta (--prova-voce): PARTUUID nuovo, niente chuwi.live/chuwi.installa/androidboot.chuwi_live, chuwi.installato=1.
-# Il mount della ESP e la riscrittura vera della voce stanno nella prova QEMU (prova-installa-testo.sh): qui non c'e' root.
+# La voce si scrive dentro la FAT32 della ESP senza mount: qui si controlla con mtools e fsck.vfat -n; l'avvio vero dal disco
+# installato e' nella prova QEMU (prova-installa-testo.sh). La destinazione sta in dev/block/ (come in Android), la sorgente in dev/.
 # uso: prova-motore-installa.sh [--tieni]     (--tieni: non cancella la cartella di lavoro)
 # Ultima riga: "PROVA MOTORE INSTALLA: SI" oppure "PROVA MOTORE INSTALLA: NO (<motivo>)".
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin
 DIR=$(dirname "$(readlink -f "$0")")
-SRC=$DIR/../installa/chuwi-installa.c
+SRC=$DIR/../../app/installa/motore/chuwi-installa.c
 [ "${1:-}" != "-h" ] && [ "${1:-}" != "--help" ] || { sed -n 2,15p "$0"; exit 0; }
 TIENI=0; [ "${1:-}" = "--tieni" ] && TIENI=1
 LAV=$(mktemp -d /media/CHUWI-ANDROID/lavoro/prova-motore.XXXXXX)
@@ -113,12 +114,14 @@ disco sdh 32 0 "Disco SATA"; mkdir -p "$R/sys/devices/pci0000:00/0000:00:17.0/at
 mv "$R/sys/class/block/sdh" "$R/sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sdh"
 ln -s "../../devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sdh" "$R/sys/class/block/sdh"
 
-N=$R/dev/nvme0n1
+# la destinazione sta in dev/block/ (come in Android: il motore preferisce /dev/block/<nome>), la sorgente in dev/
+mkdir -p "$R/dev/block"; mv "$R/dev/nvme0n1" "$R/dev/block/nvme0n1"
+N=$R/dev/block/nvme0n1
 head -c 4194304 /dev/urandom | dd of="$N" conv=notrunc status=none
 head -c 4194304 /dev/urandom | dd of="$N" bs=1M seek=5120 conv=notrunc status=none
 head -c 4194304 /dev/urandom | dd of="$N" bs=1M seek=$((20 * 1024 - 4)) conv=notrunc status=none
 imp() { { head -c 67108864 "$1"; tail -c 67108864 "$1"; dd if="$1" bs=1M skip=5120 count=8 status=none; } | sha256sum | cut -d' ' -f1; }
-imp_tutti() { for f in nvme0n1 sdb sdc sde sdf mmcblk0; do imp "$R/dev/$f" 2>/dev/null || imp "$R/dev/$f"; done | sha256sum | cut -d' ' -f1; }
+imp_tutti() { for f in block/nvme0n1 sdb sdc sde sdf mmcblk0; do imp "$R/dev/$f"; done | sha256sum | cut -d' ' -f1; }
 IMP0=$(imp_tutti); IMPSDA0=$(head -c 33554432 "$R/dev/sda" | sha256sum | cut -d' ' -f1)
 
 # --- 1. elenco ---
@@ -249,6 +252,8 @@ while IFS= read -r riga; do
         cmp -s -n $((16 * 1048576)) -i $((d_start * 512)) "$N" /dev/zero || fail "userdata non azzerata in testa"
         [ $(((d_size + d_start) * 512)) -gt $((20 * 1073741824 - 2 * 1048576)) ] || fail "userdata non arriva a fine disco"
         [ "$d_size" -gt $((15 * 2097152)) ] || fail "userdata troppo piccola"
+    elif [ "$n" = esp ]; then
+        [ "$d_size" = "$s_size" ] || fail "dimensione di esp diversa" # il contenuto cambia di proposito (voce di avvio): sezione 4
     else
         [ "$d_size" = "$s_size" ] || fail "dimensione di $n diversa"
         cmp -s -n $((s_size * 512)) -i "$((s_start * 512)):$((d_start * 512))" "$R/dev/sda" "$N" || fail "contenuto di $n diverso dalla sorgente"
@@ -258,18 +263,47 @@ grep -q 'chuwi-log\|chuwi-rapporti' "$LAV/dst.dump" && fail "chuwi-log o chuwi-r
 echo "[ok] partizioni, tipi e contenuti come la sorgente, GUID nuovi, userdata vuota"
 [ "$(head -c 33554432 "$R/dev/sda" | sha256sum | cut -d' ' -f1)" = "$IMPSDA0" ] || fail "la sorgente e' cambiata dopo l'installazione"
 
-# --- 4. voce di avvio ---
+# --- 4. voce di avvio, riscritta dal motore dentro la FAT32 della ESP (nessun mount) ---
 NUOVO=$(sed -n 's/.*type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=\([0-9A-F-]*\).*/\1/p' "$LAV/dst.dump" | tr 'A-F' 'a-f')
 [ -n "$NUOVO" ] || fail "PARTUUID nuovo della esp non letto"
 "$M" --prova-voce "$LAV/android.conf" "$NUOVO" >"$LAV/voce.txt" || fail "--prova-voce"
-cat "$LAV/voce.txt"
-grep -q "androidboot.boot_part_uuid=$NUOVO" "$LAV/voce.txt" || fail "voce: manca il PARTUUID nuovo"
-grep -q "$UUID_ESP" "$LAV/voce.txt" && fail "voce: c'e' ancora il PARTUUID vecchio"
-grep -q 'chuwi.live\|chuwi.installa=\|androidboot.chuwi_live' "$LAV/voce.txt" && fail "voce: parametri della live ancora presenti"
-grep -q 'chuwi.installato=1' "$LAV/voce.txt" || fail "voce: manca chuwi.installato=1"
-grep -qx 'title   AOSP Live' "$LAV/voce.txt" || fail "voce: titolo sbagliato"
-grep -q 'console=ttyS0' "$LAV/voce.txt" || fail "voce: gli altri parametri non sono stati conservati"
-[ "$(grep -c '^options' "$LAV/voce.txt")" -eq 1 ] || fail "voce: options non unica"
-echo "[ok] voce di avvio riscritta"
+ESP_START=$(grep 'name="esp"' "$LAV/dst.dump" | sed -n 's/.*start=\s*\([0-9]*\),.*/\1/p')
+ESP_SIZE=$(grep 'name="esp"' "$LAV/dst.dump" | sed -n 's/.*size=\s*\([0-9]*\),.*/\1/p')
+MT="$N@@$((ESP_START * 512))"
+MTOOLS_SKIP_CHECK=1 mtype -i "$MT" ::/loader/entries/android.conf >"$LAV/voce-reale.txt" || fail "android.conf non leggibile con mtools"
+cat "$LAV/voce-reale.txt"
+cmp -s "$LAV/voce.txt" "$LAV/voce-reale.txt" || fail "la voce scritta nella ESP non e' quella attesa"
+MTOOLS_SKIP_CHECK=1 mdir -b -i "$MT" ::/loader/entries >"$LAV/entries.txt"
+[ "$(wc -l <"$LAV/entries.txt")" -eq 1 ] && grep -q 'android.conf' "$LAV/entries.txt" || fail "loader/entries non ha la sola android.conf: $(cat "$LAV/entries.txt")"
+MTOOLS_SKIP_CHECK=1 mtype -i "$MT" ::/loader/loader.conf >"$LAV/loader-reale.txt"
+printf 'default android.conf\ntimeout 0\neditor yes\n' | cmp -s - "$LAV/loader-reale.txt" || fail "loader.conf inatteso: $(cat "$LAV/loader-reale.txt")"
+MTOOLS_SKIP_CHECK=1 mtype -i "$MT" ::/EFI/BOOT/BOOTX64.EFI | cmp -s - "$LAV/bzImage" || fail "BOOTX64.EFI alterato"
+MTOOLS_SKIP_CHECK=1 mtype -i "$MT" ::/android/bzImage | cmp -s - "$LAV/bzImage" || fail "android/bzImage alterato"
+grep -q "androidboot.boot_part_uuid=$NUOVO" "$LAV/voce-reale.txt" || fail "voce: manca il PARTUUID nuovo"
+grep -q "$UUID_ESP" "$LAV/voce-reale.txt" && fail "voce: c'e' ancora il PARTUUID vecchio"
+grep -q 'chuwi.live\|chuwi.installa=\|androidboot.chuwi_live' "$LAV/voce-reale.txt" && fail "voce: parametri della live ancora presenti"
+grep -q 'chuwi.installato=1' "$LAV/voce-reale.txt" || fail "voce: manca chuwi.installato=1"
+grep -qx 'title   AOSP Live' "$LAV/voce-reale.txt" || fail "voce: titolo sbagliato"
+grep -q 'console=ttyS0' "$LAV/voce-reale.txt" || fail "voce: gli altri parametri non sono stati conservati"
+[ "$(grep -c '^options' "$LAV/voce-reale.txt")" -eq 1 ] || fail "voce: options non unica"
+# la FAT32 resta valida per fsck (prima e dopo: la ESP della sorgente e' il termine di paragone)
+dd if="$R/dev/sda" of="$LAV/esp-src.img" bs=1M skip=1 count=64 status=none
+dd if="$N" of="$LAV/esp-dst.img" bs=512 skip="$ESP_START" count="$ESP_SIZE" status=none
+fsck.vfat -n "$LAV/esp-src.img" >"$LAV/fsck-src.txt" 2>&1 && echo "fsck sorgente: ok" || { echo "fsck sorgente: $(tail -n 2 "$LAV/fsck-src.txt" | tr '\n' ' ')"; }
+fsck.vfat -n "$LAV/esp-dst.img" >"$LAV/fsck-dst.txt" 2>&1 || { cat "$LAV/fsck-dst.txt"; fail "fsck.vfat -n segnala problemi sulla ESP installata"; }
+echo "[ok] voce di avvio riscritta nella FAT32 (mtools e fsck.vfat -n)"
+
+# --- 5. errori chiari: la voce nuova non entra nei cluster della vecchia ---
+# android.conf della sorgente portato a 1 cluster pieno (512 byte): la voce nuova (piu' lunga) non ci sta
+base=$(printf 'title   X\nlinux   /android/bzImage\ninitrd  /android/ramdisk.img\noptions androidboot.boot_part_uuid=%s ' "$UUID_ESP")
+pad=$(( 504 - ${#base} ))
+{ printf '%s' "$base"; head -c "$pad" /dev/zero | tr '\0' 'x'; echo; } >"$LAV/android-lunga.conf"
+[ "$(wc -c <"$LAV/android-lunga.conf")" -eq 505 ] || fail "preparazione della voce lunga ($(wc -c <"$LAV/android-lunga.conf") byte)"
+MTOOLS_SKIP_CHECK=1 mcopy -o -i "$R/dev/sda@@1M" "$LAV/android-lunga.conf" ::/loader/entries/android.conf
+MTOOLS_SKIP_CHECK=1 mtype -i "$R/dev/sda@@1M" ::/loader/entries/android.conf | tr -d '\n' | grep -q "xxxxx" || fail "preparazione della sorgente con voce lunga"
+"$M" --installa nvme0n1 --conferma CANCELLA --radice-prova "$R" >"$LAV/lunga.txt" 2>"$LAV/lunga.err" && fail "installazione con voce troppo lunga riuscita"
+tail -n 1 "$LAV/lunga.txt" | grep -q "^ESITO: NO (.*voce-troppo-grande" || fail "esito inatteso con voce lunga: $(tail -n 1 "$LAV/lunga.txt")"
+cmp -s -n 1048576 "$N" /dev/zero || fail "dopo l'errore il primo MiB del disco non e' vuoto (doveva restare senza tabella)"
+echo "[ok] voce troppo grande: errore chiaro, disco lasciato senza tabella"
 
 echo "PROVA MOTORE INSTALLA: SI"

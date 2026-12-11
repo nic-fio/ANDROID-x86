@@ -17,7 +17,7 @@
  *   --sorgente <disco>       solo per le prove: disco sorgente indicato a mano (di norma e' quello che contiene
  *                            la partizione con PARTUUID = androidboot.boot_part_uuid della riga di comando).
  *   --radice-prova <cartella> solo per le prove: /sys, /proc e /dev sono letti da <cartella>/sys, /proc, /dev
- *                            (i "dischi" sono file normali); la voce di avvio non si scrive (serve un mount).
+ *                            (i "dischi" sono file normali, anche la ESP si riscrive: il codice e' lo stesso).
  *   --prova-voce <file> <uuid> solo per le prove: stampa la voce di avvio riscritta da <file> con quel PARTUUID.
  * Le righe di diagnostica vanno su stderr (prefisso "chuwi-installa:"); stdout contiene solo le righe sopra.
  *
@@ -32,7 +32,29 @@
  *    (vuoto e riconoscibile), non una tabella che promette partizioni a meta'.
  *  - la voce di avvio del disco installato: una sola, col PARTUUID nuovo della ESP, senza chuwi.live= ne'
  *    chuwi.installa= ne' androidboot.chuwi_live=, con chuwi.installato=1 (lo stadio zero avvia il sistema dalle
- *    partizioni del disco con /data vero); menu nascosto.
+ *    partizioni del disco con /data vero); menu nascosto. Si scrive direttamente nella FAT32 della ESP (nessun mount,
+ *    nessun nodo di partizione, nessun mknod): vedere la sezione FAT32 sotto.
+ *
+ * ELENCO DI CIO' CHE SI LEGGE E SI SCRIVE (per le regole SELinux del servizio dell'app; <d> = disco intero,
+ * <p> = una sua partizione; il nome e' validato: solo [A-Za-z0-9_-]):
+ *  /dev/block/<d>  (o /dev/<d> nella ramdisk della live)   apertura dei SOLI dischi interi: lettura (GPT, copia, verifica,
+ *                  scansione dei dischi per cercare il PARTUUID della sorgente), scrittura e ioctl BLKFLSBUF, BLKSSZGET,
+ *                  BLKRRPART solo sul disco di destinazione. Mai nodi di partizione, mai mknod/mount.
+ *  /proc/cmdline                       androidboot.boot_part_uuid (sorgente); mancando, serve --sorgente
+ *  /proc/self/mountinfo                (disco in uso: major:minor di <d> e <p>)          obbligatorio per la sicurezza
+ *  /proc/swaps                         (disco in swap)
+ *  /sys/class/block/                   elenco dei nomi (opendir)
+ *  /sys/class/block/<d>/size, ro, dev  dimensione, sola lettura, major:minor
+ *  /sys/class/block/<n>/partition      (esistenza) per scartare le partizioni; <n> = qualunque nome dell'elenco
+ *  /sys/class/block/<d>/<p>/partition  (esistenza) e /sys/class/block/<p>/dev   le partizioni di <d> per il controllo mountinfo
+ *  /sys/class/block/<d> (symlink)      readlink: tipo usb/sata dal percorso      (facoltativo: senza, tipo "altro")
+ *  /sys/class/block/<d>/device/model, vendor (sd), name e type (mmc)             (facoltativi: senza, "disco senza nome")
+ *  /sys/class/block/<d>/holders/, <d>/<p>/holders/ e /sys/class/block/loopN/loop/backing_file
+ *                  (facoltativi, servono solo nella ramdisk della live: dischi sotto device-mapper o loop; se non
+ *                  leggibili si ignorano e restano mountinfo e swaps)
+ *  getrandom(2)                        GUID casuali (nessun file)
+ * Non si usano /sys/class/block/<d>/removable ne' /dev/urandom ne' directory temporanee. Scritture: solo sul nodo del
+ * disco di destinazione.
  * Si compila statico: gcc -static -O2 -Wall -Werror (vedere live/costruisci-stadio-zero.sh).
  */
 #define _GNU_SOURCE
@@ -47,10 +69,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <linux/fs.h>
 #include <sys/ioctl.h>
-#include <sys/mount.h>
+#include <sys/random.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/types.h>
@@ -67,15 +90,15 @@
 #define TITOLO_VOCE "AOSP Live"
 
 /* Percentuali dell'avanzamento: pulizia 0-2, copia 2-52, userdata 52-55, verifica dei dati 55-88,
- * tabella 88-90, avvio 90-98, controllo finale 98-100. */
+ * avvio (voce nella ESP) 88-94, tabella 94-98, controllo finale 98-100. */
 #define P_PULIZIA 0
 #define P_COPIA 2
 #define P_COPIA_SPAN 50
 #define P_USERDATA 52
 #define P_VERIFICA 55
 #define P_VERIFICA_SPAN 33
-#define P_TABELLA 88
-#define P_AVVIO 90
+#define P_AVVIO 88
+#define P_TABELLA 94
 #define P_FINALE 98
 
 static char radice[PATH_MAX] = ""; /* prefisso della radice di prova */
@@ -482,10 +505,18 @@ static void tipo_e_modello(const char *n, char *tipo, size_t nt, char *mod, size
     }
 }
 
+/* Nodo del disco INTERO: in Android sta in /dev/block/<nome>, altrimenti (ramdisk della live) in /dev/<nome>.
+ * Non si apre mai il nodo di una partizione: le partizioni si raggiungono con gli scostamenti della GPT. */
+static void nodo_disco(const char *nome, char *out, size_t n)
+{
+    percorso(out, n, "/dev/block/%s", nome);
+    if (access(out, F_OK)) percorso(out, n, "/dev/%s", nome);
+}
+
 static int apri_disco(const char *nome, int flags)
 {
     char p[PATH_MAX];
-    percorso(p, sizeof p, "/dev/%s", nome);
+    nodo_disco(nome, p, sizeof p);
     return open(p, flags | O_CLOEXEC);
 }
 
@@ -688,11 +719,8 @@ static int nome_da_non_copiare(const char *n)
 
 static int guid_casuale(uint8_t *g)
 {
-    int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
     ssize_t r;
-    if (fd < 0) return -1;
-    r = read(fd, g, 16);
-    close(fd);
+    do r = getrandom(g, 16, 0); while (r < 0 && errno == EINTR);
     if (r != 16) return -1;
     g[7] = (g[7] & 0x0F) | 0x40; /* UUID versione 4 */
     g[8] = (g[8] & 0x3F) | 0x80;
@@ -752,83 +780,391 @@ static void intestazione(uint8_t *h, uint64_t corrente, uint64_t altra, uint64_t
     put32(h + 16, crc32_agg(0, h, 92));
 }
 
-static void nome_parte_dev(const char *disco, int i, char *out, size_t n)
+/* ---------------------------------------------------------------- FAT32 (solo la ESP del disco installato)
+ * La voce di avvio si riscrive direttamente nella FAT32 della ESP, lavorando sul nodo del disco INTERO con lo
+ * scostamento della partizione: niente mount, niente nodi di partizione. Il codice e' prudente: ogni scostamento e'
+ * controllato contro i confini della partizione, le catene di cluster hanno un tetto, i file non crescono mai oltre i
+ * cluster che hanno gia' (si accorciano, liberando la coda) e non si creano ne' si spostano voci di directory. */
+
+#define FAT_MAX_CATENA 4096
+#define FAT_MAX_DIR (1u << 20)
+#define FAT_MAX_VOCI 256
+#define FAT_MAX_CLUSTER_BYTE (256u << 10)
+
+struct fat {
+    int fd;
+    uint64_t base, len; /* scostamento e lunghezza della partizione sul disco */
+    uint32_t bps, spc, cs, res, nfat, fatsz, root, nclus, fsinfo;
+    uint64_t fat_off, dati_off; /* relativi alla partizione */
+};
+
+struct fvoce {
+    char nome[64];
+    uint8_t attr;
+    uint32_t primo, dim;
+    uint64_t off_breve, off_lfn[20];
+    int nlfn;
+};
+
+static uint16_t le16(const uint8_t *p) { return p[0] | (p[1] << 8); }
+
+static int fat_rd(const struct fat *f, uint64_t off, void *buf, size_t n)
 {
-    size_t l = strlen(disco);
-    snprintf(out, n, "%s%s%d", disco, isdigit((unsigned char)disco[l - 1]) ? "p" : "", i);
+    uint64_t a, e;
+    void *b;
+    int r = -1;
+    if (off > f->len || n > f->len - off) return -1;
+    a = off & ~511ULL;
+    e = (off + n + 511) & ~511ULL;
+    if (e > f->len) { /* la partizione e' multipla di 512: non dovrebbe succedere */
+        return -1;
+    }
+    if (posix_memalign(&b, 4096, e - a)) return -1;
+    if (leggi_tutto(f->fd, b, e - a, (off_t)(f->base + a)) == (ssize_t)(e - a)) {
+        memcpy(buf, (char *)b + (off - a), n);
+        r = 0;
+    }
+    free(b);
+    return r;
 }
 
-/* Riscrive la voce di avvio nella ESP nuova (montata). 0 = fatto. */
-static int scrivi_voce_esp(const char *disco, const char *uuid_nuovo, char *err, size_t en)
+static int fat_wr(const struct fat *f, uint64_t off, const void *buf, size_t n)
 {
-    char dev[PATH_MAX], pdev[80], dir[PATH_MAX], f[PATH_MAX], in[4096], out[4096], conf[512];
-    int i, fd, ok = -1;
-    ssize_t r;
-    DIR *d;
-    struct dirent *e;
-    nome_parte_dev(disco, 1, pdev, sizeof pdev);
-    snprintf(dev, sizeof dev, "/dev/%s", pdev);
-    for (i = 0; i < 150 && access(dev, F_OK); i++) usleep(100000);
-    if (access(dev, F_OK)) { err_set(err, en, "partizione-esp-non-comparsa"); return -1; }
-    snprintf(dir, sizeof dir, "/dev/.installa-esp");
-    mkdir(dir, 0700);
-    if (mount(dev, dir, "vfat", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL)) { err_set(err, en, "mount-esp-fallito-%s", strerror(errno)); rmdir(dir); return -1; }
-    snprintf(f, sizeof f, "%s/loader/entries/android.conf", dir);
-    fd = open(f, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) { err_set(err, en, "voce-android.conf-mancante"); goto fuori; }
-    r = read(fd, in, sizeof in - 1);
-    close(fd);
-    if (r <= 0) { err_set(err, en, "voce-android.conf-illeggibile"); goto fuori; }
-    in[r] = 0;
-    if (genera_voce(in, uuid_nuovo, out, sizeof out)) { err_set(err, en, "voce-senza-options"); goto fuori; }
-    snprintf(f, sizeof f, "%s/EFI/BOOT/BOOTX64.EFI", dir);
-    if (access(f, F_OK)) { err_set(err, en, "bootloader-EFI-mancante-nella-esp"); goto fuori; }
+    if (off > f->len || n > f->len - off) return -1;
+    return scrivi_tutto(f->fd, buf, n, (off_t)(f->base + off));
+}
+
+/* Legge e controlla il settore di avvio. 0 = e' una FAT32 coerente dentro la partizione. */
+static int fat_init(struct fat *f, int fd, uint64_t base, uint64_t len, char *err, size_t en)
+{
+    uint8_t b[512];
+    uint64_t tot, dati_sett;
+    uint32_t spc;
+    memset(f, 0, sizeof *f);
+    f->fd = fd;
+    f->base = base;
+    f->len = len;
+    if (len < 4096 || (len & 511)) { err_set(err, en, "esp-misura-anomala"); return -1; }
+    if (fat_rd(f, 0, b, 512)) { err_set(err, en, "esp-illeggibile"); return -1; }
+    if (b[510] != 0x55 || b[511] != 0xAA || memcmp(b + 82, "FAT32   ", 8)) { err_set(err, en, "esp-non-e-fat32"); return -1; }
+    f->bps = le16(b + 11);
+    spc = b[13];
+    f->res = le16(b + 14);
+    f->nfat = b[16];
+    f->fatsz = get32(b + 36);
+    f->root = get32(b + 44);
+    f->fsinfo = le16(b + 48);
+    tot = get32(b + 32);
+    if ((f->bps != 512 && f->bps != 1024 && f->bps != 2048 && f->bps != 4096) || !spc || (spc & (spc - 1)) || spc > 128) {
+        err_set(err, en, "esp-bpb-anomalo"); return -1;
+    }
+    f->spc = spc;
+    f->cs = f->bps * spc;
+    if (f->cs > FAT_MAX_CLUSTER_BYTE) { err_set(err, en, "esp-cluster-troppo-grandi"); return -1; }
+    if (le16(b + 17) || le16(b + 19) || le16(b + 22) || le16(b + 42) || !f->res || f->nfat < 1 || f->nfat > 4 || !f->fatsz || f->root < 2 ||
+        (le16(b + 40) & 0x80)) {
+        err_set(err, en, "esp-bpb-non-supportato"); return -1;
+    }
+    if (tot * f->bps > len || tot == 0) { err_set(err, en, "esp-fuori-dalla-partizione"); return -1; }
+    dati_sett = (uint64_t)f->res + (uint64_t)f->nfat * f->fatsz;
+    if (dati_sett >= tot) { err_set(err, en, "esp-bpb-incoerente"); return -1; }
+    f->nclus = (uint32_t)((tot - dati_sett) / spc);
+    if (f->nclus < 65525 || f->nclus >= 0x0FFFFFF5 || (uint64_t)f->fatsz * f->bps < ((uint64_t)f->nclus + 2) * 4 || f->root > f->nclus + 1) {
+        err_set(err, en, "esp-bpb-incoerente"); return -1;
+    }
+    f->fat_off = (uint64_t)f->res * f->bps;
+    f->dati_off = dati_sett * f->bps;
+    return 0;
+}
+
+static uint64_t fat_off_cluster(const struct fat *f, uint32_t c) { return f->dati_off + (uint64_t)(c - 2) * f->cs; }
+
+static int fat_get(const struct fat *f, uint32_t c, uint32_t *v)
+{
+    uint8_t b[4];
+    if (c < 2 || c > f->nclus + 1) return -1;
+    if (fat_rd(f, f->fat_off + (uint64_t)c * 4, b, 4)) return -1;
+    *v = get32(b) & 0x0FFFFFFF;
+    return 0;
+}
+
+/* Scrive il valore in TUTTE le copie della FAT, conservando i 4 bit alti. */
+static int fat_set(const struct fat *f, uint32_t c, uint32_t v)
+{
+    uint32_t i;
+    if (c < 2 || c > f->nclus + 1) return -1;
+    for (i = 0; i < f->nfat; i++) {
+        uint8_t b[4];
+        uint64_t o = f->fat_off + (uint64_t)i * f->fatsz * f->bps + (uint64_t)c * 4;
+        if (fat_rd(f, o, b, 4)) return -1;
+        put32(b, (get32(b) & 0xF0000000u) | (v & 0x0FFFFFFF));
+        if (fat_wr(f, o, b, 4)) return -1;
+    }
+    return 0;
+}
+
+/* Catena di cluster da "primo". 0 = ok (n >= 1). */
+static int fat_catena(const struct fat *f, uint32_t primo, uint32_t *lista, int *n)
+{
+    uint32_t c = primo, nx;
+    *n = 0;
+    if (c < 2 || c > f->nclus + 1) return -1;
+    for (;;) {
+        if (*n >= FAT_MAX_CATENA) return -1; /* troppo lunga, o un anello */
+        lista[(*n)++] = c;
+        if (fat_get(f, c, &nx)) return -1;
+        if (nx >= 0x0FFFFFF8) return 0;
+        if (nx < 2 || nx > f->nclus + 1) return -1; /* libero, difettoso o fuori misura: la catena e' rotta */
+        c = nx;
+    }
+}
+
+/* Aggiorna il conteggio dei cluster liberi di FSInfo (se c'e' e se e' valido). */
+static void fat_fsinfo(const struct fat *f, int delta)
+{
+    uint8_t b[512];
+    uint64_t o;
+    uint32_t libero;
+    if (!f->fsinfo || f->fsinfo >= f->res) return;
+    o = (uint64_t)f->fsinfo * f->bps;
+    if (fat_rd(f, o, b, 512)) return;
+    if (get32(b) != 0x41615252 || get32(b + 484) != 0x61417272 || get32(b + 508) != 0xAA550000) return;
+    libero = get32(b + 488);
+    if (libero == 0xFFFFFFFF) return;
+    put32(b + 488, libero + delta);
+    (void)fat_wr(f, o + 488, b + 488, 4);
+}
+
+static uint8_t lfn_somma(const uint8_t *breve)
+{
+    uint8_t s = 0;
+    int i;
+    for (i = 0; i < 11; i++) s = (uint8_t)(((s & 1) << 7) + (s >> 1) + breve[i]);
+    return s;
+}
+
+/* Voci (file e cartelle) di una directory, con nomi lunghi. 0 = ok. */
+static int fat_dir(const struct fat *f, uint32_t primo, struct fvoce *v, int max, int *nv)
+{
+    static uint32_t cl[FAT_MAX_CATENA];
+    static uint8_t dir[FAT_MAX_DIR];
+    int ncl, i, nentry, lfn_n = 0, lfn_pos[20];
+    uint8_t lfn_sum = 0;
+    uint8_t lfn_ord[20];
+    *nv = 0;
+    if (fat_catena(f, primo, cl, &ncl)) return -1;
+    if ((uint64_t)ncl * f->cs > FAT_MAX_DIR) return -1;
+    for (i = 0; i < ncl; i++)
+        if (fat_rd(f, fat_off_cluster(f, cl[i]), dir + (size_t)i * f->cs, f->cs)) return -1;
+    nentry = (int)((uint64_t)ncl * f->cs / 32);
+    for (i = 0; i < nentry; i++) {
+        const uint8_t *e = dir + 32 * (size_t)i;
+        uint64_t off = fat_off_cluster(f, cl[(uint64_t)i * 32 / f->cs]) + ((uint64_t)i * 32) % f->cs;
+        if (e[0] == 0x00) break;
+        if (e[0] == 0xE5) { lfn_n = 0; continue; }
+        if ((e[11] & 0x3F) == 0x0F) { /* voce di nome lungo */
+            if (e[0] & 0x40) { lfn_n = 0; lfn_sum = e[13]; }
+            if (lfn_n >= 20 || e[13] != lfn_sum) { lfn_n = 21; continue; }
+            lfn_pos[lfn_n] = i;
+            lfn_ord[lfn_n] = e[0];
+            lfn_n++;
+            continue;
+        }
+        if (e[11] & 0x08) { lfn_n = 0; continue; } /* etichetta di volume */
+        if (e[0] == '.') { lfn_n = 0; continue; }   /* "." e ".." delle sottocartelle */
+        {
+            struct fvoce *o;
+            char nome[64] = "";
+            int valido = 0, k, j;
+            if (*nv >= max) return -1;
+            o = &v[(*nv)++];
+            memset(o, 0, sizeof *o);
+            o->attr = e[11];
+            o->primo = ((uint32_t)le16(e + 20) << 16) | le16(e + 26);
+            o->dim = get32(e + 28);
+            o->off_breve = off;
+            if (lfn_n >= 1 && lfn_n <= 20 && (lfn_ord[0] & 0x40) && (lfn_ord[0] & 0x3F) == lfn_n && lfn_sum == lfn_somma(e)) {
+                valido = 1;
+                for (k = 0; k < lfn_n; k++)
+                    if ((lfn_ord[k] & 0x3F) != lfn_n - k) valido = 0;
+            }
+            if (valido) {
+                size_t pos = 0;
+                for (k = lfn_n - 1; k >= 0; k--) { /* dalla prima parte del nome all'ultima */
+                    const uint8_t *l = dir + 32 * (size_t)lfn_pos[k];
+                    static const int slot[13] = {1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30};
+                    for (j = 0; j < 13; j++) {
+                        unsigned ch = le16(l + slot[j]);
+                        if (ch == 0 || ch == 0xFFFF) { k = -1; break; }
+                        if (pos + 1 < sizeof nome) nome[pos++] = ch < 128 && ch >= 32 ? (char)ch : '?';
+                    }
+                }
+                nome[pos] = 0;
+                for (k = 0; k < lfn_n; k++) {
+                    int idx = lfn_pos[k];
+                    o->off_lfn[o->nlfn++] = fat_off_cluster(f, cl[(uint64_t)idx * 32 / f->cs]) + ((uint64_t)idx * 32) % f->cs;
+                }
+            } else {
+                char b8[9], e3[4];
+                int l8, l3;
+                memcpy(b8, e, 8); b8[8] = 0;
+                memcpy(e3, e + 8, 3); e3[3] = 0;
+                if ((uint8_t)b8[0] == 0x05) b8[0] = (char)0xE5;
+                for (l8 = 8; l8 > 0 && b8[l8 - 1] == ' '; l8--) {}
+                for (l3 = 3; l3 > 0 && e3[l3 - 1] == ' '; l3--) {}
+                snprintf(nome, sizeof nome, "%.*s%s%.*s", l8, b8, l3 ? "." : "", l3, e3);
+            }
+            snprintf(o->nome, sizeof o->nome, "%s", nome);
+            lfn_n = 0;
+        }
+    }
+    return 0;
+}
+
+static int fat_trova(const struct fat *f, uint32_t dir, const char *nome, int cartella, struct fvoce *ris)
+{
+    static struct fvoce v[FAT_MAX_VOCI];
+    int n, i;
+    if (fat_dir(f, dir, v, FAT_MAX_VOCI, &n)) return -1;
+    for (i = 0; i < n; i++)
+        if (!strcasecmp(v[i].nome, nome) && ((v[i].attr & 0x10) != 0) == (cartella != 0)) { *ris = v[i]; return 0; }
+    return 1; /* non c'e' */
+}
+
+/* Il cluster iniziale della cartella "loader/entries" (0 = loader/) */
+static int fat_cartella(const struct fat *f, const char *percorso, uint32_t *primo)
+{
+    char copia[64], *s = copia, *p;
+    uint32_t cur = f->root;
+    struct fvoce v;
+    int r;
+    snprintf(copia, sizeof copia, "%s", percorso);
+    while ((p = strsep(&s, "/"))) {
+        if (!*p) continue;
+        r = fat_trova(f, cur, p, 1, &v);
+        if (r) return r;
+        cur = v.primo;
+        if (cur < 2 || cur > f->nclus + 1) return -1;
+    }
+    *primo = cur;
+    return 0;
+}
+
+/* Contenuto (fino a max-1 byte) del file: la catena deve avere esattamente i cluster che servono. 0 = ok. */
+static int fat_leggi_file(const struct fat *f, const struct fvoce *v, char *out, size_t max, size_t *n)
+{
+    static uint32_t cl[FAT_MAX_CATENA];
+    int ncl, i;
+    size_t resto = v->dim, k = 0;
+    if (v->dim >= max || !v->dim) return -1;
+    if (fat_catena(f, v->primo, cl, &ncl)) return -1;
+    if ((uint64_t)ncl != ((uint64_t)v->dim + f->cs - 1) / f->cs) return -1;
+    for (i = 0; i < ncl && resto; i++) {
+        size_t m = resto < f->cs ? resto : f->cs;
+        if (fat_rd(f, fat_off_cluster(f, cl[i]), out + k, m)) return -1;
+        k += m;
+        resto -= m;
+    }
+    out[k] = 0;
+    *n = k;
+    return 0;
+}
+
+/* Riscrive il contenuto del file nei cluster che ha gia' (la coda in piu' si libera). 0 = ok. */
+static int fat_scrivi_file(const struct fat *f, const struct fvoce *v, const char *dati, size_t n, char *err, size_t en)
+{
+    static uint32_t cl[FAT_MAX_CATENA];
+    static uint8_t blocco[FAT_MAX_CLUSTER_BYTE];
+    int ncl, serve, i;
+    uint8_t d[4];
+    if (!n || n > 0x7FFFFFFF) { err_set(err, en, "contenuto-fat-vuoto"); return -1; }
+    if (fat_catena(f, v->primo, cl, &ncl)) { err_set(err, en, "catena-fat-rotta-%s", v->nome); return -1; }
+    serve = (int)(((uint64_t)n + f->cs - 1) / f->cs);
+    if (serve > ncl) { err_set(err, en, "voce-troppo-grande-per-i-cluster-di-%s-(%zu-byte,-%d-cluster-da-%u)", v->nome, n, ncl, f->cs); return -1; }
+    for (i = 0; i < serve; i++) {
+        size_t m = n - (size_t)i * f->cs < f->cs ? n - (size_t)i * f->cs : f->cs;
+        memset(blocco, 0, f->cs);
+        memcpy(blocco, dati + (size_t)i * f->cs, m);
+        if (fat_wr(f, fat_off_cluster(f, cl[i]), blocco, f->cs)) { err_set(err, en, "scrittura-fat-fallita"); return -1; }
+    }
+    put32(d, (uint32_t)n);
+    if (fat_wr(f, v->off_breve + 28, d, 4)) { err_set(err, en, "scrittura-fat-fallita"); return -1; }
+    if (serve < ncl) { /* si accorcia la catena: ultimo cluster = fine, il resto libero */
+        if (fat_set(f, cl[serve - 1], 0x0FFFFFFF)) { err_set(err, en, "scrittura-fat-fallita"); return -1; }
+        for (i = serve; i < ncl; i++)
+            if (fat_set(f, cl[i], 0)) { err_set(err, en, "scrittura-fat-fallita"); return -1; }
+        fat_fsinfo(f, ncl - serve);
+    }
+    return 0;
+}
+
+/* Segna cancellata la voce (anche le voci di nome lungo) e libera i suoi cluster. 0 = ok. */
+static int fat_cancella(const struct fat *f, const struct fvoce *v, char *err, size_t en)
+{
+    static uint32_t cl[FAT_MAX_CATENA];
+    int ncl = 0, i;
+    const uint8_t del = 0xE5;
+    if (v->attr & 0x10) { err_set(err, en, "non-si-cancellano-cartelle"); return -1; }
+    if (v->primo >= 2 && fat_catena(f, v->primo, cl, &ncl)) { err_set(err, en, "catena-fat-rotta-%s", v->nome); return -1; }
+    for (i = 0; i < v->nlfn; i++)
+        if (fat_wr(f, v->off_lfn[i], &del, 1)) { err_set(err, en, "scrittura-fat-fallita"); return -1; }
+    if (fat_wr(f, v->off_breve, &del, 1)) { err_set(err, en, "scrittura-fat-fallita"); return -1; }
+    for (i = 0; i < ncl; i++)
+        if (fat_set(f, cl[i], 0)) { err_set(err, en, "scrittura-fat-fallita"); return -1; }
+    if (ncl) fat_fsinfo(f, ncl);
+    return 0;
+}
+
+#define LOADER_CONF "default android.conf\ntimeout 0\neditor yes\n"
+
+/* Scrive nella ESP (partizione 1 del disco, di cui fat e' gia' inizializzata) la voce del sistema installato: unica,
+ * senza i parametri della live, PARTUUID nuovo, e loader.conf a menu nascosto. out_voce riceve il testo della voce. */
+static int esp_scrivi_voce(const struct fat *f, const char *uuid_nuovo, char *out_voce, size_t nvoce, char *err, size_t en)
+{
+    char in[4096];
+    struct fvoce v, altre[FAT_MAX_VOCI];
+    uint32_t entries, loader;
+    size_t n;
+    int r, k, na, i;
+    if (fat_cartella(f, "loader/entries", &entries) || fat_cartella(f, "loader", &loader)) { err_set(err, en, "esp-senza-loader-entries"); return -1; }
+    if (fat_trova(f, entries, "android.conf", 0, &v)) { err_set(err, en, "voce-android.conf-mancante"); return -1; }
+    if (fat_leggi_file(f, &v, in, sizeof in, &n)) { err_set(err, en, "voce-android.conf-illeggibile"); return -1; }
+    if (genera_voce(in, uuid_nuovo, out_voce, nvoce)) { err_set(err, en, "voce-senza-options"); return -1; }
+    r = fat_trova(f, loader, "loader.conf", 0, &altre[0]);
+    if (r) { err_set(err, en, "loader.conf-mancante"); return -1; }
+    if (fat_trova(f, f->root, "EFI", 1, &altre[1])) { err_set(err, en, "bootloader-EFI-mancante-nella-esp"); return -1; }
+    /* si scrive prima il contenuto (se non ci sta ci si ferma, senza aver tolto nulla) */
+    if (fat_scrivi_file(f, &v, out_voce, strlen(out_voce), err, en)) return -1;
+    if (fat_scrivi_file(f, &altre[0], LOADER_CONF, strlen(LOADER_CONF), err, en)) return -1;
     /* via le altre voci (installa.conf, ...) */
-    snprintf(f, sizeof f, "%s/loader/entries", dir);
-    d = opendir(f);
-    if (!d) { err_set(err, en, "cartella-voci-mancante"); goto fuori; }
-    while ((e = readdir(d))) {
-        char q[PATH_MAX + 300];
-        if (e->d_name[0] == '.' || !strcmp(e->d_name, "android.conf")) continue;
-        snprintf(q, sizeof q, "%s/%s", f, e->d_name);
-        if (unlink(q)) { err_set(err, en, "voce-non-rimossa-%s", e->d_name); closedir(d); goto fuori; }
+    if (fat_dir(f, entries, altre, FAT_MAX_VOCI, &na)) { err_set(err, en, "cartella-voci-illeggibile"); return -1; }
+    for (i = 0, k = 0; i < na; i++) {
+        if (!strcasecmp(altre[i].nome, "android.conf")) { k++; continue; }
+        if (fat_cancella(f, &altre[i], err, en)) return -1;
     }
-    closedir(d);
-    snprintf(f, sizeof f, "%s/loader/entries/android.conf", dir);
-    fd = open(f, O_WRONLY | O_TRUNC | O_CLOEXEC);
-    if (fd < 0 || write(fd, out, strlen(out)) != (ssize_t)strlen(out) || fsync(fd)) {
-        err_set(err, en, "voce-non-scritta-%s", strerror(errno));
-        if (fd >= 0) close(fd);
-        goto fuori;
+    if (k != 1) { err_set(err, en, "voce-android.conf-non-unica"); return -1; }
+    return 0;
+}
+
+/* Rilegge la ESP e controlla che sia come deve: una sola voce, uguale a "voce", e loader.conf. 0 = ok. */
+static int esp_controlla_voce(const struct fat *f, const char *voce, char *err, size_t en)
+{
+    char in[4096];
+    struct fvoce v, e[FAT_MAX_VOCI];
+    uint32_t entries, loader;
+    size_t n;
+    int na;
+    if (fat_cartella(f, "loader/entries", &entries) || fat_cartella(f, "loader", &loader)) { err_set(err, en, "esp-riletta-senza-loader"); return -1; }
+    if (fat_dir(f, entries, e, FAT_MAX_VOCI, &na) || na != 1 || strcasecmp(e[0].nome, "android.conf")) { err_set(err, en, "esp-riletta-voci-diverse"); return -1; }
+    if (fat_trova(f, entries, "android.conf", 0, &v) || fat_leggi_file(f, &v, in, sizeof in, &n) || strcmp(in, voce)) {
+        err_set(err, en, "esp-riletta-voce-diversa");
+        return -1;
     }
-    close(fd);
-    snprintf(conf, sizeof conf, "default android.conf\ntimeout 0\neditor yes\n");
-    snprintf(f, sizeof f, "%s/loader/loader.conf", dir);
-    fd = open(f, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (fd < 0 || write(fd, conf, strlen(conf)) != (ssize_t)strlen(conf) || fsync(fd)) {
-        err_set(err, en, "loader.conf-non-scritto-%s", strerror(errno));
-        if (fd >= 0) close(fd);
-        goto fuori;
+    if (fat_trova(f, loader, "loader.conf", 0, &v) || fat_leggi_file(f, &v, in, sizeof in, &n) || strcmp(in, LOADER_CONF)) {
+        err_set(err, en, "esp-riletta-loader.conf-diverso");
+        return -1;
     }
-    close(fd);
-    /* si rilegge cio' che c'e' sul disco montato */
-    snprintf(f, sizeof f, "%s/loader/entries/android.conf", dir);
-    fd = open(f, O_RDONLY | O_CLOEXEC);
-    r = fd < 0 ? -1 : read(fd, in, sizeof in - 1);
-    if (fd >= 0) close(fd);
-    if (r <= 0) { err_set(err, en, "voce-non-rileggibile"); goto fuori; }
-    in[r] = 0;
-    if (strcmp(in, out) || !strstr(in, uuid_nuovo)) { err_set(err, en, "voce-riletta-diversa"); goto fuori; }
-    ok = 0;
-fuori:
-    sync();
-    for (i = 0; i < 10; i++) {
-        if (!umount(dir)) break;
-        sleep(1);
-    }
-    if (i == 10 && ok == 0) { err_set(err, en, "smontaggio-esp-fallito"); ok = -1; }
-    rmdir(dir);
-    return ok;
+    return 0;
 }
 
 static int ordina_parti(const void *a, const void *b)
@@ -860,7 +1196,7 @@ static int installa(const char *disco, const struct sorgente *s, char *err, size
     int np = 0, i, rc = -1, fs = -1, fd = -1, fv = -1, dirs = 0, dirv = 0, blocco = 0, tentativo;
     uint64_t tot_sett, cursore, copia_byte = 0, fatto;
     uint8_t guid_disco[16], *buf = NULL, ent[MAX_VOCI * 128], h[SETTORE];
-    char pd[PATH_MAX], ps[PATH_MAX], uuid_esp[40];
+    char pd[PATH_MAX], ps[PATH_MAX], uuid_esp[40], voce[4096];
     struct stat st;
     off_t sz;
     int esp_ok = 0, super_ok = 0, meta_ok = 0, ud = -1;
@@ -870,7 +1206,7 @@ static int installa(const char *disco, const struct sorgente *s, char *err, size
     if (d.motivo[0]) { err_set(err, en, "disco-escluso-%s", d.motivo); return -1; }
 
     /* sorgente: tabella e piano */
-    percorso(ps, sizeof ps, "/dev/%s", s->disco);
+    nodo_disco(s->disco, ps, sizeof ps);
     fs = apri_lettura_diretta(ps, &dirs);
     if (fs < 0) { err_set(err, en, "sorgente-non-apribile-%s", strerror(errno)); goto fine; }
     sz = lseek(fs, 0, SEEK_END);
@@ -904,7 +1240,7 @@ static int installa(const char *disco, const struct sorgente *s, char *err, size
     qsort(pt, np, sizeof pt[0], ordina_parti);
 
     /* destinazione */
-    percorso(pd, sizeof pd, "/dev/%s", disco);
+    nodo_disco(disco, pd, sizeof pd);
     fd = open(pd, O_RDWR | O_EXCL | O_CLOEXEC);
     if (fd < 0) { err_set(err, en, "destinazione-non-apribile-%s", strerror(errno)); goto fine; }
     if (fstat(fd, &st)) { err_set(err, en, "destinazione-illeggibile"); goto fine; }
@@ -1020,9 +1356,22 @@ static int installa(const char *disco, const struct sorgente *s, char *err, size
         }
         if (c != pt[i].crc) { err_set(err, en, "impronta-diversa-%s", pt[i].nome); goto fine; }
     }
+    avanza(P_AVVIO);
+
+    /* 5. voce di avvio: si riscrive direttamente nella FAT32 della ESP nuova (nodo del disco intero + scostamento) */
+    fase("avvio");
+    {
+        struct fat fw, fr;
+        uint64_t esp_off = pt[0].d_primo * SETTORE, esp_len = (pt[0].d_ultimo - pt[0].d_primo + 1) * SETTORE;
+        if (fat_init(&fw, fd, esp_off, esp_len, err, en)) goto fine;
+        if (esp_scrivi_voce(&fw, uuid_esp, voce, sizeof voce, err, en)) goto fine;
+        if (fdatasync(fd)) { err_set(err, en, "scrittura-esp-fallita-%s", strerror(errno)); goto fine; }
+        if (blocco) ioctl(fd, BLKFLSBUF, 0);
+        if (fat_init(&fr, fv, esp_off, esp_len, err, en) || esp_controlla_voce(&fr, voce, err, en)) goto fine;
+    }
     avanza(P_TABELLA);
 
-    /* 5. tabella GPT nuova: per ultima, dopo che i dati sono giusti */
+    /* 6. tabella GPT nuova: per ultima, dopo che i dati e la ESP sono giusti */
     fase("tabella");
     scrivi_gpt_buf(ent, pt, np);
     {
@@ -1052,33 +1401,15 @@ static int installa(const char *disco, const struct sorgente *s, char *err, size
     }
     close(fd);
     fd = -1;
-    avanza(P_AVVIO);
-
-    /* 6. il kernel rilegge la tabella; si aspetta che le partizioni compaiano */
-    fase("avvio");
+    /* il kernel rilegge la tabella (non serve ai file scritti sopra: solo perche' il sistema in corso veda le partizioni nuove) */
     if (blocco) {
         int fr = open(pd, O_RDONLY | O_CLOEXEC), ok = 0;
-        if (fr < 0) { err_set(err, en, "riapertura-fallita-%s", strerror(errno)); goto fine; }
-        for (tentativo = 0; tentativo < 10 && !ok; tentativo++) {
+        for (tentativo = 0; fr >= 0 && tentativo < 5 && !ok; tentativo++) {
             if (!ioctl(fr, BLKRRPART)) ok = 1;
             else sleep(1);
         }
-        close(fr);
-        if (!ok) { err_set(err, en, "rilettura-della-tabella-fallita"); goto fine; }
-        for (i = 0; i < np; i++) {
-            char pn[80], q[PATH_MAX];
-            unsigned long long v = 0;
-            nome_parte_dev(disco, i + 1, pn, sizeof pn);
-            for (tentativo = 0; tentativo < 150; tentativo++) {
-                percorso(q, sizeof q, "/sys/class/block/%s/size", pn);
-                if (!leggi_u64(q, &v) && v == pt[i].d_ultimo - pt[i].d_primo + 1) break;
-                usleep(100000);
-            }
-            if (tentativo == 150) { err_set(err, en, "partizione-%d-non-comparsa-o-di-misura-diversa", i + 1); goto fine; }
-        }
-        if (scrivi_voce_esp(disco, uuid_esp, err, en)) goto fine;
-    } else {
-        diag("disco non a blocchi (prova): voce di avvio non scritta");
+        if (fr >= 0) close(fr);
+        if (!ok) diag("BLKRRPART non riuscito (%s): le partizioni nuove si vedranno al prossimo avvio", strerror(errno));
     }
     avanza(P_FINALE);
 

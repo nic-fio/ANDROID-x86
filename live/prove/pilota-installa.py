@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Pilota della versione a testo dell'installazione (live/installa/chuwi-installa.c, --interattivo) dalla console
+# Pilota della versione a testo dell'installazione (app/installa/motore/chuwi-installa.c, --interattivo) dalla console
 # seriale di QEMU (socket unix). Lanciato da prova-installa-testo.sh con "python3 -I".
 # uso: pilota-installa.py <socket> <scenario> <registro> [disco-atteso-nel-modello]
 #   scenario: annulla (scrive 0), conferma-sbagliata (scrive "cancella"), installa (scrive CANCELLA)
