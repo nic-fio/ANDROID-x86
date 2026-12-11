@@ -95,6 +95,8 @@ Obiettivo: prove del browser su Firefox, avvio ancora più rapido, poi la conseg
 
 ## Avvio più rapido e pulito, menu, lingua (R-A9, approvato dall'utente il 2026-12-09 tardi: P1-P6 tutti) → `amici-10`
 
+**Stato al 2026-12-11 (pomeriggio)**: `amici-11` pronta in /media/DOWNLOAD (sha256 df72e6d4…30e4), da main 834d8c9: SELinux 6.1 (d074699, revisore APPROVATO) + R-A11 cuffie USB-C e jack (revisore APPROVATO); QEMU LIVE SERIALE: SI (boot_completed 15,4 s). Rete anti-regressione b88e64a..834d8c9: 4 confermati (AUD-21 prune con Wired Headset Mic, STR-35 grep -q in crea-immagine/prepara-browser, AUD-19/STR-62 microfono-browser instabile senza confronto) → ramo `binario-A12-rete` in corso; nessuno tocca i due Chuwi. Da provare sui tablet: JBL Tune 310C (ascolto, cambio automatico, microfono, tre tasti), jack 3,5 mm del Hi10 X1, microfono in Firefox.
+
 **Stato al 2026-12-10 (giorno)**: l'utente riferisce esito positivo di `amici-10` sui tablet ("i feedback sono positivi"). `binario-A9` (con `integrazione-37`) unito in main (`40896d9`). R-A9 chiuso. Restano: prove audio/fotocamera del browser da adattare a Firefox; dopo: dexpreopt in /product, apex inutili, rifiuti SELinux rumorosi; consegna 6.6 senza Diagnostica e Segnalibro.
 
 **Stato al 2026-12-09 sera**: `amici-9` (solo Firefox, integrazione-37 @ 3823e8f; rete anti-regressione 890063c..3823e8f senza regressioni di prodotto; correzioni strumenti 569a895+fe7aa39 approvate) è in /media/DOWNLOAD, sha256 2be85470…ddb1; amici-8 cancellata. Sessione chiusa dall'utente: alla ripresa chiedere l'OK su P1-P6 per `amici-10`. Da verificare sul tablet con amici-9: Firefox pagina router + Consenti a mano (APP-33), microfono/fotocamera in Firefox, tempo di avvio.
