@@ -1,0 +1,5 @@
+# Audio USB (R-A11, AUD-22): alsa_device_profile (system/media/alsa_utils) legge la proprieta' ro.audio.usb.period_us
+# a ogni apertura di una scheda USB. In AOSP non ha etichetta (default_prop) e hal_audio_default non puo' leggerla:
+# la ricerca e' innocua (la proprieta' non esiste, vale il valore predefinito), si tace il rifiuto come per libcamera
+# (hal_camera_libcamera.te). Nessun permesso nuovo.
+dontaudit hal_audio_default default_prop:file read;

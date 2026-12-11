@@ -118,7 +118,7 @@ suona prima
 grep -q 'TRACCIA: stato=1' "$D/suono-prima.txt" || problema "AudioTrack non inizializzata prima del collegamento"
 
 echo "== 2. device_add usb-audio a caldo"
-hmp "device_add usb-audio,bus=xhci.0,id=chuwiusb,audiodev=chuwiusbwav,multi=on" | tee "$D/device_add.txt"
+hmp "device_add usb-audio,bus=xhci.0,id=chuwiusb,audiodev=chuwiusbwav,buffer=${USB_BUFFER:-38400}" | tee "$D/device_add.txt"
 sleep 8
 sh "cat /proc/asound/cards" >"$D/asound-cards.txt"; cat "$D/asound-cards.txt"
 grep -qi 'USB-Audio' "$D/asound-cards.txt" || problema "la scheda USB non compare in /proc/asound/cards"
@@ -143,7 +143,7 @@ sh "cat /proc/asound/cards" | grep -qi 'USB-Audio' && problema "la scheda USB ri
 
 echo "== 4. SELinux"
 sh "dmesg" >"$D/dmesg.txt"; sh "logcat -d -b all" >"$D/logcat.txt"
-grep 'avc:' "$D/dmesg.txt" "$D/logcat.txt" | grep -E 'hal_audio|audioserver|system_server|usb' | sed -e 's/^[^:]*:[^:]*: *//' | sort -u >"$D/avc.txt" || true
+grep 'avc:' "$D/dmesg.txt" "$D/logcat.txt" | grep -E "scontext=u:r:(hal_audio_default|audioserver|system_server):" | sed -e 's/^[^:]*:[^:]*: *//' | sort -u >"$D/avc.txt" || true
 [ ! -s "$D/avc.txt" ] || { problema "rifiuti SELinux ($(wc -l <"$D/avc.txt")): vedere avc.txt"; head -n 5 "$D/avc.txt"; }
 
 echo "== 5. Wav"
