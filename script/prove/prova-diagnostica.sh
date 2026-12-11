@@ -206,7 +206,7 @@ while [ $t -lt "$ATTESA_AVVIO" ]; do
     mon "sendkey shift" >/dev/null 2>&1 || true
     "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
     if [ "$(sh getprop sys.boot_completed)" = 1 ]; then avviata=1; break; fi
-    grep -q 'chuwi-live: ERRORE' "$RUN/seriale.log" 2>/dev/null && fine NO "errore dello stadio zero: $(grep 'chuwi-live: ERRORE' "$RUN/seriale.log" | head -1)"
+    grep -q 'aosp-live: ERRORE' "$RUN/seriale.log" 2>/dev/null && fine NO "errore dello stadio zero: $(grep 'aosp-live: ERRORE' "$RUN/seriale.log" | head -1)"
     sleep 5
     t=$((t + 6))
 done

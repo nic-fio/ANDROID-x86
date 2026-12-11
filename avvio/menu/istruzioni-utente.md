@@ -1,6 +1,6 @@
 # Scegliere come avviare dal menu (bozza)
 
-Dal 2026-12-09 il menu di avvio è **nascosto** e ha **una sola voce**, *CHUWI-ANDROID - Avvia live*: all'accensione,
+Dal 2026-12-09 il menu di avvio è **nascosto** e ha **una sola voce**, *AOSP Live*: all'accensione,
 dopo il logo del firmware, parte da sola. Il sistema decide da solo se caricarsi in RAM o restare sulla
 chiavetta (memoria disponibile e velocità misurata della chiavetta); a schermo compaiono poche righe
 di avanzamento.

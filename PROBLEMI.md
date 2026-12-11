@@ -13,7 +13,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 
 | Area | Codice | Schede | Aperte |
 |---|---|:-:|:-:|
-| Avvio | AVV | 15 | 1 |
+| Avvio | AVV | 16 | 1 |
 | Kernel e moduli | KER | 31 | 3 |
 | Immagine live e chiavetta | LIV | 25 | 1 |
 | Grafica | GRA | 28 | 10 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 62 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **440** | **59** |
+| **Totale** | | **441** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -209,6 +209,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-10
 - **Riferimenti**: AVV-17; APP-33; PIANO.md (R-A10, punto 3)
 - **Fonti**: logcat e `boot_progress_*` di QEMU, build
+
+### AVV-19 · Nome neutro "AOSP Live": cosa dell'immagine mostra ancora "chuwi"
+- **Sintomo**: menu di avvio, console, Impostazioni → Informazioni e nome del file consegnato mostravano CHUWI-ANDROID / ChuwiAndroid / chuwi-live.
+- **Dove**: `avvio/crea-immagine.sh` e `avvio/menu/genera-menu.sh` (titolo), `live/stadio-zero/chuwi-live-init.c` (prefisso delle righe), `device/chuwiandroid_x86_64.mk` (marca, modello, produttore), `script/prepara-tablet.sh` (file di consegna), `USO.md`; elenco completo in `analisi/nome-neutro.md`.
+- **Causa**: decisione dell'utente del 2026-12-11: prodotto neutro, nome visibile "AOSP Live".
+- **Soluzione**: R-I1: cambiato solo ciò che si vede (titolo menu `AOSP Live`, prefisso `aosp-live:` a schermo e in kmsg con prove e script di lettura adeguati, `PRODUCT_BRAND/MANUFACTURER := AOSP`, `PRODUCT_MODEL := AOSP Live`, file `aosp-live-1.0.img`). Restano i nomi interni (cartelle, pacchetti, `PRODUCT_NAME/DEVICE`, `ro.vendor.chuwi.*`, `chuwi.live=`, nomi GPT).
+- **Stato**: risolto; residui visibili: kernel `7.3.0-chuwi-android` (uname) e il testo `chuwi.live=auto` nella prima riga del primo stadio. Prove: LIVE, LIVE SCHERMO, SOFTDEP, BLUETOOTH, DIAGNOSTICA, MENU, SCATOLA NERA, COLLAUDO A SECCO tutte SI
+- **Regola per altri dispositivi**: il nome mostrato all'utente va tenuto separato dai nomi interni; chi cerca righe di registro per prefisso (prove, scatola nera) deve avere un solo punto da cambiare.
+- **Date**: 2026-12-11
+- **Riferimenti**: AVV-16; PIANO.md (R-I1)
+- **Fonti**: grep del codice, prove
 
 ## Kernel e moduli
 

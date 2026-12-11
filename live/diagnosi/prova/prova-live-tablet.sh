@@ -3,7 +3,7 @@
 # in QEMU con OVMF/UEFI come chiavetta usb-storage su xhci, 8 GB, scheda usb-net per il tethering
 # (rete utente 10.1.2.0/24: la rotta verso 192.168.0.2:8765 esce dal NAT di QEMU verso il server
 # stesso), ricevitore vero sulla porta 8765 con cartella di prova. Verifica: (1) sessione con kmsg
-# (righe chuwi-live:), logcat, stato.log con mount senza dischi interni e proprieta' vendor/boot;
+# (righe aosp-live:), logcat, stato.log con mount senza dischi interni e proprieta' vendor/boot;
 # (2) registri sulla partizione chuwi-log della chiavetta (letti dall'overlay dopo lo spegnimento);
 # (3) sys.boot_completed=1. Da lanciare sul server come utente nicfio, in background. Niente sudo.
 # Uso: prova-live-tablet.sh [immagine]  (predefinita lavoro/tablet-1/live.img). Ultima riga: "LIVE DIAGNOSI: SI/NO (motivo)".
@@ -61,7 +61,7 @@ S=$(ls -1d "$AREA"/tablet/*/ 2>/dev/null | head -n 1 || true)
 [ -n "$S" ] || no "(1) nessuna sessione ricevuta"
 echo "sessione: $S ($(ls "$S" | tr '\n' ' '))"
 for f in kmsg.log logcat.log stato.log diag.log; do [ -s "$S/$f" ] || no "(1) $f mancante o vuoto"; done
-grep -aq "chuwi-live:" "$S/kmsg.log" || no "(1) kmsg.log senza righe chuwi-live:"
+grep -aq "aosp-live:" "$S/kmsg.log" || no "(1) kmsg.log senza righe aosp-live:"
 grep -aq "ActivityManager" "$S/logcat.log" || no "(1) logcat.log senza righe del sistema"
 grep -aq "dhcp bound" "$S/diag.log" || no "(1) diag.log senza DHCP"
 grep -aq "vendor.chuwi" "$S/stato.log" || echo "nota: stato.log senza proprieta' vendor.chuwi.* (grafica non avviata?)"
@@ -84,6 +84,6 @@ for f in kmsg.log logcat.log stato.log diag.log; do
     "$HOSTBIN/debugfs" -R "cat /$sess/$f" "$AREA/dopo.img?offset=$off" >"$AREA/riserva-$f" 2>/dev/null
     [ -s "$AREA/riserva-$f" ] || no "(2) $f vuoto sulla riserva"
 done
-grep -aq "chuwi-live:" "$AREA/riserva-kmsg.log" || no "(2) kmsg della riserva senza chuwi-live:"
+grep -aq "aosp-live:" "$AREA/riserva-kmsg.log" || no "(2) kmsg della riserva senza aosp-live:"
 echo "riserva: /$sess kmsg $(wc -c <"$AREA/riserva-kmsg.log") byte, logcat $(wc -c <"$AREA/riserva-logcat.log") byte"
 echo "LIVE DIAGNOSI: SI"

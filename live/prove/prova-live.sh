@@ -78,7 +78,7 @@ avvia() {
             adbq shell "svc power stayon true; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard" >/dev/null 2>&1 || true
             return 0
         fi
-        grep -q 'chuwi-live: ERRORE' "$SERIALE" 2>/dev/null && { motivo="[$nome] errore dello stadio zero: $(grep 'chuwi-live: ERRORE' "$SERIALE" | head -1)"; return 1; }
+        grep -q 'aosp-live: ERRORE' "$SERIALE" 2>/dev/null && { motivo="[$nome] errore dello stadio zero: $(grep 'aosp-live: ERRORE' "$SERIALE" | head -1)"; return 1; }
         sleep 5; t=$((t + 6))
     done
     motivo="[$nome] avvio non completato in $ATTESA s (console: $SERIALE)"; return 1

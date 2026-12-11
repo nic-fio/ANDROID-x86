@@ -77,11 +77,11 @@ Opzionali:
   --bootloader FILE binario EFI di systemd-boot
                     (predefinito: /usr/lib/systemd/boot/efi/systemd-bootx64.efi,
                     pacchetto Debian systemd-boot-efi)
-  --titolo TESTO    titolo della voce di menu (predefinito: CHUWI-ANDROID)
+  --titolo TESTO    titolo della voce di menu (predefinito: AOSP Live)
   --timeout SEC     attesa del menu in secondi (predefinito: 0 = menu nascosto: parte subito la voce
                     predefinita; il menu si apre tenendo premuto un tasto all'avvio)
   --menu            al posto della sola voce predefinita, il menu di avvio di avvio/menu/ (voci.conf):
-                    oggi una sola voce, "CHUWI-ANDROID" (chuwi.live=auto); le modalita' ram e
+                    oggi una sola voce, "AOSP Live" (chuwi.live=auto); le modalita' ram e
                     chiavetta e la diagnosi non sono nel menu ma i parametri chuwi.live=ram|chiavetta
                     e chuwi.diagnosi=1 restano validi (--cmdline, o modifica della voce nel menu)
   --rapporti-mib N  dimensione della partizione chuwi-rapporti (predefinito: 64; 0 = non crearla; minimo 34)
@@ -133,7 +133,7 @@ parti=() # elementi "nome=valore"
 extra=()
 hardware=""
 bootloader=$BOOTLOADER_PREDEFINITO
-titolo="CHUWI-ANDROID"
+titolo="AOSP Live"
 timeout_menu=0
 menu=0
 esp_mib=""

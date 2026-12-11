@@ -44,7 +44,7 @@ Lavora in /media/CHUWI-ANDROID/lavoro/<nome> (il nome non deve esistere già):
 --consegna (oppure CHUWI_CONSEGNA=true nell'ambiente): prepara l'immagine di CONSEGNA, da una build fatta con
 CHUWI_CONSEGNA=true (amici, senza Diagnostica e senza scatola nera). Differenze: controlla che nei prodotti non ci siano
 Diagnostica, ScatolaNera*, overlay del riquadro Segnalibro e servizio della scatola nera; l'immagine si chiama
-chuwiandroid-<versione>-live.img (versione 1.0, oppure CHUWI_VERSIONE) e non ha le partizioni chuwi-log e chuwi-rapporti
+aosp-live-<versione>.img (versione 1.0, oppure CHUWI_VERSIONE) e non ha le partizioni chuwi-log e chuwi-rapporti
 (live/crea-immagine-live.sh --consegna); la prova-diagnostica non gira (l'app non c'e'), e con adb chiuso (consegna e amici) al posto di prova-live, live-schermo, softdep e bluetooth (che entrano con adb e darebbero NO) gira prova-live-seriale (console seriale: sys.boot_completed, nessun avc nostro, disco interno intatto; in consegna anche nessun riferimento a chuwi-log, scatola nera e Diagnostica). L'immagine
 con console seriale per le prove resta live-seriale.img, nella stessa variante.
 Dentro script/coda-build.sh (che esporta CHUWI_CODA_BUILD=<pid della coda>, controllato: deve essere vivo) il lucchetto di build e' quello del job stesso: il controllo
@@ -143,7 +143,7 @@ lavoratore() {
         passo="controllo della variante di consegna"
         controlla_consegna "$prod"
         echo "variante di consegna (CHUWI_CONSEGNA=true), prodotti senza scatola nera ne' Diagnostica: collaudo.sh salta le prove che non si applicano" >"$prod/CONSEGNA"
-        immagine=chuwiandroid-$VERSIONE-live.img
+        immagine=aosp-live-$VERSIONE.img
         opz_live=(--consegna)
     fi
     passo="creazione di $immagine"
