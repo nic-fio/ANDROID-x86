@@ -3765,10 +3765,11 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Causa**: comportamento del modulo Soong; le JNI di VideoLAN sono compresse, `presigned` e `preprocessed` non passano il controllo della build; `android_app_import` richiede `preprocessed` per APK con targetSdk >= 30 già firmati.
 - **Soluzione**: per APK di terzi già firmati usare `preprocessed: true` (copia l'APK com'è; JNI e dex devono già essere non compressi: controllo `check_prebuilt_presigned_apk.py:35,41`; altrimenti `skip_preprocessed_apk_checks` a nostro rischio). Per VLC (JNI compresse): prima `preprocessed` obbligatorio (0b522ac), poi VLC firmato di nuovo dalla build con la chiave di sviluppo (`default_dev_cert`, 59e8185) con `android_app_import` in `/product`, senza precompilazione dex. Correzione del rapporto: dove si scriveva `presigned: true` leggere `preprocessed: true`.
 - **Aggiornamento 2026-12-09 (R-A9)**: VLC è ora in `PRODUCT_PACKAGES`, quindi in ogni variante (non solo userdebug/eng), firmato di nuovo con la chiave di prova di AOSP (`default_dev_cert`) come tutto il resto dell'immagine (decisione dell'utente sulle chiavi di prova del 2026-11-27); resta solo nelle build di sviluppo lo spezzone di prova (non nell'immagine amici).
+- **Aggiornamento 2026-12-10 (R-A10 punto 3)**: la frase "senza precompilazione dex" non vale più. Il blocco `dex_preopt { enabled: false }` è stato tolto da VLC, Firefox e ChuwiWebView: ora la precompilazione è accesa (filtro effettivo verify, letto con oatdump), con `optional_uses_libs` per il controllo delle librerie. La firma regge: Firefox resta `preprocessed` (copiato com'è, sha256 uguale a quello di Mozilla), VLC è rifirmato dopo il dexpreopt. Vedi AVV-18.
 - **Stato**: risolto
 - **Regola per altri dispositivi**: per importare APK firmati di terzi usare `preprocessed: true`; un APK con JNI compresse va rifirmato con la chiave di sviluppo.
-- **Date**: 2026-11-27 (analisi); 2026-12-04 (VLC)
-- **Riferimenti**: 0b522ac, 59e8185; d-chromium.md Verifica 9; `FATTIBILITA.md` risposta d (fase 4.1); app/vlc/LEGGIMI.md "Che cosa c'è", "Come entra nella build"
+- **Date**: 2026-11-27 (analisi); 2026-12-04 (VLC); 2026-12-10 (dexpreopt, AVV-18)
+- **Riferimenti**: 0b522ac, 59e8185; AVV-18; d-chromium.md Verifica 9; `FATTIBILITA.md` risposta d (fase 4.1); app/vlc/LEGGIMI.md "Che cosa c'è", "Come entra nella build"
 - **Fonti**: analisi, documenti, git, leggimi
 
 ### CMP-17 · Kernel: sorgenti da un clone non versionato di un altro progetto (`CHUWI-KERNEL`) e `kernel/src` vecchio
