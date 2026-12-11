@@ -35,7 +35,7 @@ Il telefono (cavo tra telefono e tablet, sulla porta che preferisci) serve **sol
 - Cosa si vede sullo schermo **e dopo quanto** dall'accensione: logo animato, home di Android, schermo nero, scritte. Se ci sono scritte, **foto**.
 - (telefono) Il tethering USB si poteva attivare, o la voce era **grigia**? Una volta acceso, è rimasto acceso?
 
-Se compare una scritta che comincia con `chuwi-live: ERRORE`: foto. Il tablet si riavvia da solo dopo 60 secondi; spegnilo tenendo premuto il tasto di accensione.
+Se compare una scritta che comincia con `aosp-live: ERRORE`: foto. Il tablet si riavvia da solo dopo 60 secondi; spegnilo tenendo premuto il tasto di accensione.
 
 ## C. Grafica (fase 2.4) — solo se la home è comparsa
 1. Scorri le pagine della home, apri e chiudi Impostazioni, abbassa la tendina delle notifiche.

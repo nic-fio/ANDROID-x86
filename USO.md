@@ -1,4 +1,4 @@
-# CHUWI-ANDROID: come si usa
+# AOSP Live: come si usa
 
 Prima versione scritta il 2026-12-06 (fase 6.6), aggiornata il 2026-12-08 all'immagine `amici-6` (ramo `integrazione-36`). Si legge in circa 10 minuti. Descrive il sistema così com'è oggi: dove una cosa non è ancora provata lo dice.
 
@@ -6,7 +6,7 @@ Prima versione scritta il 2026-12-06 (fase 6.6), aggiornata il 2026-12-08 all'im
 
 ## 1. Che cos'è e che cosa non è
 
-CHUWI-ANDROID è Android costruito da noi dai sorgenti AOSP (Android 17) per PC e tablet x86_64. Si avvia da una chiavetta USB, come una distribuzione Linux "live", senza toccare il disco del computer. Il dispositivo su cui è provato e rifinito è il **Chuwi Hi10 X1**.
+AOSP Live è Android costruito da noi dai sorgenti AOSP (Android 17) per PC e tablet x86_64. Si avvia da una chiavetta USB, come una distribuzione Linux "live", senza toccare il disco del computer. Il dispositivo su cui è provato e rifinito è il **Chuwi Hi10 X1**.
 
 - **Niente Google**: nessun Play Store, nessun account Google nel sistema, nessuna app Google. Gmail, YouTube e simili si usano dal sito, nel browser.
 - **Browser**: Chromium, compilato da noi. Resta questo (decisione dell'utente del 2026-12-08: niente Google Chrome, niente account Google). Non sincronizza preferiti, password e cronologia.
@@ -70,7 +70,7 @@ Da Windows o macOS non abbiamo provato nulla: l'immagine è un disco intero con 
 ## 4. Avviare
 
 1. Spegni il computer, collega la chiavetta, accendi e apri il **menu di avvio del firmware** (sul Chuwi: tasto **F7**; su altri computer il tasto dipende dal produttore). Scegli la chiavetta.
-2. Compare il **menu di avvio** con due voci: **CHUWI-ANDROID** (predefinita: parte da sola dopo 5 secondi; un tasto qualsiasi ferma il conto) e **Installa CHUWI-ANDROID** (vedi "Installare su disco" sotto). La voce predefinita sceglie da sola come avviare:
+2. Compare il **menu di avvio** con due voci: **AOSP Live** (predefinita: parte da sola dopo 5 secondi; un tasto qualsiasi ferma il conto) e **Installa AOSP Live** (vedi "Installare su disco" sotto). La voce predefinita sceglie da sola come avviare:
 
 | Modalità | Che cosa fa |
 |---|---|
@@ -86,7 +86,7 @@ Da Windows o macOS non abbiamo provato nulla: l'immagine è un disco intero con 
 
 ### Installare su disco (versione a testo)
 
-Serve una tastiera (quella agganciata o una USB). Dal menu di avvio scegli **Installa CHUWI-ANDROID**: lo schermo mostra l'elenco numerato dei dischi adatti (eMMC, NVMe, SATA, USB; almeno 16 GB; **mai** la chiavetta da cui sei partito), con modello e dimensione. Scrivi il numero del disco (0 annulla, R rilegge l'elenco), poi **scrivi CANCELLA** per confermare: **tutto il contenuto del disco scelto viene cancellato**. Si vede l'avanzamento; a fine lavoro compare "Togli la chiavetta e premi Invio per riavviare". Il sistema installato parte da solo dal disco (menu nascosto, nessuna chiavetta), tiene app, file e impostazioni dopo lo spegnimento, e **non è cifrato** (per ora). Aggiornare vuol dire reinstallare (cancella i dati). Se il firmware tiene una vecchia voce di avvio (per esempio "Windows Boot Manager") e non parte il disco nuovo, scegli il disco dal menu di avvio del firmware (F7 sul Chuwi).
+Serve una tastiera (quella agganciata o una USB). Dal menu di avvio scegli **Installa AOSP Live**: lo schermo mostra l'elenco numerato dei dischi adatti (eMMC, NVMe, SATA, USB; almeno 16 GB; **mai** la chiavetta da cui sei partito), con modello e dimensione. Scrivi il numero del disco (0 annulla, R rilegge l'elenco), poi **scrivi CANCELLA** per confermare: **tutto il contenuto del disco scelto viene cancellato**. Si vede l'avanzamento; a fine lavoro compare "Togli la chiavetta e premi Invio per riavviare". Il sistema installato parte da solo dal disco (menu nascosto, nessuna chiavetta), tiene app, file e impostazioni dopo lo spegnimento, e **non è cifrato** (per ora). Aggiornare vuol dire reinstallare (cancella i dati). Se il firmware tiene una vecchia voce di avvio (per esempio "Windows Boot Manager") e non parte il disco nuovo, scegli il disco dal menu di avvio del firmware (F7 sul Chuwi).
 
 ## 5. Uso di tutti i giorni
 
@@ -118,7 +118,7 @@ Serve una tastiera (quella agganciata o una USB). Dal menu di avvio scegli **Ins
 
 ## 6. Quando qualcosa non va
 
-**Nota sull'immagine di consegna** (`chuwiandroid-1.0-live.img`, vedi sezione 8): non ha la scatola nera, il riquadro Segnalibro, l'app Diagnostica né le partizioni `chuwi-log` e `RAPPORTI`. Le tre sottosezioni seguenti valgono solo per le chiavette di sviluppo e per le immagini `amici-N`.
+**Nota sull'immagine di consegna** (`aosp-live-1.0.img`, vedi sezione 8): non ha la scatola nera, il riquadro Segnalibro, l'app Diagnostica né le partizioni `chuwi-log` e `RAPPORTI`. Le tre sottosezioni seguenti valgono solo per le chiavette di sviluppo e per le immagini `amici-N`.
 
 ### Scatola nera e segnalibro
 
@@ -165,6 +165,6 @@ L'immagine di consegna è la variante amici (userdebug con adb chiuso e `ro.adb.
 
 1. `script/sincronizza.sh` e `vendor/chuwiandroid/patch-aosp/applica-patch.sh`;
 2. `CHUWI_CONSEGNA=true script/compila.sh chuwiandroid_x86_64-aosp_current-userdebug $(nproc)` (la variabile va nell'ambiente di `compila.sh`; con `OUT_DIR=out-consegna` davanti la build sta in una cartella a parte);
-3. `CHUWI_CONSEGNA=true script/prepara-tablet.sh --consegna <nome>` (anche dentro `script/coda-build.sh`). Controlla che nei prodotti non ci sia nulla di ciò che deve mancare, crea `lavoro/<nome>/chuwiandroid-1.0-live.img` (con la sua impronta sha256, senza `chuwi-log` e senza `chuwi-rapporti`) e `live-seriale.img`, e lancia la prova d'avvio dalla console seriale (`live/prove/prova-live-seriale.sh`: con adb chiuso le altre prove, che entrano con adb, darebbero sempre NO; la prova controlla `sys.boot_completed`, l'assenza di rifiuti SELinux nostri e di riferimenti a `chuwi-log`, scatola nera e Diagnostica, e che il disco interno resti intatto). Nella cartella dei prodotti copiata mette il file `CONSEGNA`: `script/prove/collaudo.sh` ne tiene conto e non esegue `prova-scatola-nera`, `prova-diagnostica` e `prova-live-tablet` ("NON APPLICABILE"). Per un'immagine amici normale c'è `prepara-tablet.sh --amici <nome>` con la stessa prova. Il numero di versione si cambia con `CHUWI_VERSIONE`.
+3. `CHUWI_CONSEGNA=true script/prepara-tablet.sh --consegna <nome>` (anche dentro `script/coda-build.sh`). Controlla che nei prodotti non ci sia nulla di ciò che deve mancare, crea `lavoro/<nome>/aosp-live-1.0.img` (con la sua impronta sha256, senza `chuwi-log` e senza `chuwi-rapporti`) e `live-seriale.img`, e lancia la prova d'avvio dalla console seriale (`live/prove/prova-live-seriale.sh`: con adb chiuso le altre prove, che entrano con adb, darebbero sempre NO; la prova controlla `sys.boot_completed`, l'assenza di rifiuti SELinux nostri e di riferimenti a `chuwi-log`, scatola nera e Diagnostica, e che il disco interno resti intatto). Nella cartella dei prodotti copiata mette il file `CONSEGNA`: `script/prove/collaudo.sh` ne tiene conto e non esegue `prova-scatola-nera`, `prova-diagnostica` e `prova-live-tablet` ("NON APPLICABILE"). Per un'immagine amici normale c'è `prepara-tablet.sh --amici <nome>` con la stessa prova. Il numero di versione si cambia con `CHUWI_VERSIONE`.
 
 Le partizioni attese sulla chiavetta sono: ESP, le cinque di sistema (`system`, `vendor`, `product`, `system_ext`, `system_dlkm`), `metadata`, `super` e `userdata` segnaposto.

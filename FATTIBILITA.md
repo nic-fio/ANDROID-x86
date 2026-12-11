@@ -11,7 +11,7 @@ Una distribuzione Android per PC e tablet x86_64, costruita direttamente dai sor
 - **Base**: AOSP puro (Android 17), con una descrizione del dispositivo ("device tree") scritta da noi.
 - **Generica per costruzione**: nessun valore fisso dove esiste l'alternativa generica. L'hardware si riconosce all'avvio.
 - **Versione live** per prima: avvio da chiavetta, senza toccare il disco. I dati dell'utente stanno in RAM e si perdono allo spegnimento. La live è il banco di prova di tutto il sistema.
-- **Versione installabile** in una versione successiva: a sistema già provato con la live, resta da sviluppare l'installer e ciò che la live non esercita (dati permanenti su disco, avvio dal disco, aggiornamenti).
+- **Versione installabile**: fatta il 2026-12-11 (R-I, decisione dell'utente): installer (versione a testo dal menu di avvio, app grafica nella live), dati permanenti non cifrati, avvio dal disco; l'installazione cancella tutto il disco scelto. Restano rimandati l'aggiornamento mantenendo i dati e la convivenza con altri sistemi.
 - **Dispositivo di riferimento**: Chuwi Hi10 X1. È l'unico su cui garantiamo anche le parti che dipendono dal modello (sospensione, rotazione, fotocamere integrate). Sugli altri si arriva fin dove arrivano i componenti generici.
 - **Nome**: CHUWI-ANDROID, come la cartella del progetto (decisione del 2026-11-27); nei nomi di pacchetto `org.chuwiandroid`.
 - **Ultraminimale**: solo ciò che serve.
@@ -70,7 +70,7 @@ Fattibile. I motivi:
    - fotocamere: webcam USB con l'HAL di AOSP; quelle integrate del Chuwi con libcamera e ISP software.
 4. **Avvio live**: bootloader UEFI, immagine avviabile da chiavetta, dati in RAM o su file.
 5. **Browser e app ad hoc.**
-6. **Installazione su disco**: versione successiva.
+6. **Installazione su disco**: fatta (R-I, 2026-12-11): cancella tutto il disco scelto; aggiornamento con i dati e convivenza con altri sistemi restano rimandati.
 
 ## Limiti noti
 
@@ -103,12 +103,11 @@ L'elenco delle fasi che stava qui è superato: vale `PIANO.md` (capitoli 0-6, so
 
 ## Rimandato alla versione installata
 
-Decisione del 2026-11-25, confermata il 2026-11-27: di questi temi ci si occupa solo quando si svilupperà l'installazione su disco, con un piano a parte. Fino ad allora non si progettano e non si discutono.
+Decisione del 2026-11-25, confermata il 2026-11-27: di questi temi ci si occupa solo quando si svilupperà l'installazione su disco, con un piano a parte. Dal 2026-12-11 (R-I, decisione dell'utente) l'installazione su disco è fatta: installer (a testo dal menu di avvio e app grafica nella live), dati permanenti non cifrati, avvio dal disco; l'installazione cancella tutto il disco scelto. Restano rimandati:
 
-- Installer.
-- Dati permanenti su disco (partizione dei dati, eventuale cifratura).
-- Avvio dal disco e convivenza con altri sistemi.
-- Aggiornamento del sistema installato.
+- Cifratura dei dati installati.
+- Convivenza con altri sistemi sullo stesso disco.
+- Aggiornamento del sistema installato mantenendo i dati (oggi solo reinstallazione, che cancella).
 - Aggiornamento delle app dell'utente (store o strumento libero come F-Droid o Obtainium, oppure scelta lasciata all'utente).
 - Accesso remoto attivo in partenza: da rivedere prima di distribuire.
 

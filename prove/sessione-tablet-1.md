@@ -26,7 +26,7 @@ Quest'immagine ha la **diagnosi sempre accesa** (qualunque voce del menu): non s
 - Cosa c'è sullo schermo dopo 5 minuti: home di Android / logo animato fermo / schermo nero / scritte. Se ci sono scritte, **foto**.
 - Il telefono ha attivato il tethering USB? (sì/no)
 
-Se compare una scritta che comincia con `chuwi-live: ERRORE`: foto. Il tablet si riavvia da solo dopo 60 secondi; spegnilo tenendo premuto il tasto di accensione.
+Se compare una scritta che comincia con `aosp-live: ERRORE`: foto. Il tablet si riavvia da solo dopo 60 secondi; spegnilo tenendo premuto il tasto di accensione.
 
 ## C. Grafica (fase 2.4) — solo se la home è comparsa
 1. Scorri le pagine della home, apri e chiudi Impostazioni, abbassa la tendina delle notifiche.

@@ -3,7 +3,7 @@
 # virtuale (usb-storage su xhci, 8 GB di RAM, disco NVMe "interno" che non deve cambiare) e si legge solo la console seriale
 # (l'immagine va creata con --console-seriale: console=ttyS0 loglevel=7). Controlla:
 #   - la riga di init "processing action (sys.boot_completed=1)" entro il tempo limite (LIVE_ATTESA, predefinito 120 s di attesa);
-#   - nessuna riga "chuwi-live: ERRORE" dello stadio zero;
+#   - nessuna riga "aosp-live: ERRORE" dello stadio zero;
 #   - nessun rifiuto avc che nomini un dominio o tipo chuwi (gli altri, kdevtmpfs compreso, si mostrano come avviso);
 #   - con --consegna: nessun riferimento a chuwi-log, ne' al servizio chuwi_nera o chuwi_diag_raccogli;
 #   - il disco NVMe interno e' identico prima e dopo (impronta).
@@ -63,7 +63,7 @@ echo "QEMU avviato (8192 MB, console: $SERIALE)"
 t=0; fatto=0
 while [ "$t" -lt "$ATTESA" ]; do
     if grep -q 'init: processing action (sys.boot_completed=1)' "$SERIALE" 2>/dev/null; then fatto=1; break; fi
-    if grep -q 'chuwi-live: ERRORE' "$SERIALE" 2>/dev/null; then motivo="errore dello stadio zero: $(grep -m1 'chuwi-live: ERRORE' "$SERIALE" || true)"; exit 1; fi
+    if grep -q 'aosp-live: ERRORE' "$SERIALE" 2>/dev/null; then motivo="errore dello stadio zero: $(grep -m1 'aosp-live: ERRORE' "$SERIALE" || true)"; exit 1; fi
     sleep 2; t=$((t + 2))
 done
 [ "$fatto" -eq 1 ] || { motivo="sys.boot_completed non comparso in $ATTESA s (console: $SERIALE)"; exit 1; }

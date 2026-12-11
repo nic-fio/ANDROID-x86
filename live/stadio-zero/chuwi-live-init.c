@@ -98,11 +98,11 @@ static void logm(int livello, const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
-    snprintf(riga, sizeof riga, "<%d>chuwi-live: %s\n", livello, buf);
+    snprintf(riga, sizeof riga, "<%d>aosp-live: %s\n", livello, buf);
     if (kmsg_fd >= 0) {
         if (write(kmsg_fd, riga, strlen(riga)) < 0) { /* niente */ }
     } else {
-        fprintf(stderr, "chuwi-live: %s\n", buf);
+        fprintf(stderr, "aosp-live: %s\n", buf);
     }
 }
 
@@ -115,7 +115,7 @@ static void avanza(const char *fmt, ...)
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
     logm(6, "%s", buf);
-    if (kmsg_fd >= 0) fprintf(stderr, "chuwi-live: %s\n", buf);
+    if (kmsg_fd >= 0) fprintf(stderr, "aosp-live: %s\n", buf);
 }
 
 static double ora_s(void)
@@ -136,8 +136,8 @@ static void fatale(const char *fmt, ...)
     logm(3, "ERRORE: %s (errno: %s)", buf, strerror(err));
     logm(3, "la live non puo' partire: riavvio fra %d secondi", PAUSA_ERRORE_S);
     if (kmsg_fd >= 0) { /* senza kmsg, logm() ha gia' scritto su stderr */
-        fprintf(stderr, "chuwi-live: ERRORE: %s (errno: %s)\n", buf, strerror(err));
-        fprintf(stderr, "chuwi-live: la live non puo' partire: riavvio fra %d secondi\n", PAUSA_ERRORE_S);
+        fprintf(stderr, "aosp-live: ERRORE: %s (errno: %s)\n", buf, strerror(err));
+        fprintf(stderr, "aosp-live: la live non puo' partire: riavvio fra %d secondi\n", PAUSA_ERRORE_S);
     }
     sync();
     sleep(PAUSA_ERRORE_S);
@@ -197,7 +197,7 @@ static void passa_ad_android(char **argv)
     umount("/proc");
     execv("/init.android", args);
     /* se anche questo fallisce non c'e' altro da fare */
-    fprintf(stderr, "chuwi-live: execv /init.android fallita: %s\n", strerror(errno));
+    fprintf(stderr, "aosp-live: execv /init.android fallita: %s\n", strerror(errno));
     sleep(PAUSA_ERRORE_S);
     reboot(RB_AUTOBOOT);
     for (;;) pause();
@@ -236,7 +236,7 @@ static void installa_a_testo(const char *cmdline)
             if (fd > 2) close(fd);
         }
         execv("/chuwi-installa", args);
-        fprintf(stderr, "chuwi-live: execv /chuwi-installa fallita: %s\n", strerror(errno));
+        fprintf(stderr, "aosp-live: execv /chuwi-installa fallita: %s\n", strerror(errno));
         _exit(127);
     }
     if (pid < 0) {
@@ -535,7 +535,7 @@ int main(int argc, char **argv)
         mount("sysfs", "/sys", "sysfs", 0, NULL);
         mount("devtmpfs", "/dev", "devtmpfs", 0, "mode=0755");
         kmsg_fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
-        logm(6, "stadio zero avviato, chuwi.installa=1");
+        logm(6, "stadio zero avviato (installazione)");
         installa_a_testo(cmdline);
     }
     if (param(cmdline, "chuwi.installato", val, sizeof val) && !strcmp(val, "1")) {
@@ -550,7 +550,7 @@ int main(int argc, char **argv)
     mount("sysfs", "/sys", "sysfs", 0, NULL);
     mount("devtmpfs", "/dev", "devtmpfs", 0, "mode=0755");
     kmsg_fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
-    logm(6, "stadio zero avviato, %s=%s", installato ? "chuwi.installato" : "chuwi.live", installato ? "1" : modo);
+    logm(6, "stadio zero avviato (%s)", installato ? "sistema installato" : modo);
 
     if (strcmp(modo, "ram") && strcmp(modo, "chiavetta") && strcmp(modo, "auto")) {
         logm(4, "valore di chuwi.live non valido (%s): uso auto", modo);

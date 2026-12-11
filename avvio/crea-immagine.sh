@@ -8,7 +8,7 @@
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin # sfdisk e mkfs.vfat stanno li', e non sempre nel PATH di un utente normale
 
-LAVORO=/media/CHUWI-ANDROID
+LAVORO=/media/AOSP Live
 AOSP=$LAVORO/aosp
 LOG=${CREA_IMMAGINE_LOG:-$LAVORO/log}
 NOME=crea-immagine
@@ -77,12 +77,12 @@ Opzionali:
   --bootloader FILE binario EFI di systemd-boot
                     (predefinito: /usr/lib/systemd/boot/efi/systemd-bootx64.efi,
                     pacchetto Debian systemd-boot-efi)
-  --titolo TESTO    titolo della voce di menu (predefinito: CHUWI-ANDROID)
+  --titolo TESTO    titolo della voce di menu (predefinito: AOSP Live)
   --timeout SEC     attesa del menu in secondi (predefinito: 0 = menu nascosto, parte subito la voce predefinita,
                     il menu si apre tenendo premuto un tasto all'avvio; con --menu il predefinito e' 5 s: menu
                     visibile, il conto si ferma al primo tasto)
   --menu            al posto della sola voce predefinita, il menu di avvio di avvio/menu/ (voci.conf):
-                    due voci, "CHUWI-ANDROID" (chuwi.live=auto, predefinita) e "Installa CHUWI-ANDROID"
+                    due voci, "AOSP Live" (chuwi.live=auto, predefinita) e "Installa AOSP Live"
                     (chuwi.installa=1: versione a testo dell'installazione su disco); le modalita' ram e
                     chiavetta e la diagnosi non sono nel menu ma i parametri chuwi.live=ram|chiavetta
                     e chuwi.diagnosi=1 restano validi (--cmdline, o modifica della voce nel menu)
@@ -107,11 +107,11 @@ Si usa la riga di comando e non il bootconfig (il nostro kernel non ha CONFIG_BO
 Strumenti necessari (sul server): sfdisk e mkfs.vfat (util-linux, dosfstools), mcopy e mmd
 (pacchetto mtools), il binario di systemd-boot (pacchetto systemd-boot-efi); simg2img solo
 se super.img o una --parte e' sparsa (si cerca in PATH, in $ANDROID_HOST_OUT/bin e in
-/media/CHUWI-ANDROID/aosp/out/host/linux-x86/bin). Mancando uno strumento lo script si ferma
+/media/AOSP Live/aosp/out/host/linux-x86/bin). Mancando uno strumento lo script si ferma
 subito dicendo quale.
 
-Registro: /media/CHUWI-ANDROID/log/crea-immagine-<AAAA-MM-GG-HHMMSS>.log
-Stato (una riga): /media/CHUWI-ANDROID/log/crea-immagine.stato
+Registro: /media/AOSP Live/log/crea-immagine-<AAAA-MM-GG-HHMMSS>.log
+Stato (una riga): /media/AOSP Live/log/crea-immagine.stato
   IN CORSO | FINITO OK | FALLITO: <motivo>
 Accanto all'immagine si scrive <immagine>.info (UUID, versione di systemd-boot, impronte degli
 ingressi, parametri del kernel). Ultima riga stampata: "IMMAGINE: OK <percorso>" oppure
@@ -135,7 +135,7 @@ parti=() # elementi "nome=valore"
 extra=()
 hardware=""
 bootloader=$BOOTLOADER_PREDEFINITO
-titolo="CHUWI-ANDROID"
+titolo="AOSP Live"
 timeout_menu="" # vuoto = predefinito: 5 con --menu, 0 senza
 menu=0
 esp_mib=""

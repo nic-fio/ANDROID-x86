@@ -28,7 +28,7 @@ era "dalla chiavetta", non staccarla.
 ## Se qualcosa non va
 Se lo "stadio zero" trova un errore (chiavetta non trovata, memoria insufficiente per
 `chuwi.live=ram`), scrive un messaggio sullo schermo/console, aspetta 60 secondi perché si possa leggere e
-riavvia. Il messaggio resta anche nel registro del kernel (righe che iniziano con `chuwi-live:`).
+riavvia. Il messaggio resta anche nel registro del kernel (righe che iniziano con `aosp-live:`).
 
 ## Da sapere
 - La RAM che resta a disposizione di Android in modalità RAM è quella oltre il sistema copiato;

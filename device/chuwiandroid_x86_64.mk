@@ -59,9 +59,9 @@ $(call inherit-product-if-exists, frameworks/native/build/phone-xhdpi-4096-dalvi
 # Nome del prodotto: è l'identità della distribuzione, non di una macchina.
 PRODUCT_NAME := chuwiandroid_x86_64
 PRODUCT_DEVICE := chuwiandroid_x86_64
-PRODUCT_BRAND := ChuwiAndroid
-PRODUCT_MODEL := ChuwiAndroid x86_64
-PRODUCT_MANUFACTURER := ChuwiAndroid
+PRODUCT_BRAND := AOSP
+PRODUCT_MODEL := AOSP Live
+PRODUCT_MANUFACTURER := AOSP
 PRODUCT_CHARACTERISTICS := tablet
 
 # Come cuttlefish per Android 17: livello di rilascio 37 (livello VINTF 202604).

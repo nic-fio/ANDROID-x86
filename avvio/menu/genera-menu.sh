@@ -18,14 +18,14 @@ riga di voci.conf (predefinito: quello accanto a questo script; formato: identif
 al kernel e, venendo dopo quelli della voce, un --cmdline (es. chuwi.live=ram) li scavalca: lo stadio
 zero prende l'ULTIMA occorrenza di chuwi.live. Con timeout 0 il menu non si vede e parte la voce
 predefinita; si apre tenendo premuto un tasto all'avvio (con timeout > 0 il conto si ferma al primo tasto).
-  --titolo T     titolo base delle voci (predefinito: CHUWI-ANDROID); le voci sono "T" e "Installa T"
+  --titolo T     titolo base delle voci (predefinito: AOSP Live); le voci sono "T" e "Installa T"
   --timeout SEC  attesa prima dell'avvio della voce predefinita (predefinito: 0 = menu nascosto)
 EOF
 }
 
 out=""
 cmdline=""
-titolo="CHUWI-ANDROID"
+titolo="AOSP Live"
 timeout_menu=0
 voci=$DIR/voci.conf
 while [ $# -gt 0 ]; do

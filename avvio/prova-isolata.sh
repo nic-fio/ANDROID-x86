@@ -145,7 +145,7 @@ CREA_IMMAGINE_LOG=$LOG bash "${opzioni[@]}" >>"$REG" 2>&1 || {
     exit 1
 }
 uuid=$(sed -n 's/^uuid partizione esp: //p' "$tmp/prova.img.info")
-titolo="CHUWI-ANDROID"
+titolo="AOSP Live"
 say "Immagine di prova costruita, UUID della partizione EFI: $uuid"
 
 cp "$ovmf_vars" "$tmp/vars.fd"

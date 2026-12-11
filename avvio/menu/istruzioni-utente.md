@@ -1,7 +1,7 @@
 # Scegliere come avviare dal menu (bozza)
 
-Dal 2026-12-11 il menu di avvio è **visibile** e ha **due voci**: *CHUWI-ANDROID* (predefinita: parte da sola dopo
-5 secondi) e *Installa CHUWI-ANDROID*. Con la prima il sistema decide da solo se caricarsi in RAM o restare sulla
+Dal 2026-12-11 il menu di avvio è **visibile** e ha **due voci**: *AOSP Live* (predefinita: parte da sola dopo
+5 secondi) e *Installa AOSP Live*. Con la prima il sistema decide da solo se caricarsi in RAM o restare sulla
 chiavetta (memoria disponibile e velocità misurata della chiavetta); a schermo compaiono poche righe di avanzamento.
 Con la seconda parte la versione a testo dell'installazione su disco (serve la tastiera; vedi `USO.md`, sezione 4).
 

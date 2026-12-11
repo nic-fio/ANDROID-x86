@@ -110,7 +110,7 @@ prova() {
         mon "system_wakeup" >/dev/null 2>&1 || true
         "$ADB" connect "$SER" >/dev/null 2>&1 || true
         if [ "$(adbq shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then break; fi
-        grep -q 'chuwi-live: ERRORE' "$seriale" 2>/dev/null && { motivo="[$voce] errore dello stadio zero: $(grep 'chuwi-live: ERRORE' "$seriale" | head -1)"; return 1; }
+        grep -q 'aosp-live: ERRORE' "$seriale" 2>/dev/null && { motivo="[$voce] errore dello stadio zero: $(grep 'aosp-live: ERRORE' "$seriale" | head -1)"; return 1; }
         sleep 5; t=$((t + 6))
     done
     [ "$(adbq shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] || return 1

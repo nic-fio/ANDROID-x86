@@ -184,7 +184,7 @@ avvia_installato() { # <n>
         if [ $t -ge 40 ]; then mon "system_wakeup" >/dev/null 2>&1 || true; fi
         timeout 10 "$ADB" connect "$SER" >/dev/null 2>&1 || true
         if [ "$(adbq shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then ok=1; break; fi
-        grep -q 'chuwi-live: ERRORE' "$LOG/prova-installa-testo-$data.seriale-$1" 2>/dev/null && { motivo="giro $1: errore dello stadio zero"; exit 1; }
+        grep -q 'aosp-live: ERRORE' "$LOG/prova-installa-testo-$data.seriale-$1" 2>/dev/null && { motivo="giro $1: errore dello stadio zero"; exit 1; }
         sleep 5; t=$((t + 6))
     done
     [ "$ok" -eq 1 ] || exit 1

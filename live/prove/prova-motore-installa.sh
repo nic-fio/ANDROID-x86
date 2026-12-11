@@ -73,8 +73,8 @@ for p in "${PARTI[@]}"; do
     n=${p%%:*}; m=${p##*:}
     if [ "$n" = esp ]; then
         mkfs.vfat -F 32 -n ESP -s 1 --offset 2048 "$R/dev/sda" $((m * 1024)) >/dev/null || fail "mkfs.vfat"
-        printf 'title   CHUWI-ANDROID - Avvia live\nsort-key 01\nlinux   /android/bzImage\ninitrd  /android/ramdisk.img\noptions chuwi.live=auto androidboot.boot_part_uuid=%s androidboot.verifiedbootstate=orange quiet loglevel=3 androidboot.chuwi_live=1 console=ttyS0\n' "$UUID_ESP" >"$LAV/android.conf"
-        printf 'title   Installa CHUWI-ANDROID\nsort-key 02\nlinux   /android/bzImage\ninitrd  /android/ramdisk.img\noptions chuwi.installa=1 androidboot.boot_part_uuid=%s\n' "$UUID_ESP" >"$LAV/installa.conf"
+        printf 'title   AOSP Live\nsort-key 01\nlinux   /android/bzImage\ninitrd  /android/ramdisk.img\noptions chuwi.live=auto androidboot.boot_part_uuid=%s androidboot.verifiedbootstate=orange quiet loglevel=3 androidboot.chuwi_live=1 console=ttyS0\n' "$UUID_ESP" >"$LAV/android.conf"
+        printf 'title   Installa AOSP Live\nsort-key 02\nlinux   /android/bzImage\ninitrd  /android/ramdisk.img\noptions chuwi.installa=1 androidboot.boot_part_uuid=%s\n' "$UUID_ESP" >"$LAV/installa.conf"
         printf 'default android.conf\ntimeout 5\neditor yes\n' >"$LAV/loader.conf"
         head -c 300000 /dev/urandom >"$LAV/bzImage"
         mt="$R/dev/sda@@1M"
