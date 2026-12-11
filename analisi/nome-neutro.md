@@ -22,6 +22,6 @@ Elenco ricavato con grep nel codice (maiuscole e minuscole); conferma con avvio 
 Build e prove del 2026-12-11 (job `I1-nome-b`, `lavoro/I1-nome-b`, log `log/I1-nome-3.log`): prodotti con `ro.product.system.brand=AOSP`, `ro.product.system.model=AOSP Live`, impronta `AOSP/chuwiandroid_x86_64/chuwiandroid_x86_64:17/...`; console seriale con righe `aosp-live:` e nessuna `chuwi-live:`; menu con titolo `AOSP Live - Avvia live`.
 
 Residui visibili che NON si sono toccati (decisione da prendere):
-- la prima riga del primo stadio ora dice `aosp-live: stadio zero avviato (<modalita'>)`, senza il nome del parametro (R-I, integrazione).
-- la stringa del kernel `7.3.0-chuwi-android` (Impostazioni → Informazioni → Versione kernel, `uname -r`): richiede ricompilare il kernel (`CONFIG_LOCALVERSION`);
+- la prima riga del primo stadio ora dice `aosp-live: stadio zero avviato (<modalita'>)`, senza il nome del parametro (R-I, integrazione);
+- la stringa del kernel: cambiata in `7.3.0-aosp-live` (`CONFIG_LOCALVERSION`, ricompilato il kernel; vedi sotto);
 - a console con `loglevel=7` (solo prove) compaiono i nomi dei file `.rc`/servizi `chuwi-*`; con la riga dei tablet (`quiet loglevel=3`) non arrivano a schermo.

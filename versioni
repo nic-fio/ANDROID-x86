@@ -62,7 +62,7 @@ KERNEL_TAG="v7.3"
 KERNEL_COMMIT="c03c1a14507dfaf8b856c2608f9ac216021fc222"
 KERNEL_URL="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git"
 KERNEL_ORIGINE="/media/CHUWI-KERNEL/linux-7.3" # storico: non e' piu' usata da nessuno script
-KERNEL_RILASCIO="7.3.0-chuwi-android"
+KERNEL_RILASCIO="7.3.0-aosp-live"
 KERNEL_MODIFICHE_NON_VERSIONATE="0" # erano 2 file (6 righe): ora sono la patch kernel/patch/diagnostica/0001
 
 # --- Firmware -------------------------------------------------------------------------------------

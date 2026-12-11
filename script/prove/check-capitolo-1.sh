@@ -37,7 +37,7 @@ aosp/out-zero/target/product/chuwiandroid_x86_64), le prove del check finale del
   1.1  avvio-qemu.sh sui prodotti: AVVIO: SI; poi, sullo stesso avvio, impronta ChuwiAndroid, driver
        Vulkan pastel (grafica software), stessi pid di system_server e launcher dopo S secondi
        (predefinito 300), nessun crash/ANR/watchdog nel registro
-  1.2  stesso avvio: kernel in esecuzione 7.3.0-chuwi-android (e uguale a quello compilato),
+  1.2  stesso avvio: kernel in esecuzione 7.3.0-aosp-live (e uguale a quello compilato),
        controlla-config.sh sul .config del kernel -> CONFIG: OK, e nel registro zero errori di
        AddTidToCgroup, zero trigger PSI falliti, zero programmi BPF non caricati (fuori dai messaggi
        accettati con l'analisi 0.6g: UprobeStatsBpfLoad, fuse-bpf, avviso sulla versione del kernel)
@@ -219,7 +219,7 @@ if [ "$base" = SI ]; then
     t1=$SECONDS
     problemi=()
     uname_r=$(sed -n 's/^uname: //p' "$D/1.1-proprieta.txt" | head -n 1)
-    case "$uname_r" in 7.3.0-chuwi-android*) ;; *) problemi+=("kernel in esecuzione '$uname_r'") ;; esac
+    case "$uname_r" in 7.3.0-aosp-live*) ;; *) problemi+=("kernel in esecuzione '$uname_r'") ;; esac
     if [ -f "$LAVORO/kernel/out/include/config/kernel.release" ]; then
         [ "$(cat "$LAVORO/kernel/out/include/config/kernel.release")" = "$uname_r" ] || problemi+=("kernel diverso da kernel/out (kernel.release)")
     fi

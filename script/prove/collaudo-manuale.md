@@ -96,7 +96,7 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 
 ## Gate 1.2 - Kernel
 
-- **Prove automatiche collegate**: `check-capitolo-1` (kernel 7.3.0-chuwi-android, `CONFIG: OK`, contatori a zero), `prova-kernel-qemu`.
+- **Prove automatiche collegate**: `check-capitolo-1` (kernel 7.3.0-aosp-live, `CONFIG: OK`, contatori a zero), `prova-kernel-qemu`.
 - **Prova manuale**: nessuna, il gate e' tutto automatico.
 - **Dove si annota l'esito**: riga del gate nel Registro dei gate di `PIANO.md` (data, esito, traccia); la casella *validato* nel tabellone la spunta la sessione principale.
 - **Esito**: [ ] SI   [ ] NO    Data: ________    Traccia: ______________________________
