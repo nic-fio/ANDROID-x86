@@ -8,7 +8,7 @@
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin # sfdisk e mkfs.vfat stanno li', e non sempre nel PATH di un utente normale
 
-LAVORO=/media/AOSP Live
+LAVORO=/media/CHUWI-ANDROID
 AOSP=$LAVORO/aosp
 LOG=${CREA_IMMAGINE_LOG:-$LAVORO/log}
 NOME=crea-immagine
@@ -107,11 +107,11 @@ Si usa la riga di comando e non il bootconfig (il nostro kernel non ha CONFIG_BO
 Strumenti necessari (sul server): sfdisk e mkfs.vfat (util-linux, dosfstools), mcopy e mmd
 (pacchetto mtools), il binario di systemd-boot (pacchetto systemd-boot-efi); simg2img solo
 se super.img o una --parte e' sparsa (si cerca in PATH, in $ANDROID_HOST_OUT/bin e in
-/media/AOSP Live/aosp/out/host/linux-x86/bin). Mancando uno strumento lo script si ferma
+/media/CHUWI-ANDROID/aosp/out/host/linux-x86/bin). Mancando uno strumento lo script si ferma
 subito dicendo quale.
 
-Registro: /media/AOSP Live/log/crea-immagine-<AAAA-MM-GG-HHMMSS>.log
-Stato (una riga): /media/AOSP Live/log/crea-immagine.stato
+Registro: /media/CHUWI-ANDROID/log/crea-immagine-<AAAA-MM-GG-HHMMSS>.log
+Stato (una riga): /media/CHUWI-ANDROID/log/crea-immagine.stato
   IN CORSO | FINITO OK | FALLITO: <motivo>
 Accanto all'immagine si scrive <immagine>.info (UUID, versione di systemd-boot, impronte degli
 ingressi, parametri del kernel). Ultima riga stampata: "IMMAGINE: OK <percorso>" oppure
