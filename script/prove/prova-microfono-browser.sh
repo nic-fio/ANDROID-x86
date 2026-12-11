@@ -28,7 +28,8 @@
 # come http://localhost:<porta> con "adb reverse" (contesto sicuro, nessun permesso di rete locale); i file tornano con POST.
 #
 # VERDETTO: per ogni voce la via "tutto" deve seguire l'originale quanto la via "nulla" (correlazione, cali, perdite, guadagno
-# instabile: soglie in confronta.py). Il fondo abbassato nelle pause NON fa fallire la prova (la riduzione del rumore di
+# instabile: soglie in confronta.py). Il margine del guadagno instabile (GUAD_MARGINE_DB = 5 dB sopra "nulla") e'
+# tarato sui dati di STR-62: build sane fino a 4,2 dB (media 2,2, 83 misure), colpo d'apertura grezzo 18,9 dB (dettagli in confronta.py). Il fondo abbassato nelle pause NON fa fallire la prova (la riduzione del rumore di
 # WebRTC lo toglie anche su Linux: comportamento normale), si stampa soltanto. Dopo il rimedio M5 (filtro del colpo
 # d'apertura nell'HAL) attese: sint, sint-colpo(*), reale, reale-lp a SI; reale-colpo resta NO perche' li' il colpo e'
 # iniettato a flusso GIA' APERTO (torna a ogni ripetizione del periodo), non all'apertura del dispositivo: il filtro agisce
@@ -323,10 +324,20 @@ registra_voce() {
     sh "am force-stop $PKG" >/dev/null || true
     sh "am start -W -a android.intent.action.VIEW -d '$url' -p $PKG" >"$V/am-start.txt" 2>&1 || true
     local n_var=$(echo "$VARIANTI" | tr ',' '\n' | wc -l)
-    local massimo=$(( n_var * (SEC + 6) + 90 )) t=0 finita=0
+    local massimo=$(( n_var * (SEC + 6) + 90 )) t=0 finita=0 t_log=-1 n_dump=0
     while [ $t -lt $massimo ]; do
         sleep 5
         t=$((t + 5))
+        # STR-62: fotografia del flusso di cattura MENTRE Firefox registra (audio flinger: thread e tracce d'ingresso; policy: input
+        # attivi, mixPort, profilo, dispositivo): una a ~5 s e una a ~20 s da quando la pagina ha cominciato a scrivere
+        if [ -s "$V/pagina.log" ]; then
+            [ $t_log -ge 0 ] || t_log=$t
+            if { [ $n_dump -eq 0 ] && [ $((t - t_log)) -ge 4 ]; } || { [ $n_dump -eq 1 ] && [ $((t - t_log)) -ge 20 ]; }; then
+                n_dump=$((n_dump + 1))
+                sh "dumpsys media.audio_flinger" >"$V/audio-flinger-in-registrazione-$n_dump.txt" 2>&1 || true
+                sh "dumpsys media.audio_policy" >"$V/audio-policy-in-registrazione-$n_dump.txt" 2>&1 || true
+            fi
+        fi
         [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$PORTA_WEB/serie-finita" || true)" = 200 ] && { finita=1; break; }
         # finestre del primo avvio di Firefox, finche' la pagina non ha ancora scritto nulla
         if [ $t -le 90 ] && [ ! -s "$V/pagina.log" ]; then

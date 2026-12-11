@@ -201,12 +201,23 @@ sh "logcat -d -b all -s AHAL_AlsaSelection:V" | grep -v '^---' >"$D/scelta-logca
 cat "$D/scelta-logcat.txt"
 [ "$SCELTA" = "$ATTESO" ] || problema "l'HAL ha scelto '$SCELTA' invece di '$ATTESO' (vendor.chuwi.audio.scheda)"
 sh "dumpsys media.audio_policy" >"$D/audio-policy.txt" || true
+# un dump vuoto o monco non deve far passare lo scenario senza microfono: l'altoparlante deve comparire sempre
+NSPK=$(grep -c 'Speaker' "$D/audio-policy.txt" || true)
+echo "voci 'Speaker' in dumpsys media.audio_policy: $NSPK (atteso almeno 1)"
+[ "$NSPK" -gt 0 ] || problema "dumpsys media.audio_policy vuoto o senza 'Speaker': i controlli sul microfono non valgono"
 NMIC=$(grep -c 'Built-In Mic' "$D/audio-policy.txt" || true)
 echo "voci 'Built-In Mic' in dumpsys media.audio_policy: $NMIC (microfono atteso: $MIC)"
 if [ "$MIC" = si ]; then
     [ "$NMIC" -gt 0 ] || problema "il microfono interno doveva essere esposto e non lo e'"
 else
     [ "$NMIC" -eq 0 ] || problema "il microfono interno non doveva essere esposto (scheda senza cattura) e c'e'"
+    NCUFFIE=$(grep -c 'Wired Headset Mic' "$D/audio-policy.txt" || true)
+    echo "voci 'Wired Headset Mic' in dumpsys media.audio_policy: $NCUFFIE (atteso 0: scheda senza cattura)"
+    [ "$NCUFFIE" -eq 0 ] || problema "il microfono delle cuffie non doveva essere esposto (scheda senza cattura) e c'e'"
+    # mixPort d'ingresso ("primary input", "mmap_no_irq_in"): senza sorgenti l'HAL li toglie con le loro rotte
+    NINGRESSI=$(grep -cE 'primary input|mmap_no_irq_in' "$D/audio-policy.txt" || true)
+    echo "voci di ingresso ('primary input', 'mmap_no_irq_in'): $NINGRESSI (atteso 0)"
+    [ "$NINGRESSI" -eq 0 ] || problema "restano mixPort d'ingresso senza microfono ($NINGRESSI voci)"
 fi
 
 echo "== 4. Suono"

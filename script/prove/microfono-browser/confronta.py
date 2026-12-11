@@ -30,7 +30,7 @@
 #                  alta = il guadagno si muove (AGC, soppressore che apre e chiude)
 # Verdetto sulla via "tutto" rispetto alla via "nulla" (stessa catena, elaborazione tutta spenta): "tutto" segue
 # l'originale quanto "nulla" se: correlazione (senza il colpo) almeno 0,80 e non sotto quella di "nulla" di piu' di
-# 0,05; perdite di parlato non oltre il 3%; cali non piu' di 3 sopra "nulla"; GUAD_STD_DB non piu' di 3 dB sopra
+# 0,05; perdite di parlato non oltre il 3%; cali non piu' di 3 sopra "nulla"; GUAD_STD_DB non piu' di 5 dB sopra (GUAD_MARGINE_DB, tarato: vedi sotto)
 # quello di "nulla"; VAR_DB non piu' di 3 dB sotto quello di "nulla". Il fondo abbassato (FONDO_DB) NON fa fallire il
 # verdetto: la riduzione del rumore di WebRTC toglie 15-18 dB nelle pause anche su Linux, e' il suo comportamento normale;
 # si stampa soltanto (riga "fondo abbassato di ... dB: informativo"), insieme ai suoi effetti per via. Lo stesso confronto
@@ -246,6 +246,14 @@ def pearson(a, b):
 
 CORR_MIN = 0.80
 MARGINE_CORR = 0.05
+# Margine di GUAD_STD_DB (dB sopra 'nulla'), tarato sui dati (STR-62, 2026-12-11): su 83 misure di build sane (Firefox, voci sint,
+# reale, reale-lp, giri del 10-11 dicembre, con e senza il ramo audio di R-A11) la differenza tutto-meno-nulla ha media 2,2 dB,
+# deviazione 0,56, massimo 4,2. Guasto vero con questa misura: il colpo d'apertura grezzo (2026-12-05-112354/colpo-grezzo, prima
+# del filtro nell'HAL) ha differenza 18,9 dB (corr -0,01, perdite 54%). Il caso sint con perdite 8,4% (2026-12-05-103329) NON lo
+# scopre questo margine (differenza circa -83, perche' "nulla" era rotta): lo scoprono correlazione, perdite e soglie assolute
+# di "nulla". reale-colpo (differenza 15,9-17,0) e' solo un confronto: il colpo e' iniettato a flusso aperto e per costruzione
+# resta NO. 5,0 = massimo sano + 0,8 dB (circa media + 5 sigma): 4,2 contro 18,9 (solo guasti veri). Era 3,0, dentro il rumore dell'AGC.
+GUAD_MARGINE_DB = 5.0
 NULLA_CORR_MIN = 0.90   # soglia assoluta della via 'nulla' (HAL e AAudio senza elaborazione): oggi 0,978-0,989
 NULLA_PERDITE_MAX = 3.0
 
@@ -339,7 +347,7 @@ def main():
             m.append("%d cali contro %d" % (r["cali_sc"], rif["cali_sc"]))
         if e["fondo_db"] > er["fondo_db"] + 6:  # solo informativo: non entra nel verdetto
             print("via %s: fondo abbassato di %.1f dB rispetto a 'nulla' (informativo, comportamento normale della riduzione del rumore)" % (nome, e["fondo_db"] - er["fondo_db"]))
-        if e["guad_std_db"] > er["guad_std_db"] + 3:
+        if e["guad_std_db"] > er["guad_std_db"] + GUAD_MARGINE_DB:
             m.append("guadagno instabile (+%.1f dB di deviazione)" % (e["guad_std_db"] - er["guad_std_db"]))
         if e["var_db"] < er["var_db"] - 3:
             m.append("livello della voce compresso (%.1f dB)" % (e["var_db"] - er["var_db"]))
