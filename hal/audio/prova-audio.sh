@@ -36,11 +36,14 @@ PORTA=${QEMU_PORTA_ADB:-5588}
 #   PROVA_AUDIO_SCHEDA       numero della scheda ALSA che l'HAL deve scegliere (predefinito 0)
 #   PROVA_AUDIO_ATTESO       valore atteso di vendor.chuwi.audio.scheda (<scheda>:<dev riproduzione>:<dev cattura>); predefinito 0:0:-1
 #   PROVA_AUDIO_MIC          si | no: la policy deve offrire (si) o no il microfono interno "Built-In Mic"; predefinito no
+#   PROVA_AUDIO_TONO         hda (predefinito) | usb: con una scheda USB collegata dall'avvio la policy (R-A11) manda il suono
+#                            alla scheda USB, quindi il wav della scheda HDA non va controllato (lo fa prova-usb.sh)
 #   QEMU_CMDLINE             parametri in piu' per il kernel (es. snd_hda_intel.index=1)
 DISPOSITIVI=${PROVA_AUDIO_DISPOSITIVI:--device intel-hda,id=chuwihda -device hda-output,bus=chuwihda.0,audiodev=chuwiwav}
 SCHEDA=${PROVA_AUDIO_SCHEDA:-0}
 ATTESO=${PROVA_AUDIO_ATTESO:-0:0:-1}
 MIC=${PROVA_AUDIO_MIC:-no}
+TONO=${PROVA_AUDIO_TONO:-hda}
 AVVIO_QEMU=${AVVIO_QEMU:-$LAVORO/script/prove/avvio-qemu.sh}
 ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
 [ -x "$ADB" ] || ADB=$(command -v adb 2>/dev/null || true)
@@ -244,7 +247,9 @@ echo "== 6. Wav registrato"
 # QEMU chiude il wav (e ne scrive l'intestazione) allo spegnimento: si ferma la VM prima di misurare.
 PRIMA_ACCESA=0
 QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" --ferma >>"$D/spegnimento.txt" 2>&1 || true
-if [ ! -s "$WAV" ]; then
+if [ "$TONO" = usb ]; then
+    echo "(suono diretto alla scheda USB dalla policy: wav della scheda HDA non controllato)"
+elif [ ! -s "$WAV" ]; then
     problema "QEMU non ha scritto il file wav ($WAV)"
 else
     python3 -I - "$WAV" "$D/misura-wav.txt" <<'PYEOF' >"$D/misura-wav.out" 2>&1 || problema "il wav registrato non e' valido: $(tail -n 1 "$D/misura-wav.out")"

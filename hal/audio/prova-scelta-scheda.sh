@@ -37,7 +37,7 @@ mkdir -p "$LOG"
 echo "IN CORSO" >"$STATO"
 
 HDA_DUPLEX='-device intel-hda,id=h0 -device hda-duplex,bus=h0.0,audiodev=chuwiwav'
-declare -A DISP CMD ATTESO SCHEDA MIC
+declare -A DISP CMD ATTESO SCHEDA MIC TONO
 DISP[base]=$HDA_DUPLEX;                                   CMD[base]="";                       ATTESO[base]=0:0:0;  SCHEDA[base]=0; MIC[base]=si
 DISP[senza-mic]='-device intel-hda,id=h0 -device hda-output,bus=h0.0,audiodev=chuwiwav'
                                                           CMD[senza-mic]="";                  ATTESO[senza-mic]=0:0:-1; SCHEDA[senza-mic]=0; MIC[senza-mic]=no
@@ -46,6 +46,7 @@ DISP[usb-prima]="$HDA_DUPLEX -audiodev none,id=chuwiusb -device qemu-xhci,id=xhc
                                                           CMD[usb-prima]="snd_hda_intel.index=1"; ATTESO[usb-prima]=1:0:0; SCHEDA[usb-prima]=1; MIC[usb-prima]=si
 DISP[due-hda]='-device intel-hda,id=h0 -device hda-output,bus=h0.0,audiodev=chuwiwav -device ich9-intel-hda,id=h1 -device hda-duplex,bus=h1.0,audiodev=chuwiwav'
                                                           CMD[due-hda]="";                    ATTESO[due-hda]=0:0:-1; SCHEDA[due-hda]=0; MIC[due-hda]=no
+TONO[usb-prima]=usb   # la scheda USB collegata all'avvio prende l'uscita (R-A11): si controlla solo la scelta della scheda interna
 SCENARI=(base senza-mic indice1 usb-prima due-hda)
 [ ${#SOLO[@]} -eq 0 ] || SCENARI=("${SOLO[@]}")
 
@@ -55,7 +56,7 @@ for s in "${SCENARI[@]}"; do
     echo "######## scenario $s: ${DISP[$s]} ${CMD[$s]:+[kernel: ${CMD[$s]}]} -> ${ATTESO[$s]}"
     set +e
     PROVA_AUDIO_DISPOSITIVI="${DISP[$s]}" QEMU_CMDLINE="${CMD[$s]}" PROVA_AUDIO_ATTESO="${ATTESO[$s]}" \
-        PROVA_AUDIO_SCHEDA="${SCHEDA[$s]}" PROVA_AUDIO_MIC="${MIC[$s]}" \
+        PROVA_AUDIO_SCHEDA="${SCHEDA[$s]}" PROVA_AUDIO_MIC="${MIC[$s]}" PROVA_AUDIO_TONO="${TONO[$s]:-hda}" \
         "$PROVA" "${PRODOTTI_ARG[@]}" >"$LOG/prova-scelta-scheda-$s.txt" 2>&1
     esito=$?
     set -e
