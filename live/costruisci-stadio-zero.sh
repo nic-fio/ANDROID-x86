@@ -21,6 +21,9 @@ if "$LZ4" -dc "$prodotti/ramdisk.img" >"$tmp/rd.cpio" 2>/dev/null && [ -s "$tmp/
 cp "$tmp/rd/init" "$tmp/nuovo/init.android"
 gcc -static -O2 -Wall -Werror -o "$tmp/nuovo/init" "$DIR/stadio-zero/chuwi-live-init.c"
 strip "$tmp/nuovo/init"
+# -Wno-format-truncation: i nomi troppo lunghi per i buffer sono scartati apposta (il motore controlla ogni nome)
+gcc -static -O2 -Wall -Werror -Wno-format-truncation -o "$tmp/nuovo/chuwi-installa" "$DIR/installa/chuwi-installa.c"
+strip "$tmp/nuovo/chuwi-installa"
 mkdir -p "$tmp/nuovo/proc" "$tmp/nuovo/sys" "$tmp/nuovo/dev"
 (cd "$tmp/nuovo" && find . | cpio -o -H newc --quiet --owner=0:0 | "$LZ4" -l -9 -c) >"$uscita"
 echo "STADIO ZERO: OK $uscita ($(stat -c %s "$uscita") byte)"

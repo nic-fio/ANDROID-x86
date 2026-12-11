@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Prova in isolamento del binario 2-B (menu di avvio): costruisce con immagine-da-prodotti.sh --menu
-# l'immagine disco UEFI dei prodotti di una build e la avvia in QEMU con OVMF. Dal 2026-12-09 (R-A9)
-# il menu e' nascosto (timeout 0) e ha una sola voce: si controllano in immagine loader.conf e le voci,
-# poi un avvio senza tasti (voce predefinita, parametri comuni) e tre avvii con i parametri usciti dal
-# menu (chuwi.live=ram, chuwi.live=chiavetta, chuwi.diagnosi=1) aggiunti alla voce come farebbe --cmdline:
+# l'immagine disco UEFI dei prodotti di una build e la avvia in QEMU con OVMF. Dal 2026-12-11 (R-I, I3)
+# il menu e' visibile (timeout 5 s) con due voci, "<titolo>" (chuwi.live=auto, predefinita) e "Installa <titolo>"
+# (chuwi.installa=1): si controllano in immagine loader.conf, le voci e i loro titoli, poi un avvio senza tasti
+# (voce predefinita, parametri comuni), tre avvii con i parametri usciti dal menu (chuwi.live=ram,
+# chuwi.live=chiavetta, chuwi.diagnosi=1) aggiunti alla voce come farebbe --cmdline e un avvio con la voce
+# "Installa" resa predefinita (l'immagine dei prodotti non ha lo stadio zero: parte Android, ma il parametro
+# chuwi.installa=1 deve arrivare al kernel; l'installazione vera si prova con live/prove/prova-installa-testo.sh):
 # in ogni giro si aspetta l'avvio di Android e si controlla via adb /proc/cmdline.
 # Da lanciare sul server come nicfio, senza root. Porta adb dell'host: 5582 (QEMU_PORTA_ADB).
 # Ultima riga: "MENU: SI" oppure "MENU: NO (<motivo>)".
@@ -29,11 +32,13 @@ uso: prova-menu.sh [--prodotti <cartella>] [--cartella <cartella di lavoro>] [--
      prova-menu.sh --help
 
 Costruisce l'immagine con il menu (immagine-da-prodotti.sh --menu --console-seriale) e controlla:
-  - loader.conf con "timeout 0" (menu nascosto) e una sola voce per riga di voci.conf;
+  - loader.conf con "timeout 5" (menu visibile) e una voce per riga di voci.conf, la seconda col titolo
+    "Installa " + il titolo della prima;
   0. nessun tasto: parte la voce predefinita (chuwi.live=auto) con i parametri comuni
      (androidboot.boot_part_uuid, quiet loglevel=3 log_buf_len=16M, console=ttyS0 loglevel=7);
   1. i parametri usciti dal menu (chuwi.live=ram, chuwi.live=chiavetta, chuwi.diagnosi=1), aggiunti alla
-     voce dell'immagine come farebbe --cmdline, arrivano ancora al kernel.
+     voce dell'immagine come farebbe --cmdline, arrivano ancora al kernel;
+  2. la voce "Installa" (resa predefinita in una copia): chuwi.installa=1 arriva al kernel, chuwi.live=auto no.
 Il controllo e' su /proc/cmdline via adb (adb inoltrato sulla porta 5582, disco NVMe).
   --prodotti DIR   prodotti della build, in sola lettura
                    (predefinito: aosp/out/target/product/chuwiandroid_x86_64)
@@ -136,7 +141,7 @@ fi
 # Voci attese: identificativo, titolo, parametri (da voci.conf).
 ids=()
 parametri=()
-while IFS='|' read -r id suffisso par; do
+while IFS='|' read -r id titolo_voce par; do
     case "$id" in "" | \#*) continue ;; esac
     ids+=("$id")
     parametri+=("$par")
@@ -224,8 +229,11 @@ giro() {
     for ((i = 0; i < attesa; i += 5)); do
         kill -0 "$qpid" 2>/dev/null || { motivo="giro $n: QEMU terminato durante l'avvio (console: $seriale)"; return 1; }
         # Il guest senza schermo si sospende (PM: suspend entry): lo si sveglia ad ogni giro.
-        monitor "system_wakeup" || true
-        monitor "sendkey shift" || true
+        # niente tasti nei primi 30 s: col menu visibile (timeout 5 s) il primo tasto ne fermerebbe il conto
+        if [ "$i" -ge 30 ]; then
+            monitor "system_wakeup" || true
+            monitor "sendkey shift" || true
+        fi
         timeout 10 "$ADB" connect "127.0.0.1:$PORTA" >/dev/null 2>&1 || true
         sono=$(timeout 10 "$ADB" -s "127.0.0.1:$PORTA" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n' || true)
         [ "$sono" = "1" ] && break
@@ -254,13 +262,20 @@ comuni="quiet loglevel=3 log_buf_len=16M console=ttyS0 loglevel=7"
 tutti_ids="${ids[*]}"
 say "voci attese nel menu: $tutti_ids"
 
-# Contenuto della ESP: una sola voce per riga di voci.conf, menu nascosto.
+# Contenuto della ESP: una voce per riga di voci.conf, menu visibile con attesa di 5 s.
 motivo="mtools (mtype) non installato: serve a leggere la configurazione di avvio dell'immagine"
 [ "$mtools_ok" -eq 1 ] || exit 1
 loader=$(MTOOLS_SKIP_CHECK=1 mtype -i "$img@@1M" ::/loader/loader.conf)
 say "loader.conf: $(echo "$loader" | tr '\n' ';')"
-motivo="loader.conf senza \"timeout 0\" (menu non nascosto)"
-grep -x 'timeout 0' <<<"$loader" >/dev/null || exit 1
+motivo="loader.conf senza \"timeout 5\" (menu visibile con attesa di 5 s)"
+grep -x 'timeout 5' <<<"$loader" >/dev/null || exit 1
+motivo="loader.conf senza \"default android.conf\""
+grep -x 'default android.conf' <<<"$loader" >/dev/null || exit 1
+t_android=$(MTOOLS_SKIP_CHECK=1 mtype -i "$img@@1M" ::/loader/entries/android.conf | sed -n 's/^title *//p')
+t_installa=$(MTOOLS_SKIP_CHECK=1 mtype -i "$img@@1M" ::/loader/entries/installa.conf | sed -n 's/^title *//p')
+say "titoli: \"$t_android\" e \"$t_installa\""
+motivo="titoli delle voci inattesi: \"$t_android\" / \"$t_installa\" (attesi X e \"Installa X\")"
+[ -n "$t_android" ] && [ "$t_installa" = "Installa $t_android" ] || exit 1
 voci_img=$(MTOOLS_SKIP_CHECK=1 mdir -b -i "$img@@1M" ::/loader/entries 2>/dev/null | sed 's|.*/||' | wc -l)
 motivo="il menu ha $voci_img voci, attese ${#ids[@]}"
 [ "$voci_img" -eq "${#ids[@]}" ] || exit 1
@@ -276,6 +291,14 @@ for extra in chuwi.live=ram chuwi.live=chiavetta chuwi.diagnosi=1; do
     giro "$k" "$cartella/menu-$k.img" "${parametri[0]} $extra $comuni" ""
     rm -f "$cartella/menu-$k.img"
 done
+
+# 2. la voce "Installa" resa predefinita: chuwi.installa=1 al kernel, chuwi.live=auto no
+motivo="copia dell'immagine con la voce Installa predefinita non riuscita"
+cp --sparse=always "$img" "$cartella/menu-installa.img" || exit 1
+printf 'default installa.conf\ntimeout 5\neditor yes\n' >"$cartella/loader-installa.conf"
+MTOOLS_SKIP_CHECK=1 mcopy -o -i "$cartella/menu-installa.img@@1M" "$cartella/loader-installa.conf" ::/loader/loader.conf || exit 1
+giro installa "$cartella/menu-installa.img" "${parametri[1]} $comuni" "chuwi.live=auto"
+rm -f "$cartella/menu-installa.img" "$cartella/loader-installa.conf"
 
 finale=1
 echo "FINITO OK" >"$STATO"

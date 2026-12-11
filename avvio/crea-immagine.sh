@@ -78,10 +78,12 @@ Opzionali:
                     (predefinito: /usr/lib/systemd/boot/efi/systemd-bootx64.efi,
                     pacchetto Debian systemd-boot-efi)
   --titolo TESTO    titolo della voce di menu (predefinito: CHUWI-ANDROID)
-  --timeout SEC     attesa del menu in secondi (predefinito: 0 = menu nascosto: parte subito la voce
-                    predefinita; il menu si apre tenendo premuto un tasto all'avvio)
+  --timeout SEC     attesa del menu in secondi (predefinito: 0 = menu nascosto, parte subito la voce predefinita,
+                    il menu si apre tenendo premuto un tasto all'avvio; con --menu il predefinito e' 5 s: menu
+                    visibile, il conto si ferma al primo tasto)
   --menu            al posto della sola voce predefinita, il menu di avvio di avvio/menu/ (voci.conf):
-                    oggi una sola voce, "CHUWI-ANDROID" (chuwi.live=auto); le modalita' ram e
+                    due voci, "CHUWI-ANDROID" (chuwi.live=auto, predefinita) e "Installa CHUWI-ANDROID"
+                    (chuwi.installa=1: versione a testo dell'installazione su disco); le modalita' ram e
                     chiavetta e la diagnosi non sono nel menu ma i parametri chuwi.live=ram|chiavetta
                     e chuwi.diagnosi=1 restano validi (--cmdline, o modifica della voce nel menu)
   --rapporti-mib N  dimensione della partizione chuwi-rapporti (predefinito: 64; 0 = non crearla; minimo 34)
@@ -134,7 +136,7 @@ extra=()
 hardware=""
 bootloader=$BOOTLOADER_PREDEFINITO
 titolo="CHUWI-ANDROID"
-timeout_menu=0
+timeout_menu="" # vuoto = predefinito: 5 con --menu, 0 senza
 menu=0
 esp_mib=""
 uuid_esp=""
@@ -177,6 +179,7 @@ done
 [ "${#initrd[@]}" -gt 0 ] || errore_uso "manca --initrd (almeno una)"
 [ -n "$super" ] || errore_uso "manca --super"
 [ -n "$out" ] || errore_uso "manca --out"
+[ -n "$timeout_menu" ] || { [ "$menu" -eq 1 ] && timeout_menu=5 || timeout_menu=0; }
 [[ "$timeout_menu" =~ ^[0-9]+$ ]] || errore_uso "--timeout non valido: $timeout_menu"
 [ -z "$esp_mib" ] || { [[ "$esp_mib" =~ ^[0-9]+$ ]] && [ "$esp_mib" -ge 34 ]; } ||
     errore_uso "--esp-mib non valido: $esp_mib (almeno 34, minimo di FAT32)"

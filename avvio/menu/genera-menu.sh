@@ -11,13 +11,14 @@ uso: genera-menu.sh --out <cartella> --cmdline <testo> [--titolo T] [--timeout S
      genera-menu.sh --help
 
 Scrive <cartella>/loader/loader.conf e <cartella>/loader/entries/<id>.conf, una voce per ogni
-riga di voci.conf (predefinito: quello accanto a questo script). Ogni voce usa i file
+riga di voci.conf (predefinito: quello accanto a questo script; formato: identificativo|titolo|parametri, dove
+"@TITOLO@" nel titolo e' il titolo base). Ogni voce usa i file
 /android/bzImage e /android/ramdisk.img della partizione EFI e la riga di comando
 "<parametri della voce> <--cmdline>": i parametri di crea-immagine.sh arrivano quindi intatti
 al kernel e, venendo dopo quelli della voce, un --cmdline (es. chuwi.live=ram) li scavalca: lo stadio
 zero prende l'ULTIMA occorrenza di chuwi.live. Con timeout 0 il menu non si vede e parte la voce
 predefinita; si apre tenendo premuto un tasto all'avvio (con timeout > 0 il conto si ferma al primo tasto).
-  --titolo T     titolo base delle voci (predefinito: CHUWI-ANDROID)
+  --titolo T     titolo base delle voci (predefinito: CHUWI-ANDROID); le voci sono "T" e "Installa T"
   --timeout SEC  attesa prima dell'avvio della voce predefinita (predefinito: 0 = menu nascosto)
 EOF
 }
@@ -51,13 +52,13 @@ done
 mkdir -p "$out/loader/entries"
 n=0
 primo=""
-while IFS='|' read -r id suffisso parametri; do
+while IFS='|' read -r id titolo_voce parametri; do
     case "$id" in "" | \#*) continue ;; esac
     [[ "$id" =~ ^[a-z0-9-]+$ ]] || { echo "genera-menu.sh: identificativo non valido: $id" >&2; exit 1; }
     n=$((n + 1))
     [ -n "$primo" ] || primo=$id
     {
-        echo "title   $titolo$suffisso"
+        echo "title   ${titolo_voce//@TITOLO@/$titolo}"
         echo "sort-key $(printf '%02d' "$n")"
         echo "linux   /android/bzImage"
         echo "initrd  /android/ramdisk.img"

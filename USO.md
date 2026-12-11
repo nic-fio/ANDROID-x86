@@ -13,7 +13,7 @@ CHUWI-ANDROID è Android costruito da noi dai sorgenti AOSP (Android 17) per PC 
 - **App presenti**: Chromium, Files (gestione dei file), installatore di APK, tastiera a schermo, Impostazioni, **Sfondo e stile**, schermata iniziale, **Diagnostica** (rapporto sull'hardware, vedi sezione 6). Nelle chiavette di oggi (immagine di sviluppo) c'è anche VLC (video e audio) e il riquadro "Segnalibro" (vedi sezione 6). Non ci sono telefono, rubrica, calendario, posta, fotocamera, calcolatrice, musica.
 - **Aspetto**: Android standard di AOSP (launcher Launcher3, caratteri e suoni di AOSP) con le icone standard di Android. Interfaccia **in italiano** di serie (restano disponibili le altre lingue).
 - **Altre app**: si installano da file APK, a mano (da Files o dal browser, vedi sezione 5). Servono app **x86_64 o universali**. Non c'è uno store e non si aggiornano da sole.
-- **Non è installabile su disco**: oggi esiste solo la versione live. Tutto ciò che fai (app installate, file, impostazioni) sta in memoria (`/data` è in RAM) e **sparisce allo spegnimento** (decisione dell'utente del 2026-12-07: niente persistenza sulla chiavetta, per tenere le cose semplici).
+- **Installazione su disco**: dal menu di avvio, voce "Installa" (sezione 4, versione a testo; l'app grafica è in lavorazione). Finché non installi, esiste solo la versione live: tutto ciò che fai (app installate, file, impostazioni) sta in memoria (`/data` è in RAM) e **sparisce allo spegnimento** (decisione dell'utente del 2026-12-07: niente persistenza sulla chiavetta, per tenere le cose semplici).
 - **Non esegue app solo per ARM.**
 
 ## 2. Che cosa serve
@@ -70,7 +70,7 @@ Da Windows o macOS non abbiamo provato nulla: l'immagine è un disco intero con 
 ## 4. Avviare
 
 1. Spegni il computer, collega la chiavetta, accendi e apri il **menu di avvio del firmware** (sul Chuwi: tasto **F7**; su altri computer il tasto dipende dal produttore). Scegli la chiavetta.
-2. Il **menu di CHUWI-ANDROID** è **nascosto**: non compare e parte da solo l'unica voce, **Avvia live**, che sceglie da sola come avviare:
+2. Compare il **menu di avvio** con due voci: **CHUWI-ANDROID** (predefinita: parte da sola dopo 5 secondi; un tasto qualsiasi ferma il conto) e **Installa CHUWI-ANDROID** (vedi "Installare su disco" sotto). La voce predefinita sceglie da sola come avviare:
 
 | Modalità | Che cosa fa |
 |---|---|
@@ -79,10 +79,14 @@ Da Windows o macOS non abbiamo provato nulla: l'immagine è un disco intero con 
 | **dalla chiavetta** (`chuwi.live=chiavetta`) | Il sistema resta sulla chiavetta e viene letto man mano: parte subito, ma la chiavetta **non si può togliere** finché è acceso. |
 | **con diagnosi** (`chuwi.diagnosi=1`) | Avvio normale più la raccolta di registri per capire un problema. Da usare solo quando ti viene chiesto. |
 
-3. **Come si cambia modalità**: le voci "in RAM", "dalla chiavetta" e "con diagnosi" non sono più nel menu. Per usarle **tieni premuto un tasto** (per esempio la barra spaziatrice) subito dopo il logo del firmware: compare il menu; sulla voce premi **e**, vai in fondo alla riga e aggiungi `chuwi.live=ram`, `chuwi.live=chiavetta` oppure `chuwi.diagnosi=1`, poi **Invio**. Il parametro aggiunto in fondo vince su quello della voce. Il menu non risponde al tocco: serve una tastiera. Sotto la voce può esserci "Reboot Into Firmware Interface": riavvia nelle impostazioni del firmware.
+3. **Come si cambia modalità**: le voci "in RAM", "dalla chiavetta" e "con diagnosi" non sono più nel menu. Per usarle, nel menu (premi un tasto per fermare il conto) sulla voce premi **e**, vai in fondo alla riga e aggiungi `chuwi.live=ram`, `chuwi.live=chiavetta` oppure `chuwi.diagnosi=1`, poi **Invio**. Il parametro aggiunto in fondo vince su quello della voce. Il menu non risponde al tocco: serve una tastiera. Sotto la voce può esserci "Reboot Into Firmware Interface": riavvia nelle impostazioni del firmware.
 4. **Quanto dura**: con "dalla chiavetta" il sistema parte subito; con "in RAM" c'è in più la copia in memoria, che dipende dalla velocità della chiavetta (in modalità automatica una chiavetta lenta fa scegliere la chiavetta). I tempi sul tablet non sono ancora stati misurati e scritti qui.
 5. **Primo avvio, che cosa aspettarsi**: il sistema parte **in inglese** (italiano selezionabile da Impostazioni), con fuso orario Europe/Rome, e arriva alla schermata di blocco, che si sblocca scorrendo (nessun PIN). La lingua (inglese o italiano) e il fuso si cambiano da Impostazioni. Non c'è una maschera di primo avvio (esiste ma è spenta finché il progetto non è definitivo, decisione dell'utente del 2026-12-07). Con la rete l'ora si aggiorna da sola.
 6. **Quando staccare la chiavetta**: solo se hai scelto "in RAM" (o se l'avvio automatico ha scelto la RAM: lo dice una riga sullo schermo), e solo quando compare la schermata iniziale. Con "dalla chiavetta", mai. Il disco interno del computer non viene mai montato né scritto.
+
+### Installare su disco (versione a testo)
+
+Serve una tastiera (quella agganciata o una USB). Dal menu di avvio scegli **Installa CHUWI-ANDROID**: lo schermo mostra l'elenco numerato dei dischi adatti (eMMC, NVMe, SATA, USB; almeno 16 GB; **mai** la chiavetta da cui sei partito), con modello e dimensione. Scrivi il numero del disco (0 annulla, R rilegge l'elenco), poi **scrivi CANCELLA** per confermare: **tutto il contenuto del disco scelto viene cancellato**. Si vede l'avanzamento; a fine lavoro compare "Togli la chiavetta e premi Invio per riavviare". Il sistema installato parte da solo dal disco (menu nascosto, nessuna chiavetta), tiene app, file e impostazioni dopo lo spegnimento, e **non è cifrato** (per ora). Aggiornare vuol dire reinstallare (cancella i dati). Se il firmware tiene una vecchia voce di avvio (per esempio "Windows Boot Manager") e non parte il disco nuovo, scegli il disco dal menu di avvio del firmware (F7 sul Chuwi).
 
 ## 5. Uso di tutti i giorni
 
@@ -142,7 +146,7 @@ Da `FATTIBILITA.md` (tabella dei limiti) e dal registro dei gate in `PIANO.md`.
 
 - **Fotocamere: non ancora.** Quelle integrate del Chuwi sono previste nel capitolo 5, non ancora fatte. Una webcam USB è provata solo con una finta in macchina virtuale; funziona solo se trasmette in MJPEG (la maggior parte).
 - **Lingua e ora**: italiano ed Europe/Rome di serie, provati in macchina virtuale; da guardare sul tablet.
-- **Dati in RAM**: app, file e impostazioni spariscono allo spegnimento. Si risolverà con la versione installabile, non ancora sviluppata.
+- **Dati in RAM**: app, file e impostazioni spariscono allo spegnimento. Si risolve installando il sistema su disco (sezione 4).
 - **Hardware non provato**: sicuro solo ciò che è provato (Chuwi Hi10 X1). Parti legate al modello (sospensione, sensori, audio con DSP, fotocamere) variano da un computer all'altro.
 - **Schede Nvidia**: solo con il driver libero, bene dalle serie recenti (indicativamente GTX 16 / RTX 20); supporto incluso ma non provato. Schede senza Vulkan: grafica software, lenta.
 - **App solo ARM**: non girano.

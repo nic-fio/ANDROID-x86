@@ -15,7 +15,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 |---|---|:-:|:-:|
 | Avvio | AVV | 15 | 1 |
 | Kernel e moduli | KER | 31 | 3 |
-| Immagine live e chiavetta | LIV | 25 | 1 |
+| Immagine live e chiavetta | LIV | 29 | 1 |
 | Grafica | GRA | 28 | 10 |
 | Tocco, schermo e finestre | TOC | 28 | 4 |
 | Wi-Fi | WIF | 14 | 2 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 62 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **440** | **59** |
+| **Totale** | | **444** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -800,6 +800,36 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: ramo `binario-A10-consegna`; `USO.md` sezione 8; LIV-25; APP-32
 - **Fonti**: sessione
 - **Vedi anche**: STR-60
+
+### LIV-27 · Il sistema installato non può usare le partizioni della live così come sono
+- **Sintomo**: copiando le partizioni della chiavetta su un altro disco e togliendo `chuwi.live=` dalla riga di comando, Android non avrebbe trovato il sistema: il fstab dell'avvio normale (`device/fstab.chuwiandroid`) cerca `system`, `vendor`, ... come partizioni logiche dentro `super`, ma la `super` della chiavetta è un segnaposto (`super_empty.img`, solo metadati vuoti) e il sistema sta in cinque partizioni erofs separate; inoltre `/data` della live è una zram (`device/live/live.rc`).
+- **Dove**: `live/stadio-zero/chuwi-live-init.c`, `live/installa/chuwi-installa.c`
+- **Causa**: il piano R-I (I2) dava per scontato che bastasse copiare esp, super, vbmeta e metadata e togliere `chuwi.live=`; la live invece monta le partizioni di sistema da sé (nodi dm lineari in `/postinstall/dev`, fstab del primo stadio scritto dallo stadio zero).
+- **Soluzione**: nuovo parametro `chuwi.installato=1` (scritto dal motore nella voce di avvio del disco installato, mai insieme a `chuwi.live=`): lo stadio zero fa come per "chuwi.live=chiavetta" (stesse partizioni erofs del disco, stessi nodi dm, stesso fstab del primo stadio) ma senza zram e senza copia di metadata (`/metadata` si monta dalla partizione). `/data` è la partizione `userdata` vera di `by-name`: `live.rc` non scatta perché la voce non ha `androidboot.chuwi_live=1`; Android la formatta ext4 al primo avvio (`formattable`). Il motore copia perciò tutte le partizioni della chiavetta tranne `userdata`, `chuwi-log` e `chuwi-rapporti` (non solo esp/super/metadata) e ne crea una `userdata` che occupa il resto del disco.
+- **Stato**: risolto
+- **Date**: 2026-12-11
+- **Riferimenti**: ramo `binario-I2-motore`; PIANO.md R-I; `live/prove/prova-installa-testo.sh`; LIV-05
+- **Fonti**: sessione
+
+### LIV-28 · Motore di installazione su disco: regole di sicurezza e ordine delle scritture
+- **Sintomo**: nessuno (funzione nuova); il rischio è cancellare il disco sbagliato o lasciare un disco a metà.
+- **Dove**: `live/installa/chuwi-installa.c`, `live/prove/prova-motore-installa.sh`, `live/prove/prova-installa-testo.sh`
+- **Causa**: n/a (progetto R-I, I2).
+- **Soluzione**: `chuwi-installa` (C statico) con `--elenca`, `--installa <disco> --conferma CANCELLA`, `--interattivo`. Esclusioni fisse, rifatte dentro `--installa`: disco sorgente e ogni disco la cui GPT contiene il PARTUUID della ESP di avvio (letta dalla GPT di ogni disco, non da sysfs: copre anche i cloni), `mmcblk*boot*`, `*rpmb`, zram, loop, ram, dm-, md, nbd, sr, mtdblock, dischi di sola lettura, sotto 16 GiB, partizioni, dischi con partizioni montate (`/proc/self/mountinfo` per major:minor), in swap, sotto device-mapper o collegati a un loop; apertura con `O_EXCL`. Ordine delle scritture: pulizia di primo e ultimo MiB, copia a blocchi con CRC32, azzeramento di testa e coda di `userdata`, rilettura senza cache e confronto, e SOLO POI la GPT (riserva, primaria, MBR protettivo): un'interruzione lascia un disco senza tabella, non una tabella a metà. Poi `BLKRRPART`, mount della ESP nuova e riscrittura della voce (una sola, PARTUUID nuovo, senza `chuwi.live=`/`chuwi.installa=`/`androidboot.chuwi_live=`, con `chuwi.installato=1`, `timeout 0`, titolo "AOSP Live"), rilettura e controllo della GPT. Righe per l'app: `FASE`, `AVANZAMENTO 0-100` (una per ogni 1%), `ESITO: SI|NO (motivo)`; la diagnostica va su stderr. Prove: `prova-motore-installa.sh` (senza root, su una radice finta con dischi-file: `--radice-prova`) e `prova-installa-testo.sh` (QEMU end-to-end). Da verificare sul tablet: il firmware Chuwi deve trovare `EFI/BOOT/BOOTX64.EFI` sull'eMMC interno anche con la vecchia voce di avvio ("Windows Boot Manager").
+- **Stato**: risolto (installazione sull'eMMC del tablet ancora da provare)
+- **Date**: 2026-12-11
+- **Riferimenti**: ramo `binario-I2-motore`; PIANO.md R-I (I2, I3); LIV-27
+- **Fonti**: sessione
+
+### LIV-29 · Con il menu visibile le prove che mandano un tasto ogni 5 s non avviano mai Android
+- **Sintomo**: dopo il passaggio al menu visibile (timeout 5 s, R-I I3) il primo "sendkey shift" delle prove ferma il conto del menu e l'avvio non parte più.
+- **Dove**: `live/prove/prova-live.sh`, `script/prove/prova-diagnostica.sh`, `avvio/menu/prova-menu.sh`
+- **Causa**: dal 2026-12-09 (LIV-25) il menu era nascosto (`timeout 0`) e un tasto non faceva danni; con `timeout > 0` systemd-boot ferma il conto al primo tasto e aspetta.
+- **Soluzione**: `crea-immagine.sh --menu` ha ora timeout predefinito 5 s (senza `--menu` resta 0) e le prove che sveglierebbero il guest con un tasto lo fanno solo dopo i primi 30-40 s. Il menu ha due voci ("AOSP Live" predefinita e "Installa AOSP Live", `chuwi.installa=1`); `voci.conf` ha il titolo completo con `@TITOLO@` al posto del solo suffisso. Le prove che avviano immagini senza `--menu` (la maggior parte, `avvio-qemu.sh`) non cambiano.
+- **Stato**: risolto
+- **Date**: 2026-12-11
+- **Riferimenti**: ramo `binario-I2-motore`; LIV-25
+- **Fonti**: sessione
 
 ## Grafica
 

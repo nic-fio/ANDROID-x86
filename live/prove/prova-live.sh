@@ -70,7 +70,8 @@ avvia() {
     local t=0
     while [ $t -lt "$ATTESA" ]; do
         mon "system_wakeup" >/dev/null 2>&1 || true
-        mon "sendkey shift" >/dev/null 2>&1 || true
+        # niente tasti nei primi 40 s: con il menu visibile (timeout 5 s, R-I) il primo tasto ne fermerebbe il conto
+        [ "$t" -lt 40 ] || mon "sendkey shift" >/dev/null 2>&1 || true
         "$ADB" connect "$SER" >/dev/null 2>&1 || true
         if [ "$(adbq shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
             say "[$nome] sys.boot_completed=1 dopo circa $t s"

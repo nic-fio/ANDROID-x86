@@ -29,7 +29,7 @@ Opzioni: --console-seriale (console=ttyS0 loglevel=7, per le prove), --mostra-to
          --consegna (immagine di consegna: niente partizioni chuwi-log e chuwi-rapporti, vedi CHUWI_CONSEGNA).
 La cartella dei prodotti e' out/target/product/<nome>/ (servono kernel, ramdisk.img,
 vendor_ramdisk.img, system/vendor/product/system_ext/system_dlkm.img, super_empty.img).
-Il menu e' quello di avvio/menu (--menu): la modalita' (chuwi.live=) la sceglie il menu,
+Il menu e' quello di avvio/menu (--menu, due voci: live e Installa; attesa predefinita 5 s): la modalita' (chuwi.live=) la sceglie il menu,
 qui non si scrive. Si aggiunge androidboot.chuwi_live=1 (serve a device/live/live.rc).
 La chiavetta ha: ESP, le cinque partizioni di sistema erofs, metadata (16 MiB, ext4 vuoto),
 una "super" segnaposto (crea-immagine.sh la richiede) e una "userdata" segnaposto da 1 MiB:

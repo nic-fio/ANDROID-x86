@@ -22,6 +22,12 @@
  * Messaggi: tutto va in /dev/kmsg (registro completo); a schermo (stderr) solo le poche righe di
  * avanzamento (avanza()) e gli errori fatali.
  * Un errore con "chuwi.live=" presente: messaggio su console e /dev/kmsg, pausa di 60 s, riavvio.
+ * Altri due parametri (R-I, installazione su disco):
+ *   chuwi.installa=1   non avvia Android: monta /proc /sys /dev, aspetta la chiavetta e lancia /chuwi-installa
+ *                      --interattivo sulla console (versione a testo dell'installazione); a lavoro finito riavvia.
+ *   chuwi.installato=1 il sistema installato da /chuwi-installa: come "chuwi.live=chiavetta" (stesse partizioni
+ *                      erofs del disco, nodi dm in RAM_DIR/dev) ma con /data vera (la partizione userdata del
+ *                      disco, nessuna zram) e /metadata montata direttamente dalla partizione (niente copia).
  * Si compila statico (gcc -static); vedere live/costruisci-stadio-zero.sh.
  */
 #define _GNU_SOURCE
@@ -43,6 +49,7 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <sys/xattr.h>
 #include <unistd.h>
 
@@ -81,6 +88,7 @@ static const char *const PARTI[] = {"system", "vendor", "product", "system_ext",
 
 static int kmsg_fd = -1;
 static int chuwi_live = 0; /* "chuwi.live=" presente: gli errori sono fatali (pausa e riavvio) */
+static int installato = 0; /* "chuwi.installato=1": sistema installato su disco (userdata e metadata vere) */
 
 /* Solo nel registro del kernel (/dev/kmsg); senza kmsg, su stderr. */
 static void logm(int livello, const char *fmt, ...)
@@ -191,6 +199,57 @@ static void passa_ad_android(char **argv)
     /* se anche questo fallisce non c'e' altro da fare */
     fprintf(stderr, "chuwi-live: execv /init.android fallita: %s\n", strerror(errno));
     sleep(PAUSA_ERRORE_S);
+    reboot(RB_AUTOBOOT);
+    for (;;) pause();
+}
+
+static int trova_partuuid(const char *uuid, char *nome, size_t n);
+static int disco_di(const char *parte, char *disco, size_t n);
+
+/* Versione a testo dell'installazione (chuwi.installa=1): non si avvia Android. Si aspetta che la chiavetta
+ * compaia, si da' un po' di tempo agli altri dischi (eMMC, NVMe, USB) per essere riconosciuti, poi
+ * /chuwi-installa --interattivo parla con l'utente sulla console (l'ultima console= della riga di comando,
+ * altrimenti lo schermo) e a fine lavoro si riavvia. Non ritorna. */
+static void installa_a_testo(const char *cmdline)
+{
+    char uuid[128] = "", esp[64], disco[64];
+    int i, st = 0, fd;
+    pid_t pid;
+    if (param(cmdline, "androidboot.boot_part_uuid", uuid, sizeof uuid)) {
+        for (i = 0; i < ATTESA_CHIAVETTA_S * 2; i++) {
+            if (!trova_partuuid(uuid, esp, sizeof esp) && !disco_di(esp, disco, sizeof disco)) break;
+            usleep(500000);
+        }
+    }
+    avanza("installazione su disco (versione a testo)");
+    sleep(4);
+    pid = fork();
+    if (pid == 0) {
+        char *args[] = {"/chuwi-installa", "--interattivo", NULL};
+        setsid();
+        fd = open("/dev/console", O_RDWR);
+        if (fd < 0) fd = open("/dev/tty1", O_RDWR);
+        if (fd >= 0) {
+            dup2(fd, 0);
+            dup2(fd, 1);
+            dup2(fd, 2);
+            if (fd > 2) close(fd);
+        }
+        execv("/chuwi-installa", args);
+        fprintf(stderr, "chuwi-live: execv /chuwi-installa fallita: %s\n", strerror(errno));
+        _exit(127);
+    }
+    if (pid < 0) {
+        errno = EAGAIN;
+        fatale("fork di /chuwi-installa");
+    }
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    logm(6, "installazione finita (stato %d), riavvio", st);
+    if (!WIFEXITED(st) || WEXITSTATUS(st) == 127) {
+        errno = ECHILD;
+        fatale("/chuwi-installa non e' riuscito a partire o e' terminato in modo anomalo");
+    }
+    sync();
     reboot(RB_AUTOBOOT);
     for (;;) pause();
 }
@@ -469,15 +528,29 @@ int main(int argc, char **argv)
     mkdir("/sys", 0755);
     mkdir("/dev", 0755);
     mount("proc", "/proc", "proc", 0, NULL);
-    if (leggi_file("/proc/cmdline", cmdline, sizeof cmdline) || !param(cmdline, "chuwi.live", modo, sizeof modo)) {
-        /* immagine non live (o niente /proc): non si tocca nulla */
+    if (leggi_file("/proc/cmdline", cmdline, sizeof cmdline)) passa_ad_android(argv); /* niente /proc: non si tocca nulla */
+    if (param(cmdline, "chuwi.installa", val, sizeof val) && !strcmp(val, "1")) {
+        /* versione a testo dell'installazione: non si avvia Android */
+        chuwi_live = 1;
+        mount("sysfs", "/sys", "sysfs", 0, NULL);
+        mount("devtmpfs", "/dev", "devtmpfs", 0, "mode=0755");
+        kmsg_fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
+        logm(6, "stadio zero avviato, chuwi.installa=1");
+        installa_a_testo(cmdline);
+    }
+    if (param(cmdline, "chuwi.installato", val, sizeof val) && !strcmp(val, "1")) {
+        /* sistema installato su disco: come la live "chiavetta" ma con userdata e metadata vere */
+        installato = 1;
+        snprintf(modo, sizeof modo, "chiavetta");
+    } else if (!param(cmdline, "chuwi.live", modo, sizeof modo)) {
+        /* immagine non live: non si tocca nulla */
         passa_ad_android(argv);
     }
     chuwi_live = 1;
     mount("sysfs", "/sys", "sysfs", 0, NULL);
     mount("devtmpfs", "/dev", "devtmpfs", 0, "mode=0755");
     kmsg_fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
-    logm(6, "stadio zero avviato, chuwi.live=%s", modo);
+    logm(6, "stadio zero avviato, %s=%s", installato ? "chuwi.installato" : "chuwi.live", installato ? "1" : modo);
 
     if (strcmp(modo, "ram") && strcmp(modo, "chiavetta") && strcmp(modo, "auto")) {
         logm(4, "valore di chuwi.live non valido (%s): uso auto", modo);
@@ -546,12 +619,13 @@ int main(int argc, char **argv)
     }
 
     /* 3. userdata in zram, metadata in file su tmpfs + loop. zram0 e' dello swap di Android (fstab): non lo tocchiamo.
-     * Ci serve che userdata sia zram1 (e nel fstab della live). */
-    if (access("/sys/block/zram0", F_OK)) {
+     * Ci serve che userdata sia zram1 (e nel fstab della live). Sul disco installato niente di tutto questo:
+     * userdata e' la partizione vera (by-name di init) e metadata si monta dalla partizione. */
+    if (!installato && access("/sys/block/zram0", F_OK)) {
         id = nuova_zram(4096, 0, "lz4"); /* crea zram0 se mancasse, per non scalzare l'ordine */
         (void)id;
     }
-    {
+    if (!installato) {
         unsigned long long mem = memkib * 1024ULL;
         id = nuova_zram(mem / 100 * USERDATA_VIRTUALE_PERCENTO, mem / 100 * USERDATA_TETTO_PERCENTO, "zstd");
         if (id != 1) { errno = EBUSY; fatale("userdata: attesa zram1, creata zram%d", id); }
@@ -564,8 +638,12 @@ int main(int argc, char **argv)
     snprintf(q, sizeof q, "size=%lluM,mode=0700", ((ram ? somma : 0) >> 20) + 64);
     if (mount("tmpfs", RAM_DIR, "tmpfs", MS_NOSUID, q)) fatale("mount del tmpfs %s", RAM_DIR);
     snprintf(p, sizeof p, "/dev/%s", devmeta);
-    if (copia(p, RAM_DIR "/metadata.img", dmeta)) fatale("copia di metadata in RAM");
-    if (loop_collega(RAM_DIR "/metadata.img", q, sizeof q, 0)) fatale("collegamento di metadata a un loop device");
+    if (installato) {
+        snprintf(q, sizeof q, "%s", p); /* disco installato: metadata si monta dalla partizione, senza copia */
+    } else {
+        if (copia(p, RAM_DIR "/metadata.img", dmeta)) fatale("copia di metadata in RAM");
+        if (loop_collega(RAM_DIR "/metadata.img", q, sizeof q, 0)) fatale("collegamento di metadata a un loop device");
+    }
     mkdir("/metadata", 0755);
     if (mount(q, "/metadata", "ext4", MS_NOSUID | MS_NODEV | MS_NOATIME, NULL))
         fatale("mount di /metadata (ext4 da %s)", q);

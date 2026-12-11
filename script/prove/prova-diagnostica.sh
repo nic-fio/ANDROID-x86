@@ -203,7 +203,8 @@ t=0
 avviata=0
 while [ $t -lt "$ATTESA_AVVIO" ]; do
     mon "system_wakeup" >/dev/null 2>&1 || true
-    mon "sendkey shift" >/dev/null 2>&1 || true
+    # niente tasti nei primi 40 s: con il menu visibile (timeout 5 s, R-I) il primo tasto ne fermerebbe il conto
+    [ "$t" -lt 40 ] || mon "sendkey shift" >/dev/null 2>&1 || true
     "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
     if [ "$(sh getprop sys.boot_completed)" = 1 ]; then avviata=1; break; fi
     grep -q 'chuwi-live: ERRORE' "$RUN/seriale.log" 2>/dev/null && fine NO "errore dello stadio zero: $(grep 'chuwi-live: ERRORE' "$RUN/seriale.log" | head -1)"
