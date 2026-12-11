@@ -23,5 +23,5 @@ Build e prove del 2026-12-11 (job `I1-nome-b`, `lavoro/I1-nome-b`, log `log/I1-n
 
 Residui visibili che NON si sono toccati (decisione da prendere):
 - la prima riga del primo stadio dice `aosp-live: stadio zero avviato, chuwi.live=auto` (nome del parametro nel testo; si tocca solo il prefisso per il merge pulito con l'agente I2);
-- la stringa del kernel `7.3.0-chuwi-android` (Impostazioni → Informazioni → Versione kernel, `uname -r`): richiede ricompilare il kernel (`CONFIG_LOCALVERSION`);
+- la stringa del kernel: cambiata in `7.3.0-aosp-live` (`CONFIG_LOCALVERSION`, ricompilato il kernel; vedi sotto);
 - a console con `loglevel=7` (solo prove) compaiono i nomi dei file `.rc`/servizi `chuwi-*`; con la riga dei tablet (`quiet loglevel=3`) non arrivano a schermo.

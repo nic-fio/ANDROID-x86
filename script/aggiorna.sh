@@ -84,7 +84,7 @@ principale, e (solo --esegui) ricostruzione, collaudo e immagine da usare.
 Salti di versione principale (kernel 7.4, Android 18, Chromium 160...) restano FUORI: sono lavori a se'.
 Non controllati (non fissati o non versionati): depot_tools, strumento repo, pacchetti Debian, mako/pip/pyyaml/
 packaging/markupsafe di Mesa, patch nostre. Dopo un aggiornamento del kernel la stringa di rilascio e il
-controllo di check-capitolo-1.sh ("7.3.0-chuwi-android") vanno riguardati a mano.
+controllo di check-capitolo-1.sh ("7.3.0-aosp-live") vanno riguardati a mano.
 Formato dell'immagine finale: oggi live.img + sha256; si cambia in un punto solo (funzione produci_immagine).
 Registro: /media/CHUWI-ANDROID/log/aggiorna-<AAAA-MM-GG-HHMM>.log (a secco: aggiorna-a-secco-...)
 Stato (una riga): /media/CHUWI-ANDROID/log/aggiorna.stato   IN CORSO: ... | FINITO OK | FALLITO: <motivo>
