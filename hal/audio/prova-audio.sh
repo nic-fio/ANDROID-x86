@@ -201,6 +201,10 @@ sh "logcat -d -b all -s AHAL_AlsaSelection:V" | grep -v '^---' >"$D/scelta-logca
 cat "$D/scelta-logcat.txt"
 [ "$SCELTA" = "$ATTESO" ] || problema "l'HAL ha scelto '$SCELTA' invece di '$ATTESO' (vendor.chuwi.audio.scheda)"
 sh "dumpsys media.audio_policy" >"$D/audio-policy.txt" || true
+# un dump vuoto o monco non deve far passare lo scenario senza microfono: l'altoparlante deve comparire sempre
+NSPK=$(grep -c 'Speaker' "$D/audio-policy.txt" || true)
+echo "voci 'Speaker' in dumpsys media.audio_policy: $NSPK (atteso almeno 1)"
+[ "$NSPK" -gt 0 ] || problema "dumpsys media.audio_policy vuoto o senza 'Speaker': i controlli sul microfono non valgono"
 NMIC=$(grep -c 'Built-In Mic' "$D/audio-policy.txt" || true)
 echo "voci 'Built-In Mic' in dumpsys media.audio_policy: $NMIC (microfono atteso: $MIC)"
 if [ "$MIC" = si ]; then
