@@ -94,7 +94,7 @@ Da Windows o macOS non abbiamo provato nulla: l'immagine è un disco intero con 
 
 **Bluetooth.** Tastiera e mouse Bluetooth si abbinano e funzionano (provato sul Chuwi). Le cuffie Bluetooth non sono ancora provate.
 
-**Audio.** Altoparlanti con volume regolabile (anche con i tasti del volume), video con audio in Chromium e microfono incorporato funzionano sul Chuwi. Per usare il microfono in un sito, Chromium chiede il permesso: Consenti. Le cuffie con filo non sono ancora confermate.
+**Audio.** Altoparlanti con volume regolabile (anche con i tasti del volume), video con audio in Chromium e microfono incorporato funzionano sul Chuwi. Per usare il microfono in un sito, Chromium chiede il permesso: Consenti. Auricolari USB-C con microfono (scheda audio USB): collegandoli, il suono e il microfono passano a loro da soli e tornano agli altoparlanti quando si scollegano; i tasti del telecomando (volume, pausa) funzionano come tasti multimediali. Anche le cuffie con il jack da 3,5 mm sono gestite (uscita e microfono delle cuffie al posto di quelli incorporati quando sono inserite). Entrambe sono nuove e **ancora da confermare sul tablet**: provate finora solo in QEMU (USB) e in simulazione (jack).
 
 **Schermo e batteria.** Luminosità regolabile, percentuale della batteria visibile, rotazione automatica nei versi giusti, schermo che si spegne da solo e schermata di blocco. L'alimentatore e il tasto di accensione non sono ancora provati formalmente.
 
@@ -153,7 +153,7 @@ Da `FATTIBILITA.md` (tabella dei limiti) e dal registro dei gate in `PIANO.md`.
 - **Impostazioni**: le voci di funzioni assenti sono state tolte o nascoste; resta "Password e passkey", che non ha un gestore di password da scegliere (decisione dell'utente del 2026-12-08). Il censimento in macchina virtuale non ha trovato altre voci che non aprono nulla.
 - **Wi-Fi dopo un sonno lungo**: può servire qualche secondo per ricollegarsi (WoWLAN spento).
 - **Aspetto**: Sfondo e stile, suoni, icone e tasti di navigazione sono provati in macchina virtuale; il giudizio sul tablet è ancora da dare.
-- **Ancora da provare sul tablet**: cuffie Bluetooth e con filo, sospensione vera, chiavetta USB di dati, finestre con tastiera e mouse Bluetooth.
+- **Ancora da provare sul tablet**: cuffie Bluetooth, auricolari USB-C e cuffie con filo, sospensione vera, chiavetta USB di dati, finestre con tastiera e mouse Bluetooth.
 
 ## 8. Come si ottiene l'immagine di consegna (per chi costruisce)
 

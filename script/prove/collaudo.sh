@@ -177,6 +177,8 @@ prova-bluetooth|auto|fg|-|-|3600|^BLUETOOTH: SI|3.2|Bluetooth con adattatore vir
 prova-audio|auto|fg|-|-|3600|^AUDIO: SI|3.3|altoparlanti con scheda HDA virtuale registrata su file|@LAVORO@/lavoro/3-C/strumenti/ProvaAudio.apk|@P@/hal/audio/prova-audio.sh --prodotti @PRODOTTI@
 prova-microfono|auto|fg|-|-|3600|^MICROFONO: SI|3.3|microfono incorporato con tono noto|@LAVORO@/lavoro/3-C/strumenti/ProvaMicrofono.apk|@P@/script/prove/prova-microfono.sh --prodotti @PRODOTTI@
 prova-microfono-voce|auto|fg|-|-|3600|^MICROFONO VOCE: SI|3.3|microfono con voce parlata (scheda Loopback), sorgenti MIC e VOICE_COMMUNICATION|@LAVORO@/lavoro/3-C/strumenti/ProvaMicrofono.apk|@P@/script/prove/prova-microfono-voce.sh --prodotti @PRODOTTI@
+prova-audio-usb|auto|fg|-|-|3600|^AUDIO USB: SI|3.3|scheda audio USB collegata a caldo (modulo usb dell'HAL, UsbAlsaManager), suono sulla scheda USB|@LAVORO@/lavoro/3-C/strumenti/ProvaAudio.apk|@P@/hal/audio/prova-usb.sh --prodotti @PRODOTTI@
+prova-jack-simulato|auto|fg|-|-|3600|^JACK SIMULATO: SI|3.3|cuffie col jack simulate con uinput (WiredAccessoryManager, policy)|-|@P@/hal/audio/prova-jack.sh @PRODOTTI@
 prova-filtro-apertura|auto|fg|-|-|900|^FILTRO APERTURA: SI|3.3|filtro d'ingresso dell'HAL audio su WAV reali|-|@P@/script/prove/prova-filtro-apertura.sh
 prova-sensori|auto|fg|-|-|3600|^SENSORI: SI|3.4|sensori IIO simulati: elenco, rotazione, matrici|-|@P@/hal/sensori/prova-sensori.sh --prodotti @PRODOTTI@
 prova-alimentazione|auto|fg|-|-|3600|^ALIMENTAZIONE: SI|3.5|batteria, alimentatore e tasti in QEMU, anche senza batteria|-|@P@/hal/alimentazione/prova-alimentazione.sh --prodotti @PRODOTTI@

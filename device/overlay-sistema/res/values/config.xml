@@ -36,4 +36,9 @@
          richiesta dell'utente 2026-12-09, PROBLEMI.md APP). Se il pacchetto non c'e' nell'immagine, AOSP
          ignora il valore. L'utente puo' sempre cambiarlo da Impostazioni > App > App predefinite. -->
     <string name="config_defaultBrowser" translatable="false">org.mozilla.firefox</string>
+    <!-- Rilevamento del jack delle cuffie (R-A11, AUD-01): WiredAccessoryManager legge gli eventi input
+         SW_HEADPHONE_INSERT / SW_MICROPHONE_INSERT / SW_LINEOUT_INSERT (il driver HDA generico crea il dispositivo
+         input "... Headphone" per ogni pin con rilevamento) invece del vecchio uevent di extcon/switch. Stesso valore
+         degli emulatori di AOSP (goldfish). -->
+    <bool name="config_useDevInputEventForAudioJack">true</bool>
 </resources>

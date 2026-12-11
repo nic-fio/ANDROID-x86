@@ -20,7 +20,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Tocco, schermo e finestre | TOC | 28 | 4 |
 | Wi-Fi | WIF | 14 | 2 |
 | Bluetooth | BLU | 16 | 1 |
-| Audio | AUD | 20 | 1 |
+| Audio | AUD | 21 | 2 |
 | Sensori | SEN | 11 | 1 |
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 8 | 3 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 61 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **438** | **58** |
+| **Totale** | | **439** | **59** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -1719,14 +1719,14 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 ## Audio
 
 ### AUD-01 · Cuffie con filo: uscita e microfono delle cuffie non gestiti dalla policy, non confermati
-- **Sintomo**: altoparlanti, video con audio e microfono incorporato funzionano; le cuffie con filo (jack 0x15, microfono cuffie 0x18) non sono ancora confermate. Android continua a presentare "Built-In Mic" come ingresso anche a cuffie inserite (il suono che arriva è quello del pin scelto dal kernel); manca il passaggio dell'uscita agli auricolari (dispositivi cuffie assenti nella policy).
-- **Dove**: Chuwi Hi10 X1 (jack con rilevamento; il passaggio lo fa il kernel col modo "auto-mic" del driver HDA generico, per questo non c'è "Input Source").
-- **Causa**: la policy audio di AOSP non ha dispositivi `Headset`/`Wired headset mic` (né le cuffie in uscita); la scelta è rimandata al "resto della 3.3". Prova sul tablet non ancora fatta.
-- **Soluzione**: non fatto, dichiarato; il servizio non segue il jack. Nota: con Mic Boost 0 il microfono analogico delle cuffie potrebbe risultare basso (non provato).
-- **Stato**: aperto
-- **Date**: 2026-12-04 / 2026-12-06
-- **Riferimenti**: USO.md sezioni 5 e 7; hal/audio/LEGGIMI.md, sezioni "Configurazione audio" e "Microfono (binario M)"; storia-piano.md ("Dove siamo (2026-12-04, 20:25)")
-- **Fonti**: documenti, leggimi, piano, storia
+- **Sintomo**: altoparlanti, video con audio e microfono incorporato funzionano; le cuffie con filo (jack 0x15, microfono cuffie 0x18) non sono ancora confermate. Android continuava a presentare "Built-In Mic" come ingresso anche a cuffie inserite (il suono che arriva è quello del pin scelto dal kernel); mancava il passaggio dell'uscita agli auricolari (dispositivi cuffie assenti nella policy).
+- **Dove**: Chuwi Hi10 X1 (jack con rilevamento; il passaggio fisico lo fa il kernel col modo "auto-mute"/"auto-mic" del driver HDA generico, per questo non c'è "Input Source").
+- **Causa**: la policy audio non aveva i dispositivi `Wired Headset`/`Wired Headphones`/`Wired Headset Mic` e nessuno segnalava l'inserimento del jack ad Android.
+- **Soluzione** (R-A11, 2026-12-11): (1) `device/primary_audio_policy_configuration.xml`: dispositivi esterni `Wired Headset`, `Wired Headphones` (uscita) e `Wired Headset Mic` (ingresso, stereo 44100/48000 come gli altri ingressi) con le rotte verso gli stessi mixPort; la scheda ALSA resta quella scelta dall'HAL (AUD-02). (2) Overlay `device/overlay-sistema`: `config_useDevInputEventForAudioJack=true`, cioè `WiredAccessoryManager` di AOSP legge gli eventi input `SW_HEADPHONE_INSERT`/`SW_MICROPHONE_INSERT`/`SW_LINEOUT_INSERT` (il driver HDA generico li crea con `CONFIG_SND_JACK_INPUT_DEV=y`, già nel kernel) e collega/scollega i dispositivi nella policy. Nessun servizio nostro, nessuna regola SELinux. Provato in QEMU solo in simulazione (`hal/audio/prova-jack.sh`, dispositivo uinput); il rilevamento vero e il suono sulle cuffie vanno provati sul tablet (istruzioni in `script/prove/collaudo-manuale.md`, gate 3.3). Se sul tablet il jack non arrivasse come evento input ma come controllo ALSA "Headphone Jack", servirebbe un ripiego (da valutare allora). Limite: se la scheda scelta non ha cattura, il microfono delle cuffie (`IN_HEADSET`) non viene tolto da `pruneUnavailablePrimaryPorts` (toglie solo il microfono interno): caso mai visto su un PC con jack.
+- **Stato**: aperto (da confermare sul tablet)
+- **Date**: 2026-12-04 / 2026-12-06 / 2026-12-11
+- **Riferimenti**: USO.md sezioni 5 e 7; hal/audio/LEGGIMI.md, sezioni "Configurazione audio", "Cuffie con jack" e "Microfono (binario M)"; storia-piano.md ("Dove siamo (2026-12-04, 20:25)"); PIANO.md "Cuffie USB-C e jack (R-A11)"; AUD-22
+- **Fonti**: documenti, leggimi, piano, storia, git
 
 ### AUD-02 · Uscita audio fissa su scheda ALSA 0 dispositivo 0: scelta automatica non fatta
 - **Sintomo**: nell'HAL audio di AOSP scheda e dispositivo ALSA erano fissi nel codice (`kAlsaCard = 0`, `kAlsaDevice = 0`); su un PC dove la scheda 0 è l'HDMI della GPU l'audio non esce dall'altoparlante (effetto su altre macchine dedotto); l'indirizzo è diverso da `CARD_x_DEV_y` del policy XML, che il mixer non legge. La policy offriva sempre il microfono interno, anche con una scheda senza cattura.
@@ -1935,6 +1935,18 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Riferimenti**: `patch-aosp/audio/0005`; `hal/audio/prova-scelta-scheda.sh`; `analisi/riconoscimento-hardware-revisione-fable.md` (riga D4, ramo `binario-arch-hw`)
 - **Fonti**: git, prove QEMU
 - **Vedi anche**: AUD-02, AUD-05
+
+### AUD-22 · Auricolari e schede audio USB: il modulo `usb` dell'HAL non era nella policy
+- **Sintomo**: collegando auricolari USB-C digitali (scheda audio USB; modello dell'utente: JBL Tune 310C, DAC integrato 24 bit, microfono, telecomando a 3 tasti) Linux li vede come scheda audio, Android no: nessuna uscita né microfono USB.
+- **Dove**: `device/audio_policy_configuration.xml`, `device/audio-stub.mk`; HAL AIDL di AOSP `hardware/interfaces/audio/aidl/default/usb/ModuleUsb.cpp`.
+- **Causa**: la policy dichiarava solo primary, r_submix e bluetooth; senza modulo `usb` nel file l'HAL AIDL non crea `IModule/usb` (`main.cpp` istanzia un modulo per ogni `<module>` della configurazione; il VINTF dell'APEX audio lo dichiara già) e `AudioService`/`UsbAlsaManager` non hanno dove collegare il dispositivo.
+- **Soluzione** (R-A11): incluso `usb_audio_policy_configuration.xml` di AOSP (`frameworks/av/services/audiopolicy/config`, copiato in `/vendor/etc` da `audio-stub.mk`, `xi:include` nella nostra policy), senza modifiche. I profili (formati, frequenze, canali) non sono fissi: `ModuleUsb` li legge dalla scheda a ogni collegamento (`alsa::readAlsaDeviceInfo`), quindi 24 bit o 96 kHz di una scheda "Hi-Res" non sono imposti a 16 bit/48 kHz. La scelta della scheda interna (AUD-02) esclude già le USB, quindi gli altoparlanti non cambiano. I tasti del telecomando sono HID consumer control: `usbhid`/`hid-generic` sono nel kernel (`kernel/android.config`) e `Generic.kl` di AOSP mappa KEY_VOLUMEUP/DOWN/PLAYPAUSE; nulla da aggiungere. Prova in QEMU: `hal/audio/prova-usb.sh` (`device_add usb-audio` a caldo, tono sulla scheda USB, ritorno agli altoparlanti con `device_del`). QEMU simula solo uscita UAC1 a 16 bit: microfono USB e profilo a 24 bit restano da provare sul tablet.
+- **Stato**: aperto (da confermare sul tablet con gli auricolari)
+- **Regola per altri dispositivi**: per l'audio USB basta il modulo `usb` standard di AOSP nella policy; non scrivere profili fissi.
+- **Date**: 2026-12-11
+- **Riferimenti**: PIANO.md "Cuffie USB-C e jack (R-A11)"; `hal/audio/prova-usb.sh`; `script/prove/collaudo-manuale.md` gate 3.3
+- **Fonti**: git, prove QEMU
+- **Vedi anche**: AUD-01, AUD-02
 
 ## Sensori
 

@@ -142,6 +142,20 @@ bene e per il parlato no. Dentro Android `ProvaMicrofono` registra 10 s con sorg
 perse, cali) e la prova stampa anche gli effetti agganciati alla sessione (dump di audio_policy). Gli effetti software di AOSP
 (cancellazione d'eco, soppressione del rumore) sono tolti dall'immagine da `device/audio_effects_config.xml`.
 
+## Cuffie USB-C e jack (R-A11)
+
+- **USB**: `device/audio_policy_configuration.xml` include anche `usb_audio_policy_configuration.xml` di AOSP (copiato da
+  `audio-stub.mk`): l'HAL AIDL (`main.cpp`) istanzia un modulo per ogni `<module>` letto da `AudioPolicyConfigXmlConverter`, quindi
+  nasce `IModule/usb` (`ModuleUsb`, gia' dichiarato nel VINTF dell'APEX). I profili li legge dalla scheda al collegamento (formati a
+  24 bit e frequenze diverse da 48 kHz inclusi); `UsbAlsaManager` di system_server notifica il dispositivo ad AudioService, che lo
+  collega alla policy. La scelta della scheda interna (AUD-02) esclude le schede USB. Tasti del telecomando: HID consumer control,
+  `usbhid`/`hid-generic` sono nel kernel e `Generic.kl` li mappa. Prova: `prova-usb.sh` (`AUDIO USB: SI/NO`).
+- **Jack**: la policy `primary` ha `Wired Headset`, `Wired Headphones` e `Wired Headset Mic` (esterni); l'overlay di sistema
+  imposta `config_useDevInputEventForAudioJack=true`, cosi' `WiredAccessoryManager` segue gli eventi input `SW_HEADPHONE_INSERT` /
+  `SW_MICROPHONE_INSERT` del driver HDA generico e collega/scollega i dispositivi; il passaggio fisico dell'uscita e del microfono
+  resta del kernel (auto-mute, auto-mic), sulla stessa scheda scelta dall'HAL. Prova simulata: `prova-jack.sh` (uinput,
+  `JACK SIMULATO: SI/NO`); il rilevamento vero e' da provare sul tablet.
+
 ## File
 
 | File | Che cosa |
@@ -153,4 +167,5 @@ perse, cali) e la prova stampa anche gli effetti agganciati alla sessione (dump 
 | `prova/microfono/`, `../../script/prove/prova-microfono.sh` | app che registra 5 s e prova in QEMU del microfono |
 | `../../script/prove/prova-microfono-voce.sh`, `../../script/prove/misura-voce.py` | prova in QEMU del microfono con voce vera e misura dell'inviluppo |
 | `../../device/audio_effects_config.xml` | effetti audio di AOSP senza cancellazione d'eco ne' soppressione del rumore |
+| `prova-usb.sh`, `prova-jack.sh`, `prova/jack/switch_uinput.c` | prove in QEMU: scheda USB a caldo; jack simulato con uinput |
 | `../../device/primary_audio_policy_configuration.xml` | modulo `primary` della policy con ingressi solo stereo |
