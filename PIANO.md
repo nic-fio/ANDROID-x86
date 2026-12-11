@@ -70,6 +70,56 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Icone (decisione dell'utente del 2026-11-27): set predefinito = tema Kora, quello di YASDE; dettagli in `FATTIBILITA.md`. Da inserire nel piano come fase del capitolo 4 (testo e gate da far approvare all'utente all'apertura del capitolo).
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 
+## Nome neutro, installazione su disco, menu a due voci (R-I, richiesta dell'utente del 2026-12-11, approvato il 2026-12-11)
+
+Esito di `amici-12` sui tablet (utente, 2026-12-11): cuffie USB-C OK, cuffie Bluetooth OK. Mancano tre cose per la versione 1.
+Decisioni dell'utente (2026-12-11): nome **"AOSP Live"**; l'installazione **cancella tutto** il disco scelto; installer **come nelle live di Linux**: voce "Installa" nel menu di avvio (versione a testo) e app preinstallata nella live (versione grafica, a dito); dati installati **non cifrati** per ora. Supera la decisione del 2026-11-27 che rimandava l'installazione a dopo la versione 1 (FATTIBILITA §«Rimandato alla versione installata», da aggiornare).
+
+**I1 — Nome neutro (piccolo, indipendente)**
+- Si cambia solo ciò che si vede: titolo del menu di avvio (`CHUWI-ANDROID` → `AOSP Live`), righe di avanzamento e di errore del primo stadio a schermo (`chuwi-live:` → `aosp-live:`), marca, modello e produttore in Impostazioni → Informazioni (`PRODUCT_BRAND/MODEL/MANUFACTURER`), nome del file consegnato (`chuwiandroid-1.0-live.img` → `aosp-live-1.0.img`), testi di `USO.md`.
+- Prima si fa l'elenco completo: avvio di `amici-12` in QEMU con schermata catturata e righe del registro che arrivano a schermo; tutto ciò che contiene "chuwi" e si vede va nella lista.
+- Restano come sono i nomi interni (cartelle, pacchetti, proprietà `ro.vendor.chuwi.*`, parametri `chuwi.live=`, nomi GPT delle partizioni): cambiarli rompe prove e registri senza nulla di visibile. Le prove e la scatola nera che cercano `chuwi-live:` si adeguano.
+
+**I2 — Motore di installazione (uno solo, usato da entrambe le versioni)**
+- Programma C statico, nello stesso stile del primo stadio, presente nella ramdisk e nel sistema. Fa:
+  1. elenca i dischi adatti: eMMC, NVMe, SATA, USB; **mai** il disco da cui è partita la live, mai le aree speciali dell'eMMC (`boot0/boot1/rpmb`), mai zram/loop; mostra modello e dimensione; rifiuta quelli sotto 16 GB;
+  2. dopo la conferma scrive una tabella GPT nuova e copia dalla chiavetta: partizione EFI (con UUID nuovo), `super` (il sistema), `metadata` pulita; `userdata` occupa il resto del disco, vuota (la formatta Android al primo avvio: è già `formattable` nel fstab);
+  3. riscrive la configurazione di avvio del disco installato: niente `chuwi.live=` (cioè avvio normale di Android con dati sul disco: il percorso esiste già nel primo stadio), una sola voce, menu nascosto;
+  4. rilegge e confronta le impronte di quanto copiato; dà l'avanzamento in percentuale in righe leggibili da una macchina (le usa l'app).
+- Fonte: le partizioni della chiavetta; se la live era partita in RAM e la chiavetta è stata tolta, chiede di rimetterla.
+- Codice delicato (scrive sui dischi): lo scrive un agente Sonnet, la sessione principale controlla riga per riga la scelta dei dischi e le conferme.
+
+**I3 — Versione a testo, dal menu di avvio**
+- Menu di avvio **visibile** con due voci: **"AOSP Live"** (predefinita, parte da sola dopo 5 secondi) e **"Installa AOSP Live"** (`chuwi.installa=1`). Supera il menu nascosto a una voce di R-A9.
+- Con `chuwi.installa=1` il primo stadio non avvia Android: lancia il motore in modo interattivo sullo schermo. Si scrive il numero del disco, poi `CANCELLA` per confermare; avanzamento; a fine lavoro "togli la chiavetta e premi Invio" e riavvio.
+- Serve la tastiera (agganciata o USB). Tastiera USB e i8042 sono già nel kernel, non come moduli.
+
+**I4 — Versione grafica, app nella live**
+- App "Installa AOSP Live" con icona, **solo nella live**: nel sistema installato si nasconde da sola. Una schermata: elenco dei dischi, avviso rosso che il disco verrà cancellato, due conferme, barra di avanzamento, pulsante "Riavvia".
+- Il lavoro vero lo fa il motore, lanciato da un servizio di init dedicato con regole SELinux strette: solo quel programma può scrivere sui dischi, e solo dopo la conferma; l'app gli passa il disco scelto e ne legge l'avanzamento.
+
+**Prove (QEMU)**
+- Installazione a testo e grafica dalla live (chiavetta USB virtuale) su un disco NVMe virtuale vuoto. Poi avvio dal solo disco installato: Android parte, un'app installata e un'impostazione cambiata restano dopo un riavvio.
+- Sicurezza: la chiavetta della live non compare mai fra i dischi; un disco piccolo viene rifiutato; si annulla a ogni domanda senza toccare nulla (impronta del disco identica).
+- Installazione su una seconda chiavetta USB virtuale e avvio da quella.
+- Menu con due voci (`prova-menu.sh`); nome neutro in Impostazioni e a schermo.
+- Prove esistenti tutte SI, rete anti-regressione, poi un'immagine `amici-13`.
+
+**Sui tablet (dopo)**
+- Il menu si usa con la tastiera. Da verificare se il firmware Chuwi fa muovere il menu anche con i tasti del volume. Se no, senza tastiera parte la live e si usa l'app.
+- Installazione sull'eMMC interno: il firmware deve trovare l'avvio sul disco interno (percorso di riserva `EFI/BOOT/BOOTX64.EFI`). Se resta la vecchia voce "Windows Boot Manager" e il firmware non va avanti da solo, serve un'aggiunta per registrare la voce di avvio.
+
+**Rischi e limiti**
+- Il motore cancella dischi: un errore nella scelta del disco è il rischio più grave. Per questo ci sono le esclusioni fisse, due conferme e le prove con impronte dei dischi.
+- Installazione su chiavetta USB: vold di Android potrebbe trattare le partizioni della chiavetta da cui si avvia come memoria rimovibile; va provato.
+- Aggiornamento del sistema installato: per ora solo reinstallazione, che cancella i dati. Aggiornare mantenendo i dati sarà un lavoro successivo.
+
+**Ordine e parallelo**
+- I1 in parallelo a tutto il resto.
+- I2 e I3 in sequenza, perché toccano gli stessi file (primo stadio, menu).
+- I4 parte insieme a I2: l'interfaccia del motore (comandi e righe di avanzamento) si fissa prima.
+- Schede in `PROBLEMI.md`; `USO.md` e `FATTIBILITA.md` vanno aggiornati.
+
 ## Cuffie USB-C e jack (R-A11, richiesta dell'utente del 2026-12-11)
 
 - **Obiettivo**: auricolari USB-C digitali con microfono (il modello dell'utente funziona su Linux: è una scheda audio USB) usati da Android per ascolto e microfono; nello stesso giro AUD-01, cuffie con jack da 3,5 mm (uscita sulle cuffie e microfono delle cuffie al posto di quello interno).
