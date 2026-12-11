@@ -16,9 +16,23 @@ aconfig_values {
     srcs: ["enable_bubble_bar_flag_values.textproto"],
 }
 
+// com.android.server.usb.flags / wait_for_alsa_scan_results_if_has_audio_interface: accesa (R-A11, AUD-22), come
+// gia' in build/release/aconfig/trunk_staging. Senza, UsbAlsaManager cerca la scheda ALSA una volta sola appena
+// UsbHostManager vede il dispositivo: snd-usb-audio viene caricato da ueventd dopo l'arrivo del dispositivo USB, la
+// scheda nasce dopo la scansione ("usbDeviceAdded(): cannot find sound card") e l'audio USB non arriva mai ad
+// AudioService (provato in QEMU con usb-audio a caldo). Col flag AOSP aspetta la scheda (waitForAlsaDeviceAddress).
+aconfig_values {
+    name: "aconfig-values-chuwiandroid-com.android.server.usb.flags",
+    package: "com.android.server.usb.flags",
+    srcs: ["usb_alsa_wait_flag_values.textproto"],
+}
+
 aconfig_value_set {
     name: "aconfig_value_set-chuwiandroid",
-    values: ["aconfig-values-chuwiandroid-com.android.wm.shell"],
+    values: [
+        "aconfig-values-chuwiandroid-com.android.wm.shell",
+        "aconfig-values-chuwiandroid-com.android.server.usb.flags",
+    ],
 }
 
 release_config_contributions {
