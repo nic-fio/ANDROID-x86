@@ -262,7 +262,8 @@ static void nome_ascii(const uint8_t *raw, char *out)
 /* Legge e controlla (firma, CRC dell'intestazione e della tabella) la GPT primaria. 0 = valida. */
 static int leggi_gpt(int fd, uint64_t settori, struct gpt *g)
 {
-    uint8_t h[SETTORE], ent[MAX_VOCI * 128];
+    /* buffer allineati e letture a multipli di 512: il descrittore puo' essere aperto con O_DIRECT */
+    static uint8_t h[4096] __attribute__((aligned(4096))), ent[MAX_VOCI * 128] __attribute__((aligned(4096)));
     uint32_t crc, n, es;
     uint64_t lba;
     int i;
@@ -277,7 +278,7 @@ static int leggi_gpt(int fd, uint64_t settori, struct gpt *g)
     es = get32(h + 84);
     lba = get64(h + 72);
     if (es != 128 || n == 0 || n > MAX_VOCI || lba < 2 || lba + 32 > settori) return -1;
-    if (leggi_tutto(fd, ent, (size_t)n * 128, (off_t)lba * SETTORE) != (ssize_t)(n * 128)) return -1;
+    if (leggi_tutto(fd, ent, MAX_VOCI * 128, (off_t)lba * SETTORE) != MAX_VOCI * 128) return -1;
     if (crc32_agg(0, ent, (size_t)n * 128) != get32(h + 88)) return -1;
     memset(g, 0, sizeof *g);
     memcpy(g->guid_disco, h + 56, 16);
