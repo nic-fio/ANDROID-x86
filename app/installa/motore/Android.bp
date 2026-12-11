@@ -11,6 +11,5 @@ cc_binary {
     cflags: [
         "-Wall",
         "-Werror",
-        "-D_GNU_SOURCE",
     ],
 }

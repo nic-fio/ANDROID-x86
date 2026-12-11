@@ -57,7 +57,9 @@
  * disco di destinazione.
  * Si compila statico: gcc -static -O2 -Wall -Werror (vedere live/costruisci-stadio-zero.sh).
  */
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
