@@ -29,7 +29,7 @@
 #
 # VERDETTO: per ogni voce la via "tutto" deve seguire l'originale quanto la via "nulla" (correlazione, cali, perdite, guadagno
 # instabile: soglie in confronta.py). Il margine del guadagno instabile (GUAD_MARGINE_DB = 5 dB sopra "nulla") e'
-# tarato sui dati di STR-62: build sane fino a 4,2 dB (media 2,2, 83 misure), guasti veri da 10,8 dB (dettagli in confronta.py). Il fondo abbassato nelle pause NON fa fallire la prova (la riduzione del rumore di
+# tarato sui dati di STR-62: build sane fino a 4,2 dB (media 2,2, 83 misure), colpo d'apertura grezzo 18,9 dB (dettagli in confronta.py). Il fondo abbassato nelle pause NON fa fallire la prova (la riduzione del rumore di
 # WebRTC lo toglie anche su Linux: comportamento normale), si stampa soltanto. Dopo il rimedio M5 (filtro del colpo
 # d'apertura nell'HAL) attese: sint, sint-colpo(*), reale, reale-lp a SI; reale-colpo resta NO perche' li' il colpo e'
 # iniettato a flusso GIA' APERTO (torna a ogni ripetizione del periodo), non all'apertura del dispositivo: il filtro agisce
@@ -329,7 +329,7 @@ registra_voce() {
         sleep 5
         t=$((t + 5))
         # STR-62: fotografia del flusso di cattura MENTRE Firefox registra (audio flinger: thread e tracce d'ingresso; policy: input
-        # attivi, mixPort, profilo, dispositivo): una a ~4 s e una a ~20 s da quando la pagina ha cominciato a scrivere
+        # attivi, mixPort, profilo, dispositivo): una a ~5 s e una a ~20 s da quando la pagina ha cominciato a scrivere
         if [ -s "$V/pagina.log" ]; then
             [ $t_log -ge 0 ] || t_log=$t
             if { [ $n_dump -eq 0 ] && [ $((t - t_log)) -ge 4 ]; } || { [ $n_dump -eq 1 ] && [ $((t - t_log)) -ge 20 ]; }; then

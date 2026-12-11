@@ -248,9 +248,11 @@ CORR_MIN = 0.80
 MARGINE_CORR = 0.05
 # Margine di GUAD_STD_DB (dB sopra 'nulla'), tarato sui dati (STR-62, 2026-12-11): su 83 misure di build sane (Firefox, voci sint,
 # reale, reale-lp, giri del 10-11 dicembre, con e senza il ramo audio di R-A11) la differenza tutto-meno-nulla ha media 2,2 dB,
-# deviazione 0,56, massimo 4,2; nei guasti veri (AUD-16..19, HAL con buchi, colpo d'apertura, prove del 5 dicembre) la stessa
-# differenza e' 10,8-20 dB (e quei casi falliscono anche per correlazione e perdite). 5,0 = massimo osservato sano + 0,8 dB
-# (circa media + 5 sigma), meno della meta' del guasto piu' lieve noto con questa misura. Era 3,0, dentro il rumore dell'AGC.
+# deviazione 0,56, massimo 4,2. Guasto vero con questa misura: il colpo d'apertura grezzo (2026-12-05-112354/colpo-grezzo, prima
+# del filtro nell'HAL) ha differenza 18,9 dB (corr -0,01, perdite 54%). Il caso sint con perdite 8,4% (2026-12-05-103329) NON lo
+# scopre questo margine (differenza circa -83, perche' "nulla" era rotta): lo scoprono correlazione, perdite e soglie assolute
+# di "nulla". reale-colpo (differenza 15,9-17,0) e' solo un confronto: il colpo e' iniettato a flusso aperto e per costruzione
+# resta NO. 5,0 = massimo sano + 0,8 dB (circa media + 5 sigma): 4,2 contro 18,9 (solo guasti veri). Era 3,0, dentro il rumore dell'AGC.
 GUAD_MARGINE_DB = 5.0
 NULLA_CORR_MIN = 0.90   # soglia assoluta della via 'nulla' (HAL e AAudio senza elaborazione): oggi 0,978-0,989
 NULLA_PERDITE_MAX = 3.0
