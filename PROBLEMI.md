@@ -31,9 +31,9 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
 | Compilazione | CMP | 31 | 2 |
 | Server | SRV | 13 | 0 |
-| Strumenti e prove | STR | 61 | 5 |
+| Strumenti e prove | STR | 62 | 6 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **439** | **59** |
+| **Totale** | | **440** | **60** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -4697,6 +4697,15 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Date**: 2026-12-11
 - **Riferimenti**: STR-60, SEL-44
 - **Fonti**: registro, prova
+
+### STR-62 · `prova-microfono-browser` instabile in QEMU (voce reale con Firefox)
+- **Sintomo**: sull'immagine R-A11 (2026-12-11), quattro giri di `script/prove/prova-microfono-browser.sh` danno esiti diversi: NO (reale-lp: guadagno instabile, +3,1 dB di deviazione), NO (reale-lp: 4 cali contro 0), NO (reale: guadagno instabile, +3,1 dB), SI. Le altre prove del microfono (`prova-microfono`, `prova-microfono-voce`, `prova-pagina-microfono-qemu`) restano SI.
+- **Dove**: `script/prove/prova-microfono-browser.sh`, voci "reale" e "reale-lp" (voce parlata dalla scheda Loopback, AGC di Firefox).
+- **Causa**: non accertata. Nei giri falliti non era stato salvato il dump della policy; per lo stesso build, in `prova-microfono` (stessa scheda HDA duplex) gli ingressi disponibili sono solo Built-In Mic più i tre sempre presenti (Telephony Rx, Remote Submix In, FM Tuner): nessun Wired Headset Mic né USB, perché in quelle VM non c'e' ne' xhci ne' eventi jack. La prova ora salva `audio-policy-finale.txt` per i prossimi giri. Ipotesi: la misura sul guadagno (soglie di correlazione allargate il 2026-12-10 per l'AGC di Firefox) e la voce in tempo reale sulla Loopback del server sono sensibili al carico della macchina.
+- **Stato**: aperto
+- **Date**: 2026-12-11
+- **Riferimenti**: AUD-19; PIANO.md R-A10 punto 1
+- **Fonti**: prove QEMU (`log/A11-job7.log`, `log/A11-job8.log`)
 
 ## Altro
 

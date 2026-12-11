@@ -364,6 +364,7 @@ for v in "${VOCI_OK[@]}"; do registra_voce "$v"; done
 
 echo "== SELinux e HAL (tutte le voci)"
 sh "dmesg" >"$D/dmesg-finale.txt"
+sh "dumpsys media.audio_policy" >"$D/audio-policy-finale.txt" || true   # STR-62: serve a capire i giri instabili (dispositivi d'ingresso disponibili)
 cat "$D"/*/logcat.txt "$D/dmesg-finale.txt" 2>/dev/null | grep 'avc:' | grep -E 'scontext=u:r:(hal_audio_default|audioserver|chuwi_audio_volumi|untrusted_app[a-z_0-9]*|chromium[a-z_]*):|tcontext=u:object_r:audio_device:' \
     | sed -e 's/^[^:]*:[^:]*: *//' | sort -u >"$D/avc-audio.txt" || true
 if [ -s "$D/avc-audio.txt" ]; then

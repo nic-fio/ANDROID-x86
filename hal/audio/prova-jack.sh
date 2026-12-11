@@ -2,7 +2,7 @@
 # Prova in QEMU della commutazione del jack (R-A11, AUD-01), SIMULATA: un dispositivo uinput con SW_HEADPHONE_INSERT e
 # SW_MICROPHONE_INSERT (prova/jack/switch_uinput.c, compilato statico sul server e lanciato come root dal guest) fa lo
 # stesso effetto del driver HDA generico. Controlla che WiredAccessoryManager (config_useDevInputEventForAudioJack) colleghi
-# e scolleghi "Wired Headphones"/"Wired Headset"/"Wired Headset Mic" nella policy, e che l'uscita passi alle cuffie.
+# e scolleghi "Wired Headphones"/"Wired Headset"/"Wired Headset Mic" nella policy, e che il dispositivo di STREAM_MUSIC (dumpsys audio) passi alle cuffie e poi torni all'altoparlante.
 # NON prova il rilevamento vero del Chuwi (serve il tablet). Ultima riga "JACK SIMULATO: SI/NO (motivo)". Porta adb 5590.
 set -Eeuo pipefail
 LAVORO=/media/CHUWI-ANDROID
@@ -48,7 +48,6 @@ grep -E "WiredAccessory|AudioDeviceInventory|AudioDeviceBroker|AudioPolicy|AHAL|
 disp() { # disp <file> <output|input>: nomi dei dispositivi nella sezione "Available <x> devices" del dump della policy
     awk -v k="Available $2 devices" 'index($0,k){f=1;next} f&&/^ [A-Za-z]/{f=0} f&&/Port ID/{print}' "$1"
 }
-disp "$D/policy-prima.txt" output >/dev/null 2>&1 || true
 disp "$D/policy-cuffie.txt" output >"$D/disp-cuffie-out.txt"; disp "$D/policy-cuffie.txt" input >"$D/disp-cuffie-in.txt"
 disp "$D/policy-cuffie-mic.txt" output >"$D/disp-cuffie-mic-out.txt"; disp "$D/policy-cuffie-mic.txt" input >"$D/disp-cuffie-mic-in.txt"
 disp "$D/policy-fuori.txt" output >"$D/disp-fuori-out.txt"; disp "$D/policy-fuori.txt" input >"$D/disp-fuori-in.txt"
@@ -56,6 +55,14 @@ echo "-- cuffie (uscite)"; cat "$D/disp-cuffie-out.txt"; echo "-- cuffie+mic (us
 grep -q 'WIRED_HEADPHONE' "$D/disp-cuffie-out.txt" || problema "con SW_HEADPHONE_INSERT la policy non ha collegato Wired Headphones"
 grep -q 'WIRED_HEADSET' "$D/disp-cuffie-mic-out.txt" || problema "con SW_MICROPHONE_INSERT la policy non ha collegato Wired Headset (uscita)"
 grep -q 'IN_WIRED_HEADSET' "$D/disp-cuffie-mic-in.txt" || problema "con SW_MICROPHONE_INSERT la policy non ha collegato Wired Headset Mic (ingresso)"
+musica() { # musica <file di dumpsys audio>: riga "Devices:" di STREAM_MUSIC
+    awk '/^- STREAM_MUSIC:/{f=1;next} f&&/^- STREAM_/{f=0} f&&/Devices:/{print;exit}' "$1"
+}
+musica "$D/audio-cuffie.txt" >"$D/musica-cuffie.txt"; musica "$D/audio-cuffie-mic.txt" >"$D/musica-cuffie-mic.txt"; musica "$D/audio-fuori.txt" >"$D/musica-fuori.txt"
+echo "-- STREAM_MUSIC: cuffie: $(cat "$D/musica-cuffie.txt") | cuffie+mic: $(cat "$D/musica-cuffie-mic.txt") | fuori: $(cat "$D/musica-fuori.txt")"
+grep -q 'headphone' "$D/musica-cuffie.txt" || problema "con SW_HEADPHONE_INSERT il dispositivo di STREAM_MUSIC non e' headphone (WIRED_HEADPHONE)"
+grep -q 'headset' "$D/musica-cuffie-mic.txt" || problema "con SW_MICROPHONE_INSERT il dispositivo di STREAM_MUSIC non e' headset (WIRED_HEADSET)"
+grep -q 'speaker' "$D/musica-fuori.txt" && ! grep -qE 'headphone|headset' "$D/musica-fuori.txt" || problema "dopo lo scollegamento il dispositivo di STREAM_MUSIC non e' tornato l'altoparlante"
 ! grep -q 'WIRED' "$D/disp-fuori-out.txt" || problema "dopo lo scollegamento le cuffie risultano ancora collegate (uscita)"
 ! grep -q 'IN_WIRED' "$D/disp-fuori-in.txt" || problema "dopo lo scollegamento il microfono delle cuffie risulta ancora collegato"
 sh "dmesg" | grep 'avc:' | grep -E 'uinput|hal_audio|audioserver|system_server' | sed -e 's/^[^:]*:[^:]*: *//' | sort -u >"$D/avc.txt" || true

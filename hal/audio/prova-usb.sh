@@ -64,6 +64,43 @@ s.sendall((sys.argv[2] + "\n").encode()); time.sleep(1)
 try: print(s.recv(65536).decode(errors="replace"))
 except Exception: pass' "$MON" "$1"
 }
+segmenti() { # segmenti <wav> -> "<n segmenti attivi> <rms ultimo> <freq ultimo>" (finestre di 100 ms con rms >= 50, unite se distano meno di 1 s)
+    python3 -I - "$1" <<'PYEOF'
+import array, struct, sys
+d = open(sys.argv[1], "rb").read()
+ch, fr, corpo = 2, 44100, d
+if d[:4] == b"RIFF":
+    p = 12
+    while p + 8 <= len(d):
+        t, n = d[p:p + 4], struct.unpack("<I", d[p + 4:p + 8])[0]
+        if t == b"fmt ": _, ch, fr, _, _, _ = struct.unpack("<HHIIHH", d[p + 8:p + 24])
+        if t == b"data": corpo = d[p + 8:]; break
+        p += 8 + n + (n & 1)
+c = array.array("h"); c.frombytes(corpo[: len(corpo) // 2 * 2])
+s = c[0::ch]; w = max(1, fr // 10)
+att = []
+for i in range(0, len(s) - w + 1, w):
+    f = s[i:i + w]
+    att.append((sum(x * x for x in f) / len(f)) ** 0.5 >= 50)
+seg = []  # (inizio, fine) in finestre
+for i, a in enumerate(att):
+    if not a: continue
+    if seg and i - seg[-1][1] <= 10: seg[-1][1] = i
+    else: seg.append([i, i])
+if not seg:
+    print("0 0 0"); sys.exit()
+a, b = seg[-1]
+best = (0.0, a)
+for i in range(a, b + 1):
+    f = s[i * w:(i + 1) * w]
+    r = (sum(x * x for x in f) / len(f)) ** 0.5
+    if r > best[0]: best = (r, i)
+f = s[best[1] * w:(best[1] + 1) * w]
+rms = best[0]
+zc = sum(1 for x, y in zip(f, f[1:]) if x < 0 <= y) * fr / max(1, len(f))
+print("%d %d %d" % (len(seg), rms, zc))
+PYEOF
+}
 misura() { # misura <wav> -> "<rms> <freq>" (canale sinistro, finestra piu' forte di 100 ms)
     python3 -I - "$1" <<'PYEOF'
 import array, struct, sys
@@ -123,8 +160,8 @@ sleep 8
 sh "cat /proc/asound/cards" >"$D/asound-cards.txt"; cat "$D/asound-cards.txt"
 grep -qi 'USB-Audio' "$D/asound-cards.txt" || problema "la scheda USB non compare in /proc/asound/cards"
 sh "dumpsys usb" >"$D/dumpsys-usb.txt"
-grep -qi 'alsa\|audio' "$D/dumpsys-usb.txt" || problema "dumpsys usb non mostra la scheda audio (UsbAlsaManager)"
 sh "dumpsys audio" >"$D/dumpsys-audio.txt"
+grep -q 'setWiredDeviceConnectionState.*from UsbAlsaDevice' "$D/dumpsys-audio.txt" || problema "UsbAlsaManager non ha notificato la scheda USB ad AudioService (nessuna riga 'from UsbAlsaDevice' in dumpsys audio)"
 sh "dumpsys media.audio_policy" >"$D/policy-collegata.txt"
 { grep -i 'usb' "$D/dumpsys-audio.txt" | head -n 8; } || true
 awk 'index($0,"Available output devices"){f=1;next} f&&/^ [A-Za-z]/{f=0} f&&/Port ID/{print}' "$D/policy-collegata.txt" >"$D/disp-usb-out.txt"
@@ -139,7 +176,15 @@ echo "== 3. device_del"
 hmp "device_del chuwiusb" >"$D/device_del.txt"
 sleep 8
 suona dopo
-sh "cat /proc/asound/cards" | grep -qi 'USB-Audio' && problema "la scheda USB risulta ancora presente dopo device_del"
+sh "cat /proc/asound/cards" >"$D/asound-cards-dopo.txt"
+if grep -qi 'USB-Audio' "$D/asound-cards-dopo.txt"; then problema "la scheda USB risulta ancora presente dopo device_del"; fi
+awk 'index($0,"Available output devices"){f=1;next} f&&/^ [A-Za-z]/{f=0} f&&/Port ID/{print}' "$D/policy-dopo.txt" >"$D/disp-dopo-out.txt"
+echo "-- dopo device_del (uscite disponibili)"; cat "$D/disp-dopo-out.txt"
+if grep -q 'AUDIO_DEVICE_OUT_USB' "$D/disp-dopo-out.txt"; then problema "dopo device_del la policy ha ancora l'uscita USB tra gli available output"; fi
+grep -q 'AUDIO_DEVICE_OUT_SPEAKER' "$D/disp-dopo-out.txt" || problema "dopo device_del l'altoparlante non e' tra gli available output"
+grep -q 'Output devices: 0x2 (AUDIO_DEVICE_OUT_SPEAKER)' "$D/flinger-dopo.txt" || problema "dopo device_del l'uscita primaria di AudioFlinger non e' sull'altoparlante"
+if grep -q 'Output devices: 0x4000' "$D/flinger-dopo.txt"; then problema "dopo device_del AudioFlinger ha ancora un'uscita USB"; fi
+grep -q 'TRACCIA: stato=1' "$D/suono-dopo.txt" || problema "AudioTrack non inizializzata dopo lo scollegamento"
 
 echo "== 4. SELinux"
 sh "dmesg" >"$D/dmesg.txt"; sh "logcat -d -b all" >"$D/logcat.txt"
@@ -154,9 +199,10 @@ for w in hda usb; do
 done
 read -r RMS_USB FR_USB < <(misura "$D/usb.wav" 2>/dev/null || echo "0 0")
 [ "${RMS_USB:-0}" -ge 50 ] && [ "${FR_USB:-0}" -ge 400 ] && [ "${FR_USB:-0}" -le 480 ] || problema "sul wav della scheda USB non c'e' il tono di 440 Hz (rms=${RMS_USB:-0} freq=${FR_USB:-0})"
-read -r RMS_HDA FR_HDA < <(misura "$D/hda.wav" 2>/dev/null || echo "0 0")
-echo "HDA (anche prima/dopo l'USB): rms=$RMS_HDA freq=$FR_HDA"
-[ "${RMS_HDA:-0}" -ge 50 ] || problema "la scheda HDA interna non ha suonato prima del collegamento o dopo lo scollegamento"
+read -r N_HDA RMS_HDA FR_HDA < <(segmenti "$D/hda.wav" 2>/dev/null || echo "0 0 0")
+echo "HDA: $N_HDA tratti di suono (almeno 2: prima del collegamento e dopo lo scollegamento); ultimo tratto rms=$RMS_HDA freq=$FR_HDA"
+[ "${N_HDA:-0}" -ge 2 ] || problema "sul wav della scheda HDA non ci sono due tratti di suono distinti (prima del collegamento e dopo lo scollegamento): ne risultano ${N_HDA:-0}"
+[ "${RMS_HDA:-0}" -ge 50 ] && [ "${FR_HDA:-0}" -ge 400 ] && [ "${FR_HDA:-0}" -le 480 ] || problema "l'ultimo tratto del wav HDA (dopo lo scollegamento) non e' il tono di 440 Hz (rms=${RMS_HDA:-0} freq=${FR_HDA:-0})"
 
 if [ ${#PROBLEMI[@]} -eq 0 ]; then finale SI; exit 0; fi
 finale "NO ($(IFS='; '; echo "${PROBLEMI[*]}"))"
