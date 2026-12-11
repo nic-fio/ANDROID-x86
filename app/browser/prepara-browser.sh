@@ -107,7 +107,8 @@ echo "WebView: $w_pkg $w_ver (codice $w_cod)"
 [ "$w_pkg" = "$PKG_WEBVIEW" ] || { echo "il WebView dovrebbe chiamarsi $PKG_WEBVIEW (system_webview_package_name in args.gn)" >&2; false; }
 [ "$w_ver" = "$(cat "$(dirname "$ARGS_SORGENTE")/VERSIONE")" ] || echo "AVVISO: la versione del WebView non e' quella di app/browser/VERSIONE"
 passo="SystemWebView64.apk non e' solo x86_64"
-"$AAPT2" dump badging "$APKS/SystemWebView64.apk" | grep -q "^native-code: 'x86_64'$"
+badging=$("$AAPT2" dump badging "$APKS/SystemWebView64.apk")
+grep -q "^native-code: 'x86_64'$" <<<"$badging"
 
 passo="args.gn diverso da app/browser/args.gn"
 if [ -f "$ARGS_OUT" ] && [ -f "$ARGS_SORGENTE" ]; then

@@ -18,7 +18,7 @@ legge /proc/asound e decide.
     primo PCM di cattura della stessa scheda (-1 se manca). Nessun candidato: 0/0 come prima, policy intatta, avviso nel
     registro. Il probe HDA e' differito: se non c'e' un candidato si riprova ogni 100 ms fino a 3 s (solo all'avvio).
  2. main.cpp: la scelta si risolve (modulo "default" della configurazione = "primary" del file XML) prima di creare i moduli (i flussi non attendono mai) e, se la scheda non ha cattura,
-    pruneUnavailablePrimaryPorts toglie la porta Built-In Mic, le rotte che ne restano senza sorgenti e i loro ingressi
+    pruneUnavailablePrimaryPorts toglie le porte Built-In Mic e Wired Headset Mic (ingressi analogici della scheda), le rotte che ne restano senza sorgenti e i loro ingressi
     ("primary input", "mmap_no_irq_in"), con le configurazioni collegate. Telephony Rx e FM Tuner restano.
  3. StreamPrimary: senza indirizzo CARD_x_DEV_y (o con indirizzo non valido) scheda e dispositivo vengono dalla scelta,
     uno per direzione; l'indirizzo esplicito resta prioritario. PrimaryMixer usa la scheda scelta (volumi, guadagno).
@@ -132,7 +132,7 @@ Con la scheda 0 completa (Chuwi Hi10 X1, QEMU intel-hda + hda-duplex) il risulta
          }
 --- /dev/null
 +++ b/hardware/interfaces/audio/aidl/default/primary/AlsaSelection.cpp
-@@ -0,0 +1,260 @@
+@@ -0,0 +1,268 @@
 +/*
 + * CHUWI-ANDROID (patch audio 0005): vedi core-impl/AlsaSelection.h.
 + *
@@ -353,7 +353,15 @@ Con la scheda 0 completa (Chuwi Hi10 X1, QEMU intel-hda + hda-duplex) il risulta
 +    for (const AudioPort& port : config->ports) {
 +        if (port.ext.getTag() == AudioPortExt::device) {
 +            const auto& device = port.ext.get<AudioPortExt::device>().device;
-+            if (device.type.type == AudioDeviceType::IN_MICROPHONE && device.type.connection.empty()) {
++            // Microfono interno e ingressi esterni analogici (Wired Headset Mic): la cattura e' quella della stessa
++            // scheda. Gli ingressi USB e Bluetooth hanno altre connessioni e non si toccano.
++            const bool internalMic =
++                    device.type.type == AudioDeviceType::IN_MICROPHONE && device.type.connection.empty();
++            const bool analogHeadsetMic =
++                    device.type.type == AudioDeviceType::IN_HEADSET &&
++                    device.type.connection ==
++                            aidl::android::media::audio::common::AudioDeviceDescription::CONNECTION_ANALOG;
++            if (internalMic || analogHeadsetMic) {
 +                removed.insert(port.id);
 +            }
 +        }
@@ -389,7 +397,7 @@ Con la scheda 0 completa (Chuwi Hi10 X1, QEMU intel-hda + hda-duplex) il risulta
 +    dropConfigs(config->initialConfigs);
 +    for (int32_t id : removed) config->connectedProfiles.erase(id);
 +    LOG(INFO) << __func__ << ": la scheda " << selection.card << " non ha cattura: tolte " << removed.size()
-+              << " porte del modulo primary (microfono interno e ingressi collegati)";
++              << " porte del modulo primary (microfono interno, ingressi analogici delle cuffie e ingressi collegati)";
 +}
 +
 +}  // namespace aidl::android::hardware::audio::core::primary

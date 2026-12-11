@@ -514,7 +514,9 @@ for i in "${!nomi[@]}"; do
             off="$tmp_out?offset=$((inizio_mib * MIB))"
             "$debugfs" -w -R 'ea_set / security.selinux u:object_r:metadata_file:s0' "$off" >>"$REG" 2>&1 || true
             # debugfs esce con 0 anche se fallisce: si rilegge l'attributo
-            if "$debugfs" -R 'ea_get / security.selinux' "$off" 2>&1 | grep -q metadata_file; then
+            # (l'uscita si salva prima: con pipefail un "grep -q" in pipeline puo' chiudere la pipe e far fallire debugfs)
+            etichetta_radice=$("$debugfs" -R 'ea_get / security.selinux' "$off" 2>&1) || etichetta_radice=
+            if grep -q metadata_file <<<"$etichetta_radice"; then
                 say "metadata: radice etichettata metadata_file"
             else
                 say "metadata: etichetta della radice non scritta (vedere il registro)"

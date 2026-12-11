@@ -207,6 +207,13 @@ if [ "$MIC" = si ]; then
     [ "$NMIC" -gt 0 ] || problema "il microfono interno doveva essere esposto e non lo e'"
 else
     [ "$NMIC" -eq 0 ] || problema "il microfono interno non doveva essere esposto (scheda senza cattura) e c'e'"
+    NCUFFIE=$(grep -c 'Wired Headset Mic' "$D/audio-policy.txt" || true)
+    echo "voci 'Wired Headset Mic' in dumpsys media.audio_policy: $NCUFFIE (atteso 0: scheda senza cattura)"
+    [ "$NCUFFIE" -eq 0 ] || problema "il microfono delle cuffie non doveva essere esposto (scheda senza cattura) e c'e'"
+    # mixPort d'ingresso ("primary input", "mmap_no_irq_in"): senza sorgenti l'HAL li toglie con le loro rotte
+    NINGRESSI=$(grep -cE 'primary input|mmap_no_irq_in' "$D/audio-policy.txt" || true)
+    echo "voci di ingresso ('primary input', 'mmap_no_irq_in'): $NINGRESSI (atteso 0)"
+    [ "$NINGRESSI" -eq 0 ] || problema "restano mixPort d'ingresso senza microfono ($NINGRESSI voci)"
 fi
 
 echo "== 4. Suono"
