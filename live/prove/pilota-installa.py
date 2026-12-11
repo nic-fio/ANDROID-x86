@@ -45,6 +45,9 @@ def aspetta(testo, timeout):
     fine = time.time() + timeout
     while time.time() < fine:
         i = buf.find(testo, pos)
+        e = buf.find("ERRORE:", pos)
+        if e >= 0 and (i < 0 or e < i):
+            sys.exit("il motore ha dato un errore: %r" % buf[e : e + 200])
         if i >= 0:
             pos = i + len(testo)
             return True
