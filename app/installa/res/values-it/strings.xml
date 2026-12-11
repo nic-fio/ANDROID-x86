@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Installa AOSP Live</string>
+    <string name="intro">Installa AOSP Live su un disco di questo dispositivo, per avviarlo senza la chiavetta.</string>
+
+    <string name="not_live">L\'installazione funziona solo mentre AOSP Live gira dalla chiavetta.</string>
+
+    <string name="disks_title">Scegli il disco su cui installare</string>
+    <string name="loading">Ricerca dei dischi…</string>
+    <string name="no_disks_title">Nessun disco disponibile</string>
+    <string name="no_disks_text">Non è stato trovato nessun disco adatto. Serve un disco interno (eMMC, NVMe o SATA) o un\'altra chiavetta USB da almeno 16 GB, diversa da quella da cui è partito AOSP Live.</string>
+    <string name="search_again">Cerca di nuovo</string>
+    <string name="disk_info">%1$s GB · %2$s</string>
+    <string name="type_emmc">eMMC</string>
+    <string name="type_nvme">NVMe</string>
+    <string name="type_usb">USB</string>
+    <string name="type_sata">SATA</string>
+    <string name="type_other">Altro</string>
+    <string name="unnamed_disk">Disco senza nome (%1$s)</string>
+
+    <string name="warn_title">Cancellare questo disco?</string>
+    <string name="warn_erase">Tutto il contenuto di %1$s verrà cancellato.</string>
+    <string name="warn_detail">Tutto ciò che è su questo disco (sistema, file, app) andrà perso per sempre. L\'operazione non si può annullare.</string>
+    <string name="back">Indietro</string>
+    <string name="continue_">Continua</string>
+
+    <string name="confirm_title">Ultima conferma</string>
+    <string name="confirm_text">%1$s (%2$s GB) verrà cancellato e AOSP Live sarà installato al suo posto.</string>
+    <string name="confirm_check">Ho capito</string>
+    <string name="confirm_ok">Cancella e installa</string>
+    <string name="cancel">Annulla</string>
+
+    <string name="installing_title">Installazione in corso…</string>
+    <string name="installing_hint">Non spegnere il dispositivo e non togliere la chiavetta.</string>
+    <string name="phase_start">Avvio</string>
+    <string name="phase_prepare">Preparazione del disco</string>
+    <string name="phase_partitions">Scrittura delle partizioni</string>
+    <string name="phase_copy">Copia del sistema</string>
+    <string name="phase_verify">Verifica della copia</string>
+    <string name="phase_boot">Configurazione dell\'avvio</string>
+
+    <string name="done_title">Installazione completata</string>
+    <string name="done_text">Installazione completata: togli la chiavetta e riavvia</string>
+    <string name="restart">Riavvia</string>
+    <string name="restart_failed">Non è stato possibile riavviare: spegni il dispositivo con il tasto di accensione.</string>
+
+    <string name="error_title">Installazione non riuscita</string>
+    <string name="error_text">Non è stato fatto altro. Motivo: %1$s</string>
+    <string name="error_no_answer">l\'installatore non risponde</string>
+    <string name="error_unknown">errore sconosciuto</string>
+    <string name="to_disks">Torna all\'elenco dei dischi</string>
+</resources>

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Install AOSP Live</string>
+    <string name="intro">Install AOSP Live on a disk of this device, so that it starts without the USB stick.</string>
+
+    <string name="not_live">The installer only works while AOSP Live is running from the USB stick.</string>
+
+    <string name="disks_title">Choose the disk to install on</string>
+    <string name="loading">Looking for disks…</string>
+    <string name="no_disks_title">No disk available</string>
+    <string name="no_disks_text">No suitable disk was found. The installation needs an internal disk (eMMC, NVMe or SATA) or another USB drive of at least 16 GB, different from the one AOSP Live started from.</string>
+    <string name="search_again">Search again</string>
+    <string name="disk_info">%1$s GB · %2$s</string>
+    <string name="type_emmc">eMMC</string>
+    <string name="type_nvme">NVMe</string>
+    <string name="type_usb">USB</string>
+    <string name="type_sata">SATA</string>
+    <string name="type_other">Other</string>
+    <string name="unnamed_disk">Unnamed disk (%1$s)</string>
+
+    <string name="warn_title">Erase this disk?</string>
+    <string name="warn_erase">All the contents of %1$s will be erased.</string>
+    <string name="warn_detail">Everything stored on this disk (system, files, apps) will be lost for good. This cannot be undone.</string>
+    <string name="back">Back</string>
+    <string name="continue_">Continue</string>
+
+    <string name="confirm_title">Last confirmation</string>
+    <string name="confirm_text">%1$s (%2$s GB) will be erased and AOSP Live will be installed on it.</string>
+    <string name="confirm_check">I understand</string>
+    <string name="confirm_ok">Erase and install</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="installing_title">Installing…</string>
+    <string name="installing_hint">Do not turn off the device and do not remove the USB stick.</string>
+    <string name="phase_start">Starting</string>
+    <string name="phase_prepare">Preparing the disk</string>
+    <string name="phase_partitions">Writing the partitions</string>
+    <string name="phase_copy">Copying the system</string>
+    <string name="phase_verify">Checking the copy</string>
+    <string name="phase_boot">Setting up the boot</string>
+
+    <string name="done_title">Installation complete</string>
+    <string name="done_text">Installation complete: remove the USB stick and restart</string>
+    <string name="restart">Restart</string>
+    <string name="restart_failed">The device could not be restarted: switch it off with the power button.</string>
+
+    <string name="error_title">Installation failed</string>
+    <string name="error_text">Nothing more was done. Reason: %1$s</string>
+    <string name="error_no_answer">the installer did not answer</string>
+    <string name="error_unknown">unknown error</string>
+    <string name="to_disks">Back to the disk list</string>
+</resources>

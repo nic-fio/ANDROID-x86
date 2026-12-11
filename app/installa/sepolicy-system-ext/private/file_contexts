@@ -1,0 +1,14 @@
+# App InstallaLive (R-I4): il ponte e il motore (stesso tipo: il ponte lancia il motore senza cambiare dominio).
+/system_ext/bin/chuwi-installa(-ponte)?    u:object_r:chuwi_installa_exec:s0
+# Cartella dell'uscita del motore (creata da init.installa.rc) e punto di montaggio della nuova EFI.
+/data/chuwi-installa(/.*)?                 u:object_r:chuwi_installa_data_file:s0
+/dev/chuwi-installa(/.*)?                  u:object_r:chuwi_installa_mnt_file:s0
+# Nodi dei dischi INTERI (non delle partizioni): AOSP vieta a ogni dominio (tranne kernel/init/recovery) di aprire un
+# block_device (neverallow di system/sepolicy/private/domain.te) e chiede di rietichettare con un tipo piu' specifico.
+# Il motore lavora sui nodi interi, con gli scostamenti; le partizioni (usate da init, dm, vold, fsck) restano block_device.
+/dev/block/(nvme[0-9]+n[0-9]+|mmcblk[0-9]+|sd[a-z]+)    u:object_r:chuwi_installa_disco_device:s0
+# Proprieta' dei dischi che l'elenco legge (dimensione, dispositivo, modello): sysfs_devices_block, leggibile da chuwi_installa.
+/sys/devices/.+/block/(nvme[0-9]+n[0-9]+|mmcblk[0-9]+|sd[a-z]+)/(size|dev|removable|ro)    u:object_r:sysfs_devices_block:s0
+/sys/devices/.+/nvme/nvme[0-9]+/(model|transport)                                          u:object_r:sysfs_devices_block:s0
+/sys/devices/.+/target[0-9:]+/[0-9:]+/(model|vendor)                                       u:object_r:sysfs_devices_block:s0
+/sys/devices/.+/mmc[0-9]+:[0-9a-f]+/(name|type)                                            u:object_r:sysfs_devices_block:s0

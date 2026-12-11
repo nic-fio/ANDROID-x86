@@ -112,6 +112,8 @@ Da Windows o macOS non abbiamo provato nulla: l'immagine è un disco intero con 
 
 **Terminale.** Sul tablet non c'è nessuna app terminale e adb è chiuso (sezione 6). Termux, scaricato come APK x86_64, è facoltativo.
 
+**Installare su disco (app "Installa AOSP Live").** Nella live c'è un'icona **Installa AOSP Live** (non esiste nel sistema installato). Si apre, si tocca il disco su cui installare (modello, dimensione e tipo: eMMC, NVMe, USB, SATA; la chiavetta da cui è partita la live non compare mai), compare l'avviso rosso **"Tutto il contenuto di … verrà cancellato"**, si tocca Continua e nel dialogo si spunta **"Ho capito"** per accendere il pulsante **"Cancella e installa"**. Una barra mostra la fase e l'avanzamento; a fine lavoro "Installazione completata: togli la chiavetta e riavvia" e il pulsante **Riavvia**. Cancella tutto il disco scelto. Non togliere la chiavetta durante il lavoro. Dettagli in `app/installa/LEGGIMI.md` (per ora provata in QEMU con un motore finto: il motore vero arriva con R-I2).
+
 ## 6. Quando qualcosa non va
 
 **Nota sull'immagine di consegna** (`chuwiandroid-1.0-live.img`, vedi sezione 8): non ha la scatola nera, il riquadro Segnalibro, l'app Diagnostica né le partizioni `chuwi-log` e `RAPPORTI`. Le tre sottosezioni seguenti valgono solo per le chiavette di sviluppo e per le immagini `amici-N`.

@@ -1,0 +1,2 @@
+# App InstallaLive (R-I4): proprieta' di richiesta (vedi chuwi_installa.te e app/installa/init.installa.rc).
+sys.chuwi.installa.    u:object_r:chuwi_installa_prop:s0

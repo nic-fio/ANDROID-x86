@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+     package="org.chuwiandroid.installa">
+
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="37"/>
+
+    <!-- REBOOT (signature|privileged, concesso dalla firma di piattaforma): pulsante "Riavvia" a fine installazione.
+         Dei dischi non si occupa l'app: lo fa il motore, avviato da init in un dominio SELinux dedicato (LEGGIMI.md). -->
+    <uses-permission android:name="android.permission.REBOOT"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@drawable/ic_installa"
+        android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
+        android:allowBackup="false">
+
+        <!-- Spenta di serie: l'icona esiste solo in live. LiveReceiver la accende all'avvio se la riga di comando del
+             kernel ha androidboot.chuwi_live=1 (ro.boot.chuwi_live) e la tiene spenta nel sistema installato. -->
+        <activity android:name=".InstallaActivity"
+             android:exported="true"
+             android:enabled="false"
+             android:label="@string/app_name"
+             android:launchMode="singleTask"
+             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+
+        <receiver android:name=".LiveReceiver"
+             android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
