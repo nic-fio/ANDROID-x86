@@ -70,6 +70,14 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Icone (decisione dell'utente del 2026-11-27): set predefinito = tema Kora, quello di YASDE; dettagli in `FATTIBILITA.md`. Da inserire nel piano come fase del capitolo 4 (testo e gate da far approvare all'utente all'apertura del capitolo).
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 
+## Cuffie USB-C e jack (R-A11, richiesta dell'utente del 2026-12-11)
+
+- **Obiettivo**: auricolari USB-C digitali con microfono (il modello dell'utente funziona su Linux: è una scheda audio USB) usati da Android per ascolto e microfono; nello stesso giro AUD-01, cuffie con jack da 3,5 mm (uscita sulle cuffie e microfono delle cuffie al posto di quello interno).
+- **Causa**: driver `snd-usb-audio` già nell'immagine; la nostra `audio_policy_configuration.xml` dichiara solo primary, r_submix e bluetooth, quindi il modulo `usb` dell'HAL AIDL di AOSP (`ModuleUsb`) non esiste per Android. Il jack: nella policy mancano i dispositivi `Wired Headset`/`Wired Headphones`/`Wired Headset Mic` e nessuno segue il rilevamento del jack.
+- **Passi**: (1) includere la configurazione USB standard di AOSP (`usb_audio_policy_configuration.xml`) e verificare che l'HAL AIDL la carichi; sepolicy se serve; (2) jack: dispositivi cuffie nella policy e collegamento al rilevamento (evento `SW_HEADPHONE_INSERT`/`SW_MICROPHONE_INSERT` del kernel → servizio input di AOSP `config_useDevInputEventForAudioJack`), restando su componenti AOSP; (3) prove in QEMU: `-device usb-audio` (solo uscita) e, se possibile, una scheda USB con microfono simulata; (4) prova sul tablet con la prossima `amici`.
+- **Rischi**: cambiare la policy può spostare il suono dove non serve (altoparlanti muti) → prova audio completa; il jack sul tablet non è provabile in QEMU.
+- **Criteri**: in QEMU la scheda USB compare come `USB headset`/`USB device` e il suono ci va; prove audio esistenti tutte SI; sul tablet: ascolto e microfono con gli auricolari USB-C e con le cuffie col jack.
+
 ## Verso la versione 1 (R-A10, punti 1-2-3 chiesti dall'utente il 2026-12-10, piano in attesa di OK)
 
 Obiettivo: prove del browser su Firefox, avvio ancora più rapido, poi la consegna (6.1 → 6.2 → 6.5 → 6.6) su un'unica immagine finale.
