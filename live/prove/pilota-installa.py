@@ -72,7 +72,7 @@ numero = voci[0][0]
 if scenario == "annulla":
     scrivi("0\n")
     aspetta("Annullato: nessun disco e' stato toccato", 30)
-    aspetta("premi Invio per riavviare", 30)
+    aspetta("Invio per riavviare", 30)
     scrivi("\n")
     print("annullato al primo prompt")
 elif scenario == "conferma-sbagliata":
@@ -80,7 +80,7 @@ elif scenario == "conferma-sbagliata":
     aspetta("Scrivi CANCELLA per confermare", 30)
     scrivi("cancella\n")
     aspetta("Annullato: nessun disco e' stato toccato", 30)
-    aspetta("premi Invio per riavviare", 30)
+    aspetta("Invio per riavviare", 30)
     scrivi("\n")
     print("annullato con conferma sbagliata")
 elif scenario == "installa":
