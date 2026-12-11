@@ -30,6 +30,8 @@ allow libcamera_cam libcamera_media_device:chr_file rw_file_perms;
 allow libcamera_cam dmabuf_system_heap_device:chr_file r_file_perms;
 
 # sysfs (come l'HAL dei sensori, hal/sensori): elenco dei dispositivi media, attributi, collegamenti.
+# Regola larga GIUSTIFICATA (6.1): dominio dello strumento di prova (solo build non user), sola lettura; libcamera percorre
+# collegamenti verso /sys/devices/... diversi per piattaforma.
 r_dir_file(libcamera_cam, sysfs)
 
 # Cartella di lavoro.

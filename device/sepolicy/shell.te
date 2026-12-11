@@ -3,3 +3,11 @@
 # cuttlefish (device/google/cuttlefish/shared/sepolicy/vendor/shell.te, per socket e vsock): si
 # silenzia solo il rifiuto, nessun permesso in piu'.
 dontaudit shell adbd:tcp_socket { read write };
+
+# La nostra scelta dello schermo imposta qemu.sf.lcd_density (hal/schermo, DisplayMetrics la legge prima di ro.sf.lcd_density);
+# uiautomator e le prove da adb (dominio shell, partono da zero e non ereditano la densita' da zygote) la rileggono: senza
+# questa regola ogni avvio di uiautomator lasciava un rifiuto (1576 nel giro 6.1 del 2026-12-10). Solo build debuggable, sola
+# lettura di un numero (la densita' dello schermo).
+userdebug_or_eng(`
+  get_prop(shell, qemu_sf_lcd_density_prop)
+')

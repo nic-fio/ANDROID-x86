@@ -6,6 +6,7 @@ type chuwi_camere_funzioni_exec, exec_type, vendor_file_type, file_type;
 init_daemon_domain(chuwi_camere_funzioni)
 
 # /sys/bus/usb/devices (collegamenti), /sys/class/video4linux, /sys/bus/acpi/devices e i loro attributi: sola lettura
+# Regola larga GIUSTIFICATA (6.1): servizio one-shot di sola lettura; i dispositivi ACPI e video4linux non hanno un tipo proprio.
 r_dir_file(chuwi_camere_funzioni, sysfs)
 r_dir_file(chuwi_camere_funzioni, sysfs_usb)
 

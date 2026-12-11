@@ -7,6 +7,9 @@ init_daemon_domain(chuwi_tastiera_scelta)
 
 # chassis_type (/sys/class/dmi/id) e porte serio della i8042 (description, input/inputM/eventK): sola
 # lettura di sysfs generico
+# Regola larga GIUSTIFICATA (6.1): legge description delle porte serio di ogni controller (anche non i8042) per sceglierne
+# il driver; solo lettura, nessun dato dell'utente. Il tipo specifico (sysfs_chuwi_serio_i8042) copre solo la i8042 e romperebbe i PC
+# con altre porte serio.
 r_dir_file(chuwi_tastiera_scelta, sysfs)
 # /sys/class/dmi/id porta a /sys/devices/virtual/dmi/id, che ha l'etichetta sysfs_chuwi_dmi (genfs_contexts, device/sepolicy):
 # non e' piu' "sysfs" generico, serve search sulla cartella e la lettura di chassis_type

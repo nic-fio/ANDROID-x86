@@ -26,14 +26,14 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Sospensione | SOS | 8 | 3 |
 | Fotocamere | FOT | 42 | 6 |
 | Browser e app | APP | 32 | 3 |
-| SELinux | SEL | 41 | 8 |
+| SELinux | SEL | 47 | 7 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
 | Compilazione | CMP | 31 | 2 |
 | Server | SRV | 13 | 0 |
-| Strumenti e prove | STR | 60 | 5 |
+| Strumenti e prove | STR | 61 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **431** | **59** |
+| **Totale** | | **438** | **58** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 
@@ -3193,7 +3193,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Dove**: policy nostra `init.te`.
 - **Causa**: `dontaudit` troppo larghi.
 - **Soluzione**: tolti i tre `dontaudit` (entrato con la 6-A); da verificare in enforcing se compaiono rifiuti veri o solo rumore; eventualmente spegnere `CONFIG_DEVTMPFS`.
-- **Stato**: aggirato (da verificare nel giro completo di `rifiuti-selinux.sh`)
+- **Stato**: risolto (decisione del 2026-12-11: i tre `dontaudit` larghi restano tolti; ne esiste uno stretto, vedi SEL-41; nel giro 6.1 nessun nodo manca)
 - **Regola per altri dispositivi**: non usare `dontaudit` larghi: nascondono guasti veri.
 - **Date**: 2026-12-07 (rifiuti veri visti sul Max, 2026-12-08: SEL-41)
 - **Vedi anche**: SEL-41
@@ -3458,12 +3458,78 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Sintomo**: 16 righe nei registri: `{ write }` su `device:dir` (`/` e `input`) e `{ setattr }` su `device:chr_file` (`event3`, `event5`, `hidraw1`), comm `kdevtmpfs`, all'avvio e a ogni nodo nuovo (tastiera/dispositivi HID collegati).
 - **Dove**: Chuwi Hi10 Max, tutte le immagini con `CONFIG_DEVTMPFS=y`.
 - **Causa**: il thread del kernel `kdevtmpfs` crea i nodi nella sua istanza di devtmpfs, mentre Android monta un proprio `tmpfs` su `/dev` e i nodi veri li crea `ueventd`: il rifiuto è quello che SEL-17 prevedeva ("da verificare in enforcing"). Non c'è nessun nodo mancante: tastiera, tocco e `hidraw` funzionano (registri del Max). `CONFIG_DEVTMPFS` serve solo alla fase zero della live (`live/stadio-zero/chuwi-live-init.c`, `kernel/prova/init-minimo.c`), quindi non si può spegnere senza rifare la fase zero.
-- **Soluzione**: nessuna regola (concedere `kernel device:*` darebbe al kernel scrittura sui nodi veri, e un `dontaudit` largo è escluso dalle regole del progetto); resta rumore documentato. Opzione futura: spegnere `CONFIG_DEVTMPFS` per l'immagine Android (non per la live) con un kernel separato; SELinux non filtra per nome del thread, quindi un `dontaudit` coprirebbe anche rifiuti veri del kernel.
-- **Stato**: aperto (innocuo; decisione fra rumore accettato e kernel senza devtmpfs per la build installata)
-- **Regola per altri dispositivi**: i rifiuti `kernel device` di kdevtmpfs sono innocui dove `ueventd` crea i nodi; non coprirli con `dontaudit`.
+- **Soluzione**: decisione del 2026-12-11: `dontaudit` STRETTO in `device/sepolicy/init.te`, solo i permessi visti nei registri e solo il tipo `device` (`kernel device:dir write`, `blk_file setattr`, `chr_file setattr`), come AOSP per `dm_user_device` (`private/kernel.te:193-194`). Un `dontaudit` largo (altri tipi, `create`, `add_name`...) resta escluso. Nei registri del giro c'e' anche `audit: rate limit exceeded` e `audit_log_lost: N callbacks suppressed`: i conteggi dei rifiuti sono per difetto.
+- **Stato**: risolto (dontaudit stretto, verificato in QEMU: 0 righe `kdevtmpfs`)
+- **Regola per altri dispositivi**: i rifiuti `kernel device` di kdevtmpfs sono innocui dove `ueventd` crea i nodi; si silenziano con un `dontaudit` limitato a tipo e permessi visti, mai largo.
 - **Date**: 2026-12-08
 - **Riferimenti**: SEL-17
 - **Fonti**: registro, codice
+
+### SEL-42 · Firefox (Gecko) lascia rifiuti `untrusted_app` su DMI, cgroup, `/proc/version` e netlink a ogni avvio
+- **Sintomo**: nel giro 6.1 del 2026-12-10/11 (QEMU, Firefox aperto dalle prove): 136 `{ search }` su `sysfs_chuwi_dmi:dir` (`comm=Gecko`, nome `id`; poi `product_name`/`sys_vendor` sui file), 35 `{ search }` `untrusted_app cgroup:dir`, 23 `{ read }` `untrusted_app proc_version:file` (thread `SentryDeviceInf`), 24 `{ bind }` `untrusted_app netlink_route_socket` (thread `Netlink Monitor`).
+- **Dove**: app `org.mozilla.firefox`, dominio `untrusted_app`.
+- **Causa**: Firefox per desktop/Android legge a ogni avvio i dati hardware (DMI, versione del kernel, tabella di instradamento, cgroup) che AOSP vieta alle app (`neverallow all_untrusted_apps sysfs:file no_rw_file_perms`, `proc_version`, `netlink_route_socket` bind). Non c'e' una nostra regola mancante: con l'etichetta generica `sysfs` la lettura dei file DMI sarebbe rifiutata allo stesso modo (nel registro compare `sysfs_chuwi_dmi` perche' dal 6-A la cartella ha il nostro tipo per l'HAL dei sensori).
+- **Soluzione**: nessuna regola (aprire DMI, `/proc/version` o netlink a tutte le app e' proprio quello che l'isolamento delle app vieta). Annotato in `analisi/difetti-di-terzi.md` (voce 12).
+- **Stato**: limite noto (rumore di un'app di terzi, nessuna funzione persa)
+- **Regola per altri dispositivi**: i rifiuti `untrusted_app` di Firefox/Gecko vanno annotati, non coperti da regole; il gate 6.1 li conta come "di terzi".
+- **Date**: 2026-12-11
+- **Riferimenti**: selinux-6.1.md "Giro 6.1 del 2026-12-10/11", SEL-40
+- **Fonti**: registro, sorgenti AOSP
+
+### SEL-43 · `shell` non legge `vendor.hwc.*` e `qemu.sf.lcd_density`: 1576 rifiuti per ogni `uiautomator` e `getprop` delle prove
+- **Sintomo**: 1576 `{ read }` `shell qemu_sf_lcd_density_prop:file` (`comm=uiautomator`) e 8 `shell vendor_chuwi_hwc_prop:file` (`comm=getprop`) nel primo giro 6.1.
+- **Dove**: dominio `shell` (adb, prove), build debuggable.
+- **Causa**: la nostra scelta dello schermo imposta `qemu.sf.lcd_density` (DisplayMetrics la legge prima di `ro.sf.lcd_density`) e `uiautomator` (parte da zero, non eredita la densita' da zygote) la rilegge; `vendor.hwc.drm.device` e' di tipo `vendor_chuwi_hwc_prop`, interno al vendor.
+- **Soluzione**: `get_prop(shell, qemu_sf_lcd_density_prop)` in `device/sepolicy/shell.te` e `get_prop(shell, vendor_chuwi_hwc_prop)` in `grafica/sepolicy/shell.te`, entrambe dentro `userdebug_or_eng`; `vendor_chuwi_hwc_prop` passa da `vendor_internal_prop` a `vendor_public_prop` (AOSP vieta alla shell di leggere le proprieta' internal: neverallow di `property.te:172`, la compilazione falliva). Verificato: 0 rifiuti nel secondo giro.
+- **Stato**: risolto
+- **Regola per altri dispositivi**: una proprieta' che le prove da adb devono leggere e' `vendor_public_prop` e si concede alla shell solo in `userdebug_or_eng`.
+- **Date**: 2026-12-11
+- **Riferimenti**: SEL-37, selinux-6.1.md
+- **Fonti**: registro, compilazione
+
+### SEL-44 · La riserva della diagnosi 2-C (`chuwi_diag_file`) montata dal dominio `su` lascia tre rifiuti a ogni avvio
+- **Sintomo**: `{ mount relabelfrom relabelto }` `su chuwi_diag_file:filesystem` (`comm=mount`), permissive=1, a ogni avvio con la riserva.
+- **Dove**: `live/diagnosi/sepolicy/chuwi_diag.te` (scatola nera e diagnostica avevano gia' la regola).
+- **Causa**: il servizio monta con `context=chuwi_diag_file` e nel dominio `su` mancava il permesso; il rifiuto e' in permissive e non blocca nulla, ma sporca il registro del gate.
+- **Soluzione**: `allow su chuwi_diag_file:filesystem { mount unmount remount relabelfrom relabelto getattr }` dentro `userdebug_or_eng`, come per `chuwi_nera_file` e `chuwi_rapporti_file`. Verificato con `prova-diagnosi.sh --ricomponi`: `DIAGNOSI: SI` e nessun rifiuto. Nota: i prodotti di prova della diagnosi (`lavoro/2-C/prodotti-prova`) sono una copia che non si aggiorna da sola: dopo ogni modifica alla policy serve `--ricomponi`, altrimenti la prova gira sulla policy vecchia (e il collaudo generale la usa cosi').
+- **Stato**: risolto
+- **Regola per altri dispositivi**: ogni dominio nostro che monta con `context=` ha bisogno delle regole `filesystem` sul proprio tipo.
+- **Date**: 2026-12-11
+- **Riferimenti**: SEL-11, SEL-22, STR-61
+- **Fonti**: registro, prova
+
+### SEL-45 · `ueventd` trova la radice di `/metadata` senza etichetta (`unlabeled`) a ogni avvio
+- **Sintomo**: `{ search } ueventd unlabeled:dir` su `name="/"` del dispositivo di `metadata` (`loop0` nella live in RAM, `sda4`/`nvme0n1p4` nelle immagini disco), 4-17 righe per avvio a circa 0,6-8 s.
+- **Dove**: partizione `metadata` (ext4 formattata da noi) montata prima del caricamento della policy.
+- **Causa**: un ext4 appena formattato non ha l'attributo `security.selinux` sulla radice: finche' `init` non la rietichetta (`restorecon`), il kernel la vede `unlabeled`, e `ueventd` (che parte prima) vi cerca.
+- **Soluzione**: l'attributo `u:object_r:metadata_file:s0` viene scritto (a) dallo stadio zero della live subito dopo il mount di `/metadata` (`setxattr`, vale anche per chiavette gia' formattate; `live/stadio-zero/chuwi-live-init.c`) e (b) alla creazione dell'immagine disco con `debugfs ea_set` (`avvio/crea-immagine.sh`). Verificato: nessuna riga nelle prove live del secondo giro; le immagini fatte dallo script vecchio di `main` (`check-capitolo-1.sh` crea la propria da `/media/CHUWI-ANDROID/progetto`) la mostrano ancora finche' il ramo non e' unito.
+- **Stato**: risolto (da riverificare dopo l'unione in `main` con `check-capitolo-1.sh`)
+- **Regola per altri dispositivi**: una partizione di sistema formattata dal costruttore dell'immagine va etichettata alla creazione, non lasciata a `restorecon` del primo avvio.
+- **Date**: 2026-12-11
+- **Riferimenti**: SEL-33
+- **Fonti**: registro, prova
+
+### SEL-46 · `system_server` non legge i contatori KSM (`/sys/kernel/mm/ksm/pages_*`)
+- **Sintomo**: `{ read } system_server sysfs:file` con `name=pages_shared|pages_sharing|pages_unshared|pages_volatile` (thread binder) a ogni `dumpsys meminfo`: circa 100 righe nel giro.
+- **Dove**: `ActivityManagerService.getKsmInfo`, kernel nostro con `CONFIG_KSM=y`.
+- **Causa**: AOSP non etichetta `/sys/kernel/mm/ksm`; restano `sysfs` generico, e leggerli e' un rifiuto. E' una conseguenza della nostra configurazione del kernel.
+- **Soluzione**: tipo `sysfs_chuwi_ksm` (`device/sepolicy/sysfs.te`), `genfscon sysfs /kernel/mm/ksm` (`genfs_contexts`), `r_dir_file(system_server, sysfs_chuwi_ksm)`. Verificato: `dumpsys meminfo` in QEMU, 0 rifiuti `pages_*`.
+- **Stato**: risolto
+- **Regola per altri dispositivi**: ogni opzione del kernel che crea file in sysfs letti da `system_server` ha bisogno di un'etichetta.
+- **Date**: 2026-12-11
+- **Riferimenti**: SEL-30, SEL-39
+- **Fonti**: registro, sorgenti AOSP
+
+### SEL-47 · `InputReader` legge `country` di una tastiera USB appena collegata prima che `ueventd` l'etichetti
+- **Sintomo**: `{ read } system_server sysfs:file` `name="country"` (`comm=InputReader`): 2-12 righe nelle prove con tastiere USB a caldo (107 nella prova delle finestre, che le collega e scollega in continuazione).
+- **Dove**: collegamento a caldo di una tastiera HID.
+- **Causa**: gara. L'etichetta `sysfs_chuwi_hid_country` (SEL-25, `device/sepolicy/file_contexts`) funziona (verificato in QEMU: dopo il collegamento `ls -Z` da `sysfs_chuwi_hid_country`), ma `ueventd` rietichetta il dispositivo HID all'evento `add` e a volte lo elabora dopo che `InputReader` ha gia' aperto la tastiera (nel registro: la lettura 17 ms prima dei messaggi di `ueventd` per quel dispositivo). `InputReader` torna al layout predefinito.
+- **Soluzione**: nessuna (un permesso su `sysfs` generico per `system_server` sarebbe la regola larga che il gate vieta). Annotato in `analisi/difetti-di-terzi.md` (voce 13).
+- **Stato**: limite noto
+- **Regola per altri dispositivi**: le etichette di `file_contexts` applicate da `ueventd` valgono dopo l'evento `add`: i dispositivi a caldo possono avere una finestra senza etichetta.
+- **Date**: 2026-12-11
+- **Riferimenti**: SEL-25
+- **Fonti**: registro, prova
 
 ## Sicurezza e aggiornamenti
 
@@ -4609,6 +4675,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate.
 - **Fonti**: sessione
 - **Vedi anche**: LIV-26
 
+### STR-61 · Prove del collaudo generale: quattro difetti degli strumenti emersi nel giro 6.1
+- **Sintomo**: nel collaudo del 2026-12-10 11 prove davano NO per cause degli strumenti, non del sistema: (1) `collaudo.sh` dentro `coda-build.sh` aspettava per sempre il proprio `build.lock`; (2) `hal/schermo/prova-schermo.sh` non era eseguibile (modo 644) e `prova-menu.sh`/`prova-schermo.sh` volevano la cartella di lavoro gia' creata; (3) `moduli-automatici.sh` finiva con "errore imprevisto" (codice 141); (4) `prepara-tablet.sh` copia solo le immagini, quindi un collaudo lanciato sulla sua cartella `prodotti` dava NO a sensori, giro-app e altre (mancano `vendor/` e `installed-files*.txt`).
+- **Dove**: `script/prove/collaudo.sh`, `hal/schermo/prova-schermo.sh`, `avvio/menu/prova-menu.sh`, `script/prove/moduli-automatici.sh`.
+- **Causa**: (1) il controllo "nessuna build in corso" contava anche il lucchetto del job; (2) permessi e `[ -d ]` senza `mkdir`; (3) `seriale_dopo` faceva `ls | while ... break`: con circa 7000 registri in `log/`, `ls` riceve SIGPIPE e con `pipefail` + `set -e` lo script esce; (4) il collaudo vuole la cartella `out/target/product/<nome>`.
+- **Soluzione**: (1) `in_coda()` come in `prepara-tablet.sh`: dentro `coda-build.sh` il `build.lock` non conta; (2) `chmod +x` e `mkdir -p`; (3) lettura con sostituzione di processo, senza pipe; (4) il collaudo si lancia su `aosp/out/target/product/chuwiandroid_x86_64`. Restano NO per cause diverse: `check-capitolo-1` (da un worktree il controllo "copie in uso" confronta con `main`; `1.3` rifiuta `init.moduli.rc` introdotto da AVV-17), `cicli-sospensione` (comandi del mixer diversi dopo la sospensione), `prova-primo-avvio` e `prova-finestre` (Firefox).
+- **Stato**: risolto per i punti 1-4 (i NO restanti sono aperti e non riguardano SELinux)
+- **Regola per altri dispositivi**: le prove lanciate da un ramo (worktree) devono usare gli script del ramo; un controllo "il server e' libero" deve riconoscere il lucchetto del job che lo lancia.
+- **Date**: 2026-12-11
+- **Riferimenti**: STR-60, SEL-44
+- **Fonti**: registro, prova
+
 ## Altro
 
 ### ALT-01 · Difetti di terzi trovati (AOSP, drm_hwcomposer, libcamera, systemd, Raspberry Vanilla)
@@ -4823,13 +4900,17 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 - Un collegamento in `/sys/class/...` porta al percorso vero sotto il dispositivo: etichettare anche quel percorso (cartelle comprese) in `file_contexts`; `genfscon` sulla classe non basta, e la retroilluminazione dei driver DRM sta sotto il connettore, non sotto `backlight/`. (SEL-38, SEL-39)
 - Le etichette sysfs di `file_contexts` si provano sulla struttura vera di ogni driver (i915: retroilluminazione sotto il connettore, amdgpu: `backlight/amdgpu_bl0`), non su una struttura immaginata, e ogni voce larga ha un controllo negativo. (SEL-38)
 - I servizi che partono in `on init` non devono dipendere dalle etichette sysfs dei dispositivi nati nel coldboot (ueventd le mette in ritardo): meglio le ioctl sul nodo `/dev`. (SEL-38)
-- Non scrivere regole per i rifiuti `system_app` verso HAL e servizi di tracciamento/sospensione, né coprire con `dontaudit` quelli di `kdevtmpfs`: sono rumore noto. (SEL-40, SEL-41)
+- Non scrivere regole per i rifiuti `system_app` verso HAL e servizi di tracciamento/sospensione: sono rumore noto. I rifiuti `kernel device` di kdevtmpfs si silenziano solo con un `dontaudit` limitato a tipo e permessi visti, mai largo. (SEL-40, SEL-41)
 - Un dominio vendor dedicato per i servizi di diagnosi non passa i neverallow: si usa il dominio `su` (solo userdebug); per una build `user` serve un dominio proprio con permessi stretti. (SEL-07)
 - Il gate SELinux va eseguito su un'immagine senza servizi nel dominio `su` (permissive), elencando a parte le righe `permissive=1`. (SEL-11)
 - I componenti di debug vanno copiati nell'immagine solo se la variante non è `user`. (SEL-22)
 - Usare enforcing come predefinito dell'immagine, permissive solo per la diagnosi. (SEL-33)
 - Le regole scritte dai sorgenti si verificano raccogliendo i rifiuti in permissive e aggiungendoli uno alla volta; un comando lanciato da `adb root` gira in `su` e non vale come prova SELinux. (SEL-02)
 - Una partizione usata da più componenti deve avere un solo montaggio (stesso contesto); su una chiavetta USB vold monta da solo le partizioni vfat: scrivere sul suo montaggio invece di rimontare con un altro contesto, e dare a init il permesso di smontarla allo spegnimento (da verificare). (SEL-13, SEL-14, LIV-19)
+- I rifiuti di app di terzi (Firefox: DMI, `/proc/version`, netlink, cgroup) si annotano, non si coprono con regole: sono proprio ciò che l'isolamento delle app vieta. (SEL-42)
+- Le proprietà che le prove da adb leggono sono `vendor_public_prop`, concesse alla shell solo in `userdebug_or_eng`. (SEL-43)
+- Una partizione formattata dallo strumento di creazione dell'immagine va etichettata (`debugfs ea_set` o `setxattr`) alla creazione. (SEL-45)
+- Ogni opzione del kernel che aggiunge file in sysfs letti dai servizi di sistema (KSM) richiede la sua etichetta. (SEL-46)
 
 ### Browser, app e Impostazioni
 

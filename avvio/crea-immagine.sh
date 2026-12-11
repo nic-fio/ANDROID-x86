@@ -506,6 +506,22 @@ for i in "${!nomi[@]}"; do
         motivo="formattazione ext4 di metadata con $mke2fs non riuscita (vedere il registro)"
         "$mke2fs" -t ext4 -q -F -E "offset=$((inizio_mib * MIB))" "$tmp_out" "${mibs[$i]}M" >>"$REG" 2>&1
         say "metadata: formattata ext4 con $mke2fs"
+        # Etichetta SELinux della radice (6.1): un ext4 appena formattato non ha l'attributo e il kernel la vede "unlabeled" finche'
+        # init non la rietichetta; ueventd (parte prima) vi cerca ("search" su "/") e lasciava un rifiuto a ogni avvio.
+        # Non fatale: senza debugfs resta solo il rifiuto.
+        debugfs=$(dirname "$mke2fs")/debugfs
+        if [ -x "$debugfs" ]; then
+            off="$tmp_out?offset=$((inizio_mib * MIB))"
+            "$debugfs" -w -R 'ea_set / security.selinux u:object_r:metadata_file:s0' "$off" >>"$REG" 2>&1 || true
+            # debugfs esce con 0 anche se fallisce: si rilegge l'attributo
+            if "$debugfs" -R 'ea_get / security.selinux' "$off" 2>&1 | grep -q metadata_file; then
+                say "metadata: radice etichettata metadata_file"
+            else
+                say "metadata: etichetta della radice non scritta (vedere il registro)"
+            fi
+        else
+            say "metadata: debugfs non trovato accanto a mke2fs, radice senza etichetta SELinux"
+        fi
     fi
     inizio_mib=$((inizio_mib + mibs[i]))
 done

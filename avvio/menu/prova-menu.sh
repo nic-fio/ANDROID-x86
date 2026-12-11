@@ -109,6 +109,7 @@ say "=== prova-menu.sh: $(date '+%F %T') ==="
 motivo="cartella dei prodotti non trovata: $prodotti"
 [ -d "$prodotti" ] || exit 1
 motivo="cartella di lavoro non trovata: $cartella"
+mkdir -p "$cartella" 2>/dev/null || true # il collaudo generale la indica nuova (@LAV@/...)
 [ -d "$cartella" ] || exit 1
 ovmf_code=${OVMF_CODE:-$OVMF_CODE_PREDEFINITO}
 ovmf_vars=${OVMF_VARS:-$OVMF_VARS_PREDEFINITO}

@@ -577,12 +577,19 @@ ADB=$USCITA/host/linux-x86/bin/adb
 [ -x "$ADB" ] || ADB=$(command -v adb || true)
 [ -n "$ADB" ] || errore_uso "adb non trovato"
 
+# Dentro coda-build.sh CHUWI_CODA_BUILD e' il pid della coda (numerico e ancora vivo): il lucchetto build.lock e' del job
+# stesso (build e prove nello stesso job, come per prepara-tablet.sh) e non si conta come "build altrui".
+in_coda() {
+    [[ "${CHUWI_CODA_BUILD:-}" =~ ^[0-9]+$ ]] && kill -0 "$CHUWI_CODA_BUILD" 2>/dev/null
+}
+
 # lucchetti di log/ occupati (build, coda, altre prove) e VM QEMU accese: stampa i motivi, uno per riga
 server_occupato() {
     local l
     for l in "$LOG"/*.lock; do
         [ -e "$l" ] || continue
         [ "$l" != "$LUCCHETTO" ] || continue
+        [ "$l" = "$LOG/build.lock" ] && in_coda && continue
         if in_corso "$l"; then echo "lucchetto occupato: $(basename "$l")"; fi
     done
     if pgrep -x qemu-system-x86_64 >/dev/null 2>&1; then echo "c'e' una VM QEMU accesa"; fi

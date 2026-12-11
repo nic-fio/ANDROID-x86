@@ -2,3 +2,6 @@
 # Elenco dei dispositivi IIO (cartella e collegamenti iio:deviceN) e tabella DMI: letti dall'HAL dei sensori.
 genfscon sysfs /bus/iio/devices u:object_r:sysfs_chuwi_iio:s0
 genfscon sysfs /devices/virtual/dmi/id u:object_r:sysfs_chuwi_dmi:s0
+# Statistiche di KSM (/sys/kernel/mm/ksm/pages_*; il nostro kernel ha CONFIG_KSM=y): le legge ActivityManagerService (system_server,
+# getKsmInfo) a ogni "dumpsys meminfo". AOSP non ha un'etichetta (restano "sysfs" generico e ogni lettura e' un rifiuto).
+genfscon sysfs /kernel/mm/ksm u:object_r:sysfs_chuwi_ksm:s0

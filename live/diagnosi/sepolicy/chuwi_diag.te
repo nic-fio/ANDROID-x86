@@ -17,3 +17,9 @@ allow chuwi_diag_file chuwi_diag_file:filesystem associate;
 # app dentro: la misura non serve e fallire e' innocuo (installd prosegue). Si silenzia il rifiuto,
 # senza concedere nulla (dontaudit).
 dontaudit installd chuwi_diag_file:filesystem quotaget;
+
+# Il servizio (dominio su, permissive) monta la riserva con context=chuwi_diag_file: senza queste regole ogni montaggio lascia
+# tre rifiuti nel registro (come per la scatola nera e la diagnostica). Solo build userdebug/eng, dove "su" esiste.
+userdebug_or_eng(`
+    allow su chuwi_diag_file:filesystem { mount unmount remount relabelfrom relabelto getattr };
+')

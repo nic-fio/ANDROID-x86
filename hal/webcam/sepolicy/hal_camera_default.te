@@ -11,5 +11,6 @@ hal_client_domain(hal_camera_default, hal_graphics_allocator)
 # R-D5a (patch-aosp/fotocamere, verso_usb.h): per ogni camera USB il provider legge da sysfs gli attributi del dispositivo USB
 # (removable, physical_location/panel, product, interface, bInterfaceClass), partendo da /sys/class/video4linux e da
 # /sys/bus/usb/devices (collegamenti). Sola lettura.
+# Regola larga GIUSTIFICATA (6.1): gli attributi usano tipi diversi (video4linux, usb, antenati); sola lettura.
 r_dir_file(hal_camera_default, sysfs)
 r_dir_file(hal_camera_default, sysfs_usb)

@@ -11,8 +11,10 @@ vendor_public_prop(vendor_chuwi_gpu_prop)
 vendor_public_prop(vendor_chuwi_gfxdbg_prop)
 
 # vendor.hwc.* e ro.vendor.hwc.*: impostate da init (vendor.hwc.drm.device), lette da
-# drm_hwcomposer. Solo per i domini vendor.
-vendor_internal_prop(vendor_chuwi_hwc_prop)
+# drm_hwcomposer. "public" (6.1) perche' le legga anche la shell di adb sulle build debuggable (le prove della grafica
+# fanno getprop): contengono solo il nome del dispositivo DRM scelto, nulla di riservato; AOSP vieta alla shell di leggere
+# le proprieta' "internal" del vendor.
+vendor_public_prop(vendor_chuwi_hwc_prop)
 
 # Le altre proprieta' che oggi portano l'etichetta generica vendor_default_prop sono
 # init.svc.vendor.*, ro.odm.* e ro.vendor.build.{uuid,version.sdk_full}: le legge solo init, nessun

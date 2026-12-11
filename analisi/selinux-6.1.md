@@ -245,3 +245,66 @@ Rischi da controllare sul dispositivo (non provabili senza VM o tablet):
 1. **Ordine**: il servizio legge `/sys/class/drm`, `vendor`, `class`, `boot_vga` e `status` dei connettori prima o subito dopo che ueventd li ha etichettati. I dispositivi PCI sono etichettati al coldboot (init aspetta la fine del coldboot prima di `on init`); i connettori e la scheda DRM compaiono quando il driver si carica (fino a 20 s sul Chuwi) e ueventd li etichetta nello stesso gestore che poi crea i nodi `/dev/dri/*`, che il servizio gia' aspetta. Se una lettura avviene prima, fallisce con un rifiuto e il servizio vede un connettore non collegato: sintomo da cercare nei registri (`avc: denied ... sysfs`, `chuwi_gpu_scelta`). Rimedio, se serve: breve attesa o `restorecon` esplicito da init prima di `exec_start`.
 2. **Verifica del driver nel servizio**: il driver Vulkan caricato dal servizio legge sysfs come nei processi grafici; da AOSP quelli hanno solo `sysfs_gpu` (`gpu_sphal_domain`), quindi il servizio ora ha lo stesso accesso delle app. Un attributo letto da Mesa fuori da quelli etichettati dara' un rifiuto (e basta, il driver prosegue).
 3. L'espressione sui dispositivi di piattaforma e' un elenco di nomi (simple-framebuffer, simpledrm, efi-framebuffer, vkms): schede di piattaforma di altro nome non sono coperte (non c'e' un caso x86 noto).
+
+## Giro 6.1 del 2026-12-10/11 (binario A10-selinux, ramo `binario-A10-selinux`)
+
+Base: `main` b42ff88 (contiene gia' tutte le correzioni della 6-A elencate sopra, che prima di questo giro non erano mai state compilate in un'immagine intera).
+Immagine: build di sviluppo normale (`userdebug`, `CHUWI_CONSEGNA=false`), scatola nera e Diagnostica accese: i servizi in dominio `su` (permissive) ci sono e i loro rifiuti si
+leggono nella colonna `permissive` (nessuna riga `permissive=1` e' rimasta nel giro finale tranne quelle spiegate sotto).
+
+### 1. Controllo statico delle `.te` (49 file)
+
+Rifatto con `grep` su tutto il progetto (permissive, `typeattribute`, `mlstrustedsubject`, `dac_override`, `sys_admin`, `dontaudit`, `sysfs` generico, `relabel`, `fowner`, `neverallow`).
+Nessun dominio permissive, nessun `mlstrustedsubject`, nessuna capability da amministratore, nessun `relabelfrom` su `sysfs` (chuwi_gpu_scelta: fatto nella 6-A, provato ora in QEMU).
+
+| Regola | Stato dopo il giro |
+|---|---|
+| `chuwi_gpu_scelta`: `relabelfrom` su tutto `sysfs`, `fowner` | **stretta** (6-A): etichette `sysfs_gpu` da `file_contexts`/`genfs_contexts`; `prova-scelta.sh` 65/65; ora anche in QEMU (live, grafica std/simpledrm/nessuna) senza rifiuti nostri |
+| HAL sensori: lettura di tutto `sysfs` | **stretta** (6-A): `sysfs_chuwi_iio`, `sysfs_chuwi_dmi`, `sysfs_chuwi_modalias`; `prova-sensori.sh` SI |
+| `allowxperm` su tastiera, schermo, sensori, audio | **strette** (6-A); `prova-schermo`, `prova-sensori`, `prova-audio`, `prova-tastiera-schermo` SI |
+| `dontaudit kernel device:*` | **tolti** (6-A); restano visibili: vedi sotto (kdevtmpfs, SEL-41) |
+| `vendor_modprobe self:key`, `kernel vendor_modprobe:key` | unificate in `device/sepolicy/modprobe.te` (6-A) |
+| `r_dir_file(..., sysfs)` di `chuwi_tastiera_scelta`, `chuwi_sospensione`, `chuwi_camere_funzioni`, `init_dev_config`, `hal_camera_default` (webcam), `hal_camera_libcamera`, `libcamera_cam` | **giustificate con un commento** (7 file, questo giro): sola lettura, servizi one-shot o dominio solo per prove, e per tastiera/camere un tipo specifico romperebbe i PC con porte/sensori diversi; `libcamera_cam` e' gia' solo nelle build non `user` |
+| `dlkm_loader`: `sys_module`, `module_load` | giustificate e provvisorie (A7/C1), invariate |
+| `get_prop({... appdomain ...})` della grafica, `platform_app`, `storaged`, `system_server`: regole mirate di sola lettura | giustificate, invariate |
+| `dontaudit` rimasti (browser, `installd` su tre tipi nostri, `vold tmpfs`, `init debugfs_bootreceiver`, `dlkm_loader`, `shell adbd`, `chuwi_gpu_scelta`/`hal_camera_libcamera default_prop`) | giustificati (E1-E7, E11-E15 sopra): tutti su un tipo/permesso preciso, nessuno su un dominio intero |
+| Diagnosi 2-C solo nelle build debuggable | confermato (H sopra, `frammento-prodotto.mk` con `ifneq user`); anche scatola nera e Diagnostica; nessuna build `user` provata in questo giro |
+| `su` (permissive in userdebug): servizi `chuwi_nera`, `chuwi_diag*`, Diagnostica | solo non-`user`, regole in `userdebug_or_eng` |
+
+### 2. Il giro completo
+
+Job unico sotto `coda-build.sh` (`script/coda-build.sh A10-selinux-N`), `PROGETTO` = il worktree, `sincronizza.sh` e `applica-patch.sh` prima della build, registri in `log/A10-selinux-job*.log`:
+
+1. build di sviluppo; 2. `prepara-tablet.sh prova-A10-selinux*` (live, live-schermo, softdep, bluetooth, diagnostica: **tutte SI**, tre volte); 3. `collaudo.sh` su `aosp/out/target/product/chuwiandroid_x86_64` (42 prove, 4 h 07 min); 4. `rifiuti-selinux.sh` sui soli registri nati durante il giro.
+
+I registri dei tablet in `lavoro/rapporti-amici/` (Hi10 Max, scatola nera del 2026-12-07/08, con immagini precedenti alle correzioni della 6-A): **7 rifiuti distinti, 0 nostri** (`system_app` -> HAL e servizi: SEL-40; `netd` su `sysfs` `mtu`: SEL-39, corretto nella 6-A; `kdevtmpfs`; nessun altro).
+
+Esiti del collaudo del secondo giro (log `log/collaudo-2026-12-11-060055.log`): **36 prove SI e 6 NO**; i NO non hanno rifiuti SELinux dietro (cause in STR-61): `check-capitolo-1` (da un worktree "copie in uso" confronta con `main`; `1.3` rifiuta `init.moduli.rc` di AVV-17), `cicli-sospensione` (mixer diverso dopo la sospensione), `prova-primo-avvio`, `prova-finestre`; `prova-menu` e `prova-schermo` erano NO per la cartella di lavoro e sono SI dopo la correzione (job 4: `MENU: SI`, `SCHERMO: SI`, `SENSORI: SI`, `USB: SI`, `BROWSER: SI`, `TASTIERA SCHERMO: SI`, `PROVA DIAGNOSTICA: SI`, `LIVE: SI`, `PROVA SCATOLA NERA: SI`, `MICROFONO BROWSER: SI`; `DIAGNOSI: SI` con `--ricomponi`).
+
+### 3. Rifiuti trovati e come sono stati trattati
+
+Conteggi in occorrenze (righe distinte per evento), da `rifiuti-selinux.sh`: primo giro `RIFIUTI SELINUX: 33`; secondo giro (collaudo intero) `29`; verifica finale delle correzioni (job 4) `16`.
+
+| Rifiuto | Giro | Nostro? | Esito |
+|---|---|---|---|
+| `untrusted_app` (Firefox) -> `sysfs_chuwi_dmi` `search` / DMI, `cgroup`, `proc_version`, netlink bind | 136 / 145 / 67 | AOSP/terzi (Firefox) | **annotato** (SEL-42, difetti di terzi n.12); la classificazione dello script lo conta "nostro" solo per il nome del tipo DMI |
+| `shell` -> `qemu_sf_lcd_density_prop` (`uiautomator`) | 1576 | nostro (la densita' la imposta la nostra scelta schermo) | **corretto** (SEL-43), 0 nel giro 2 |
+| `shell` -> `vendor_chuwi_hwc_prop` (`getprop`) | 8 | nostro | **corretto** (SEL-43; la proprieta' passa a `vendor_public_prop`) |
+| `su` -> `chuwi_diag_file` `mount/relabelfrom/relabelto` (permissive) | 3x3 | nostro | **corretto** (SEL-44), provato con `prova-diagnosi --ricomponi` |
+| `ueventd` -> `unlabeled:dir search` sulla radice di `metadata` (`loop0`/`sda4`/`nvme0n1p4`) | 17 / 4 | nostro (immagine) | **corretto** (SEL-45): 0 nelle prove live del giro 2 e 4; restano nelle immagini che `check-capitolo-1.sh` crea con gli script di `main` |
+| `system_server` -> `sysfs` `pages_*` (KSM) | ~100 | nostro (`CONFIG_KSM=y`) | **corretto** (SEL-46), 0 dopo la correzione |
+| `kernel` (`kdevtmpfs`) -> `device` `dir write`, `blk_file`/`chr_file setattr` | 550 / 628 / 358 | nostro (`CONFIG_DEVTMPFS=y`, serve alla fase zero della live) | **dontaudit stretto** (decisione del 2026-12-11, `init.te`: `kernel device:dir write`, `blk_file setattr`, `chr_file setattr`, come AOSP per `dm_user_device`, `kernel.te:193-194`); nessun nodo manca (li crea `ueventd`); SEL-17, SEL-41. Nei registri compaiono `audit: rate limit exceeded` e `audit_log_lost: N callbacks suppressed`: i conteggi sono per difetto |
+| `system_server` -> `sysfs` `country` (`InputReader`) | 107 / 105 / 2 | AOSP (gara con `ueventd`) | **annotato** (SEL-47, difetti di terzi n.13) |
+| `mediaprovider_app` -> `shell_data_file` `/data/local/tmp` | 40 | AOSP: MediaProvider scansiona la cartella dove le prove mettono i file | annotato qui, nessuna regola; non compare nel giro 4 |
+| `platform_app` -> `bluetooth_lea_prop` (6) / `bluetooth_finder_prop` (1) | 6+1 | AOSP (SystemUI); la lea e' gia' corretta in `platform_app.te` | i 6 vengono dalla policy composta dai prodotti di prova della diagnosi (copia del 3 dicembre); finder: difetti di terzi n.10 |
+| `storaged` -> `sysfs` `stat` | 3 | AOSP/gara (la `stat` e' etichettata da `ueventd` dopo il primo giro di `storaged` a 3,6 s) | annotato |
+| `kernel` -> `su:key search` (`kworker`) | 2-4 | test (moduli caricati da `adb root`) | annotato |
+| `vendor_modprobe` -> `capability sys_admin` | 1 | AOSP/kmod (senza GPU) | annotato, difetti di terzi n.15 |
+| `shell` -> `*_exec getattr` (`ls /system/bin/...`) | 10 | test (`prova-live` fa `ls` dalla shell) | annotato |
+
+### 4. Cosa manca per spuntare il gate
+
+1. **`kdevtmpfs`**: risolto con un `dontaudit` stretto (decisione del 2026-12-11), vedi sopra e SEL-41; resta la regola "niente `dontaudit` largo".
+2. **Firefox**: se il revisore non accetta "rifiuto di app di terzi" come non dovuto a noi, l'unica via e' togliere il tipo `sysfs_chuwi_dmi` dalla cartella (i file DMI tornano `sysfs` generico, comunque rifiutati alle app) e dare all'HAL sensori solo il file `modalias`.
+3. **Riverifica dopo l'unione in `main`**: `check-capitolo-1.sh` (usa gli script di `main`), `prova-primo-avvio`, `prova-finestre`, `cicli-sospensione` (NO per cause non SELinux, STR-61), e una build `user` (mai provata: le regole `su` sono dentro `userdebug_or_eng`).
+4. Verifica sui tablet: nessun rifiuto nuovo atteso, ma i registri dei tablet sono precedenti alle correzioni; con la prossima immagine vanno letti con `rifiuti-selinux.sh --adb`.

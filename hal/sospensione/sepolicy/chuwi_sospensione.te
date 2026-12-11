@@ -10,6 +10,8 @@ allow chuwi_sospensione sysfs_chuwi_sospensione:file rw_file_perms;
 
 # Lettura dei dispositivi di input e degli adattatori Bluetooth in sysfs (class/input/*/capabilities,
 # class/bluetooth) e del file di cpuidle che dice se la macchina ha S0ix. Solo lettura.
+# Regola larga GIUSTIFICATA (6.1): servizio one-shot a boot_completed, sola lettura, nessuna scrittura fuori da
+# sysfs_chuwi_sospensione. AOSP non ha un tipo che copra insieme class/input, class/bluetooth e cpuidle.
 r_dir_file(chuwi_sospensione, sysfs)
 allow chuwi_sospensione sysfs:lnk_file r_file_perms;
 r_dir_file(chuwi_sospensione, sysfs_devices_system_cpu)

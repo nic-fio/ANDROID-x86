@@ -41,6 +41,8 @@ allow hal_camera_libcamera dumpstate:fifo_file write;
 #    vendor_configs_file: gia' leggibili a ogni dominio non core);
 #  - memoria condivisa con gli IPA e buffer interni con memfd_create.
 allow hal_camera_libcamera libcamera_media_device:chr_file rw_file_perms;
+# Regola larga GIUSTIFICATA (6.1): libcamera enumera /sys/class/media, /sys/dev/char e il percorso dei sensori, diversi per
+# piattaforma; sola lettura. Da stringere solo con i rifiuti veri di una prova in enforcing senza questa riga.
 r_dir_file(hal_camera_libcamera, sysfs)
 type hal_camera_libcamera_tmpfs, file_type;
 tmpfs_domain(hal_camera_libcamera)

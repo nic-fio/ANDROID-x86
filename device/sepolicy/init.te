@@ -13,8 +13,10 @@ allow init sysfs_devices_block:file w_file_perms;
 # Niente da permettere: si silenzia solo il rifiuto.
 dontaudit init debugfs_bootreceiver_tracing:dir { write add_name };
 
-# (Qui c'erano tre dontaudit su "kernel device:{dir,blk_file,chr_file}" per i nodi che kdevtmpfs
-# (CONFIG_DEVTMPFS=y) prova a creare in /dev e che in enforcing sono rifiutati: i nodi li crea ueventd.
-# Tolti il 2026-12-07 (fase 6.1): nascondevano un possibile guasto. Nella prova in enforcing i rifiuti
-# veri, se ci sono, compaiono in registro (script/prove/rifiuti-selinux.sh): se ne restano solo di
-# innocui si decide fra una regola motivata e lo spegnimento di CONFIG_DEVTMPFS.)
+# kdevtmpfs (thread del kernel, CONFIG_DEVTMPFS=y nel nostro kernel, kernel/base.config: causa NOSTRA) prova a creare e a cambiare
+# gli attributi dei nodi in /dev e in enforcing e' rifiutato; nessun nodo manca, li crea ueventd. Nel giro 6.1 erano 350-600
+# righe per avvio. Decisione del 2026-12-11: dontaudit STRETTO, solo i permessi davvero visti nei registri e solo il tipo "device",
+# come fa AOSP per dm_user_device (system/sepolicy/private/kernel.te:193-194). Nessun altro tipo, nessun altro permesso.
+dontaudit kernel device:dir { write };
+dontaudit kernel device:blk_file { setattr };
+dontaudit kernel device:chr_file { setattr };

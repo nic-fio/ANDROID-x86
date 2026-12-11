@@ -6,6 +6,7 @@
 r_dir_file(init_dev_config, sysfs_chuwi_dmi)
 # ID ACPI (elenco e file modalias) e PCI (elenco): sysfs generico, letto in early-init, prima che il coldboot
 # rietichetti (dopo, gli attributi PCI diventano sysfs_gpu: SEL-36)
+# Regola larga GIUSTIFICATA (6.1): dominio che esiste solo in early-init, sola lettura; vedi il motivo sopra.
 r_dir_file(init_dev_config, sysfs)
 
 # Tabelle hwdb dell'HAL sensori (/vendor/etc/chuwi-sensori/*.hwdb): stessa etichetta della cartella

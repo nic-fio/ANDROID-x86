@@ -3,4 +3,6 @@
 userdebug_or_eng(`
   get_prop(shell, vendor_chuwi_gpu_prop)
   r_dir_file(shell, sysfs_gpu)
+  # vendor.hwc.drm.device, scelta da init: lo leggono le prove della grafica (getprop da adb). Nessun dato riservato.
+  get_prop(shell, vendor_chuwi_hwc_prop)
 ')

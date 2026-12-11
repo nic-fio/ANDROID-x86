@@ -143,6 +143,7 @@ say "=== prova-schermo.sh: $(date '+%F %T') ==="
 motivo="gcc non installato"
 command -v gcc >/dev/null 2>&1 || exit 1
 motivo="cartella di lavoro non trovata: $cartella"
+mkdir -p "$cartella" 2>/dev/null || true # il collaudo generale la indica nuova (@LAV@/...)
 [ -d "$cartella" ] || exit 1
 mkdir -p "$cartella/risultati" "$cartella/prova"
 

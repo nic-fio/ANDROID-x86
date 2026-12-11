@@ -43,6 +43,7 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/types.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 
 /* Margine di "auto", in MiB: la RAM che deve restare libera oltre alle partizioni copiate.
@@ -569,6 +570,14 @@ int main(int argc, char **argv)
     if (mount(q, "/metadata", "ext4", MS_NOSUID | MS_NODEV | MS_NOATIME, NULL))
         fatale("mount di /metadata (ext4 da %s)", q);
     logm(6, "metadata montata da %s", q);
+    /* Etichetta SELinux della radice di /metadata (6.1): la policy non e' ancora caricata, e un ext4 appena formattato non ha
+     * l'attributo sulla radice: ueventd (che parte prima che init la rietichetti) la trovava "unlabeled" e lasciava un rifiuto
+     * "search" a ogni avvio. Con l'attributo scritto ora, il kernel la etichetta da solo appena la policy e' caricata.
+     * Non fatale: senza, resta solo il rifiuto. */
+    {
+        static const char ctx[] = "u:object_r:metadata_file:s0";
+        if (setxattr("/metadata", "security.selinux", ctx, sizeof ctx, 0)) logm(4, "etichetta di /metadata non scritta: %s", strerror(errno));
+    }
 
     /* 4. sistema */
     if (ram) avanza("copia del sistema in RAM in corso (%llu MiB)", somma >> 20);

@@ -86,9 +86,13 @@ adb_sh() { { timeout 30 "$ADB" -s "$SERIALE_ADB" shell "$@" 2>/dev/null || true;
 
 # Ultimo file di console seriale creato da avvio-qemu.sh dopo il file di riferimento $1.
 seriale_dopo() { # $1 = file creato prima dell'avvio
-    ls -1t "$LOG"/avvio-qemu-*.seriale.log 2>/dev/null | while read -r f; do
+    # Senza pipe: con "break" in un "while" a valle di ls, ls prende SIGPIPE quando i registri sono molti e pipefail + set -e
+    # fanno uscire lo script con "errore imprevisto" (codice 141): successo con circa 7000 registri in log/ (giro 6.1).
+    local f
+    while read -r f; do
         [ "$f" -nt "$1" ] && { echo "$f"; break; }
-    done
+    done < <(ls -1t "$LOG"/avvio-qemu-*.seriale.log 2>/dev/null)
+    return 0
 }
 
 problemi=()

@@ -30,3 +30,11 @@ type sysfs_chuwi_dmi, fs_type, sysfs_type;
 # File "modalias" dei dispositivi (/sys/devices/.../modalias; file_contexts): l'HAL legge quello dell'antenato usb|i2c|platform
 # piu' vicino al dispositivo IIO. Solo lettura, nessun dato riservato (nome del tipo di dispositivo).
 type sysfs_chuwi_modalias, fs_type, sysfs_type;
+
+# Nota (6.1): i file DMI (sys_vendor, product_name, ...) non sono leggibili alle app. Firefox (Gecko) prova a leggerli a ogni
+# avvio e lascia un rifiuto: e' un comportamento dell'app, non una nostra regola mancante (analisi/difetti-di-terzi.md); non si
+# apre ne' la cartella ne' i file a tutti i domini.
+
+# KSM (6.1): contatori delle pagine condivise (genfs_contexts), sola lettura per system_server. Non sono dati dell'utente.
+type sysfs_chuwi_ksm, fs_type, sysfs_type;
+r_dir_file(system_server, sysfs_chuwi_ksm)
