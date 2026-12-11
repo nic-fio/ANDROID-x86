@@ -146,13 +146,15 @@ perse, cali) e la prova stampa anche gli effetti agganciati alla sessione (dump 
 
 - **USB**: `device/audio_policy_configuration.xml` include anche `usb_audio_policy_configuration.xml` di AOSP (copiato da
   `audio-stub.mk`): l'HAL AIDL (`main.cpp`) istanzia un modulo per ogni `<module>` letto da `AudioPolicyConfigXmlConverter`, quindi
-  nasce `IModule/usb` (`ModuleUsb`, gia' dichiarato nel VINTF dell'APEX). I profili li legge dalla scheda al collegamento (formati a
+  nasce `IModule/usb` (`ModuleUsb`); il VINTF dell'APEX lo lascia commentato, lo dichiara `manifest/usb.xml`. Il flag aconfig
+  `wait_for_alsa_scan_results_if_has_audio_interface` (`device/release`) fa aspettare a UsbAlsaManager la scheda ALSA, che nasce dopo il
+  dispositivo USB (snd-usb-audio si carica a richiesta). I profili li legge dalla scheda al collegamento (formati a
   24 bit e frequenze diverse da 48 kHz inclusi); `UsbAlsaManager` di system_server notifica il dispositivo ad AudioService, che lo
   collega alla policy. La scelta della scheda interna (AUD-02) esclude le schede USB. Tasti del telecomando: HID consumer control,
   `usbhid`/`hid-generic` sono nel kernel e `Generic.kl` li mappa. Prova: `prova-usb.sh` (`AUDIO USB: SI/NO`).
 - **Jack**: la policy `primary` ha `Wired Headset`, `Wired Headphones` e `Wired Headset Mic` (esterni); l'overlay di sistema
   imposta `config_useDevInputEventForAudioJack=true`, cosi' `WiredAccessoryManager` segue gli eventi input `SW_HEADPHONE_INSERT` /
-  `SW_MICROPHONE_INSERT` del driver HDA generico e collega/scollega i dispositivi; il passaggio fisico dell'uscita e del microfono
+  `SW_MICROPHONE_INSERT` del driver HDA generico e collega/scollega i dispositivi (patch `0006`: ModulePrimary accetta i dispositivi esterni analogici); il passaggio fisico dell'uscita e del microfono
   resta del kernel (auto-mute, auto-mic), sulla stessa scheda scelta dall'HAL. Prova simulata: `prova-jack.sh` (uinput,
   `JACK SIMULATO: SI/NO`); il rilevamento vero e' da provare sul tablet.
 
