@@ -138,7 +138,8 @@ echo "== 0. VM con HDA interna (wav) e controller xhci (la scheda USB si aggiung
 ACCESA=1
 QEMU_PORTA_ADB=$PORTA QEMU_EXTRA="-audiodev wav,id=chuwiwav,path=$D/hda.wav -audiodev wav,id=chuwiusbwav,path=$D/usb.wav -device intel-hda,id=chuwihda -device hda-duplex,bus=chuwihda.0,audiodev=chuwiwav -device qemu-xhci,id=xhci" \
     "$AVVIO_QEMU" "$PRODOTTI" 600 >"$D/avvio-qemu.txt" 2>&1 || true
-tail -n 1 "$D/avvio-qemu.txt" | grep -q '^AVVIO: SI' || { finale "NO (la VM non si avvia: $(tail -n 1 "$D/avvio-qemu.txt"))"; exit 1; }
+ULTIMA=$(tail -n 1 "$D/avvio-qemu.txt")   # su file/variabile, poi si cerca: niente "| grep -q" sotto pipefail (SIGPIPE, STR-35)
+grep -q '^AVVIO: SI' <<<"$ULTIMA" || { finale "NO (la VM non si avvia: $(tail -n 1 "$D/avvio-qemu.txt"))"; exit 1; }
 timeout 40 "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
 timeout 40 "$ADB" -s "$SERIALE" root >/dev/null 2>&1 || true
 timeout 40 "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
@@ -163,13 +164,14 @@ sh "dumpsys usb" >"$D/dumpsys-usb.txt"
 sh "dumpsys audio" >"$D/dumpsys-audio.txt"
 grep -q 'setWiredDeviceConnectionState.*from UsbAlsaDevice' "$D/dumpsys-audio.txt" || problema "UsbAlsaManager non ha notificato la scheda USB ad AudioService (nessuna riga 'from UsbAlsaDevice' in dumpsys audio)"
 sh "dumpsys media.audio_policy" >"$D/policy-collegata.txt"
-{ grep -i 'usb' "$D/dumpsys-audio.txt" | head -n 8; } || true
+sed -n '/usb/I{p;8q}' "$D/dumpsys-audio.txt"   # prime 8 righe con 'usb', da file (niente pipe con head sotto pipefail)
 awk 'index($0,"Available output devices"){f=1;next} f&&/^ [A-Za-z]/{f=0} f&&/Port ID/{print}' "$D/policy-collegata.txt" >"$D/disp-usb-out.txt"
 cat "$D/disp-usb-out.txt"
 grep -q 'AUDIO_DEVICE_OUT_USB' "$D/disp-usb-out.txt" || problema "la policy non ha collegato l'uscita USB (Available output devices)"
 suona usb
 grep -q 'TRACCIA: stato=1' "$D/suono-usb.txt" || problema "AudioTrack non inizializzata con la scheda USB"
-{ sh "dumpsys media.audio_policy" | grep -i 'usb' | head -n 8; } || true
+sh "dumpsys media.audio_policy" >"$D/policy-usb.txt"
+sed -n '/usb/I{p;8q}' "$D/policy-usb.txt"
 sh "logcat -d -b all" >"$D/logcat-usb.txt"; grep -E "AHAL|AudioDeviceInventory|UsbAlsa|AudioPolicy" "$D/logcat-usb.txt" | tail -n 150 >"$D/hal-usb.txt" || true
 
 echo "== 3. device_del"

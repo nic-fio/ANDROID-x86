@@ -138,7 +138,7 @@ android_app_import {
         "androidx.window.extensions",
         "androidx.window.sidecar",
     ],
-    // Circa 40 MB di dex: precompilato con il filtro "verify" (vedi frammento-prodotto.mk, R-A10 punto 3: senza,
+    // Circa 40 MB di dex: precompilato con il filtro predefinito "quicken" = "verify" per ART (vedi frammento-prodotto.mk, R-A10 punto 3: senza,
     // ART lo verifica a ogni avvio, ~1,2 s); niente compilazione AOT vera, quindi la build non rallenta.
     licenses: ["chuwiandroid_vlc_license"],
 }

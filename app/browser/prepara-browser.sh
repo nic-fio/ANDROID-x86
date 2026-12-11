@@ -150,7 +150,7 @@ cat >"$DEST/Android.bp" <<EOT
 // con targetSdkVersion >= 30 (la build non deve toccare lo zip: romperebbe la firma v2/v3); l'APK di Mozilla
 // ha le librerie native compresse, che i controlli di preprocessed rifiuterebbero (vogliono .so non compresse):
 // si saltano, perche' le librerie non si leggono dall'APK ma dalla cartella lib/ accanto: le installa FirefoxLibs
-// (Android.mk qui accanto), come app di sistema PackageManager non estrae nulla. Precompilazione dex (filtro "verify",
+// (Android.mk qui accanto), come app di sistema PackageManager non estrae nulla. Precompilazione dex (filtro predefinito "quicken" = "verify" per ART,
 // vedi frammento-prodotto.mk: R-A10 punto 3) con l'APK intatto: l'odex sta accanto, non dentro l'APK, quindi la firma
 // non cambia; senza, ART verifica Firefox al primo avvio (~1 s di avvio, tutti gli avvii della live sono "primo avvio").
 // Nessun "overrides": Firefox non sostituisce nulla di AOSP.

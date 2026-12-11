@@ -10,8 +10,9 @@ VLC_PATH := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 
 ifneq ($(wildcard $(VLC_PATH)/prebuilt/Android.bp),)
 PRODUCT_PACKAGES += VLC
-# Dexpreopt con il solo filtro "verify" (R-A10 punto 3): ART non verifica piu' VLC a ogni avvio (~1,2 s).
-PRODUCT_DEX_PREOPT_MODULE_CONFIGS += VLC=--compiler-filter=verify
+# Dexpreopt (R-A10 punto 3): nessuna variabile (PRODUCT_DEX_PREOPT_MODULE_CONFIGS non arriva a dex2oat per un
+# android_app_import). Vale il filtro predefinito di Soong ("quicken", per ART alias di "verify": nell'odex di VLC
+# "compiler-filter = verify"): ART non verifica piu' VLC a ogni avvio (~1,2 s).
 # Lo spezzone di prova e il suo .rc restano fuori dalle build "user" e dall'immagine da dare ad altri
 # (CHUWI_IMMAGINE_AMICI=true, che e' userdebug: vedi device/chuwiandroid_x86_64.mk).
 ifneq ($(TARGET_BUILD_VARIANT),user)

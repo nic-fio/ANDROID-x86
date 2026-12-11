@@ -32,12 +32,12 @@ PRODOTTI_PREDEFINITI=$LAVORO/aosp/out/target/product/chuwiandroid_x86_64
 STRUMENTI=$LAVORO/lavoro/3-C/strumenti
 PORTA=${QEMU_PORTA_ADB:-5588}
 # Varianti per prova-scelta-scheda.sh (patch audio 0005, scelta della scheda ALSA nell'HAL); i predefiniti sono la prova di sempre.
-#   PROVA_AUDIO_DISPOSITIVI  dispositivi QEMU del guest ("@WAV@" = file wav dell'uscita); predefinito: intel-hda + hda-output
+#   PROVA_AUDIO_DISPOSITIVI  dispositivi QEMU del guest ("@WAV@" = file wav dell'uscita, "@WAVUSB@" = file wav di una scheda usb-audio); predefinito: intel-hda + hda-output
 #   PROVA_AUDIO_SCHEDA       numero della scheda ALSA che l'HAL deve scegliere (predefinito 0)
 #   PROVA_AUDIO_ATTESO       valore atteso di vendor.chuwi.audio.scheda (<scheda>:<dev riproduzione>:<dev cattura>); predefinito 0:0:-1
 #   PROVA_AUDIO_MIC          si | no: la policy deve offrire (si) o no il microfono interno "Built-In Mic"; predefinito no
 #   PROVA_AUDIO_TONO         hda (predefinito) | usb: con una scheda USB collegata dall'avvio la policy (R-A11) manda il suono
-#                            alla scheda USB, quindi il wav della scheda HDA non va controllato (lo fa prova-usb.sh)
+#                            alla scheda USB: il tono si misura sul wav di usb-audio ("@WAVUSB@" nei dispositivi), non su quello della HDA
 #   QEMU_CMDLINE             parametri in piu' per il kernel (es. snd_hda_intel.index=1)
 DISPOSITIVI=${PROVA_AUDIO_DISPOSITIVI:--device intel-hda,id=chuwihda -device hda-output,bus=chuwihda.0,audiodev=chuwiwav}
 SCHEDA=${PROVA_AUDIO_SCHEDA:-0}
@@ -127,7 +127,8 @@ problema() { PROBLEMI+=("$1"); echo "PROBLEMA: $1"; }
 
 echo "== 0. VM con scheda HDA virtuale registrata su $WAV"
 PRIMA_ACCESA=1
-QEMU_PORTA_ADB=$PORTA QEMU_EXTRA="-audiodev wav,id=chuwiwav,path=$WAV ${DISPOSITIVI//@WAV@/$WAV}" \
+DISPOSITIVI_RISOLTI=${DISPOSITIVI//@WAV@/$WAV}; DISPOSITIVI_RISOLTI=${DISPOSITIVI_RISOLTI//@WAVUSB@/$D/usb.wav}
+QEMU_PORTA_ADB=$PORTA QEMU_EXTRA="-audiodev wav,id=chuwiwav,path=$WAV ${DISPOSITIVI_RISOLTI}" \
     "$AVVIO_QEMU" "$PRODOTTI" 600 >"$D/avvio-qemu.txt" 2>&1 || true
 if ! tail -n 1 "$D/avvio-qemu.txt" | grep -q '^AVVIO: SI'; then
     finale "NO (la VM non si avvia: $(tail -n 1 "$D/avvio-qemu.txt"))"
@@ -259,8 +260,12 @@ echo "== 6. Wav registrato"
 PRIMA_ACCESA=0
 QEMU_PORTA_ADB=$PORTA "$AVVIO_QEMU" --ferma >>"$D/spegnimento.txt" 2>&1 || true
 if [ "$TONO" = usb ]; then
-    echo "(suono diretto alla scheda USB dalla policy: wav della scheda HDA non controllato)"
-elif [ ! -s "$WAV" ]; then
+    # con la scheda USB collegata all'avvio la policy (R-A11) manda il suono alla USB: il tono si misura sul wav di usb-audio
+    # (@WAVUSB@ nei dispositivi); quello della scheda HDA interna resta in uscita.wav e non si controlla
+    echo "(suono diretto alla scheda USB dalla policy: si misura il wav di usb-audio)"
+    WAV=$D/usb.wav
+fi
+if [ ! -s "$WAV" ]; then
     problema "QEMU non ha scritto il file wav ($WAV)"
 else
     python3 -I - "$WAV" "$D/misura-wav.txt" <<'PYEOF' >"$D/misura-wav.out" 2>&1 || problema "il wav registrato non e' valido: $(tail -n 1 "$D/misura-wav.out")"

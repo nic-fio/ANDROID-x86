@@ -42,11 +42,11 @@ DISP[base]=$HDA_DUPLEX;                                   CMD[base]="";         
 DISP[senza-mic]='-device intel-hda,id=h0 -device hda-output,bus=h0.0,audiodev=chuwiwav'
                                                           CMD[senza-mic]="";                  ATTESO[senza-mic]=0:0:-1; SCHEDA[senza-mic]=0; MIC[senza-mic]=no
 DISP[indice1]=$HDA_DUPLEX;                                CMD[indice1]="snd_hda_intel.index=1"; ATTESO[indice1]=1:0:0; SCHEDA[indice1]=1; MIC[indice1]=si
-DISP[usb-prima]="$HDA_DUPLEX -audiodev none,id=chuwiusb -device qemu-xhci,id=xhci -device usb-audio,bus=xhci.0,audiodev=chuwiusb"
+DISP[usb-prima]="$HDA_DUPLEX -audiodev wav,id=chuwiusb,path=@WAVUSB@ -device qemu-xhci,id=xhci -device usb-audio,bus=xhci.0,audiodev=chuwiusb"
                                                           CMD[usb-prima]="snd_hda_intel.index=1"; ATTESO[usb-prima]=1:0:0; SCHEDA[usb-prima]=1; MIC[usb-prima]=si
 DISP[due-hda]='-device intel-hda,id=h0 -device hda-output,bus=h0.0,audiodev=chuwiwav -device ich9-intel-hda,id=h1 -device hda-duplex,bus=h1.0,audiodev=chuwiwav'
                                                           CMD[due-hda]="";                    ATTESO[due-hda]=0:0:-1; SCHEDA[due-hda]=0; MIC[due-hda]=no
-TONO[usb-prima]=usb   # la scheda USB collegata all'avvio prende l'uscita (R-A11): si controlla solo la scelta della scheda interna
+TONO[usb-prima]=usb   # la scheda USB collegata all'avvio prende l'uscita (R-A11): si controlla la scelta interna (1:0:0) E che il tono esca sul wav di usb-audio
 SCENARI=(base senza-mic indice1 usb-prima due-hda)
 [ ${#SOLO[@]} -eq 0 ] || SCENARI=("${SOLO[@]}")
 

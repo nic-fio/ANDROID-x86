@@ -25,7 +25,8 @@ gcc -static -O2 -o "$D/switch_uinput" "$QUI/prova/jack/switch_uinput.c" || { fin
 ACCESA=1
 QEMU_PORTA_ADB=$PORTA QEMU_EXTRA="-audiodev none,id=chuwiwav -device intel-hda,id=chuwihda -device hda-duplex,bus=chuwihda.0,audiodev=chuwiwav" \
     "$AVVIO_QEMU" "$PRODOTTI" 600 >"$D/avvio-qemu.txt" 2>&1 || true
-tail -n 1 "$D/avvio-qemu.txt" | grep -q '^AVVIO: SI' || { fine "NO (VM non avviata)"; exit 1; }
+ULTIMA=$(tail -n 1 "$D/avvio-qemu.txt")   # su variabile, poi si cerca: niente "| grep -q" sotto pipefail (SIGPIPE, STR-35)
+grep -q '^AVVIO: SI' <<<"$ULTIMA" || { fine "NO (VM non avviata)"; exit 1; }
 timeout 40 "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
 timeout 40 "$ADB" -s "$SERIALE" root >/dev/null 2>&1 || true
 timeout 40 "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
@@ -34,7 +35,8 @@ sleep 3
 A push "$D/switch_uinput" /data/local/tmp/switch_uinput >/dev/null
 sh "chmod 755 /data/local/tmp/switch_uinput"
 sh "cat /proc/asound/cards" >"$D/cards.txt"
-stato_policy() { sh "dumpsys media.audio_policy" | grep -iE 'wired|headset|headphone' | head -n 12; }
+# su file, poi si legge (niente "| grep | head" sotto pipefail: con piu' di 12 righe usciva con 141)
+stato_policy() { sh "dumpsys media.audio_policy" >"$D/stato-policy.txt"; sed -n -E '/wired|headset|headphone/I{p;12q}' "$D/stato-policy.txt"; }
 echo "== prima"; stato_policy >"$D/prima.txt"; cat "$D/prima.txt"
 # sequenza: cuffie senza mic (6 s) -> cuffie con mic (6 s) -> fuori (6 s)
 ( sh "/data/local/tmp/switch_uinput 4 cuffie cuffie-mic fuori" >"$D/uinput.txt" ) &

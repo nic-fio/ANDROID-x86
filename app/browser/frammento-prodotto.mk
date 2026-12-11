@@ -23,12 +23,12 @@ PRODUCT_PACKAGES += \
     Firefox \
     FirefoxLibs \
     ChuwiWebView
-# Dexpreopt con il solo filtro "verify" (R-A10 punto 3): ART non verifica piu' Firefox e il WebView a ogni
-# avvio (primo avvio = ogni avvio della live). Stesso filtro che ART usa da solo al primo avvio: nessun
-# cambiamento di comportamento a runtime, solo il lavoro spostato in compilazione.
-PRODUCT_DEX_PREOPT_MODULE_CONFIGS += \
-    Firefox=--compiler-filter=verify \
-    ChuwiWebView=--compiler-filter=verify
+# Dexpreopt: nessuna variabile da impostare. PRODUCT_DEX_PREOPT_MODULE_CONFIGS non arriva a dex2oat per un
+# android_app_import (product_config.mk la scrive, nessuno la legge; Soong ha PreoptFlags nil per il modulo, java/dexpreopt.go)
+# e un android_app_import non ha proprieta' per un filtro suo (dex_preopt ha solo enabled, app_image, profile*): vale il
+# filtro predefinito di Soong ("quicken", dexpreopt/dexpreopt.go), che ART tratta come "verify" (alias obsoleto): negli odex
+# di Firefox e ChuwiWebView compare "compiler-filter = verify". ART non verifica piu' i due pacchetti a ogni avvio (primo
+# avvio = ogni avvio della live). L'APK non cambia (presigned + preprocessed): la firma di Mozilla resta intatta.
 # Permesso di rete locale concesso di serie a Firefox (revocabile): vedi il file.
 PRODUCT_COPY_FILES += \
     $(BROWSER_PATH)/default-permissions-firefox.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/default-permissions/default-permissions-firefox.xml

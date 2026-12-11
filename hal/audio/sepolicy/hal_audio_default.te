@@ -1,5 +1,10 @@
 # Audio USB (R-A11, AUD-22): alsa_device_profile (system/media/alsa_utils) legge la proprieta' ro.audio.usb.period_us
 # a ogni apertura di una scheda USB. In AOSP non ha etichetta (default_prop) e hal_audio_default non puo' leggerla:
-# la ricerca e' innocua (la proprieta' non esiste, vale il valore predefinito), si tace il rifiuto come per libcamera
-# (hal_camera_libcamera.te). Nessun permesso nuovo.
+# la ricerca e' innocua (la proprieta' non esiste, vale il valore predefinito).
+# DEROGA ESPLICITA (SEL-10, SEL-17): il dontaudit e' LARGO, non copre una sola proprieta': nasconde la lettura di QUALSIASI
+# proprieta' senza etichetta (default_prop) da parte di hal_audio_default. Non si puo' etichettare la proprieta': un
+# property_contexts di vendor puo' definire solo prefissi vendor. / ro.vendor. / ro.odm. ecc. (check_prop_prefix, VTS
+# vts_treble_sys_prop_test) e "ro.audio.usb.period_us" e' fuori namespace; la proprieta' e' letta dal codice di AOSP e non si
+# puo' rinominare. Stessa deroga di libcamera (hal_camera_libcamera.te) e del driver Vulkan (chuwi_gpu_scelta.te).
+# Nessun permesso nuovo: se l'HAL dovesse leggere una proprieta' vera senza etichetta il rifiuto resterebbe nascosto.
 dontaudit hal_audio_default default_prop:file read;
