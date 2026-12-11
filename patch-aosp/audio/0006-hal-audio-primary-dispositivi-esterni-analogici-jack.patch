@@ -1,0 +1,59 @@
+Patch 0006 (audio) - hardware/interfaces/audio/aidl/default: ModulePrimary accetta i dispositivi esterni analogici (cuffie col jack)
+===========================================================================================================================
+File toccati (sotto hardware/interfaces/audio/aidl/default): ModulePrimary.cpp (populateConnectedDevicePort, using) e
+include/core-impl/ModulePrimary.h. Si applica con patch-aosp/applica-patch.sh (--componente audio); per toglierla:
+--componente audio --togli.
+
+Problema (R-A11, AUD-01, provato in QEMU con un dispositivo uinput che simula SW_HEADPHONE_INSERT): WiredAccessoryManager
+(config_useDevInputEventForAudioJack) chiede alla policy di collegare "Wired Headphones"; la policy chiama
+IModule.connectExternalDevice sul modulo primary e Module::populateConnectedDevicePort di AOSP risponde EX_ILLEGAL_STATE
+("module implementation must override 'populateConnectedDevicePort' to handle connection of external devices"): errore
+-38 in APM_AudioPolicyManager e nessun dispositivo cuffie in "Available output devices".
+
+Soluzione: ModulePrimary sostituisce populateConnectedDevicePort per i dispositivi con connessione analogica: non c'e'
+niente da popolare (profili statici della policy, stessa scheda ALSA dell'altoparlante, scelta dall'HAL: patch 0005) e
+risponde ok; tutto il resto passa al comportamento di AOSP.
+
+--- a/hardware/interfaces/audio/aidl/default/ModulePrimary.cpp	2026-12-11 11:47:15.962748998 +0100
++++ b/hardware/interfaces/audio/aidl/default/ModulePrimary.cpp	2026-12-11 11:47:16.000833519 +0100
+@@ -34,6 +34,7 @@
+ using aidl::android::hardware::audio::common::SinkMetadata;
+ using aidl::android::hardware::audio::common::SourceMetadata;
+ using aidl::android::hardware::audio::core::StreamDescriptor;
++using aidl::android::media::audio::common::AudioDeviceDescription;
+ using aidl::android::media::audio::common::AudioInputFlags;
+ using aidl::android::media::audio::common::AudioIoFlags;
+ using aidl::android::media::audio::common::AudioOffloadInfo;
+@@ -47,6 +48,20 @@
+ 
+ namespace aidl::android::hardware::audio::core {
+ 
++// Cuffie col jack da 3,5 mm (R-A11, AUD-01): il collegamento di un dispositivo esterno analogico (Wired Headset /
++// Wired Headphones / Wired Headset Mic, collegati da WiredAccessoryManager quando il kernel segnala il jack) non
++// ha nulla da popolare: i profili sono statici (nel file di policy) e il suono passa dalla stessa scheda ALSA
++// dell'altoparlante, dove il driver HDA commuta uscita e microfono da solo. Il Module di base rifiuta ogni
++// dispositivo esterno ("must override populateConnectedDevicePort"), e il collegamento falliva con -38.
++ndk::ScopedAStatus ModulePrimary::populateConnectedDevicePort(AudioPort* audioPort, int32_t nextPortId) {
++    if (audioPort->ext.getTag() == AudioPortExt::device &&
++        audioPort->ext.get<AudioPortExt::device>().device.type.connection ==
++                AudioDeviceDescription::CONNECTION_ANALOG) {
++        return ndk::ScopedAStatus::ok();
++    }
++    return Module::populateConnectedDevicePort(audioPort, nextPortId);
++}
++
+ ndk::ScopedAStatus ModulePrimary::getTelephony(std::shared_ptr<ITelephony>* _aidl_return) {
+     if (!mTelephony) {
+         mTelephony = ndk::SharedRefBase::make<Telephony>();
+--- a/hardware/interfaces/audio/aidl/default/include/core-impl/ModulePrimary.h	2026-12-11 11:47:15.967245700 +0100
++++ b/hardware/interfaces/audio/aidl/default/include/core-impl/ModulePrimary.h	2026-12-11 11:47:16.000906815 +0100
+@@ -30,6 +30,9 @@
+             ::aidl::android::media::audio::common::FlushFromFrameSupport* _aidl_return) override;
+ 
+   protected:
++    ndk::ScopedAStatus populateConnectedDevicePort(
++            ::aidl::android::media::audio::common::AudioPort* audioPort,
++            int32_t nextPortId) override;
+     ndk::ScopedAStatus getTelephony(std::shared_ptr<ITelephony>* _aidl_return) override;
+ 
+     ndk::ScopedAStatus calculateBufferSizeFrames(
