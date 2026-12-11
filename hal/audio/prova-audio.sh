@@ -130,7 +130,8 @@ PRIMA_ACCESA=1
 DISPOSITIVI_RISOLTI=${DISPOSITIVI//@WAV@/$WAV}; DISPOSITIVI_RISOLTI=${DISPOSITIVI_RISOLTI//@WAVUSB@/$D/usb.wav}
 QEMU_PORTA_ADB=$PORTA QEMU_EXTRA="-audiodev wav,id=chuwiwav,path=$WAV ${DISPOSITIVI_RISOLTI}" \
     "$AVVIO_QEMU" "$PRODOTTI" 600 >"$D/avvio-qemu.txt" 2>&1 || true
-if ! tail -n 1 "$D/avvio-qemu.txt" | grep -q '^AVVIO: SI'; then
+ULTIMA=$(tail -n 1 "$D/avvio-qemu.txt")   # su variabile, poi si cerca: niente "| grep -q" sotto pipefail (SIGPIPE, STR-35)
+if ! grep -q '^AVVIO: SI' <<<"$ULTIMA"; then
     finale "NO (la VM non si avvia: $(tail -n 1 "$D/avvio-qemu.txt"))"
     exit 1
 fi

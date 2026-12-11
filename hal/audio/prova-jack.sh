@@ -36,7 +36,7 @@ A push "$D/switch_uinput" /data/local/tmp/switch_uinput >/dev/null
 sh "chmod 755 /data/local/tmp/switch_uinput"
 sh "cat /proc/asound/cards" >"$D/cards.txt"
 # su file, poi si legge (niente "| grep | head" sotto pipefail: con piu' di 12 righe usciva con 141)
-stato_policy() { sh "dumpsys media.audio_policy" >"$D/stato-policy.txt"; sed -n -E '/wired|headset|headphone/I{p;12q}' "$D/stato-policy.txt"; }
+stato_policy() { sh "dumpsys media.audio_policy" >"$D/stato-policy.txt"; awk 'tolower($0) ~ /wired|headset|headphone/ {print; if (++n == 12) exit}' "$D/stato-policy.txt"; }
 echo "== prima"; stato_policy >"$D/prima.txt"; cat "$D/prima.txt"
 # sequenza: cuffie senza mic (6 s) -> cuffie con mic (6 s) -> fuori (6 s)
 ( sh "/data/local/tmp/switch_uinput 4 cuffie cuffie-mic fuori" >"$D/uinput.txt" ) &

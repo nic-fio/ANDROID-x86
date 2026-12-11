@@ -164,14 +164,14 @@ sh "dumpsys usb" >"$D/dumpsys-usb.txt"
 sh "dumpsys audio" >"$D/dumpsys-audio.txt"
 grep -q 'setWiredDeviceConnectionState.*from UsbAlsaDevice' "$D/dumpsys-audio.txt" || problema "UsbAlsaManager non ha notificato la scheda USB ad AudioService (nessuna riga 'from UsbAlsaDevice' in dumpsys audio)"
 sh "dumpsys media.audio_policy" >"$D/policy-collegata.txt"
-sed -n '/usb/I{p;8q}' "$D/dumpsys-audio.txt"   # prime 8 righe con 'usb', da file (niente pipe con head sotto pipefail)
+awk 'tolower($0) ~ /usb/ {print; if (++n == 8) exit}' "$D/dumpsys-audio.txt"   # prime 8 righe con 'usb', da file (niente pipe con head sotto pipefail)
 awk 'index($0,"Available output devices"){f=1;next} f&&/^ [A-Za-z]/{f=0} f&&/Port ID/{print}' "$D/policy-collegata.txt" >"$D/disp-usb-out.txt"
 cat "$D/disp-usb-out.txt"
 grep -q 'AUDIO_DEVICE_OUT_USB' "$D/disp-usb-out.txt" || problema "la policy non ha collegato l'uscita USB (Available output devices)"
 suona usb
 grep -q 'TRACCIA: stato=1' "$D/suono-usb.txt" || problema "AudioTrack non inizializzata con la scheda USB"
 sh "dumpsys media.audio_policy" >"$D/policy-usb.txt"
-sed -n '/usb/I{p;8q}' "$D/policy-usb.txt"
+awk 'tolower($0) ~ /usb/ {print; if (++n == 8) exit}' "$D/policy-usb.txt"
 sh "logcat -d -b all" >"$D/logcat-usb.txt"; grep -E "AHAL|AudioDeviceInventory|UsbAlsa|AudioPolicy" "$D/logcat-usb.txt" | tail -n 150 >"$D/hal-usb.txt" || true
 
 echo "== 3. device_del"
