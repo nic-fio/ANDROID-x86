@@ -30,7 +30,7 @@
 #                  alta = il guadagno si muove (AGC, soppressore che apre e chiude)
 # Verdetto sulla via "tutto" rispetto alla via "nulla" (stessa catena, elaborazione tutta spenta): "tutto" segue
 # l'originale quanto "nulla" se: correlazione (senza il colpo) almeno 0,80 e non sotto quella di "nulla" di piu' di
-# 0,05; perdite di parlato non oltre il 3%; cali non piu' di 3 sopra "nulla"; GUAD_STD_DB non piu' di 3 dB sopra
+# 0,05; perdite di parlato non oltre il 3%; cali non piu' di 3 sopra "nulla"; GUAD_STD_DB non piu' di 5 dB sopra (GUAD_MARGINE_DB, tarato: vedi sotto)
 # quello di "nulla"; VAR_DB non piu' di 3 dB sotto quello di "nulla". Il fondo abbassato (FONDO_DB) NON fa fallire il
 # verdetto: la riduzione del rumore di WebRTC toglie 15-18 dB nelle pause anche su Linux, e' il suo comportamento normale;
 # si stampa soltanto (riga "fondo abbassato di ... dB: informativo"), insieme ai suoi effetti per via. Lo stesso confronto
@@ -246,6 +246,12 @@ def pearson(a, b):
 
 CORR_MIN = 0.80
 MARGINE_CORR = 0.05
+# Margine di GUAD_STD_DB (dB sopra 'nulla'), tarato sui dati (STR-62, 2026-12-11): su 83 misure di build sane (Firefox, voci sint,
+# reale, reale-lp, giri del 10-11 dicembre, con e senza il ramo audio di R-A11) la differenza tutto-meno-nulla ha media 2,2 dB,
+# deviazione 0,56, massimo 4,2; nei guasti veri (AUD-16..19, HAL con buchi, colpo d'apertura, prove del 5 dicembre) la stessa
+# differenza e' 10,8-20 dB (e quei casi falliscono anche per correlazione e perdite). 5,0 = massimo osservato sano + 0,8 dB
+# (circa media + 5 sigma), meno della meta' del guasto piu' lieve noto con questa misura. Era 3,0, dentro il rumore dell'AGC.
+GUAD_MARGINE_DB = 5.0
 NULLA_CORR_MIN = 0.90   # soglia assoluta della via 'nulla' (HAL e AAudio senza elaborazione): oggi 0,978-0,989
 NULLA_PERDITE_MAX = 3.0
 
@@ -339,7 +345,7 @@ def main():
             m.append("%d cali contro %d" % (r["cali_sc"], rif["cali_sc"]))
         if e["fondo_db"] > er["fondo_db"] + 6:  # solo informativo: non entra nel verdetto
             print("via %s: fondo abbassato di %.1f dB rispetto a 'nulla' (informativo, comportamento normale della riduzione del rumore)" % (nome, e["fondo_db"] - er["fondo_db"]))
-        if e["guad_std_db"] > er["guad_std_db"] + 3:
+        if e["guad_std_db"] > er["guad_std_db"] + GUAD_MARGINE_DB:
             m.append("guadagno instabile (+%.1f dB di deviazione)" % (e["guad_std_db"] - er["guad_std_db"]))
         if e["var_db"] < er["var_db"] - 3:
             m.append("livello della voce compresso (%.1f dB)" % (e["var_db"] - er["var_db"]))

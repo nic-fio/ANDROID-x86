@@ -28,7 +28,8 @@
 # come http://localhost:<porta> con "adb reverse" (contesto sicuro, nessun permesso di rete locale); i file tornano con POST.
 #
 # VERDETTO: per ogni voce la via "tutto" deve seguire l'originale quanto la via "nulla" (correlazione, cali, perdite, guadagno
-# instabile: soglie in confronta.py). Il fondo abbassato nelle pause NON fa fallire la prova (la riduzione del rumore di
+# instabile: soglie in confronta.py). Il margine del guadagno instabile (GUAD_MARGINE_DB = 5 dB sopra "nulla") e'
+# tarato sui dati di STR-62: build sane fino a 4,2 dB (media 2,2, 83 misure), guasti veri da 10,8 dB (dettagli in confronta.py). Il fondo abbassato nelle pause NON fa fallire la prova (la riduzione del rumore di
 # WebRTC lo toglie anche su Linux: comportamento normale), si stampa soltanto. Dopo il rimedio M5 (filtro del colpo
 # d'apertura nell'HAL) attese: sint, sint-colpo(*), reale, reale-lp a SI; reale-colpo resta NO perche' li' il colpo e'
 # iniettato a flusso GIA' APERTO (torna a ogni ripetizione del periodo), non all'apertura del dispositivo: il filtro agisce
