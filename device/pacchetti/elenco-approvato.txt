@@ -9,6 +9,7 @@
 # Aggiornato il 2026-12-06 su approvazione dell'utente: componenti nostri ScatolaNeraSegnalibro e overlay chuwi_overlay_desktop, chuwi_overlay_scatola_nera_qs, chuwi_overlay_wifi.
 # Aggiornato il 2026-12-09 su richiesta dell'utente (R-A8): il browser Chromium esce dall'immagine, al suo posto Firefox ufficiale di Mozilla (modulo Firefox, presigned); ChuwiWebView resta.
 # Aggiornato il 2026-12-10 su decisione dell'utente (R-A10): nella variante di consegna (CHUWI_CONSEGNA=true) mancano Diagnostica, ScatolaNeraSegnalibro e chuwi_overlay_scatola_nera_qs (gia' @opz: nessuna voce cambia).
+# Aggiornato il 2026-12-12 su richiesta dell'utente (R-F, F5): nelle amici (CHUWI_IMMAGINE_AMICI=true) mancano anche Diagnostica, ScatolaNeraSegnalibro e chuwi_overlay_scatola_nera_qs (gia' @opz: nessuna voce cambia).
 # Aggiornato il 2026-12-07 su decisione dell'utente (rotazione automatica accesa di serie): overlay chuwi_overlay_impostazioni.
 # Aggiornato il 2026-12-08 su approvazione dell'utente (R-A6, screenshot): overlay chuwi_overlay_cattura.
 # Aggiornato il 2026-12-07 su decisione dell'utente (fulmine di carica su tablet senza alimentatore nel kernel): servizio health nostro al posto dell'esempio di AOSP.
@@ -85,10 +86,10 @@ apk:chuwi_overlay_wifi                # nostro: impostazioni del Wi-Fi per l'har
 apk:chuwi_overlay_impostazioni         # nostro: rotazione automatica accesa di serie (device/overlay-impostazioni, SettingsProvider); decisione dell'utente 2026-12-07
 apk:chuwi_overlay_launcher             # nostro: barra di ricerca della home a altezza 0, cioe' tolta (device/overlay-launcher, Launcher3); decisione dell'utente 2026-12-08 (TOC-30)
 apk:chuwi_overlay_cattura              # nostro: barra di cattura di SystemUI (screenshot intero e di una porzione) accesa sul tablet (device/overlay-cattura); R-A6 approvato dall'utente 2026-12-08
-apk:Diagnostica                 @opz   # nostro: app Diagnostica (app/diagnostica/, binario 4-G); solo build di sviluppo (userdebug/eng), spenta con CHUWI_DIAGNOSTICA=0; assente nella variante di consegna CHUWI_CONSEGNA=true (2026-12-10)
+apk:Diagnostica                 @opz   # nostro: app Diagnostica (app/diagnostica/, binario 4-G); solo build di sviluppo (userdebug/eng), spenta con CHUWI_DIAGNOSTICA=0; assente nelle varianti amici (CHUWI_IMMAGINE_AMICI=true, F5 di R-F, 2026-12-12) e di consegna (CHUWI_CONSEGNA=true, 2026-12-10)
 apk:InstallaLive               @opz   # nostro: app "Installa AOSP Live" (app/installa/, R-I4); icona sempre presente, funziona solo in live, spenta con CHUWI_INSTALLA=0
-apk:ScatolaNeraSegnalibro       @opz   # nostro: riquadro Segnalibro della scatola nera (spenta con CHUWI_SCATOLA_NERA=0; assente nella variante di consegna CHUWI_CONSEGNA=true, 2026-12-10)
-apk:chuwi_overlay_scatola_nera_qs @opz # nostro: mette il riquadro Segnalibro nelle impostazioni rapide (assente nella consegna, CHUWI_CONSEGNA=true)
+apk:ScatolaNeraSegnalibro       @opz   # nostro: riquadro Segnalibro della scatola nera (spenta con CHUWI_SCATOLA_NERA=0; assente nelle varianti amici (F5 di R-F, 2026-12-12) e di consegna CHUWI_CONSEGNA=true, 2026-12-10)
+apk:chuwi_overlay_scatola_nera_qs @opz # nostro: mette il riquadro Segnalibro nelle impostazioni rapide (assente nelle amici e nella consegna)
 
 # ---------------------------------------------------------------- 4-H2/4-H3 (Sfondo e stile): APPROVATI dall'utente il 2026-12-08 (decisioni sulla fase 4.7)
 apk:ThemePicker                     # com.android.wallpaper: "Sfondo e stile" di AOSP (include WallpaperPicker2, come aosp_product.mk), sorgenti in packages/apps/ThemePicker

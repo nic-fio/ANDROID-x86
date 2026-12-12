@@ -90,7 +90,8 @@ Opzioni:
   --da <prova>        parte da questa prova (le precedenti dell'elenco non vengono eseguite)
   --salta a,b,...     non esegue queste prove
                       (con prodotti di consegna, cioe' con il file CONSEGNA nella cartella, prova-scatola-nera, prova-diagnostica e
-                      prova-live-tablet non si eseguono da sole: NON APPLICABILE, il collaudo resta completo)
+                      prova-live-tablet non si eseguono da sole: NON APPLICABILE, il collaudo resta completo; con prodotti amici, file AMICI,
+                      non si eseguono prova-scatola-nera e prova-diagnostica: senza app Diagnostica ne' riquadro Segnalibro)
   --hardware          include la sezione hardware: banco Intel (grafica integrata del server passata a una VM)
                       e RX 6800; richiede --rx6800 <BDF> e le schede GIA' preparate con sudo
                       (script/prove/scheda-vera-prepara.sh <BDF>, poi una NUOVA sessione ssh); controllare che
@@ -321,6 +322,9 @@ SEL=()  # indici delle prove da eseguire, nell'ordine del catalogo
 # scatola nera, app Diagnostica e partizione chuwi-log non ci sono, quindi queste prove fallirebbero per costruzione e non si
 # eseguono ("NON APPLICABILE" nel riepilogo, senza rendere il collaudo parziale).
 PROVE_NON_DI_CONSEGNA=" prova-scatola-nera prova-diagnostica prova-live-tablet "
+# Prodotti AMICI (file AMICI nella cartella, scritto da prepara-tablet.sh --amici; F5 di R-F): non hanno l'app Diagnostica ne' il
+# riquadro Segnalibro (la scatola nera c'e', invisibile): prova-diagnostica e prova-scatola-nera (che tocca il riquadro) non si applicano.
+PROVE_NON_AMICI=" prova-scatola-nera prova-diagnostica "
 NON_APPLICABILI=()
 PARZIALE=0
 seleziona() {
@@ -358,6 +362,10 @@ seleziona() {
         if [ -n "$SOLO" ] && [ -z "${solo[$n]:-}" ]; then continue; fi
         [ -z "${salta[$n]:-}" ] || continue
         if [ -n "$PRODOTTI" ] && [ -f "$PRODOTTI/CONSEGNA" ] && [[ "$PROVE_NON_DI_CONSEGNA" == *" $n "* ]]; then
+            NON_APPLICABILI+=("$n")
+            continue
+        fi
+        if [ -n "$PRODOTTI" ] && [ -f "$PRODOTTI/AMICI" ] && [[ "$PROVE_NON_AMICI" == *" $n "* ]]; then
             NON_APPLICABILI+=("$n")
             continue
         fi
@@ -860,7 +868,7 @@ FALLITE=(); NON_ESEGUITE=()
         elif [ "${P_SEZ[$i]}" = hw ] && [ "$HARDWARE" -eq 0 ]; then
             printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON ESEGUITA" - "sezione hardware: serve --hardware" -
         elif [[ " ${NON_APPLICABILI[*]:-} " == *" $id "* ]]; then
-            printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON APPLICABILE" - "prodotti di consegna: senza scatola nera ne' Diagnostica" -
+            printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON APPLICABILE" - "prodotti di consegna o amici: senza Diagnostica/Segnalibro (consegna: senza scatola nera)" -
         elif [ "${P_SEZ[$i]}" = chromium ]; then
             printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON ESEGUITA" - "richiede Chromium installato a mano (non automatica)" -
         else

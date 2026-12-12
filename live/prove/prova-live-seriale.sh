@@ -5,9 +5,10 @@
 #   - la riga di init "processing action (sys.boot_completed=1)" entro il tempo limite (LIVE_ATTESA, predefinito 120 s di attesa);
 #   - nessuna riga "aosp-live: ERRORE" dello stadio zero;
 #   - nessun rifiuto avc che nomini un dominio o tipo chuwi (gli altri, kdevtmpfs compreso, si mostrano come avviso);
-#   - con --consegna: nessun riferimento a chuwi-log, ne' al servizio chuwi_nera o chuwi_diag_raccogli;
+#   - con --consegna: nessun riferimento a chuwi-log, ne' al servizio chuwi_nera, chuwi_diag o chuwi_diag_raccogli;
+#   - con --amici: nessun riferimento a Diagnostica (chuwi_diag_raccogli), a chuwi-rapporti o a Segnalibro (la scatola nera e chuwi-log restano);
 #   - il disco NVMe interno e' identico prima e dopo (impronta).
-# uso: prova-live-seriale.sh <live-seriale.img> [--consegna]
+# uso: prova-live-seriale.sh <live-seriale.img> [--consegna | --amici]
 # Porta fittizia per i file di lavoro: LIVE_PORTA_ADB (predefinita 5581, solo per il nome della cartella). Nessun adb.
 # Ultima riga: "LIVE SERIALE: SI (boot_completed a N s)" oppure "LIVE SERIALE: NO (<motivo>)".
 set -Eeuo pipefail
@@ -18,15 +19,17 @@ PORTA=${LIVE_PORTA_ADB:-5581}
 RUN=$LOG/prova-live-seriale-$PORTA.run
 ATTESA=${LIVE_ATTESA:-120}
 CONSEGNA=0
+AMICI=0
 IMG=""
 for a in "$@"; do
     case $a in
         --consegna) CONSEGNA=1 ;;
+        --amici) AMICI=1 ;;
         -h | --help) sed -n 2,14p "$0"; exit 0 ;;
         *) IMG=$a ;;
     esac
 done
-[ -f "$IMG" ] || { echo "uso: $0 <live-seriale.img> [--consegna]" >&2; exit 2; }
+[ -f "$IMG" ] || { echo "uso: $0 <live-seriale.img> [--consegna | --amici]" >&2; exit 2; }
 IMG=$(realpath "$IMG")
 motivo="errore imprevisto"
 ferma() {
@@ -81,9 +84,14 @@ if [ -n "$avc" ]; then
 fi
 echo "avc: nessun rifiuto che nomini chuwi"
 if [ "$CONSEGNA" -eq 1 ]; then
-    r=$(grep -nE "chuwi-log|chuwi_nera|chuwi-nera|chuwi_diag_raccogli|chuwi-rapporti|Segnalibro" "$SERIALE" | sed -n 1,5p || true)
+    r=$(grep -nE "chuwi-log|chuwi_nera|chuwi-nera|chuwi_diag|chuwi-diag|chuwi-rapporti|Segnalibro" "$SERIALE" | sed -n 1,5p || true)
     [ -z "$r" ] || { echo "$r"; motivo="riferimenti a scatola nera, chuwi-log o Diagnostica nella console"; exit 1; }
     echo "consegna: nessun riferimento a chuwi-log, scatola nera o Diagnostica"
+fi
+if [ "$AMICI" -eq 1 ]; then
+    r=$(grep -nE "chuwi_diag_raccogli|chuwi_diag_chiavetta|chuwi-rapporti|Segnalibro|chuwi\.diagnostica" "$SERIALE" | sed -n 1,5p || true)
+    [ -z "$r" ] || { echo "$r"; motivo="riferimenti a Diagnostica, chuwi-rapporti o Segnalibro nella console (amici)"; exit 1; }
+    echo "amici: nessun riferimento a Diagnostica, chuwi-rapporti o Segnalibro"
 fi
 ferma
 dopo=$(sha256sum "$INTERNO" | cut -d' ' -f1)

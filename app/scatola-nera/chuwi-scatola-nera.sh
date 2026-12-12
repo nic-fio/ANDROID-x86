@@ -518,7 +518,8 @@ copia_file() { # $1 = nome (senza estensione), $2 = estensione
         echo $cf_dim >$RAM/cf-$1
     fi
 }
-# Senza partizione i pezzi in RAM non si accumulano all'infinito: restano gli ultimi 32.
+# Senza partizione la RAM e' limitata: ultimi 32 pezzi da 1 MiB per ciascuno dei due flussi (kmsg, logcat: 64 MiB),
+# foto.txt al piu' 32 MiB (azzerato in fotografia), wifi.txt e nera.txt al piu' 4 MiB ciascuno: in tutto circa 104 MiB.
 limita_ram() {
     for lr_n in kmsg logcat; do
         lr_s=0
@@ -531,6 +532,8 @@ limita_ram() {
     done
     # la cronaca del Wi-Fi e' piccola: se la partizione manca non cresce oltre 4 MiB
     [ "$(stat -c %s $RAM/wifi.txt 2>/dev/null || echo 0)" -lt 4194304 ] || : >$RAM/wifi.txt
+    # anche il registro degli eventi del servizio: senza partizione (nessuno lo copia) non cresce oltre 4 MiB
+    if [ -z "$(dest)" ] && [ "$(stat -c %s $RAM/nera.txt 2>/dev/null || echo 0)" -ge 4194304 ]; then : >$RAM/nera.txt; fi
 }
 # Spazio, in due passi. 1) L'avvio in corso non puo' usare piu' di meta' tetto: oltre, si tolgono i suoi pezzi piu'
 # vecchi (mai i segnalibri). 2) Poi, se gli avvii in totale superano il tetto (o c'e' poco spazio libero), si

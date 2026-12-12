@@ -22,10 +22,17 @@ PRODUCT_COPY_FILES += \
     $(CHUWI_SCATOLA_NERA_PATH)/chuwi-scatola-nera.sh:$(TARGET_COPY_OUT_VENDOR)/bin/chuwi-scatola-nera.sh \
     $(CHUWI_SCATOLA_NERA_PATH)/init.scatola-nera.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.scatola-nera.rc
 
+# Nelle immagini AMICI (CHUWI_IMMAGINE_AMICI=true, F5 di R-F) la scatola nera resta ma invisibile: niente app e riquadro
+# Segnalibro, niente overlay, niente permesso del microfono (l'app non c'e'). Servizio, script, regola init e regole
+# SELinux restano; tinycap/tinymix/tinypcminfo restano (tinymix e' nella fotografia periodica; sono strumenti di AOSP, senza icona).
+ifneq ($(CHUWI_IMMAGINE_AMICI),true)
 PRODUCT_PACKAGES += \
     ScatolaNeraSegnalibro \
     chuwi_overlay_scatola_nera_qs \
-    default_permissions_org.chuwiandroid.scatolanera \
+    default_permissions_org.chuwiandroid.scatolanera
+endif
+
+PRODUCT_PACKAGES += \
     tinycap \
     tinymix \
     tinypcminfo

@@ -18,6 +18,8 @@ PARTI_EXTRA=()
 # diagnosi (binario 2-C, live/diagnosi/), cercata per nome GPT sul solo disco di avvio.
 PARTI_EXT4=(chuwi-log=512)
 # Con --consegna (variante di consegna, R-A10): niente chuwi-log e niente chuwi-rapporti sulla chiavetta.
+# Con --amici (F5 di R-F): niente chuwi-rapporti (serviva solo alla Diagnostica, che nelle amici non c'e'); chuwi-log resta
+# (la scatola nera, invisibile, ci scrive i registri).
 consegna=0
 
 usage() {
@@ -26,7 +28,8 @@ uso: crea-immagine-live.sh <cartella dei prodotti> <immagine di uscita> [opzioni
 Opzioni: --console-seriale (console=ttyS0 loglevel=7, per le prove), --mostra-tocchi (androidboot.chuwi.mostra_tocchi=1: show_touches e posizione del puntatore
          accesi dopo l'avvio, solo build debuggable), --selinux enforcing|permissive (solo diagnosi), --cmdline TESTO (ripetibile),
          --timeout SEC, --titolo TESTO, --bootloader FILE (passate a crea-immagine.sh),
-         --consegna (immagine di consegna: niente partizioni chuwi-log e chuwi-rapporti, vedi CHUWI_CONSEGNA).
+         --consegna (immagine di consegna: niente partizioni chuwi-log e chuwi-rapporti, vedi CHUWI_CONSEGNA),
+         --amici (immagine amici: niente chuwi-rapporti, chuwi-log resta per la scatola nera).
 La cartella dei prodotti e' out/target/product/<nome>/ (servono kernel, ramdisk.img,
 vendor_ramdisk.img, system/vendor/product/system_ext/system_dlkm.img, super_empty.img).
 Il menu e' quello di avvio/menu (--menu, due voci: live e Installa; attesa predefinita 5 s): la modalita' (chuwi.live=) la sceglie il menu,
@@ -42,6 +45,7 @@ while [ $# -gt 0 ]; do
         -h | --help) usage; exit 0 ;;
         --selinux) selinux=$2; shift 2 ;;
         --consegna) consegna=1; PARTI_EXT4=(); passa+=(--rapporti-mib 0); shift ;;
+        --amici) passa+=(--rapporti-mib 0); shift ;;
         --console-seriale) extra+=(--cmdline console=ttyS0 --cmdline loglevel=7); shift ;;
         --mostra-tocchi) extra+=(--cmdline androidboot.chuwi.mostra_tocchi=1); shift ;;
         --cmdline | --timeout | --titolo | --bootloader) passa+=("$1" "$2"); shift 2 ;;
