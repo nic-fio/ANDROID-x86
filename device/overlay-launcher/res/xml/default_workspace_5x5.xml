@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Disposizione iniziale vuota (F1): nessuna icona fissata di serie, ne' nella fila in basso (hotseat) ne' sulle
+     pagine. Sostituisce l'omonimo file di Launcher3, che metteva nella fila in basso posta, calendario, galleria,
+     negozio, browser e fotocamera (risolti sulle app presenti: da qui il Firefox fissato). Le app restano nell'elenco. -->
+<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3" />

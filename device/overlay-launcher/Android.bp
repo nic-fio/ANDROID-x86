@@ -1,5 +1,6 @@
-// Dimensioni del launcher (Launcher3QuickStep, com.android.launcher3) proprie del dispositivo, come overlay
-// statico (RRO) nella partizione vendor. Vedi res/values/dimens.xml per i valori e il perche'.
+// Risorse del launcher (Launcher3QuickStep, com.android.launcher3) proprie del dispositivo, come overlay
+// statico (RRO) nella partizione vendor: dimensioni (res/values/dimens.xml: niente barra di ricerca) e disposizione
+// iniziale vuota (res/xml/default_workspace_*.xml: nessuna icona fissata di serie).
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
