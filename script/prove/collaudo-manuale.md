@@ -88,7 +88,7 @@ della batteria, sensori presenti, consumo) si confronta con quello letto da Debi
 
 ## Gate 1.1 - Device tree e banco di prova
 
-- **Prove automatiche collegate**: `check-capitolo-1` (avvio in QEMU, cinque minuti stabili, impronta ChuwiAndroid, SELinux Enforcing, nessun crash).
+- **Prove automatiche collegate**: `check-capitolo-1` (avvio in QEMU, cinque minuti stabili, impronta AOSP/chuwiandroid_x86_64, SELinux Enforcing, nessun crash).
 - **Prova manuale**:
   - [ ] Revisione (la fa la sessione principale, non serve il tablet): in `device/` non c'e' nessun valore legato a un modello (risoluzione, densita', nomi di schede, identificativi di periferiche). Si legge il device tree e si cerca a mano ogni numero o nome proprio.
 - **Dove si annota l'esito**: riga del gate nel Registro dei gate di `PIANO.md` (data, esito, traccia); la casella *validato* nel tabellone la spunta la sessione principale (voce del gate 1.1, con "revisione device tree: ok").

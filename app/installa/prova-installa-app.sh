@@ -224,7 +224,8 @@ avvia_vm() {
     local t=0 avviata=0
     while [ $t -lt "$ATTESA_AVVIO" ]; do
         mon "system_wakeup" >/dev/null 2>&1 || true
-        mon "sendkey shift" >/dev/null 2>&1 || true
+        # niente tasti nei primi 40 s: col menu visibile (timeout 5 s, R-I) il primo tasto ne fermerebbe il conto (LIV-29)
+        [ "$t" -lt 40 ] || mon "sendkey shift" >/dev/null 2>&1 || true
         "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
         if [ "$(sh getprop sys.boot_completed)" = 1 ]; then avviata=1; break; fi
         if grep -q 'aosp-live: ERRORE' "$RUN/seriale.log" 2>/dev/null; then
@@ -372,7 +373,7 @@ vista_avanzamento=0
 dominio=
 for _ in $(seq 1 12); do # il dominio si vede subito, prima che l'installazione finisca
     ps_out=$(sh "ps -AZ")
-    dominio=$(awk '/chuwi-installa/ { print $1; exit }' <<<"$ps_out")
+    dominio=$(awk '/chuwi-installa/ && !fatto { print $1; fatto = 1 }' <<<"$ps_out")
     [ -n "$dominio" ] && break
     sleep 0.5
 done
@@ -390,7 +391,7 @@ while [ $((SECONDS - t0)) -lt $((MOTORE_VERO == 1 ? 1500 : 120)) ]; do
         ha_nodo "$DUMP" '^[0-9]+ %$' || problema "schermata di avanzamento senza la percentuale"
         if [ -z "$dominio" ]; then
             ps_out=$(sh "ps -AZ")
-            dominio=$(awk '/chuwi-installa/ { print $1; exit }' <<<"$ps_out")
+            dominio=$(awk '/chuwi-installa/ && !fatto { print $1; fatto = 1 }' <<<"$ps_out")
         fi
     fi
 done

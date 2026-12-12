@@ -85,9 +85,9 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Sintomo**: serve una tastiera (anche USB) per scegliere dal menu di avvio; se il menu non compare tenere premuta la barra spaziatrice subito dopo il logo del firmware.
 - **Dove**: Chuwi Hi10 X1 e in generale la chiavetta live.
 - **Causa**: il menu non risponde al tocco (la fonte non dà altro).
-- **Soluzione**: nessuna; senza tastiera parte da sola l'unica voce. Dal 2026-12-09 (R-A9 P1, LIV-25) il menu è nascosto (`timeout 0`, niente più attesa di 3 s) e si apre tenendo premuto un tasto subito dopo il logo del firmware; senza tastiera non si possono aggiungere i parametri (`chuwi.live=ram|chiavetta`, `chuwi.diagnosi=1`).
+- **Soluzione**: nessuna; senza tastiera parte da sola la voce predefinita. Superato da R-I (2026-12-11): menu visibile a due voci, timeout 5 s; senza tastiera parte da sola la live dopo 5 s. (Prima, dal 2026-12-09 (R-A9 P1, LIV-25) il menu è nascosto (`timeout 0`, niente più attesa di 3 s) e si apre tenendo premuto un tasto subito dopo il logo del firmware; senza tastiera non si possono aggiungere i parametri (`chuwi.live=ram|chiavetta`, `chuwi.diagnosi=1`).)
 - **Stato**: limite noto
-- **Regola per altri dispositivi**: tenere a portata una tastiera USB; il tasto del menu di avvio del firmware dipende dal produttore (Chuwi: F7).
+- **Regola per altri dispositivi**: tenere a portata una tastiera USB: serve a scegliere "Installa" dal menu (visibile 5 s) e ad aggiungere parametri con **e**; senza tastiera parte da sola la live dopo 5 s (e si installa con l'app grafica). Il tasto del menu di avvio del firmware dipende dal produttore (Chuwi: F7).
 - **Date**: 2026-12-06
 - **Riferimenti**: `USO.md`, sezioni 2 e 4
 - **Fonti**: documenti
@@ -183,6 +183,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Soluzione**: R-A9 P3. `avvio/crea-immagine.sh` passa sempre `quiet loglevel=3 log_buf_len=16M`; `--console-seriale` (immagine-da-prodotti, crea-immagine-live) aggiunge `console=ttyS0 loglevel=7` in coda (l'ultimo `loglevel` vince), `avvio/prova-isolata.sh` ha `loglevel=7` e `--timeout 3`. Lo stadio zero (`live/stadio-zero/chuwi-live-init.c`) scrive tutto solo in `/dev/kmsg`; a schermo (stderr) solo `avanza()`: chiavetta trovata, velocità e stima, modalità con il motivo, copia in corso e finita con il tempo, avvio di Android, più gli errori fatali. La riga `modalita' scelta = ...` resta nel registro (la legge `prova-live.sh`).
 - **Stato**: risolto in QEMU (dmesg da 0,0 s, 3223 righe; `prova-live`, `prova-live-schermo`, `prova-diagnostica`, `prova-isolata` SI). Resta da vedere sui tablet.
 - **Regola per altri dispositivi**: con `quiet` le prove che leggono la seriale devono aggiungere `loglevel=7`; il buffer del kernel va dimensionato (`log_buf_len`) se i registri devono coprire l'intero avvio.
+- **Nota (R-I, 2026-12-11)**: con il menu visibile a 5 s (LIV-25 superato) l'avvio dalla chiavetta dura 5 s in più; i tempi di avvio vanno rimisurati sul tablet.
 - **Date**: 2026-12-09
 - **Riferimenti**: PIANO.md "Avvio più rapido e pulito" (P3); AVV-04; LIV-01
 - **Fonti**: git, prove QEMU
@@ -215,7 +216,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Dove**: `avvio/crea-immagine.sh` e `avvio/menu/genera-menu.sh` (titolo), `live/stadio-zero/chuwi-live-init.c` (prefisso delle righe), `device/chuwiandroid_x86_64.mk` (marca, modello, produttore), `script/prepara-tablet.sh` (file di consegna), `USO.md`; elenco completo in `analisi/nome-neutro.md`.
 - **Causa**: decisione dell'utente del 2026-12-11: prodotto neutro, nome visibile "AOSP Live".
 - **Soluzione**: R-I1: cambiato solo ciò che si vede (titolo menu `AOSP Live`, prefisso `aosp-live:` a schermo e in kmsg con prove e script di lettura adeguati, `PRODUCT_BRAND/MANUFACTURER := AOSP`, `PRODUCT_MODEL := AOSP Live`, file `aosp-live-1.0.img`). Restano i nomi interni (cartelle, pacchetti, `PRODUCT_NAME/DEVICE`, `ro.vendor.chuwi.*`, `chuwi.live=`, nomi GPT).
-- **Stato**: risolto; il kernel (`uname -r`) è poi passato da `7.3.0-chuwi-android` a `7.3.0-aosp-live` (`CONFIG_LOCALVERSION`; nulla dipende dalla stringa: moduli piatti in `/vendor/lib/modules`, `KERNEL_RILASCIO` solo in `versioni`); residuo visibile: il testo `chuwi.live=auto` nella prima riga del primo stadio. Prove: LIVE, LIVE SCHERMO, SOFTDEP, BLUETOOTH, DIAGNOSTICA, MENU, SCATOLA NERA, COLLAUDO A SECCO tutte SI
+- **Stato**: risolto; il kernel (`uname -r`) è poi passato da `7.3.0-chuwi-android` a `7.3.0-aosp-live` (`CONFIG_LOCALVERSION`; nulla dipende dalla stringa: moduli piatti in `/vendor/lib/modules`, `KERNEL_RILASCIO` solo in `versioni`); la prima riga del primo stadio dice ora `stadio zero avviato (<modalita'>)`, senza il nome del parametro (integrazione R-I). `check-capitolo-1.sh` (1.1) cercava ancora l'impronta `ChuwiAndroid/chuwiandroid_x86_64`: ora cerca `AOSP/chuwiandroid_x86_64`. Prove: LIVE, LIVE SCHERMO, SOFTDEP, BLUETOOTH, DIAGNOSTICA, MENU, SCATOLA NERA, COLLAUDO A SECCO tutte SI
 - **Regola per altri dispositivi**: il nome mostrato all'utente va tenuto separato dai nomi interni; chi cerca righe di registro per prefisso (prove, scatola nera) deve avere un solo punto da cambiare.
 - **Date**: 2026-12-11
 - **Riferimenti**: AVV-16; PIANO.md (R-I1)
@@ -791,6 +792,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Fonti**: git, prove QEMU
 
 ### LIV-25 · Menu di avvio ridotto a una voce e nascosto
+- **Nota**: Superato da R-I (2026-12-11): menu visibile a due voci, timeout 5 s; senza tastiera parte da sola la live dopo 5 s. (LIV-29)
 - **Sintomo**: quattro voci (auto, RAM, chiavetta, diagnosi) e 3 s di attesa a ogni avvio.
 - **Dove**: systemd-boot nella ESP della live.
 - **Causa**: scelta di prodotto (decisione dell'utente, 2026-12-09): le modalità RAM/chiavetta le sceglie ora in automatico lo stadio zero (LIV-24) e la diagnosi è uno strumento di sviluppo, quindi le voci non servono più all'utente; l'attesa di 3 s rallentava ogni avvio.
@@ -4853,7 +4855,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 ### Avvio, firmware UEFI e immagine live
 
 - Spegnere Secure Boot su ogni dispositivo e verificare che il firmware sia UEFI x86_64. (AVV-06)
-- Tenere a portata una tastiera USB (il menu di avvio non risponde al tocco) e conoscere il tasto del menu di avvio del produttore (Chuwi: F7). (AVV-05)
+- Tenere a portata una tastiera USB (il menu di avvio, visibile 5 s con due voci, non risponde al tocco: serve per "Installa" e per i parametri; senza tastiera parte da sola la live) e conoscere il tasto del menu di avvio del produttore (Chuwi: F7). (AVV-05)
 - Il disco di avvio è ritrovato tramite `boot_part_uuid` solo se è mmc, nvme o scsi (non virtio-blk). (AVV-13)
 - Per avviare in permissive usare gli strumenti che sostituiscono `androidboot.selinux`: Android legge solo il primo parametro, l'override sostituisce e non aggiunge. (AVV-07)
 - La live non A/B non dichiara l'HAL `boot` (muore senza `misc` e slot); non esiste una descrizione AOSP per un PC fisico, quindi si parte dai device virtuali di riferimento e si dichiarano solo gli HAL necessari. (AVV-03, CMP-09)

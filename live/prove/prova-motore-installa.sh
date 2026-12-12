@@ -127,7 +127,7 @@ IMP0=$(imp_tutti); IMPSDA0=$(head -c 33554432 "$R/dev/sda" | sha256sum | cut -d'
 # --- 1. elenco ---
 "$M" --elenca --radice-prova "$R" >"$LAV/elenco.txt" 2>"$LAV/elenco.err" || fail "--elenca esce con errore: $(cat "$LAV/elenco.err")"
 cat "$LAV/elenco.txt"
-tail -n 1 "$LAV/elenco.txt" | grep -qx 'ELENCO: SI' || fail "ultima riga dell'elenco non e' ELENCO: SI"
+[ "$(tail -n 1 "$LAV/elenco.txt")" = 'ELENCO: SI' ] || fail "ultima riga dell'elenco non e' ELENCO: SI"
 atteso() { grep -qxF -- "$1" "$LAV/elenco.txt" || fail "nell'elenco manca: $1"; }
 atteso "DISCO nvme0n1 21474836480 nvme QEMU NVMe Ctrl"
 atteso "DISCO sdg 34359738368 usb Chiavetta Esterna"
@@ -153,16 +153,17 @@ echo "[ok] elenco"
 # Per provarla senza la dimensione, un clone della sorgente da 32 GiB con lo stesso PARTUUID:
 truncate -s 32G "$R/dev/sdi"; dd if="$R/dev/sda" of="$R/dev/sdi" bs=1M count=330 conv=notrunc status=none
 mkdir -p "$R/sys/class/block/sdi"; echo $((32 * 2097152)) >"$R/sys/class/block/sdi/size"; echo 0 >"$R/sys/class/block/sdi/ro"; echo 8:128 >"$R/sys/class/block/sdi/dev"
-"$M" --elenca --radice-prova "$R" | grep -qx 'ESCLUSO sdi sorgente' || fail "il clone da 32 GiB (stesso PARTUUID) non e' escluso come sorgente"
+"$M" --elenca --radice-prova "$R" >"$LAV/elenco2.txt" || fail "--elenca con il clone"
+[ "$(grep -cxF 'ESCLUSO sdi sorgente' "$LAV/elenco2.txt" || true)" -eq 1 ] || fail "il clone da 32 GiB (stesso PARTUUID) non e' escluso come sorgente"
 "$M" --installa sdi --conferma CANCELLA --radice-prova "$R" >"$LAV/sdi.txt" 2>/dev/null && fail "installazione sul clone della sorgente riuscita"
-tail -n 1 "$LAV/sdi.txt" | grep -qx 'ESITO: NO (disco-escluso-sorgente)' || fail "clone: esito inatteso: $(tail -n 1 "$LAV/sdi.txt")"
+[ "$(tail -n 1 "$LAV/sdi.txt")" = 'ESITO: NO (disco-escluso-sorgente)' ] || fail "clone: esito inatteso: $(tail -n 1 "$LAV/sdi.txt")"
 echo "[ok] clone della sorgente rifiutato"
 
 # --- 2. rifiuti ---
 rifiuta() { # attesa-sottostringa -- argomenti...
     local att=$1; shift
     if "$M" "$@" --radice-prova "$R" >"$LAV/r.txt" 2>"$LAV/r.err"; then fail "doveva rifiutare: $*"; fi
-    tail -n 1 "$LAV/r.txt" | grep -q "^ESITO: NO (.*$att" || fail "esito inatteso per $*: $(tail -n 1 "$LAV/r.txt")"
+    case "$(tail -n 1 "$LAV/r.txt")" in "ESITO: NO ("*"$att"*")") ;; *) fail "esito inatteso per $*: $(tail -n 1 "$LAV/r.txt")" ;; esac
     grep -q '^FASE\|^AVANZAMENTO' "$LAV/r.txt" && fail "un rifiuto ha iniziato il lavoro: $*"
     return 0
 }
@@ -191,8 +192,8 @@ echo "[ok] rifiuti: impronte dei dischi invariate"
 
 # --- 3. installazione ---
 "$M" --installa nvme0n1 --conferma CANCELLA --radice-prova "$R" >"$LAV/inst.txt" 2>"$LAV/inst.err" || { tail -n 3 "$LAV/inst.txt"; cat "$LAV/inst.err" >&2; fail "installazione fallita"; }
-tail -n 1 "$LAV/inst.txt" | grep -qx 'ESITO: SI' || fail "ultima riga dell'installazione non e' ESITO: SI"
-grep -qv '^\(FASE [a-z_]*\|AVANZAMENTO [0-9]*\|ESITO: SI\)$' "$LAV/inst.txt" && fail "righe fuori formato: $(grep -v '^\(FASE [a-z_]*\|AVANZAMENTO [0-9]*\|ESITO: SI\)$' "$LAV/inst.txt" | head -n 3)"
+[ "$(tail -n 1 "$LAV/inst.txt")" = 'ESITO: SI' ] || fail "ultima riga dell'installazione non e' ESITO: SI"
+grep -qv '^\(FASE [a-z_]*\|AVANZAMENTO [0-9]*\|ESITO: SI\)$' "$LAV/inst.txt" && fail "righe fuori formato: $(grep -v '^\(FASE [a-z_]*\|AVANZAMENTO [0-9]*\|ESITO: SI\)$' "$LAV/inst.txt" | sed -n '1,3p')"
 prec=-1; nav=0
 while read -r _ v; do
     [ "$v" -ge "$prec" ] || fail "avanzamento che torna indietro ($prec -> $v)"
@@ -232,7 +233,6 @@ echo "[ok] GPT valida, primaria e di riserva"
 
 # confronto con la sorgente
 sfdisk -d "$R/dev/sda" >"$LAV/sda.dump"; sfdisk -d "$N" >"$LAV/dst.dump"
-campo() { sed -n "s|.*$2=\"\?\([^,\"]*\).*|\1|p" <<<"$1" | head -n 1; }
 righe() { grep '^/' "$1" | sed 's/ //g'; }
 nomi_dst=$(righe "$LAV/dst.dump" | sed -n 's/.*name="\([^"]*\)".*/\1/p' | tr '\n' ' ')
 [ "$nomi_dst" = "esp super system vendor product system_ext system_dlkm metadata userdata " ] || fail "partizioni di destinazione inattese: $nomi_dst"
@@ -300,9 +300,10 @@ pad=$(( 504 - ${#base} ))
 { printf '%s' "$base"; head -c "$pad" /dev/zero | tr '\0' 'x'; echo; } >"$LAV/android-lunga.conf"
 [ "$(wc -c <"$LAV/android-lunga.conf")" -eq 505 ] || fail "preparazione della voce lunga ($(wc -c <"$LAV/android-lunga.conf") byte)"
 MTOOLS_SKIP_CHECK=1 mcopy -o -i "$R/dev/sda@@1M" "$LAV/android-lunga.conf" ::/loader/entries/android.conf
-MTOOLS_SKIP_CHECK=1 mtype -i "$R/dev/sda@@1M" ::/loader/entries/android.conf | tr -d '\n' | grep -q "xxxxx" || fail "preparazione della sorgente con voce lunga"
+MTOOLS_SKIP_CHECK=1 mtype -i "$R/dev/sda@@1M" ::/loader/entries/android.conf >"$LAV/lunga-letta.txt" || fail "lettura della voce lunga"
+[ "$(grep -c 'xxxxx' "$LAV/lunga-letta.txt" || true)" -eq 1 ] || fail "preparazione della sorgente con voce lunga"
 "$M" --installa nvme0n1 --conferma CANCELLA --radice-prova "$R" >"$LAV/lunga.txt" 2>"$LAV/lunga.err" && fail "installazione con voce troppo lunga riuscita"
-tail -n 1 "$LAV/lunga.txt" | grep -q "^ESITO: NO (.*voce-troppo-grande" || fail "esito inatteso con voce lunga: $(tail -n 1 "$LAV/lunga.txt")"
+case "$(tail -n 1 "$LAV/lunga.txt")" in "ESITO: NO ("*"voce-troppo-grande"*")") ;; *) fail "esito inatteso con voce lunga: $(tail -n 1 "$LAV/lunga.txt")" ;; esac
 cmp -s -n 1048576 "$N" /dev/zero || fail "dopo l'errore il primo MiB del disco non e' vuoto (doveva restare senza tabella)"
 echo "[ok] voce troppo grande: errore chiaro, disco lasciato senza tabella"
 

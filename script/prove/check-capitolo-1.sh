@@ -34,7 +34,7 @@ aosp/out-zero/target/product/chuwiandroid_x86_64), le prove del check finale del
        kernel/, dopo-riavvio.sh) coincidono nei CONTENUTI con la copia del progetto (progetto/):
        sincronizza.sh --verifica -> COPIE: SI. Se differiscono il check da NO (si lancia comunque il resto,
        ma i risultati non valgono): allinearle con sincronizza.sh (o script/invia-progetto.sh dal tablet)
-  1.1  avvio-qemu.sh sui prodotti: AVVIO: SI; poi, sullo stesso avvio, impronta ChuwiAndroid, driver
+  1.1  avvio-qemu.sh sui prodotti: AVVIO: SI; poi, sullo stesso avvio, impronta AOSP/chuwiandroid_x86_64, driver
        Vulkan pastel (grafica software), stessi pid di system_server e launcher dopo S secondi
        (predefinito 300), nessun crash/ANR/watchdog nel registro
   1.2  stesso avvio: kernel in esecuzione 7.3.0-aosp-live (e uguale a quello compilato),
@@ -203,7 +203,7 @@ if [ "$base" = SI ]; then
     timeout 60 "$ADB" -s "$SERIALE" shell dmesg >"$D/1.1-dmesg.txt" 2>&1 || true
     crash=$(grep -c -E "FATAL EXCEPTION|ANR in|WATCHDOG KILLING" "$D/1.1-logcat.txt" || true)
     problemi=()
-    grep -q 'ChuwiAndroid/chuwiandroid_x86_64' "$D/1.1-proprieta.txt" || problemi+=("impronta non ChuwiAndroid")
+    grep -q 'AOSP/chuwiandroid_x86_64' "$D/1.1-proprieta.txt" || problemi+=("impronta non AOSP/chuwiandroid_x86_64 (nome neutro, R-I1)")
     grep -q '^vulkan: pastel' "$D/1.1-proprieta.txt" || problemi+=("driver Vulkan non pastel")
     grep -q '^getenforce: Enforcing' "$D/1.1-proprieta.txt" || problemi+=("getenforce non Enforcing")
     [ -n "$ss0" ] && [ "$ss0" = "$ss1" ] || problemi+=("system_server ha cambiato pid ($ss0 -> $ss1)")
