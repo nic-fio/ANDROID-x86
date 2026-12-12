@@ -19,8 +19,10 @@
 #      ricevitore non la accende e l'icona non c'e'. L'avvio vero senza androidboot.chuwi_live=1 (opzione --avvio-senza-live) non
 #      riesce con l'immagine live (senza la zram di device/live/live.rc userdata e' il segnaposto minuscolo e Android non finisce
 #      l'avvio): lo si prova nell'avvio dal disco installato (R-I2), dove /data e' un disco vero.
-# Con --motore-vero (dopo il merge col motore I2) il motore e' quello vero: si controlla che finisca con "ESITO: SI" e che il
-# disco NVMe abbia una tabella GPT; la prova dell'avvio dal disco installato e' un'altra prova (I2).
+#   7. (motore vero, predefinito) dopo "Installation complete" il disco NVMe ha una GPT e la VM riparte dal SOLO NVMe (nessuna
+#      chiavetta): sys.boot_completed, riga di comando senza parametri di live, icona dell'installer assente, /data ext4 su
+#      userdata, nessun avc di chuwi_installa. Senza il motore vero (--stub, per uno stub fuori dall'albero) i passi 2-5 usano
+#      i dischi finti.
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin
 
@@ -37,7 +39,7 @@ PORTA=${INSTALLA_PORTA_ADB:-5598}
 PACCHETTO=org.chuwiandroid.installa
 ATTIVITA=$PACCHETTO/.InstallaActivity
 ATTESA_AVVIO=${INSTALLA_ATTESA:-420}
-MOTORE_VERO=0
+MOTORE_VERO=1
 SENZA_LIVE=0
 SER_NVME=SERIALENVME-INSTALLA
 
@@ -55,7 +57,7 @@ riavvio, nessun rifiuto SELinux del dominio chuwi_installa, assenza dell'icona s
   --avvio-senza-live  (sperimentale) secondo avvio senza androidboot.chuwi_live=1: senza zram per /data Android non finisce
                       l'avvio dalla chiavetta (userdata segnaposto), quindi di norma non si usa; l'icona del sistema installato
                       si controlla nella prova di avvio dal disco installato (I2)
-  --motore-vero     con il motore vero (I2) al posto dello stub: l'elenco deve avere solo il NVMe da 20 GiB e mai la chiavetta
+  --motore-vero     (predefinito) con il motore vero (I2) al posto dello stub: l'elenco deve avere solo il NVMe da 20 GiB e mai la chiavetta
 Registro e dati: /media/CHUWI-ANDROID/log/prova-installa-app-<data>/ (registro.txt, dump uiautomator, schermate, avc).
 Stato: log/prova-installa-app.stato. Ultima riga: "PROVA INSTALLA APP: SI" oppure "PROVA INSTALLA APP: NO (<motivo>)".
 EOT
@@ -70,6 +72,7 @@ while [ $# -gt 0 ]; do
         --immagine) [ $# -ge 2 ] || { echo "prova-installa-app.sh: manca il valore di --immagine" >&2; exit 2; }; IMMAGINE=$2; shift 2 ;;
         --porta) [ $# -ge 2 ] || { echo "prova-installa-app.sh: manca il valore di --porta" >&2; exit 2; }; PORTA=$2; shift 2 ;;
         --motore-vero) MOTORE_VERO=1; shift ;;
+        --stub) MOTORE_VERO=0; shift ;; # solo con uno stub del motore (non piu' nell'albero: vedi la storia di binario-I4-app)
         --avvio-senza-live) SENZA_LIVE=1; shift ;;
         *) echo "prova-installa-app.sh: argomento sconosciuto: $1 (vedere --help)" >&2; exit 2 ;;
     esac
@@ -188,7 +191,12 @@ PY
 
 # avvia_vm <immagine> : QEMU con chiavetta USB (bootindex 0) e NVMe vuoto; aspetta boot_completed e sblocca lo schermo
 avvia_vm() {
-    local img=$1
+    local img=$1 chiave=() nvme_boot=
+    if [ "$img" = SOLO-NVME ]; then # avvio dal solo disco interno (sistema installato): nessuna chiavetta
+        nvme_boot=,bootindex=0
+    else
+        chiave=(-drive "file=$img,if=none,id=chiave,format=raw,cache=unsafe" -device "usb-storage,drive=chiave,bus=xhci.0,id=chiavetta,bootindex=0")
+    fi
     ferma
     mkdir -p "$RUN"
     COD=/usr/share/OVMF/OVMF_CODE_4M.fd
@@ -208,10 +216,9 @@ avvia_vm() {
         -netdev "user,id=rete0,hostfwd=tcp:127.0.0.1:$PORTA-:5555" -device virtio-net-pci,netdev=rete0 \
         -drive "if=pflash,format=raw,unit=0,readonly=on,file=$COD" -drive "if=pflash,format=raw,unit=1,file=$RUN/vars.fd" \
         -device qemu-xhci,id=xhci \
-        -drive "file=$img,if=none,id=chiave,format=raw,cache=unsafe" \
-        -device "usb-storage,drive=chiave,bus=xhci.0,id=chiavetta,bootindex=0" \
+        "${chiave[@]}" \
         -drive "file=$RUN/interno.raw,if=none,id=interno,format=raw,cache=unsafe" \
-        -device "nvme,drive=interno,serial=$SER_NVME,id=nvme-interno" \
+        -device "nvme,drive=interno,serial=$SER_NVME,id=nvme-interno$nvme_boot" \
         -device usb-kbd,bus=xhci.0 \
         -daemonize >>"$D/qemu.txt" 2>&1 || fine NO "QEMU non e' partito"
     local t=0 avviata=0
@@ -220,8 +227,8 @@ avvia_vm() {
         mon "sendkey shift" >/dev/null 2>&1 || true
         "$ADB" connect "$SERIALE" >/dev/null 2>&1 || true
         if [ "$(sh getprop sys.boot_completed)" = 1 ]; then avviata=1; break; fi
-        if grep -q 'chuwi-live: ERRORE' "$RUN/seriale.log" 2>/dev/null; then
-            fine NO "errore dello stadio zero: $(grep -m 1 'chuwi-live: ERRORE' "$RUN/seriale.log")"
+        if grep -q 'aosp-live: ERRORE' "$RUN/seriale.log" 2>/dev/null; then
+            fine NO "errore dello stadio zero: $(grep -m 1 'aosp-live: ERRORE' "$RUN/seriale.log")"
         fi
         sleep 5
         t=$((t + 6))
@@ -316,7 +323,7 @@ schermata elenco
 sh "logcat -d -s ChuwiInstalla:I" | sed 's/^/    /'
 if [ $MOTORE_VERO = 1 ]; then
     ha_nodo "$DUMP" 'NVMe' || problema "con il motore vero manca il disco NVMe da 20 GiB nell'elenco"
-    ha_nodo "$DUMP" 'QEMU USB|USB HARD' && problema "la chiavetta della live compare nell'elenco dei dischi"
+    ha_nodo "$DUMP" 'QEMU USB|HARDDRIVE' && problema "la chiavetta della live compare nell'elenco dei dischi"
     DISCO_PROVA='NVMe'
 else
     for m in 'QEMU NVMe Ctrl' 'Memoria eMMC di prova' 'Disco SATA di prova' 'Disco guasto di prova'; do
@@ -486,6 +493,36 @@ if [ $SENZA_LIVE = 1 ]; then
     else
         problema "senza live il ponte ha lasciato partire qualcosa: $(head -c 200 "$D/ponte-senza-live.txt" | tr '\n' ' ')"
     fi
+    ferma
+fi
+# --- 9. (motore vero) avvio dal SOLO disco NVMe installato ----------------------------------------------------------------------
+if [ $MOTORE_VERO = 1 ]; then
+    echo "=== avvio dal solo NVMe installato ==="
+    avvia_vm SOLO-NVME
+    cmd=$(sh "cat /proc/cmdline")
+    echo "cmdline: $cmd"
+    case "$cmd" in *chuwi.live=* | *androidboot.chuwi_live* | *chuwi.installa=*) problema "la riga di comando dell'installato ha ancora parametri di live" ;; *) ok "riga di comando dell'installato senza parametri di live" ;; esac
+    [ -z "$(sh getprop ro.boot.chuwi_live)" ] && ok "ro.boot.chuwi_live assente nel sistema installato" || problema "ro.boot.chuwi_live presente nel sistema installato"
+    sleep 30
+    raccogli_avc installato
+    contiene "$(sh "pm list packages $PACCHETTO")" "$PACCHETTO" && ok "il pacchetto e' installato nel sistema installato" || problema "nel sistema installato manca il pacchetto"
+    if contiene "$(sh "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")" "$PACCHETTO"; then
+        problema "nel sistema installato l'icona dell'installer compare fra le attivita' del launcher"
+    else
+        ok "nel sistema installato l'icona dell'installer non c'e'"
+    fi
+    dati=$(sh "grep ' /data ' /proc/mounts")
+    echo "/data: $dati"
+    if contiene "$dati" " /data ext4 " && { contiene "$dati" "by-name/userdata" || contiene "$dati" "/dev/block/nvme0n1p" || contiene "$dati" "/dev/block/dm-"; }; then
+        ok "/data e' ext4 sulla partizione userdata del disco"
+    else
+        problema "/data non sta sulla partizione userdata: $dati"
+    fi
+    sh "ls -l /dev/block/by-name/userdata" | sed 's/^/    /'
+    sh "ps -AZ" >"$D/ps-installato.txt"
+    grep -qE 'chuwi-installa' "$D/ps-installato.txt" && problema "nel sistema installato gira un processo dell'installer"
+    avc_norm "$D/dmesg-installato.txt" "$D/logcat-installato.txt" >"$D/avc-installato-norm.txt"
+    if grep -qiE 'chuwi_installa|chuwi-installa' "$D/avc-installato-norm.txt"; then problema "rifiuti avc di chuwi_installa nel sistema installato"; fi
     ferma
 fi
 chiudi_se_problemi

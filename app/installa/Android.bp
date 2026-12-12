@@ -28,13 +28,3 @@ cc_binary {
     shared_libs: ["liblog"],
     cflags: ["-Wall", "-Werror"],
 }
-
-// STUB temporaneo del motore (stessa interfaccia, nessuna scrittura su disco): installato come /system_ext/bin/chuwi-installa.
-// Al merge col motore vero (ramo binario-I2-motore) si toglie questo modulo e la cartella stub/.
-cc_binary {
-    name: "chuwi-installa-stub",
-    stem: "chuwi-installa",
-    srcs: ["stub/chuwi-installa-stub.c"],
-    system_ext_specific: true,
-    cflags: ["-Wall", "-Werror"],
-}

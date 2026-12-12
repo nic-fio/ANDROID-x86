@@ -25,7 +25,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 8 | 2 |
 | Fotocamere | FOT | 42 | 6 |
-| Browser e app | APP | 36 | 3 |
+| Browser e app | APP | 37 | 3 |
 | SELinux | SEL | 47 | 7 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 62 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **445** | **57** |
+| **Totale** | | **450** | **57** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcolati il 2026-12-11 contando le schede reali (R-I: integrazione I1+I2).
 
@@ -846,7 +846,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Sintomo**: la prima versione di `chuwi-installa` montava la ESP nuova (vfat) su una cartella in `/dev` e apriva `/dev/<nome>`: in AOSP 17 un coredomain non apre `block_device`, `mknod` e `mount` sono vietati, e i file sysfs con etichetta generica non si leggono.
 - **Dove**: `app/installa/motore/chuwi-installa.c`, `app/installa/motore/Android.bp`, `live/costruisci-stadio-zero.sh`
 - **Causa**: scelta di prima versione (LIV-28), buona per la ramdisk della live, non per l'app grafica (I4, dominio `chuwi_installa` con `chuwi_installa_disco_device` solo sui nodi dei dischi interi).
-- **Soluzione**: (1) nodo del disco: `/dev/block/<nome>` se esiste, altrimenti `/dev/<nome>`; mai nodi di partizione (si lavora con gli scostamenti della GPT). (2) niente mount, in tutti e due i modi: dopo la copia a blocchi della ESP il motore modifica la FAT32 della ESP di destinazione sul nodo del disco intero (BPB controllato, directory con nomi 8.3 e lunghi, catene di cluster con tetto, ogni scostamento verificato contro i confini della partizione): riscrive `android.conf` nei cluster che ha gia' (accorciando la catena se serve, altrimenti errore `voce-troppo-grande-per-i-cluster-di-...` e disco senza tabella), `loader.conf` (timeout 0), cancella le altre voci (0xE5, voci di nome lungo comprese) liberando i cluster nella FAT (tutte le copie) e in FSInfo, rilegge e confronta. La GPT si scrive dopo la voce. `BLKRRPART` non e' piu' fatale. (3) GUID da `getrandom(2)` (niente `/dev/urandom`); elenco esplicito di cio' che si legge in `/sys`, `/proc` e `/dev` in testa al sorgente e in `app/installa/motore/LEGGIMI.md`; holders e loop/backing_file sono facoltativi (servono solo nella ramdisk della live). (4) il sorgente sta ora in `app/installa/motore/` (sincronizza.sh copia solo `app/<nome>/`), con `Android.bp` (cc_binary `chuwi-installa`, `system_ext_specific`, statico). Prove: `live/prove/prova-motore-installa.sh` (voce letta con mtools, `fsck.vfat -n`, voce troppo grande) e `prova-installa-testo.sh` (QEMU).
+- **Soluzione**: (1) nodo del disco: `/dev/block/<nome>` se esiste, altrimenti `/dev/<nome>`; mai nodi di partizione (si lavora con gli scostamenti della GPT). (2) niente mount, in tutti e due i modi: dopo la copia a blocchi della ESP il motore modifica la FAT32 della ESP di destinazione sul nodo del disco intero (BPB controllato, directory con nomi 8.3 e lunghi, catene di cluster con tetto, ogni scostamento verificato contro i confini della partizione): riscrive `android.conf` nei cluster che ha gia' (accorciando la catena se serve, altrimenti errore `voce-troppo-grande-per-i-cluster-di-...` e disco senza tabella), `loader.conf` (timeout 0), cancella le altre voci (0xE5, voci di nome lungo comprese) liberando i cluster nella FAT (tutte le copie) e in FSInfo, rilegge e confronta. La GPT si scrive dopo la voce. `BLKRRPART` non e' piu' fatale. (3) GUID da `getrandom(2)` (niente `/dev/urandom`); elenco esplicito di cio' che si legge in `/sys`, `/proc` e `/dev` in testa al sorgente e in `app/installa/LEGGIMI.md (sezione "Il motore")`; holders e loop/backing_file sono facoltativi (servono solo nella ramdisk della live). (4) il sorgente sta ora in `app/installa/motore/` (sincronizza.sh copia solo `app/<nome>/`), con `Android.bp` (cc_binary `chuwi-installa`, `system_ext_specific`, statico). Prove: `live/prove/prova-motore-installa.sh` (voce letta con mtools, `fsck.vfat -n`, voce troppo grande) e `prova-installa-testo.sh` (QEMU).
 - **Stato**: risolto
 - **Date**: 2026-12-12
 - **Riferimenti**: ramo `integrazione-I`; LIV-28; PIANO.md R-I (I4)
@@ -3085,7 +3085,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Dove**: `app/installa/` (app `InstallaLive`, ponte `chuwi-installa-ponte`, `init.installa.rc`, `sepolicy-system-ext/private/`, stub del motore in `stub/`).
 - **Causa**: il lavoro vero lo fa il motore C `chuwi-installa` (R-I2, ramo `binario-I2-motore`); tra l'app e il motore serve un processo che lo lanci con i permessi giusti e ne riporti l'uscita.
 - **Soluzione**: stesso schema della Diagnostica, ma con un dominio stretto invece di `su`: l'app scrive proprietà di sistema `sys.chuwi.installa.{disco,elenca,installa}` (tipo `chuwi_installa_prop`, `system_internal_prop`, scrivibile solo da `platform_app`); trigger `on property:` in un `.rc` di `/system_ext` (letto da init, quindi non serve `system_restricted_prop`) avviano due servizi oneshot disabled solo se `ro.boot.chuwi_live=1`; il ponte (C, dominio `chuwi_installa`, nessuna shell) valida gli argomenti, rifiuta se non si è in live, lancia il motore con `--elenca` / `--installa <disco> --conferma CANCELLA` e ne copia l'uscita in `/data/chuwi-installa/<azione>.txt` (cartella `chuwi_installa_data_file`, `core_data_file_type`, leggibile dall'app) tra `ID <id>` e `FINE <codice>`; il disco passa come argomento di servizio con espansione `${sys.chuwi.installa.disco}`. Tutto in system_ext (Treble rispettato: nessun tipo vendor).
-- **Stato**: da verificare (QEMU con lo stub: `app/installa/prova-installa-app.sh`; il motore vero e i suoi permessi sui dischi dopo il merge)
+- **Stato**: risolto (QEMU con il motore vero: `app/installa/prova-installa-app.sh`, vedi APP-38)
 - **Regola per altri dispositivi**: un'azione privilegiata richiesta da un'app si fa con proprietà di sistema + servizio init oneshot in un dominio proprio (tipo dell'eseguibile con `init_daemon_domain`, nessun `seclabel`), non con `su`; l'uscita passa da un file in una cartella di `/data` con tipo `core_data_file_type`, che i `coredomain` possono leggere.
 - **Date**: 2026-12-11
 - **Riferimenti**: `app/installa/LEGGIMI.md`; `PIANO.md` R-I (I2, I4); SEL-07 (il dominio `su` della diagnostica)
@@ -3096,7 +3096,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Dove**: `app/installa/sepolicy-system-ext/private/file_contexts` e `chuwi_installa.te`.
 - **Causa**: i nodi `/dev/block/nvme0n1`, `sd?`, `mmcblk0` e le partizioni hanno tutti il tipo generico `block_device`; AOSP vuole che ogni accesso passi da un tipo più specifico.
 - **Soluzione**: si rietichettano **solo i nodi dei dischi interi** (`/dev/block/(nvme[0-9]+n[0-9]+|mmcblk[0-9]+|sd[a-z]+)` → `chuwi_installa_disco_device`) con la `file_contexts` di system_ext; le partizioni restano `block_device` (le usano init, dm, vold, fsck: rietichettarle potrebbe rompere l'avvio). Il motore deve quindi lavorare sui nodi interi, con gli scostamenti (GPT, copie, impronte). Le ioctl concesse (`BLKGETSIZE64`, `BLKRRPART`, `BLKFLSBUF`, `BLKDISCARD`, `BLKZEROOUT`...) sono quelle probabili e si completano con i rifiuti reali del motore vero.
-- **Stato**: limite noto (da completare col motore vero: il mount vfat di un nodo di partizione `block_device` potrebbe richiedere un loop device o la scrittura diretta della FAT)
+- **Stato**: risolto (il motore vero lavora solo sui nodi interi e scrive la voce di avvio direttamente nella FAT, senza mount: APP-38)
 - **Regola per altri dispositivi**: un servizio che deve scrivere sui dischi non può usare `block_device`: o rietichetta i nodi che gli servono con un tipo proprio (solo quelli, mai le partizioni di sistema) o, solo se è `vold`/`apexd`, crea i suoi nodi.
 - **Date**: 2026-12-11
 - **Riferimenti**: APP-34; `app/installa/LEGGIMI.md` (sezione SELinux)
@@ -3123,6 +3123,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Date**: 2026-12-11
 - **Riferimenti**: APP-34, APP-35
 - **Fonti**: prova `app/installa/prova-installa-app.sh`
+
+### APP-38 · Integrazione del motore vero con il ponte: niente mount, niente SYS_ADMIN, sysfs dei dischi NVMe sotto `nvme/nvme<N>/`
+- **Sintomo**: la sepolicy scritta per lo stub (APP-34, APP-35, APP-37) prevedeva mount vfat della nuova EFI, `SYS_ADMIN` e file sysfs sotto `.../block/<d>/`; il motore vero (R-I2) non monta nulla (scrive la voce di avvio direttamente nella FAT32), apre solo i dischi interi da `/dev/block/<nome>` e legge più file di sysfs (partizioni, `device/model|vendor|type|name`, `holders`, `loop*/loop/backing_file`).
+- **Dove**: `app/installa/sepolicy-system-ext/private/{chuwi_installa.te,file_contexts}`, `init.installa.rc`, `ponte/chuwi-installa-ponte.c`, `prova-installa-app.sh`.
+- **Causa**: lo stub non apriva nessun disco, quindi le regole sui dischi erano ipotesi (APP-35); i dischi NVMe non stanno sotto `.../block/<d>/` ma sotto `.../nvme/nvme<N>/<d>/`.
+- **Soluzione**: tolti tipo e punto di montaggio (`/dev/chuwi-installa`, `mkdir` in `on init`), regole `filesystem`, `dontaudit installd` e `SYS_ADMIN` (servizio con `capabilities` vuoto: `BLKRRPART` fallisce con EPERM ed è non fatale; la ioctl resta consentita a SELinux, che la controlla prima della capability); ioctl ridotte a `BLKFLSBUF BLKSSZGET BLKRRPART`; etichette `sysfs_devices_block` per `size|dev|ro|removable|partition` del disco e `size|dev|ro|partition` delle partizioni (percorso `…/(nvme…|mmcblk…|sd…)/` anche sotto `nvme/nvme<N>/`), `model|transport` (NVMe), `model|vendor|type` (SCSI/USB/SATA), `name|type` (MMC); `sysfs_block` e `proc_swaps` letti; `/proc/self/mountinfo` ha l'etichetta del processo (regola di AOSP per `self`). Il ponte manda lo stderr del motore al logcat invece che nel file dell'app. Controllo dei domini che usavano `block_device:blk_file` (vold, fsck, gsid, apexd, init, ueventd, scatola nera, Diagnostica): nessuno usa i nodi interi (vold crea i suoi, init/ueventd sono esenti, scatola nera e Diagnostica lavorano in `su` sulle partizioni), quindi la rietichettatura non toglie permessi; confermato da zero rifiuti `avc` nelle prove. Stub, cartella `stub/` e `motore/LEGGIMI.md` (spostato in `app/installa/LEGGIMI.md`) tolti.
+- **Stato**: risolto (QEMU, motore vero: elenco con il solo NVMe da 20 GiB e mai la chiavetta, installazione fino a "completata", avvio dal solo NVMe con `boot_completed`, icona assente, `/data` su userdata, zero `avc: denied`)
+- **Regola per altri dispositivi**: la sepolicy di un servizio che scrive sui dischi si scrive guardando cosa apre il programma vero (`strace` o elenco in testa al sorgente), non un finto; sysfs dei dischi NVMe e SCSI hanno percorsi diversi e vanno etichettati tutti e due.
+- **Date**: 2026-12-12
+- **Riferimenti**: APP-34, APP-35, APP-37; LIV-30; `app/installa/LEGGIMI.md`
+- **Fonti**: `prova-installa-app.sh`
 
 ## SELinux
 

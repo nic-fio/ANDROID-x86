@@ -7,8 +7,7 @@
 # Interruttore: CHUWI_INSTALLA (ambiente o riga di comando), predefinito 1.
 #   CHUWI_INSTALLA=0 script/compila.sh ...   -> nessun componente nell'immagine
 # Entrano (tutto in system_ext, nessun file vendor): l'app InstallaLive (icona solo in live), il ponte
-# chuwi-installa-ponte, il motore (per ora lo STUB chuwi-installa-stub, installato come /system_ext/bin/chuwi-installa:
-# al merge col motore vero si toglie dall'elenco qui sotto) e la regola init.
+# chuwi-installa-ponte, il motore chuwi-installa (motore/, C statico, /system_ext/bin/chuwi-installa) e la regola init.
 CHUWI_INSTALLA ?= 1
 
 CHUWI_INSTALLA_PATH := vendor/chuwiandroid/installa
@@ -20,5 +19,5 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     InstallaLive \
     chuwi-installa-ponte \
-    chuwi-installa-stub
+    chuwi-installa
 endif

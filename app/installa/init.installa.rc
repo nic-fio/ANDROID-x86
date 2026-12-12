@@ -10,10 +10,6 @@
 # Uscita del motore, letta dall'app: /data/chuwi-installa/elenca.txt e installa.txt ("ID <id>", righe del motore,
 # "FINE <codice>").
 
-on init
-    # Punto di montaggio temporaneo per la nuova partizione EFI (vfat) mentre il motore ci scrive i file di avvio.
-    mkdir /dev/chuwi-installa 0700 root root
-
 on post-fs-data
     # Leggibile da tutti (le informazioni non sono riservate); scrive solo il ponte (dominio chuwi_installa).
     mkdir /data/chuwi-installa 0755 root root
@@ -25,17 +21,18 @@ on property:sys.chuwi.installa.installa=* && property:ro.boot.chuwi_live=1
     start chuwi_installa_installa
 
 # Il dominio viene dall'etichetta dell'eseguibile (chuwi_installa_exec, domain_auto_trans): nessun seclabel, nessuna
-# shell. Come root ma con la sola capacita' SYS_ADMIN (mount della nuova EFI, rilettura della tabella delle partizioni).
+# shell. Root SENZA capacita' (`capabilities` vuoto): il motore non monta nulla e non crea nodi; BLKRRPART (che chiede SYS_ADMIN)
+# non e' fatale e serve solo a far vedere al sistema in corso le partizioni nuove.
 service chuwi_installa_elenca /system_ext/bin/chuwi-installa-ponte elenca ${sys.chuwi.installa.elenca}
     user root
     group root
-    capabilities SYS_ADMIN
+    capabilities
     oneshot
     disabled
 
 service chuwi_installa_installa /system_ext/bin/chuwi-installa-ponte installa ${sys.chuwi.installa.installa} ${sys.chuwi.installa.disco}
     user root
     group root
-    capabilities SYS_ADMIN
+    capabilities
     oneshot
     disabled

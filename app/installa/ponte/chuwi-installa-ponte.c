@@ -21,7 +21,7 @@
  *      leggibile dall'app).
  * Se il motore tace troppo a lungo lo ferma e chiude con "FINE 124".
  *
- * Punto da cambiare quando si sostituisce lo stub col motore vero: MOTORE, e la riga omonima di
+ * Il motore (app/installa/motore/) e' installato come MOTORE; se cambia il percorso va cambiata anche la riga omonima di
  * sepolicy-system-ext/private/file_contexts (stessa etichetta del ponte).
  */
 #define LOG_TAG "chuwi-installa-ponte"
@@ -118,8 +118,8 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    int p[2];
-    if (pipe2(p, O_CLOEXEC) < 0) {
+    int p[2], e[2]; /* p: stdout del motore (righe per l'app), e: stderr (diagnostica, va solo nel logcat) */
+    if (pipe2(p, O_CLOEXEC) < 0 || pipe2(e, O_CLOEXEC) < 0) {
         LOG("pipe: %s", strerror(errno));
         return 1;
     }
@@ -134,7 +134,7 @@ int main(int argc, char **argv) {
         int nul = open("/dev/null", O_RDONLY);
         if (nul >= 0) dup2(nul, 0);
         dup2(p[1], 1);
-        dup2(p[1], 2);
+        dup2(e[1], 2);
         if (installa)
             execl(MOTORE, MOTORE, "--installa", disco, "--conferma", "CANCELLA", (char *)NULL);
         else
@@ -143,13 +143,15 @@ int main(int argc, char **argv) {
         _exit(127);
     }
     close(p[1]);
+    close(e[1]);
 
     int silenzio_ms = installa ? SILENZIO_INSTALLA_MS : SILENZIO_ELENCA_MS;
     int scaduto = 0;
     char buf[4096];
+    int aperto_e = 1;
     for (;;) {
-        struct pollfd pf = {.fd = p[0], .events = POLLIN};
-        int r = poll(&pf, 1, silenzio_ms);
+        struct pollfd pf[2] = {{.fd = p[0], .events = POLLIN}, {.fd = aperto_e ? e[0] : -1, .events = POLLIN}};
+        int r = poll(pf, 2, silenzio_ms);
         if (r < 0) {
             if (errno == EINTR) continue;
             break;
@@ -158,10 +160,21 @@ int main(int argc, char **argv) {
             scaduto = 1;
             break;
         }
-        ssize_t k = read(p[0], buf, sizeof buf);
-        if (k < 0 && errno == EINTR) continue;
-        if (k <= 0) break;
-        if (tutto_scritto(out, buf, (size_t)k) < 0) break;
+        if (aperto_e && (pf[1].revents & (POLLIN | POLLHUP))) {
+            ssize_t k = read(e[0], buf, sizeof buf - 1);
+            if (k > 0) {
+                buf[k] = 0;
+                __android_log_write(ANDROID_LOG_INFO, LOG_TAG, buf);
+            } else if (k == 0 || errno != EINTR) {
+                aperto_e = 0;
+            }
+        }
+        if (pf[0].revents & (POLLIN | POLLHUP)) {
+            ssize_t k = read(p[0], buf, sizeof buf);
+            if (k < 0 && errno == EINTR) continue;
+            if (k <= 0) break;
+            if (tutto_scritto(out, buf, (size_t)k) < 0) break;
+        }
     }
     int codice;
     if (scaduto) {

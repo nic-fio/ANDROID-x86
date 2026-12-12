@@ -60,38 +60,65 @@ app InstallaLive (platform_app)              init                         ponte 
   lettura di sysfs e `/proc/cmdline`, scrittura dell'uscita in `/data/chuwi-installa` (`chuwi_installa_data_file`, `core_data_file_type`,
   letta dall'app). Niente `dontaudit` larghi (solo quello di `installd` sulle quote, come per la scatola nera).
 
+## Il motore (`motore/`)
+
+Programma C statico (`motore/chuwi-installa.c`, `cc_binary` `chuwi-installa`, `system_ext_specific`, installato come
+`/system_ext/bin/chuwi-installa`; lo stesso sorgente si compila con `gcc -static` per la ramdisk della live, versione a testo
+`--interattivo` lanciata con `chuwi.installa=1`). Interfaccia e regole di sicurezza: commento in testa al sorgente. Il percorso
+installato e' `MOTORE` in `ponte/chuwi-installa-ponte.c` e la riga `/system_ext/bin/chuwi-installa(-ponte)?` di
+`sepolicy-system-ext/private/file_contexts`: se cambia, vanno cambiati insieme.
+
+### Che cosa tocca (tutto, per le regole SELinux)
+Nessun `mount`, nessun `mknod`, nessun nodo di partizione: la voce di avvio si riscrive direttamente nella FAT32 della ESP,
+sul nodo del disco intero con lo scostamento della partizione.
+
+| Percorso | Uso | Obbligatorio |
+|---|---|---|
+| `/dev/block/<d>` (o `/dev/<d>` nella ramdisk della live) | solo dischi interi (`nvme0n1`, `mmcblk0`, `sda`): lettura della GPT, scansione per trovare il disco sorgente, copia, verifica; sul disco di destinazione anche scrittura e ioctl `BLKFLSBUF`, `BLKSSZGET`, `BLKRRPART` | si |
+| `/proc/cmdline` | `androidboot.boot_part_uuid` (disco sorgente) | si (o `--sorgente`) |
+| `/proc/self/mountinfo`, `/proc/swaps` | disco in uso (major:minor, swap) | si |
+| `/sys/class/block/` (elenco) | nomi dei dischi e delle partizioni | si |
+| `/sys/class/block/<n>/size`, `ro`, `dev`, `partition` (esistenza) | dimensione, sola lettura, major:minor, distinzione disco/partizione | si |
+| `/sys/class/block/<p>/dev` e `<d>/<p>/partition` | partizioni del disco, per confrontare i major:minor con mountinfo | si |
+| `/sys/class/block/<d>` (collegamento simbolico), `<d>/device/model`, `vendor`, `name`, `type` | tipo (usb/sata/emmc) e modello mostrati | no (senza: tipo "altro", "disco senza nome") |
+| `/sys/class/block/<d>/holders`, `<d>/<p>/holders`, `loopN/loop/backing_file` | dischi sotto device-mapper o loop; servono solo nella ramdisk della live | no (se non leggibili si ignorano) |
+
+Non si legge `removable`, ne' `/dev/urandom` (i GUID vengono da `getrandom(2)`), ne' si creano file o cartelle temporanee.
+Il nodo del disco sorgente si apre in sola lettura; il disco di destinazione si apre con `O_EXCL`.
+
+### Scritture sul disco di destinazione, in ordine
+1. azzeramento di primo e ultimo MiB (la vecchia tabella sparisce); 2. copia a blocchi delle partizioni (CRC32); 3. testa e coda
+di `userdata` azzerate; 4. rilettura senza cache e confronto; 5. voce di avvio nella FAT32 della ESP (una sola voce, `loader.conf` a
+menu nascosto, `installa.conf` cancellata, FSInfo e FAT aggiornate) e rilettura; 6. GPT nuova (riserva, primaria, MBR protettivo);
+7. `BLKRRPART` (non fatale: serve solo perche' il sistema in corso veda le partizioni nuove) e controllo finale della GPT.
+La nuova voce deve stare nei cluster che `android.conf` ha gia' (la FAT32 non si allarga): altrimenti il motore si ferma con
+`voce-troppo-grande-per-i-cluster-di-...` e il disco resta senza tabella (primo MiB vuoto), non a meta'.
+
+### Come la sepolicy copre quello che il motore legge
+- **Nessun mount, nessun mknod**: niente tipo di punto di montaggio, niente regole `filesystem`, niente `SYS_ADMIN` (il servizio ha
+  `capabilities` vuoto: `BLKRRPART` fallisce con EPERM, non e' fatale; la ioctl resta consentita a livello SELinux).
+- Nodi dei dischi interi: `chuwi_installa_disco_device` (APP-35); ioctl `BLKFLSBUF`, `BLKSSZGET`, `BLKRRPART`.
+- sysfs: i `coredomain` non leggono file `sysfs` generici (neverallow di `coredomain.te`): `size`, `ro`, `dev`, `removable`, `partition`
+  del disco e delle sue partizioni, `model`/`vendor`/`type` (SCSI/USB/SATA), `model` (NVMe), `name`/`type` (MMC) hanno l'etichetta
+  `sysfs_devices_block` (`file_contexts`: i dischi sd e mmc stanno sotto `.../block/<d>/`, gli NVMe sotto `.../nvme/nvme<N>/<d>/`);
+  `/sys/class/block` e le cartelle `holders` sono dir/collegamenti (`sysfs_block`, `sysfs`); i `loop*/loop/backing_file` e i dischi virtuali
+  stanno sotto `/sys/devices/virtual/block/`, gia' `sysfs_devices_block` per AOSP.
+- `/proc/cmdline` (`proc_cmdline`), `/proc/swaps` (`proc_swaps`); `/proc/self/mountinfo` ha l'etichetta del processo stesso (regola di AOSP per `self`).
+- La rietichettatura dei nodi interi non toglie permessi a nessuno: nella policy di AOSP e nostra nessun dominio usa i nodi interi di
+  `block_device` (vold crea i suoi in `/dev/block/vold`, fsck/gsid/apexd usano tipi specifici o le partizioni, init/ueventd/kernel
+  sono esenti dal neverallow e ueventd ha regole su `dev_type`); le prove non mostrano rifiuti nuovi (vedi PROBLEMI APP-38).
+
 ## Prova
 
 `app/installa/prova-installa-app.sh` (server, in background, `--stato`, `--help`; ultima riga `PROVA INSTALLA APP: SI/NO (motivo)`),
-da lanciare dopo la build dentro `script/coda-build.sh` (vedi l'intestazione dello script): live in QEMU con la chiavetta USB e un
-NVMe vuoto da 20 GiB; icona fra le attivita' del launcher; elenco; strada dell'errore (disco "guasto" dello stub); strada buona
-fino a "Installation complete" con il dominio `chuwi_installa` visto da `ps -AZ`; riapertura dopo `force-stop` in italiano; Riavvia
-(la VM, con `-no-reboot`, si ferma); nessun `avc: denied` di `chuwi_installa`; l'attivita' e' spenta di serie nel manifesto (aapt2). L'avvio vero senza `androidboot.chuwi_live=1` non si fa con l'immagine live (senza la zram di `live.rc` Android non finisce l'avvio: `userdata` e' il segnaposto); l'assenza dell'icona nel sistema installato si controlla nella prova di avvio dal disco installato (R-I2).
-`--motore-vero` (dopo il merge col motore): l'elenco deve avere solo l'NVMe e **mai** la chiavetta; alla fine il disco ha una GPT.
-
-## Punti da cambiare al merge col motore vero (ramo `binario-I2-motore`)
-
-1. **Stub**: togliere `stub/` e il modulo `chuwi-installa-stub` da `Android.bp` e da `frammento-prodotto.mk` (`PRODUCT_PACKAGES`).
-   Il motore vero deve installarsi come **`/system_ext/bin/chuwi-installa`** (modulo `cc_binary` `system_ext_specific: true`; se
-   invece va in `/system/bin` o `/vendor/bin` cambiano `MOTORE` e `file_contexts`, vedi sotto). Il file `stub/` sta in
-   `app/installa/stub/` (e non in `live/installa/`) perche' `sincronizza.sh` copia solo `app/<nome>/` verso `vendor/chuwiandroid/<nome>/`.
-2. **Percorso del motore**: una riga di `ponte/chuwi-installa-ponte.c` (`#define MOTORE`) e la riga
-   `/system_ext/bin/chuwi-installa(-ponte)?` di `sepolicy-system-ext/private/file_contexts` (stessa etichetta del ponte).
-3. **Il motore deve aprire solo i nodi dei dischi interi** (`/dev/block/nvme0n1`, `sda`, `mmcblk0`: `chuwi_installa_disco_device`),
-   non quelli delle partizioni (`block_device`, vietati da AOSP: neverallow di `domain.te`): scrive la GPT e copia a scostamenti. Se serve
-   altro (partizioni della chiavetta di partenza, `BLKRRPART`, mount della nuova EFI da un nodo di partizione), si guardano i rifiuti
-   `avc: denied` di `chuwi_installa` della prova con `--motore-vero` e si aggiunge una regola alla volta: le ioctl del file `.te`
-   sono quelle che il motore *probabilmente* usa. Il mount vfat di un nodo di partizione `block_device` potrebbe richiedere un'altra
-   strada (loop device, o scrivere la FAT dal motore).
-4. **Dischi senza modello**: se `DISCO` ha il modello vuoto l'app mostra "Disco senza nome (<nome>)".
-5. Le **parole di `FASE`** note all'app (tradotte): `prepar*`, `partiz*`/`tabella*`/`gpt*`, `copi*`, `verific*`/`controll*`,
-   `avvio*`/`boot*`/`config*` (`InstallaActivity.nomeFase`); le altre si mostrano com'e'.
-6. `prova-installa-app.sh --motore-vero` al posto della prova con lo stub (l'elenco deve avere solo il NVMe e mai la chiavetta).
+da lanciare dopo la build dentro `script/coda-build.sh`: live in QEMU con la chiavetta USB e un NVMe vuoto da 20 GiB; icona fra le
+attivita' del launcher; l'elenco ha SOLO l'NVMe e **mai** la chiavetta; avviso, doppia conferma, avanzamento, "Installation complete";
+il motore gira nel dominio `u:r:chuwi_installa:s0`; dopo `force-stop` l'app riprende l'esito in italiano; Riavvia ferma la VM;
+nessun `avc: denied` di `chuwi_installa`; il disco ha una GPT; poi avvio dal SOLO NVMe: `boot_completed`, riga di comando senza
+parametri di live, icona assente, `/data` ext4 su userdata. (`--stub` per provare con uno stub del motore finto, non piu' nell'albero.)
 
 ## Limiti
 
-- Il motore vero non e' ancora provato con questo ponte e questa sepolicy (qui c'e' lo stub): i permessi sui dischi sono da completare
-  con i rifiuti reali.
 - La proprieta' di richiesta la puo' scrivere ogni `platform_app` (non solo questa app): la protezione vera e' che il motore esclude da
   se' il disco della live e i dischi non adatti, e che il ponte parte solo in live.
 - Il riavvio usa `PowerManager.reboot(null)`; se il permesso fosse negato l'app lo dice e si spegne dal tasto di accensione.
