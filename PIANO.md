@@ -70,7 +70,7 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Icone (decisione dell'utente del 2026-11-27): set predefinito = tema Kora, quello di YASDE; dettagli in `FATTIBILITA.md`. Da inserire nel piano come fase del capitolo 4 (testo e gate da far approvare all'utente all'apertura del capitolo).
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 
-## Rifiniture verso la versione definitiva (R-F, richiesta dell'utente del 2026-12-12, in attesa di OK)
+## Rifiniture verso la versione definitiva (R-F, richiesta dell'utente del 2026-12-12, approvato il 2026-12-12)
 
 Esito di `amici-14` (utente, 2026-12-12): installazione a testo e grafica su chiavetta USB riuscite, il sistema installato si avvia. Restano cinque rifiniture.
 Decisioni dell'utente (2026-12-12): barra in basso **vuota**; voce del menu di avvio **resta "Installa AOSP Live"**; installatore a testo **in inglese**; diagnostica: tenere gli strumenti ma **nascosti** (proposta della sessione sotto).
