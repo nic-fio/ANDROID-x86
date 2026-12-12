@@ -185,7 +185,7 @@ definisci_passi() {
 
     p=ndk
     passo_def $p "stub e intestazioni NDK di AOSP (m ndk) in $USCITA: Mesa le richiede" INLINE
-    MOSTRA[$p]="OUT_DIR=$USCITA $SCRIPT_IN_USO/coda-build.sh ndk-zero -- bash -c 'source build/envsetup.sh && lunch $BERSAGLIO && m -j$LAVORI_AOSP ndk'"
+    MOSTRA[$p]="OUT_DIR=$USCITA $SCRIPT_IN_USO/coda-build.sh ndk-zero -- bash -c 'source build/envsetup.sh && lunch $BERSAGLIO && m -j$LAVORI_AOSP ndk <4 oggetti crt vendor di bionic>'"
     CMD[$p]=inl_ndk
     DOCUM[$p]="m ndk"
     PRE[$p]=pre_spazio
@@ -350,14 +350,22 @@ inl_aosp_fissa() {
 }
 
 inl_ndk() {
-    if [ -d "$AOSP/$USCITA/soong/ndk/sysroot/usr/include" ]; then
-        echo "stub NDK gia' presenti in $USCITA"
+    # Mesa (compila-mesa.sh, fase sysroot) vuole anche gli oggetti di avvio di bionic nella variante vendor, che "m ndk"
+    # da solo non costruisce in una cartella di uscita vuota (scoperto alla ricostruzione del 2026-12-12): si chiedono
+    # a ninja per percorso.
+    local crt=() f manca=0
+    for f in crtbegin_so crtend_so crtbegin_dynamic crtend_android; do
+        crt+=("$USCITA/soong/.intermediates/bionic/libc/$f/android_vendor_x86_64/$f.o")
+        [ -f "$AOSP/${crt[-1]}" ] || manca=1
+    done
+    if [ -d "$AOSP/$USCITA/soong/ndk/sysroot/usr/include" ] && [ "$manca" -eq 0 ]; then
+        echo "stub NDK e oggetti di avvio vendor gia' presenti in $USCITA"
         return 0
     fi
     OUT_DIR=$USCITA "$SCRIPT_IN_USO/coda-build.sh" ndk-zero -- bash -c "
         source build/envsetup.sh || exit 1
         lunch $BERSAGLIO || exit 1
-        m -j$LAVORI_AOSP ndk"
+        m -j$LAVORI_AOSP ndk ${crt[*]}"
 }
 
 inl_archivio() {
