@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AOSP INSTALLER</string>
+    <string name="intro">Instale o AOSP Live num disco deste dispositivo, para que arranque sem o pen USB.</string>
+    <string name="not_live">A instalação faz-se a partir do sistema live AOSP Live: arranque o dispositivo a partir do pen USB do AOSP Live e abra esta aplicação a partir daí. Daqui não é possível iniciar nada.</string>
+    <string name="disks_title">Escolha o disco onde instalar</string>
+    <string name="loading">A procurar discos…</string>
+    <string name="no_disks_title">Nenhum disco disponível</string>
+    <string name="no_disks_text">Não foi encontrado nenhum disco adequado. A instalação precisa de um disco interno (eMMC, NVMe ou SATA) ou de outro dispositivo USB com espaço suficiente para o sistema, diferente daquele a partir do qual o AOSP Live arrancou. Os discos demasiado pequenos aparecem abaixo com o espaço de que precisariam.</string>
+    <string name="too_small">%1$s: demasiado pequeno, são necessários pelo menos %2$s GB</string>
+    <string name="search_again">Procurar novamente</string>
+    <string name="disk_info">%1$s GB · %2$s</string>
+    <string name="type_emmc">eMMC</string>
+    <string name="type_nvme">NVMe</string>
+    <string name="type_usb">USB</string>
+    <string name="type_sata">SATA</string>
+    <string name="type_other">Outro</string>
+    <string name="unnamed_disk">Disco sem nome (%1$s)</string>
+    <string name="warn_title">Apagar este disco?</string>
+    <string name="warn_erase">Todo o conteúdo de %1$s será apagado.</string>
+    <string name="warn_detail">Tudo o que está neste disco (sistema, ficheiros, aplicações) será perdido para sempre. Esta operação não pode ser anulada.</string>
+    <string name="back">Voltar</string>
+    <string name="continue_">Continuar</string>
+    <string name="confirm_title">Última confirmação</string>
+    <string name="confirm_text">%1$s (%2$s GB) será apagado e o AOSP Live será instalado no seu lugar.</string>
+    <string name="confirm_check">Compreendo</string>
+    <string name="confirm_ok">Apagar e instalar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="installing_title">A instalar…</string>
+    <string name="installing_hint">Não desligue o dispositivo nem retire o pen USB.</string>
+    <string name="phase_start">A iniciar</string>
+    <string name="phase_prepare">A preparar o disco</string>
+    <string name="phase_partitions">A escrever as partições</string>
+    <string name="phase_copy">A copiar o sistema</string>
+    <string name="phase_verify">A verificar a cópia</string>
+    <string name="phase_boot">A configurar o arranque</string>
+    <string name="done_title">Instalação concluída</string>
+    <string name="done_text">Instalação concluída: retire o pen USB e reinicie</string>
+    <string name="restart">Reiniciar</string>
+    <string name="restart_failed">Não foi possível reiniciar o dispositivo: desligue-o com o botão de ligar.</string>
+    <string name="error_title">A instalação falhou</string>
+    <string name="error_text">Nada mais foi feito. Motivo: %1$s</string>
+    <string name="error_no_answer">o instalador não responde</string>
+    <string name="error_unknown">erro desconhecido</string>
+    <string name="to_disks">Voltar à lista de discos</string>
+</resources>

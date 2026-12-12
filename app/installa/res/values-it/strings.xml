@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Installa AOSP Live</string>
+    <string name="app_name">AOSP INSTALLER</string>
     <string name="intro">Installa AOSP Live su un disco di questo dispositivo, per avviarlo senza la chiavetta.</string>
 
     <string name="not_live">L\'installazione si fa dalla live AOSP Live: avvia il dispositivo dalla chiavetta AOSP Live e apri questa app da lì. Da qui non si può avviare nulla.</string>

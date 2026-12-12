@@ -9,7 +9,7 @@
 #   - l'installazione su un disco da 20 GiB: GPT valida (sfdisk --verify, fdisk -l senza avvisi, tabella di riserva con CRC corretto),
 #     partizioni e tipi come la sorgente (senza userdata/chuwi-log/chuwi-rapporti), GUID nuovi, contenuti identici (cmp),
 #     userdata azzerata in testa, righe FASE/AVANZAMENTO ben formate e crescenti fino a 100, ultima riga ESITO: SI;
-#   - la voce di avvio riscritta (--prova-voce): PARTUUID nuovo, niente chuwi.live/chuwi.installa/androidboot.chuwi_live, chuwi.installato=1.
+#   - la voce di avvio riscritta (--prova-voce): PARTUUID nuovo, niente chuwi.live/chuwi.installa/androidboot.chuwi_live, chuwi.installato=1 e androidboot.chuwi_installato=1.
 # La voce si scrive dentro la FAT32 della ESP senza mount: qui si controlla con mtools e fsck.vfat -n; l'avvio vero dal disco
 # installato e' nella prova QEMU (prova-installa-testo.sh). La destinazione sta in dev/block/ (come in Android), la sorgente in dev/.
 # uso: prova-motore-installa.sh [--tieni]     (--tieni: non cancella la cartella di lavoro)
@@ -321,6 +321,7 @@ grep -q "androidboot.boot_part_uuid=$NUOVO" "$LAV/voce-reale.txt" || fail "voce:
 grep -q "$UUID_ESP" "$LAV/voce-reale.txt" && fail "voce: c'e' ancora il PARTUUID vecchio"
 grep -q 'chuwi.live\|chuwi.installa=\|androidboot.chuwi_live' "$LAV/voce-reale.txt" && fail "voce: parametri della live ancora presenti"
 grep -q 'chuwi.installato=1' "$LAV/voce-reale.txt" || fail "voce: manca chuwi.installato=1"
+grep -q 'androidboot.chuwi_installato=1' "$LAV/voce-reale.txt" || fail "voce: manca androidboot.chuwi_installato=1 (F4: init nasconde l'app)"
 grep -qx 'title   AOSP Live' "$LAV/voce-reale.txt" || fail "voce: titolo sbagliato"
 grep -q 'console=ttyS0' "$LAV/voce-reale.txt" || fail "voce: gli altri parametri non sono stati conservati"
 [ "$(grep -c '^options' "$LAV/voce-reale.txt")" -eq 1 ] || fail "voce: options non unica"

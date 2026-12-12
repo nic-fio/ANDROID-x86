@@ -1,0 +1,2 @@
+Cartella volutamente senza app. Nel sistema installato (ro.boot.chuwi_installato=1) init la monta (bind) sopra
+/system_ext/app/InstallaLive, cosi' PackageManager non vede l'installer. Vedi app/installa/LEGGIMI.md (F4).

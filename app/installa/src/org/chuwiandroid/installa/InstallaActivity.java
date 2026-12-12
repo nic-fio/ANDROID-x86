@@ -39,7 +39,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * App "Installa AOSP Live" (R-I4). Una sola schermata, quattro momenti: elenco dei dischi, avviso "tutto il contenuto verra'
+ * App "AOSP INSTALLER" (R-I4). Una sola schermata, quattro momenti: elenco dei dischi, avviso "tutto il contenuto verra'
  * cancellato" con seconda conferma (dialogo con "Ho capito"), avanzamento, esito (con pulsante Riavvia).
  *
  * L'app NON scrive sui dischi e non ne decide l'idoneita': chiede al motore chuwi-installa tramite il ponte
@@ -124,7 +124,13 @@ public class InstallaActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
-        disegna();
+        // Cambio di lingua (o altro) con l'app aperta: lo stato sta nei campi dell'attivita' (fase, disco scelto,
+        // avanzamento), quindi basta ridisegnare la fase corrente rileggendo tutte le stringhe; l'installazione
+        // in corso (sondaggio) non si tocca. Il dialogo di conferma, se aperto, si riapre nella lingua nuova.
+        boolean riapri = dialogo != null && dialogo.isShowing();
+        if (riapri) dialogo.dismiss();
+        mostra(fase);
+        if (riapri && fase == Fase.AVVISO) chiediConferma();
     }
 
     // ----------------------------------------------------------------------------------------------------------

@@ -2,11 +2,11 @@
 # Prova end-to-end (QEMU) dell'installazione a testo (R-I, I2+I3): avvia la live da una chiavetta USB virtuale con
 # chuwi.installa=1 (la voce "Installa" resa predefinita nella copia della chiavetta) e console seriale, e la pilota da
 # seriale (live/prove/pilota-installa.py) su un disco NVMe virtuale vuoto da 20 GiB (piu' un NVMe da 2 GiB, sotto lo
-# spazio che serve alla sorgente, che deve risultare "troppo piccolo, servono almeno N GB"; la chiavetta ha la misura
+# spazio che serve alla sorgente, che deve risultare "too small, needs at least N GB"; la chiavetta ha la misura
 # dell'immagine, senza ingrandimenti: la soglia dipende dalla sorgente, non e' piu' fissa. Il limite esatto e' in prova-motore-installa.sh).
 #   giro 1  si scrive 0 (annulla)                       -> il disco da 20 GiB resta intatto (nessun blocco scritto)
-#   giro 2  si sceglie il disco e si scrive "cancella"  -> idem
-#   giro 3  si scrive CANCELLA                          -> installazione; poi Invio e riavvio
+#   giro 2  si sceglie il disco e si scrive "erase"     -> idem
+#   giro 3  si scrive ERASE                              -> installazione; poi Invio e riavvio
 #   poi     GPT valida, partizioni attese, ESP con la voce riscritta (PARTUUID nuovo, niente chuwi.live/chuwi.installa,
 #           chuwi.installato=1, timeout 0, nessuna voce "installa"), chiavetta identica (impronta)
 #   giro 4  avvio dal SOLO disco NVMe (nessuna chiavetta): sys.boot_completed=1 (console seriale) e, via adb (immagine di
@@ -159,6 +159,7 @@ cat "$W/voce.conf" "$W/loader.inst" >>"$REG"
 grep -q "androidboot.boot_part_uuid=$NUOVO" "$W/voce.conf" || exit 1
 grep -q 'chuwi.live\|chuwi.installa=\|androidboot.chuwi_live' "$W/voce.conf" && exit 1
 grep -q 'chuwi.installato=1' "$W/voce.conf" || exit 1
+grep -q 'androidboot.chuwi_installato=1' "$W/voce.conf" || exit 1
 grep -qx 'title   AOSP Live' "$W/voce.conf" || exit 1
 grep -q 'timeout 0' "$W/loader.inst" || exit 1
 [ "$(wc -l <"$W/entries.txt")" -eq 1 ] || exit 1
@@ -203,6 +204,7 @@ say "cmdline: $cmd"
 motivo="cmdline dell'installato non corretta: $cmd"
 case "$cmd" in *"chuwi.live="* | *"androidboot.chuwi_live"* | *"chuwi.installa="*) exit 1 ;; esac
 case "$cmd" in *"chuwi.installato=1"*"androidboot.boot_part_uuid=$NUOVO"* | *"androidboot.boot_part_uuid=$NUOVO"*"chuwi.installato=1"*) ;; *) exit 1 ;; esac
+case "$cmd" in *"androidboot.chuwi_installato=1"*) ;; *) exit 1 ;; esac
 dati=$(adbq shell "grep ' /data ' /proc/mounts" | tr -d '\r')
 say "/data: $dati"
 motivo="/data non e' ext4 su userdata: $dati"
@@ -212,6 +214,13 @@ motivo="scrittura del file di prova in /data non riuscita"
 adbq shell "echo installato > /data/local/tmp/segno-installa && sync" >/dev/null
 [ "$(adbq shell cat /data/local/tmp/segno-installa | tr -d '\r')" = installato ] || exit 1
 say "[ok] giro 4: il sistema parte dal solo disco installato, /data ext4 su userdata"
+# F4: nel sistema installato l'app dell'installer non esiste per PackageManager (init monta una cartella vuota sopra)
+motivo="giro 4: ro.boot.chuwi_installato non e' 1 ($(adbq shell getprop ro.boot.chuwi_installato | tr -d '\r'))"
+[ "$(adbq shell getprop ro.boot.chuwi_installato | tr -d '\r')" = 1 ] || exit 1
+pacchetti=$(adbq shell pm list packages | tr -d '\r')
+motivo="giro 4: nel sistema installato c'e' ancora il pacchetto org.chuwiandroid.installa"
+case "$pacchetti" in *org.chuwiandroid.installa*) exit 1 ;; esac
+say "[ok] giro 4: pacchetto dell'installer assente nel sistema installato"
 # taglio dell'alimentazione (dopo sync)
 mon "quit" >/dev/null 2>&1 || true
 for _ in $(seq 30); do kill -0 "$qpid" 2>/dev/null || break; sleep 1; done

@@ -25,7 +25,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 8 | 2 |
 | Fotocamere | FOT | 42 | 6 |
-| Browser e app | APP | 38 | 3 |
+| Browser e app | APP | 39 | 3 |
 | SELinux | SEL | 47 | 7 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
@@ -33,9 +33,9 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 62 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **453** | **57** |
+| **Totale** | | **454** | **57** |
 
-Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcolati il 2026-12-12 contando le schede reali (AVV 17, LIV 30 con LIV-31, APP 38 con APP-39; somma della tabella 453).
+Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcolati il 2026-12-12 contando le schede reali (AVV 17, LIV 30 con LIV-31, APP 39 con APP-40; somma della tabella 454).
 
 ## Avvio
 
@@ -3152,12 +3152,23 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Sintomo**: su `amici-13`, sul tablet, l'app "Installa AOSP Live" non aveva nessuna icona (in QEMU, build di sviluppo, c'era).
 - **Dove**: `app/installa/AndroidManifest.xml`, `LiveReceiver.java` (tolto).
 - **Causa**: l'attività era `android:enabled="false"` e la accendeva un ricevitore di `BOOT_COMPLETED` solo se `ro.boot.chuwi_live=1`. Sul tablet l'accensione non è avvenuta (ricevitore non chiamato, o chiamato prima che il launcher rileggesse le attività: non indagato, perché il meccanismo stesso è fragile e inutile). Un'icona che dipende da un evento di boot è un punto di rottura in più senza alcun vantaggio di sicurezza: a proteggere i dischi sono già il trigger init e il ponte, che rifiutano fuori dalla live.
-- **Soluzione**: niente `android:enabled="false"`, niente ricevitore, niente `RECEIVE_BOOT_COMPLETED`; `LiveReceiver` eliminato (`TAG` e `inLive()` stanno in `InstallaActivity`). L'icona c'è sempre, con lo stesso nome in ogni lingua ("Installa AOSP Live", come la voce del menu di avvio). Nel sistema installato l'app si apre e mostra solo "L'installazione si fa dalla live AOSP Live", senza poter avviare nulla; il ponte rifiuta comunque ogni richiesta fuori dalla live.
-- **Stato**: da verificare (prova in QEMU: icona subito in live; sul tablet con `amici-14`)
+- **Soluzione**: niente `android:enabled="false"`, niente ricevitore, niente `RECEIVE_BOOT_COMPLETED`; `LiveReceiver` eliminato (`TAG` e `inLive()` stanno in `InstallaActivity`). L'icona c'è sempre in live, con lo stesso nome in ogni lingua. Il nome è poi diventato "AOSP INSTALLER" (R-F2; la voce del menu di avvio resta "Installa AOSP Live"). Il ramo "app aperta nel sistema installato con l'avviso" resta solo come difesa: nel sistema installato l'app non c'è più (APP-40, R-F4); il ponte rifiuta comunque ogni richiesta fuori dalla live.
+- **Stato**: risolto per la live (icona su `amici-14`); la parte "icona anche nell'installato" è superata da APP-40
 - **Regola per altri dispositivi**: non far dipendere la presenza di un'icona da un evento di boot: l'attività resta sempre accesa e la restrizione sta nell'azione (qui il ponte e init che rifiutano), non nella visibilità; un test in emulatore non garantisce che il ricevitore scatti sull'hardware vero.
 - **Date**: 2026-12-12
 - **Riferimenti**: APP-36 (superata); `app/installa/LEGGIMI.md`; `prova-installa-app.sh`
 - **Fonti**: `PIANO.md` (I5)
+
+### APP-40 · L'installer non deve esistere nel sistema installato: app nascosta da init con un bind mount, senza eventi di Android
+- **Sintomo**: dopo APP-39 l'icona dell'installer era presente anche nel sistema installato (dove si apriva solo con un avviso inutile). Richiesta dell'utente (R-F4, 2026-12-12): nell'installato né icona né app; `pm list packages` non deve mostrare `org.chuwiandroid.installa`.
+- **Dove**: `app/installa/init.installa.rc`, `app/installa/vuota/`, `app/installa/frammento-prodotto.mk`, `app/installa/motore/chuwi-installa.c` (`genera_voce`), `app/installa/prova-installa-app.sh` (passo 9)
+- **Causa**: il sistema installato è una copia byte per byte delle partizioni della live (`system_ext` compreso), quindi l'APK non si può escludere in build; e il vecchio metodo (attività spenta e accesa da un ricevitore `BOOT_COMPLETED`) sul tablet non aveva funzionato (APP-39): non si usano eventi di Android.
+- **Soluzione**: `chuwi-installa` aggiunge `androidboot.chuwi_installato=1` (oltre a `chuwi.installato=1`, che serve allo stadio zero) alla voce di avvio del disco installato (`token_da_togliere` lo toglie dalla sorgente, per non duplicarlo); init lo vede come `ro.boot.chuwi_installato=1` e, in `init.installa.rc`, `on post-fs && property:ro.boot.chuwi_installato=1` esegue `mount none /system_ext/etc/chuwi-installa-vuota /system_ext/app/InstallaLive bind`: sopra la cartella dell'app compare una cartella che contiene solo un `LEGGIMI.txt` (copiata nell'immagine da `frammento-prodotto.mk`), cioè nessun APK. `post-fs` precede di molto `system_server`: PackageManager scansiona `/system_ext/app` quando l'APK è già coperto, trova una cartella senza APK, scrive un avviso nel log ("Failed to parse ... No packages found", innocuo per le app di sistema: nessuna cancellazione) e il pacchetto non esiste. Perché non lo stadio zero: `system_ext` lo monta il primo stadio di Android, dopo lo stadio zero (che prepara solo i nodi dm e il fstab); a quel punto il percorso non esiste. Perché non un tmpfs: un tmpfs senza `context=` ha l'etichetta `tmpfs`, su cui AOSP dà a tutti i domini solo `getattr search` (`domain.te`), quindi `system_server` non potrebbe leggere la cartella (rifiuto avc); con `context=` servirebbero un tipo nuovo `contextmount_type` e regole in più. SELinux del bind: nessuna regola nuova. `init` ha già `allow init system_file:dir mounton` (`private/init.te`; `/system_ext(/.*)?` è `system_file`, non `exec_type`, quindi il neverallow "niente mounton su exec_type" di `domain.te` non scatta); un bind controlla solo `mounton` sul punto di montaggio; la cartella sorgente è `system_file` come l'APK originale, quindi `system_server` la legge con gli stessi permessi di prima. Nessun `dontaudit`. Nella live la condizione non scatta (niente `chuwi_installato`): nessun effetto sull'avvio della live; se il mount fallisse nell'installato init prosegue (l'app resterebbe visibile, l'avvio non si blocca). Il ramo `NON_LIVE` di `InstallaActivity` resta solo come difesa; il ponte e i servizi init dell'installer nel sistema installato restano inerti (rifiutano fuori dalla live).
+- **Stato**: da verificare (`prova-installa-app.sh` passo 9: avvio dal solo NVMe installato, `pm list packages` senza il pacchetto, nessuna attività LAUNCHER, `am start` fallisce, nessun avc; poi sul tablet con `amici-15`)
+- **Regola per altri dispositivi**: per togliere un'app da un'immagine che è copia di un'altra, non affidarsi a eventi di avvio di Android: coprire in init (prima di PackageManager) la sua cartella con una cartella senza APK; il bind mount di una cartella già presente nell'immagine non richiede tipi né regole SELinux nuove, mentre un tmpfs sì (l'etichetta `tmpfs` non è leggibile da `system_server`).
+- **Date**: 2026-12-12
+- **Riferimenti**: APP-39; `app/installa/LEGGIMI.md`; `prova-installa-app.sh`
+- **Fonti**: `PIANO.md` (R-F4)
 
 ## SELinux
 

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AOSP INSTALLER</string>
+    <string name="intro">AOSP Live auf einem Laufwerk dieses Geräts installieren, damit es ohne USB-Stick startet.</string>
+    <string name="not_live">Die Installation erfolgt aus dem Live-System AOSP Live: Starten Sie das Gerät vom AOSP-Live-USB-Stick und öffnen Sie diese App dort. Von hier aus kann nichts gestartet werden.</string>
+    <string name="disks_title">Laufwerk für die Installation auswählen</string>
+    <string name="loading">Laufwerke werden gesucht…</string>
+    <string name="no_disks_title">Kein Laufwerk verfügbar</string>
+    <string name="no_disks_text">Es wurde kein geeignetes Laufwerk gefunden. Für die Installation wird ein internes Laufwerk (eMMC, NVMe oder SATA) oder ein anderer USB-Datenträger benötigt, der groß genug für das System ist und nicht der Stick ist, von dem AOSP Live gestartet wurde. Zu kleine Laufwerke sind unten mit dem benötigten Platz aufgeführt.</string>
+    <string name="too_small">%1$s: zu klein, mindestens %2$s GB erforderlich</string>
+    <string name="search_again">Erneut suchen</string>
+    <string name="disk_info">%1$s GB · %2$s</string>
+    <string name="type_emmc">eMMC</string>
+    <string name="type_nvme">NVMe</string>
+    <string name="type_usb">USB</string>
+    <string name="type_sata">SATA</string>
+    <string name="type_other">Andere</string>
+    <string name="unnamed_disk">Unbenanntes Laufwerk (%1$s)</string>
+    <string name="warn_title">Dieses Laufwerk löschen?</string>
+    <string name="warn_erase">Der gesamte Inhalt von %1$s wird gelöscht.</string>
+    <string name="warn_detail">Alles auf diesem Laufwerk (System, Dateien, Apps) geht unwiderruflich verloren. Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="back">Zurück</string>
+    <string name="continue_">Weiter</string>
+    <string name="confirm_title">Letzte Bestätigung</string>
+    <string name="confirm_text">%1$s (%2$s GB) wird gelöscht und AOSP Live wird darauf installiert.</string>
+    <string name="confirm_check">Ich habe verstanden</string>
+    <string name="confirm_ok">Löschen und installieren</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="installing_title">Installation läuft…</string>
+    <string name="installing_hint">Schalten Sie das Gerät nicht aus und entfernen Sie den USB-Stick nicht.</string>
+    <string name="phase_start">Start</string>
+    <string name="phase_prepare">Laufwerk wird vorbereitet</string>
+    <string name="phase_partitions">Partitionen werden geschrieben</string>
+    <string name="phase_copy">System wird kopiert</string>
+    <string name="phase_verify">Kopie wird überprüft</string>
+    <string name="phase_boot">Start wird eingerichtet</string>
+    <string name="done_title">Installation abgeschlossen</string>
+    <string name="done_text">Installation abgeschlossen: Entfernen Sie den USB-Stick und starten Sie neu</string>
+    <string name="restart">Neu starten</string>
+    <string name="restart_failed">Das Gerät konnte nicht neu gestartet werden: Schalten Sie es mit der Ein-/Aus-Taste aus.</string>
+    <string name="error_title">Installation fehlgeschlagen</string>
+    <string name="error_text">Es wurde nichts weiter verändert. Grund: %1$s</string>
+    <string name="error_no_answer">das Installationsprogramm antwortet nicht</string>
+    <string name="error_unknown">unbekannter Fehler</string>
+    <string name="to_disks">Zurück zur Laufwerksliste</string>
+</resources>

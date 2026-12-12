@@ -13,7 +13,7 @@
  *       FASE <parola>, AVANZAMENTO <0-100>, ultima riga ESITO: SI (uscita 0) o ESITO: NO (<motivo>) (uscita 1).
  *       Senza "--conferma CANCELLA" esatto rifiuta senza toccare nulla.
  *   chuwi-installa --interattivo
- *       versione a testo: elenco numerato, conferma CANCELLA, avanzamento, esito (messaggi in italiano).
+ *       versione a testo: elenco numerato, conferma ERASE, avanzamento, esito (messaggi in inglese).
  *   --sorgente <disco>       solo per le prove: disco sorgente indicato a mano (di norma e' quello che contiene
  *                            la partizione con PARTUUID = androidboot.boot_part_uuid della riga di comando).
  *   --radice-prova <cartella> solo per le prove: /sys, /proc e /dev sono letti da <cartella>/sys, /proc, /dev
@@ -222,12 +222,12 @@ static int cmp_str(const void *a, const void *b) { return strcmp((const char *)a
 
 static const char *descrizione_fase(const char *f, char *buf, size_t n)
 {
-    if (!strcmp(f, "pulizia")) return "Preparazione del disco";
-    if (!strcmp(f, "userdata")) return "Preparazione dello spazio per i dati";
-    if (!strcmp(f, "verifica")) return "Verifica";
-    if (!strcmp(f, "tabella")) return "Scrittura della tabella delle partizioni";
-    if (!strcmp(f, "avvio")) return "Configurazione dell'avvio";
-    snprintf(buf, n, "Copia della partizione %s", f);
+    if (!strcmp(f, "pulizia")) return "Preparing the disk";
+    if (!strcmp(f, "userdata")) return "Preparing the data space";
+    if (!strcmp(f, "verifica")) return "Verifying";
+    if (!strcmp(f, "tabella")) return "Writing the partition table";
+    if (!strcmp(f, "avvio")) return "Setting up the boot";
+    snprintf(buf, n, "Copying partition %s", f);
     return buf;
 }
 
@@ -689,7 +689,7 @@ static int scansiona(const struct sorgente *s, struct disco *v, int max, char *e
 
 static int token_da_togliere(const char *t)
 {
-    static const char *const via[] = {"chuwi.live=", "chuwi.installa=", "chuwi.installato=", "androidboot.chuwi_live=", NULL};
+    static const char *const via[] = {"chuwi.live=", "chuwi.installa=", "chuwi.installato=", "androidboot.chuwi_live=", "androidboot.chuwi_installato=", NULL};
     int i;
     for (i = 0; via[i]; i++)
         if (!strncmp(t, via[i], strlen(via[i]))) return 1;
@@ -723,7 +723,7 @@ static int genera_voce(const char *in, const char *uuid, char *out, size_t n)
                 snprintf(nuovo + strlen(nuovo), sizeof nuovo - strlen(nuovo), "%s%s", nuovo[0] ? " " : "", t);
             }
             if (!visto_uuid) snprintf(nuovo + strlen(nuovo), sizeof nuovo - strlen(nuovo), "%sandroidboot.boot_part_uuid=%s", nuovo[0] ? " " : "", uuid);
-            o += snprintf(out + o, n - o, "options %s chuwi.installato=1\n", nuovo);
+            o += snprintf(out + o, n - o, "options %s chuwi.installato=1 androidboot.chuwi_installato=1\n", nuovo);
             ha_options = 1;
             continue;
         }
@@ -1533,19 +1533,19 @@ static int interattivo(const char *forzata)
     char err[160] = "", riga[128];
     int n, i, k, scelta, rc;
     modo_testo = 1;
-    printf("\n=== Installazione di AOSP Live su disco ===\n");
+    printf("\n=== Install AOSP Live on a disk ===\n");
     for (;;) {
         char non_adatti[512] = "";
         if (trova_sorgente(forzata, &s, err, sizeof err)) {
-            printf("\nERRORE: non trovo la chiavetta da cui sono partito (%s).\nPremi Invio per riavviare.\n", err);
+            printf("\nERROR: cannot find the USB stick this system started from (%s).\nPress Enter to restart.\n", err);
             fflush(stdout);
             attendi_invio();
             return 1;
         }
         n = scansiona(&s, v, MAX_DISCHI * 4, err, sizeof err);
-        if (n < 0) { printf("\nERRORE: %s.\nPremi Invio per riavviare.\n", err); attendi_invio(); return 1; }
+        if (n < 0) { printf("\nERROR: %s.\nPress Enter to restart.\n", err); attendi_invio(); return 1; }
         k = 0;
-        printf("\nDischi su cui si puo' installare:\n");
+        printf("\nDisks you can install on:\n");
         for (i = 0; i < n; i++) {
             if (!v[i].motivo[0]) {
                 idx[k++] = i;
@@ -1553,46 +1553,46 @@ static int interattivo(const char *forzata)
             } else if (strcmp(v[i].motivo, "partizione") && strcmp(v[i].motivo, "virtuale") && strcmp(v[i].motivo, "area-speciale-mmc")) {
                 size_t l = strlen(non_adatti);
                 if (!strncmp(v[i].motivo, "troppo-piccolo:", 15))
-                    snprintf(non_adatti + l, sizeof non_adatti - l, "%s%s (troppo piccolo, servono almeno %llu GB)", l ? ", " : "", v[i].nome,
+                    snprintf(non_adatti + l, sizeof non_adatti - l, "%s%s (too small, needs at least %llu GB)", l ? ", " : "", v[i].nome,
                              (s.necessario + 999999999ULL) / 1000000000ULL);
                 else snprintf(non_adatti + l, sizeof non_adatti - l, "%s%s (%s)", l ? ", " : "", v[i].nome, v[i].motivo);
             }
         }
-        if (!k) printf("  nessuno (servono almeno %llu GB, e non la chiavetta da cui sei partito)\n",
+        if (!k) printf("  none (at least %llu GB are needed, and not the USB stick you started from)\n",
                        (s.necessario + 999999999ULL) / 1000000000ULL);
-        if (non_adatti[0]) printf("Non adatti: %s\n", non_adatti);
-        printf("\nScrivi il numero del disco (0 per annullare, R per rileggere l'elenco): ");
+        if (non_adatti[0]) printf("Not suitable: %s\n", non_adatti);
+        printf("\nType the disk number (0 to cancel, R to refresh the list): ");
         fflush(stdout);
-        if (leggi_riga(riga, sizeof riga)) { printf("\nAnnullato.\n"); return 1; }
+        if (leggi_riga(riga, sizeof riga)) { printf("\nCancelled.\n"); return 1; }
         if (!strcasecmp(riga, "r")) { sleep(2); continue; }
         scelta = atoi(riga);
-        if (!riga[0] || scelta < 0 || scelta > k || (scelta == 0 && strcmp(riga, "0"))) { printf("Scelta non valida.\n"); continue; }
+        if (!riga[0] || scelta < 0 || scelta > k || (scelta == 0 && strcmp(riga, "0"))) { printf("Invalid choice.\n"); continue; }
         if (scelta == 0) {
-            printf("\nAnnullato: nessun disco e' stato toccato.\nPremi Invio per riavviare.\n");
+            printf("\nCancelled: no disk was touched.\nPress Enter to restart.\n");
             fflush(stdout);
             attendi_invio();
             return 1;
         }
         i = idx[scelta - 1];
-        printf("\nATTENZIONE: TUTTO il contenuto di %s (%.1f GB) sara' cancellato.\nScrivi CANCELLA per confermare (altro = annulla): ", v[i].modello,
+        printf("\nWARNING: ALL the contents of %s (%.1f GB) will be erased.\nType ERASE to confirm (anything else cancels): ", v[i].modello,
                v[i].byte / 1e9);
         fflush(stdout);
-        if (leggi_riga(riga, sizeof riga) || strcmp(riga, "CANCELLA")) {
-            printf("\nAnnullato: nessun disco e' stato toccato.\nPremi Invio per riavviare.\n");
+        if (leggi_riga(riga, sizeof riga) || strcmp(riga, "ERASE")) {
+            printf("\nCancelled: no disk was touched.\nPress Enter to restart.\n");
             fflush(stdout);
             attendi_invio();
             return 1;
         }
-        printf("\nInstallazione in corso su %s: non spegnere.\n", v[i].nome);
+        printf("\nInstalling on %s: do not switch off.\n", v[i].nome);
         fflush(stdout);
         rc = installa(v[i].nome, &s, err, sizeof err);
         if (rc) {
-            printf("\nERRORE: installazione non riuscita (%s).\nIl disco potrebbe essere incompleto.\nPremi Invio per riavviare.\n", err);
+            printf("\nERROR: installation failed (%s).\nThe disk may be incomplete.\nPress Enter to restart.\n", err);
             fflush(stdout);
             attendi_invio();
             return 1;
         }
-        printf("\nInstallazione completata.\nTogli la chiavetta e premi Invio per riavviare.\n");
+        printf("\nInstallation complete.\nRemove the USB stick and press Enter to restart.\n");
         fflush(stdout);
         attendi_invio();
         return 0;

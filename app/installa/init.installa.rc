@@ -10,6 +10,17 @@
 # Uscita del motore, letta dall'app: /data/chuwi-installa/elenca.txt e installa.txt ("ID <id>", righe del motore,
 # "FINE <codice>").
 
+# F4 (R-F): nel sistema installato (androidboot.chuwi_installato=1, scritto dal motore nella voce di avvio del disco) l'app
+# dell'installer non deve esistere per l'utente. /system_ext e' una copia fedele della live (erofs, montato dal primo stadio
+# di Android), quindi non si puo' escludere in build: init monta in sola lettura (bind) una cartella senza APK sopra
+# /system_ext/app/InstallaLive PRIMA che PackageManager scansioni le app (post-fs viene molto prima di system_server).
+# Non e' un evento di Android: lo fa init, nello stesso passo in cui monta il resto. Fuori dal sistema installato (live,
+# immagini di sviluppo) la condizione non scatta. Permessi SELinux: nessuno nuovo (init ha gia' mounton su system_file:dir,
+# private/init.te; il bind controlla solo il punto di montaggio; la cartella sorgente e' system_file come l'originale, quindi
+# system_server la legge come prima, senza avc).
+on post-fs && property:ro.boot.chuwi_installato=1
+    mount none /system_ext/etc/chuwi-installa-vuota /system_ext/app/InstallaLive bind
+
 on post-fs-data
     # Leggibile da tutti (le informazioni non sono riservate); scrive solo il ponte (dominio chuwi_installa).
     mkdir /data/chuwi-installa 0755 root root

@@ -221,7 +221,7 @@ static void installa_a_testo(const char *cmdline)
             usleep(500000);
         }
     }
-    avanza("installazione su disco (versione a testo)");
+    avanza("installing on disk (text version)");
     sleep(4);
     pid = fork();
     if (pid == 0) {
@@ -236,18 +236,18 @@ static void installa_a_testo(const char *cmdline)
             if (fd > 2) close(fd);
         }
         execv("/chuwi-installa", args);
-        fprintf(stderr, "aosp-live: execv /chuwi-installa fallita: %s\n", strerror(errno));
+        fprintf(stderr, "aosp-live: execv /chuwi-installa failed: %s\n", strerror(errno));
         _exit(127);
     }
     if (pid < 0) {
         errno = EAGAIN;
-        fatale("fork di /chuwi-installa");
+        fatale("cannot start /chuwi-installa (fork)");
     }
     while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
-    logm(6, "installazione finita (stato %d), riavvio", st);
+    logm(6, "installation finished (status %d), restarting", st);
     if (!WIFEXITED(st) || WEXITSTATUS(st) == 127) {
         errno = ECHILD;
-        fatale("/chuwi-installa non e' riuscito a partire o e' terminato in modo anomalo");
+        fatale("/chuwi-installa could not start or ended abnormally");
     }
     sync();
     reboot(RB_AUTOBOOT);

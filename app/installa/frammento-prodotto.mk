@@ -6,15 +6,16 @@
 #
 # Interruttore: CHUWI_INSTALLA (ambiente o riga di comando), predefinito 1.
 #   CHUWI_INSTALLA=0 script/compila.sh ...   -> nessun componente nell'immagine
-# Entrano (tutto in system_ext, nessun file vendor): l'app InstallaLive (icona sempre presente; funziona solo in live), il ponte
-# chuwi-installa-ponte, il motore chuwi-installa (motore/, C statico, /system_ext/bin/chuwi-installa) e la regola init.
+# Entrano (tutto in system_ext, nessun file vendor): l'app InstallaLive (nella live; nel sistema installato init la nasconde, F4), il ponte
+# chuwi-installa-ponte, il motore chuwi-installa (motore/, C statico, /system_ext/bin/chuwi-installa) la regola init e la cartella vuota che init monta sopra l'app nel sistema installato.
 CHUWI_INSTALLA ?= 1
 
 CHUWI_INSTALLA_PATH := vendor/chuwiandroid/installa
 
 ifeq ($(CHUWI_INSTALLA),1)
 PRODUCT_COPY_FILES += \
-    $(CHUWI_INSTALLA_PATH)/init.installa.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/init.installa.rc
+    $(CHUWI_INSTALLA_PATH)/init.installa.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/init.installa.rc \
+    $(CHUWI_INSTALLA_PATH)/vuota/LEGGIMI.txt:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/chuwi-installa-vuota/LEGGIMI.txt
 
 PRODUCT_PACKAGES += \
     InstallaLive \

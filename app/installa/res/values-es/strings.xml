@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AOSP INSTALLER</string>
+    <string name="intro">Instala AOSP Live en un disco de este dispositivo para que arranque sin la memoria USB.</string>
+    <string name="not_live">La instalación se hace desde el sistema live AOSP Live: arranca el dispositivo desde la memoria USB de AOSP Live y abre esta aplicación desde allí. Desde aquí no se puede iniciar nada.</string>
+    <string name="disks_title">Elige el disco en el que instalar</string>
+    <string name="loading">Buscando discos…</string>
+    <string name="no_disks_title">Ningún disco disponible</string>
+    <string name="no_disks_text">No se ha encontrado ningún disco adecuado. La instalación necesita un disco interno (eMMC, NVMe o SATA) u otra unidad USB con espacio suficiente para el sistema, distinta de aquella desde la que arrancó AOSP Live. Los discos demasiado pequeños aparecen más abajo con el espacio que necesitarían.</string>
+    <string name="too_small">%1$s: demasiado pequeño, se necesitan al menos %2$s GB</string>
+    <string name="search_again">Buscar de nuevo</string>
+    <string name="disk_info">%1$s GB · %2$s</string>
+    <string name="type_emmc">eMMC</string>
+    <string name="type_nvme">NVMe</string>
+    <string name="type_usb">USB</string>
+    <string name="type_sata">SATA</string>
+    <string name="type_other">Otro</string>
+    <string name="unnamed_disk">Disco sin nombre (%1$s)</string>
+    <string name="warn_title">¿Borrar este disco?</string>
+    <string name="warn_erase">Se borrará todo el contenido de %1$s.</string>
+    <string name="warn_detail">Todo lo que hay en este disco (sistema, archivos, aplicaciones) se perderá para siempre. Esta acción no se puede deshacer.</string>
+    <string name="back">Atrás</string>
+    <string name="continue_">Continuar</string>
+    <string name="confirm_title">Última confirmación</string>
+    <string name="confirm_text">Se borrará %1$s (%2$s GB) y se instalará AOSP Live en su lugar.</string>
+    <string name="confirm_check">Lo entiendo</string>
+    <string name="confirm_ok">Borrar e instalar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="installing_title">Instalando…</string>
+    <string name="installing_hint">No apagues el dispositivo ni quites la memoria USB.</string>
+    <string name="phase_start">Iniciando</string>
+    <string name="phase_prepare">Preparando el disco</string>
+    <string name="phase_partitions">Escribiendo las particiones</string>
+    <string name="phase_copy">Copiando el sistema</string>
+    <string name="phase_verify">Comprobando la copia</string>
+    <string name="phase_boot">Configurando el arranque</string>
+    <string name="done_title">Instalación completada</string>
+    <string name="done_text">Instalación completada: quita la memoria USB y reinicia</string>
+    <string name="restart">Reiniciar</string>
+    <string name="restart_failed">No se pudo reiniciar el dispositivo: apágalo con el botón de encendido.</string>
+    <string name="error_title">La instalación ha fallado</string>
+    <string name="error_text">No se ha hecho nada más. Motivo: %1$s</string>
+    <string name="error_no_answer">el instalador no responde</string>
+    <string name="error_unknown">error desconocido</string>
+    <string name="to_disks">Volver a la lista de discos</string>
+</resources>

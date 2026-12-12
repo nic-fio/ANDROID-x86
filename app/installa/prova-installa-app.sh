@@ -1,27 +1,34 @@
 #!/usr/bin/env bash
-# Prova in QEMU dell'app "Installa AOSP Live" (R-I4, app/installa/). Da lanciare sul server come nicfio, senza root, in
+# Prova in QEMU dell'app "AOSP INSTALLER" (R-I4, R-F2/F3/F4, app/installa/). Da lanciare sul server come nicfio, senza root, in
 # background (dopo la build, dentro coda-build.sh): nohup app/installa/prova-installa-app.sh > /dev/null 2>&1 &  (circa 10 minuti).
 # Ultima riga: "PROVA INSTALLA APP: SI" oppure "PROVA INSTALLA APP: NO (<motivo>)". Uscita 0 = si', 1 = no, 2 = uso errato.
 # Opzioni: --stato, --help, --prodotti <cartella>, --immagine <live.img>, --porta <n>, --motore-vero.
 #
 # Metodo: l'immagine live (crea-immagine-live.sh sui prodotti, SELinux enforcing) parte in QEMU con UEFI da una chiavetta USB
 # virtuale, piu' un disco NVMe "interno" vuoto da 20 GiB. Si controlla:
-#   1. l'icona dell'app e' subito fra le attivita' del launcher (sempre accesa, senza ricevitori: APP-39);
+#   1. l'icona dell'app e' subito fra le attivita' del launcher (sempre accesa, senza ricevitori: APP-39); in live (lingua di
+#      sistema en_US) l'app e' in inglese e si chiama "AOSP INSTALLER" (F2, uguale in ogni lingua);
 #   2. l'app (aperta con am start, tocchi con input tap sui nodi trovati da uiautomator dump) mostra l'elenco dei dischi:
 #      con lo STUB quelli finti (nvme0n1, mmcblk0, sda, sdc), con --motore-vero SOLO il disco NVMe da 20 GiB e MAI la chiavetta;
 #   3. (solo stub) la strada dell'errore: disco "guasto", avviso rosso, dialogo con "Cancella e installa" spento finche' non si
 #      spunta "Ho capito", motivo dell'errore a schermo, ritorno all'elenco;
 #   4. la strada buona: avviso, doppia conferma, barra di avanzamento, "Installation complete", il processo del motore gira nel
-#      dominio u:r:chuwi_installa:s0, l'app si riapre dopo force-stop riprendendo l'esito (e in italiano: values-it), il
-#      pulsante Riavvia spegne la VM (-no-reboot: PowerManager.reboot con il permesso REBOOT);
+#      dominio u:r:chuwi_installa:s0, il pulsante Riavvia spegne la VM (-no-reboot: PowerManager.reboot con il permesso REBOOT);
+#      F3, lingua di SISTEMA: con l'app aperta si cambia la lingua del dispositivo a it-IT con
+#      `cmd locale set-device-locale it-IT` (Android 17: LocaleManagerShellCommand, passa da LocalePicker.updateLocale, cioe'
+#      la stessa strada della schermata Lingua di Impostazioni; `settings put system system_locales` da solo NON ridisegna
+#      nulla: nessun osservatore lo legge) e i testi diventano italiani subito, senza riaprire e senza perdere lo stato (sia
+#      sull'elenco dei dischi sia sulla schermata di fine installazione); dopo force-stop la lingua di sistema resta italiana;
 #   5. nessun "avc: denied" legato al dominio nuovo (chuwi_installa) dall'inizio alla fine; con lo stub il disco NVMe resta vuoto;
 #   6. nel manifesto dell'APK (aapt2) l'attivita' e' accesa (niente android:enabled="false") e non c'e' nessun ricevitore di
-#      BOOT_COMPLETED. Nel sistema installato l'icona c'e', ma l'app mostra solo l'avviso "si fa dalla live" e il ponte rifiuta. L'avvio vero senza androidboot.chuwi_live=1 (opzione --avvio-senza-live) non
+#      BOOT_COMPLETED. L'avvio vero senza androidboot.chuwi_live=1 (opzione --avvio-senza-live) non
 #      riesce con l'immagine live (senza la zram di device/live/live.rc userdata e' il segnaposto minuscolo e Android non finisce
 #      l'avvio): lo si prova nell'avvio dal disco installato (R-I2), dove /data e' un disco vero.
 #   7. (motore vero, predefinito) dopo "Installation complete" il disco NVMe ha una GPT e la VM riparte dal SOLO NVMe (nessuna
-#      chiavetta): sys.boot_completed, riga di comando senza parametri di live, icona presente con l'avviso al posto dell'elenco, /data ext4 su
-#      userdata, nessun avc di chuwi_installa. Senza il motore vero (--stub, per uno stub fuori dall'albero) i passi 2-5 usano
+#      chiavetta): sys.boot_completed, riga di comando senza parametri di live e con androidboot.chuwi_installato=1, /data ext4 su
+#      userdata, e F4: l'app e' ASSENTE (pm list packages senza org.chuwiandroid.installa, nessuna attivita' LAUNCHER, am start
+#      fallisce; init ha montato una cartella vuota sopra /system_ext/app/InstallaLive) e nessun avc (di chuwi_installa, di
+#      mounton o legato a InstallaLive). Senza il motore vero (--stub, per uno stub fuori dall'albero) i passi 2-5 usano
 #      i dischi finti.
 set -Eeuo pipefail
 PATH=$PATH:/usr/sbin:/sbin
@@ -49,7 +56,7 @@ uso: prova-installa-app.sh [--prodotti <cartella>] [--immagine <live.img>] [--po
      prova-installa-app.sh --stato
      prova-installa-app.sh --help
 
-Prova in QEMU dell'app "Installa AOSP Live": icona sempre presente, elenco dei dischi, doppia conferma, avanzamento, esito,
+Prova in QEMU dell'app "AOSP INSTALLER": icona in live (assente nell'installato), cambio lingua, elenco dei dischi, doppia conferma, avanzamento, esito,
 riavvio, nessun rifiuto SELinux del dominio chuwi_installa, avviso "si fa dalla live" senza chuwi.live.
   --prodotti DIR    prodotti della build (predefinito: aosp/out/target/product/chuwiandroid_x86_64)
   --immagine IMG    usa un'immagine live gia' pronta (non si modifica: la prova lavora su una copia)
@@ -338,6 +345,32 @@ else
 fi
 chiudi_se_problemi
 ok "elenco dei dischi mostrato"
+ha_nodo "$DUMP" '^AOSP INSTALLER$' && ok "il nome dell'app a schermo e' AOSP INSTALLER" || problema "il nome a schermo non e' AOSP INSTALLER (vedere $DUMP)"
+CLUOGO=$(sh "cmd locale get-device-locale")
+echo "lingua di sistema in live: $CLUOGO"
+case "$CLUOGO" in en*) ok "lingua di sistema inglese: l'app e' in inglese" ;; *) problema "la lingua di sistema in live non e' inglese ($CLUOGO)" ;; esac
+# F3: cambio della lingua di sistema con l'app aperta sull'elenco: i testi si ridisegnano, l'elenco resta
+cambia_lingua() { # <tag-preferito> <tag-alternativo>: lingua di SISTEMA via cmd locale; verifica con get-device-locale
+    local t out
+    for t in "$1" "$2"; do
+        out=$(sh "cmd locale set-device-locale $t")
+        if [ -z "$out" ] || ! contiene "$out" "Error"; then
+            sleep 2
+            contiene "$(sh "cmd locale get-device-locale")" "${t%%-*}" && return 0
+        fi
+        echo "set-device-locale $t: $out"
+    done
+    return 1
+}
+cambia_lingua it-IT it || fine NO "non riesco a cambiare la lingua di sistema in italiano (cmd locale set-device-locale)"
+attendi 'Scegli il disco su cui installare' 60 || { schermata lingua-elenco; fine NO "cambiata la lingua di sistema con l'app aperta, l'elenco non diventa italiano"; }
+ha_nodo "$DUMP" '^AOSP INSTALLER$' || problema "in italiano il nome a schermo non e' AOSP INSTALLER"
+ha_nodo "$DUMP" "$DISCO_PROVA" || problema "dopo il cambio di lingua l'elenco ha perso il disco $DISCO_PROVA"
+schermata lingua-elenco
+ok "cambio lingua con l'app aperta: l'elenco e' passato all'italiano senza perdere lo stato"
+cambia_lingua en-US en || fine NO "non riesco a rimettere la lingua di sistema in inglese"
+attendi 'Choose the disk' 60 || fine NO "rimessa la lingua inglese l'elenco non torna inglese"
+dump
 
 # --- 4. strada dell'errore (solo stub) ------------------------------------------------------------------------------------------
 if [ $MOTORE_VERO = 0 ]; then
@@ -416,19 +449,24 @@ grep -q 'ESITO SI' "$D/logcat-app.txt" || problema "nessuna riga 'ESITO SI' dell
 sh "head -n 3 /data/chuwi-installa/installa.txt; tail -n 3 /data/chuwi-installa/installa.txt" | sed 's/^/    /'
 chiudi_se_problemi
 
-# --- 6. chiusura, riapertura in italiano (ripresa dell'esito) e Riavvia --------------------------------------------------------------
-echo "=== riapertura in italiano e riavvio ==="
+# --- 6. lingua con l'app a fine installazione (stato conservato), riapertura e Riavvia ---------------------------------------------
+echo "=== lingua di sistema a installazione finita, riapertura e riavvio ==="
+cambia_lingua it-IT it || fine NO "non riesco a cambiare la lingua di sistema in italiano (cmd locale set-device-locale)"
+if attendi 'Installazione completata: togli la chiavetta e riavvia' 60; then
+    ok "cambio lingua con l'app aperta a fine installazione: testo italiano, esito conservato"
+    schermata italiano
+else
+    problema "cambiata la lingua con l'app a fine installazione i testi non diventano italiani"
+fi
 sh "am force-stop $PACCHETTO" >/dev/null
-sh "cmd locale set-app-locales $PACCHETTO --locales it-IT" >"$D/locale.txt" 2>&1 || true
 sh "am start -n $ATTIVITA" >/dev/null
 if attendi 'Installazione completata: togli la chiavetta e riavvia' 40; then
-    ok "dopo force-stop l'app riprende l'esito e parla italiano (values-it)"
-    schermata italiano
+    ok "dopo force-stop l'app riprende l'esito e, con il sistema in italiano, parla italiano (values-it)"
     tocca '^Riavvia$' || fine NO "non riesco a toccare Riavvia"
 else
-    problema "riaperta l'app non mostra 'Installazione completata...' in italiano (locale: $(head -n 1 "$D/locale.txt"))"
+    problema "riaperta l'app non mostra 'Installazione completata...' in italiano"
     dump
-    tocca '^(Restart|Riavvia)$' || true
+    tocca '^(Restart|Riavvia)$' || problema "non trovo il pulsante di riavvio"
 fi
 raccogli_avc dopo
 if vm_spenta 90; then ok "il pulsante Riavvia ha riavviato (QEMU -no-reboot si e' fermato)"; else problema "dopo Riavvia la VM non si e' fermata"; ferma; fi
@@ -517,11 +555,26 @@ if [ $MOTORE_VERO = 1 ]; then
     cmd=$(sh "cat /proc/cmdline")
     echo "cmdline: $cmd"
     case "$cmd" in *chuwi.live=* | *androidboot.chuwi_live* | *chuwi.installa=*) problema "la riga di comando dell'installato ha ancora parametri di live" ;; *) ok "riga di comando dell'installato senza parametri di live" ;; esac
+    case "$cmd" in *androidboot.chuwi_installato=1*) ok "riga di comando dell'installato con androidboot.chuwi_installato=1" ;; *) problema "la riga di comando dell'installato non ha androidboot.chuwi_installato=1 (F4)" ;; esac
+    [ "$(sh getprop ro.boot.chuwi_installato)" = 1 ] && ok "ro.boot.chuwi_installato=1" || problema "ro.boot.chuwi_installato non e' 1 nel sistema installato"
     [ -z "$(sh getprop ro.boot.chuwi_live)" ] && ok "ro.boot.chuwi_live assente nel sistema installato" || problema "ro.boot.chuwi_live presente nel sistema installato"
     sleep 30
     raccogli_avc installato
-    contiene "$(sh "pm list packages $PACCHETTO")" "$PACCHETTO" && ok "il pacchetto e' installato nel sistema installato" || problema "nel sistema installato manca il pacchetto"
-    avviso_non_live "sistema installato"
+    # F4: l'installer non esiste per l'utente: init ha montato una cartella vuota sopra /system_ext/app/InstallaLive prima che
+    # PackageManager scansionasse le app (niente eventi di Android)
+    sh "pm list packages" >"$D/pacchetti-installato.txt"
+    [ -s "$D/pacchetti-installato.txt" ] || problema "pm list packages non ha dato nulla nel sistema installato"
+    if contiene "$(<"$D/pacchetti-installato.txt")" "$PACCHETTO"; then problema "nel sistema installato pm list packages mostra $PACCHETTO"; else ok "nel sistema installato $PACCHETTO e' assente da pm list packages"; fi
+    if contiene "$(sh "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")" "$PACCHETTO"; then
+        problema "nel sistema installato c'e' ancora un'attivita' LAUNCHER di $PACCHETTO"
+    else
+        ok "nel sistema installato nessuna attivita' LAUNCHER dell'installer"
+    fi
+    if contiene "$(sh "am start -n $ATTIVITA")" "Error"; then ok "nel sistema installato am start dell'installer fallisce"; else problema "nel sistema installato am start dell'installer non e' fallito"; fi
+    sh "grep InstallaLive /proc/mounts; ls -lZ /system_ext/app/InstallaLive" >"$D/mount-vuota.txt"
+    cat "$D/mount-vuota.txt" | sed 's/^/    /'
+    contiene "$(<"$D/mount-vuota.txt")" "InstallaLive.apk" && problema "sopra /system_ext/app/InstallaLive si vede ancora l'APK"
+    contiene "$(<"$D/mount-vuota.txt")" "/system_ext/app/InstallaLive" || problema "init non ha montato la cartella vuota sopra /system_ext/app/InstallaLive"
     # il ponte rifiuta fuori dalla live: proprieta' scritta a mano come farebbe l'app; non deve nascere nulla
     sh "setprop sys.chuwi.installa.disco nvme0n1; setprop sys.chuwi.installa.installa 1" >/dev/null
     sleep 5
@@ -542,7 +595,13 @@ if [ $MOTORE_VERO = 1 ]; then
     sh "ps -AZ" >"$D/ps-installato.txt"
     grep -qE 'chuwi-installa' "$D/ps-installato.txt" && problema "nel sistema installato gira un processo dell'installer"
     avc_norm "$D/dmesg-installato.txt" "$D/logcat-installato.txt" >"$D/avc-installato-norm.txt"
-    if grep -qiE 'chuwi_installa|chuwi-installa' "$D/avc-installato-norm.txt"; then problema "rifiuti avc di chuwi_installa nel sistema installato"; fi
+    if grep -qiE 'chuwi_installa|chuwi-installa|installa|mounton|chuwi-installa-vuota' "$D/avc-installato-norm.txt"; then
+        problema "rifiuti avc legati all'installer o ai mount nel sistema installato (avc-installato-norm.txt)"
+        grep -iE 'chuwi_installa|chuwi-installa|installa|mounton' "$D/avc-installato-norm.txt" | head -n 8 | sed 's/^/    /'
+    else
+        ok "nessun avc legato all'installer o ai mount nel sistema installato"
+    fi
+    if [ -s "$D/avc-installato-norm.txt" ]; then echo "(informativo) avc distinti nel sistema installato: $(wc -l <"$D/avc-installato-norm.txt")"; head -n 6 "$D/avc-installato-norm.txt" | sed 's/^/    /'; fi
     ferma
 fi
 chiudi_se_problemi

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Installa AOSP Live</string>
+    <string name="app_name">AOSP INSTALLER</string>
     <string name="intro">Install AOSP Live on a disk of this device, so that it starts without the USB stick.</string>
 
     <string name="not_live">Installation is done from the AOSP Live live system: start the device from the AOSP Live USB stick and open this app there. Nothing can be started from here.</string>

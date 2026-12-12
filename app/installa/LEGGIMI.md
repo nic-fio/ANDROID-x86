@@ -1,9 +1,16 @@
-# App "Installa AOSP Live" (R-I4)
+# App "AOSP INSTALLER" (R-I4, rifiniture R-F2/F3/F4)
 
 Versione grafica, a dito, dell'installazione su disco: come nelle live di Linux, un'icona nella live apre una schermata
 dove si sceglie il disco, si conferma due volte e si guarda l'avanzamento. **Solo nella live**: nel sistema installato
-l'icona non c'e'. Una sola schermata, tablet 1280x800 in orizzontale e in verticale, testi in inglese con la traduzione
-italiana (`res/values-it`, lingua predefinita en_US come le altre app). L'altra versione (a testo, dal menu di avvio) e' I3.
+l'app non esiste (F4, sotto). Una sola schermata, tablet 1280x800 in orizzontale e in verticale. Il nome, "AOSP INSTALLER", e'
+lo stesso in ogni lingua (F2; la voce del menu di avvio resta "Installa AOSP Live"). **Lingua**: l'app segue la lingua di
+sistema (F3): `res/values` inglese (predefinito), `values-it`, `values-fr`, `values-de`, `values-es`, `values-pt`; per le
+altre lingue resta l'inglese. L'attivita' dichiara `configChanges` con `locale|layoutDirection` e in `onConfigurationChanged`
+richiama `mostra(fase)`: cambiando la lingua con l'app aperta l'interfaccia si ridisegna subito, rileggendo tutte le stringhe
+da `getString`, senza perdere lo stato (fase, disco scelto, installazione in corso: il sondaggio non si tocca; l'eventuale
+dialogo di seconda conferma si riapre nella lingua nuova). Il motivo di un errore, gia' scritto nel campo, resta nella lingua
+in cui e' nato. L'altra versione (a testo, dal menu di avvio) e' I3 e dal 2026-12-12 e' in inglese: la parola di conferma
+da digitare e' `ERASE` (l'interfaccia macchina `--conferma CANCELLA` usata dal ponte non cambia).
 
 ## Come funziona
 
@@ -39,11 +46,23 @@ app InstallaLive (platform_app)              init                         ponte 
   oneshot e disabled, avviati dai trigger `on property:sys.chuwi.installa.{elenca,installa}=* && property:ro.boot.chuwi_live=1`.
   Il dominio viene dall'etichetta dell'eseguibile (`init_daemon_domain`), nessun `seclabel`, nessuna shell; root con la sola
   capacita' `SYS_ADMIN`. Il disco passa come argomento (`${sys.chuwi.installa.disco}`).
-- **Icona sempre presente** (I5, APP-39): l'attivita' e' sempre accesa, niente `android:enabled="false"`, niente ricevitore di
-  `BOOT_COMPLETED`: sul tablet vero quel meccanismo non faceva comparire l'icona. Il nome e' "Installa AOSP Live" in ogni lingua.
+- **Icona sempre presente in live** (I5, APP-39): l'attivita' e' sempre accesa, niente `android:enabled="false"`, niente ricevitore
+  di `BOOT_COMPLETED`: sul tablet vero quel meccanismo non faceva comparire l'icona. Il nome e' "AOSP INSTALLER" in ogni lingua.
   `InstallaActivity.inLive()` guarda `ro.boot.chuwi_live` (nata da `androidboot.chuwi_live=1`, messa da `crea-immagine-live.sh`):
-  fuori dalla live l'app si apre e mostra solo l'avviso "L'installazione si fa dalla live AOSP Live", senza poter avviare nulla;
+  il ramo `NON_LIVE` (avviso tradotto, nessun comando) resta solo come difesa, perche' nel sistema installato l'app non c'e' piu;
   il ponte e il trigger init rifiutano comunque ogni richiesta fuori dalla live (la sicurezza sta li', non nell'icona).
+- **Nel sistema installato l'app non esiste** (F4, APP-40). Il sistema installato e' una copia byte per byte della live
+  (`system_ext` compreso): l'APK non si puo' escludere in build, e niente eventi di Android (il ricevitore non aveva funzionato).
+  Il motore scrive nella voce di avvio del disco installato `chuwi.installato=1` (lo legge lo stadio zero) e
+  `androidboot.chuwi_installato=1` (diventa `ro.boot.chuwi_installato`); `init.installa.rc` ha `on post-fs && property:
+  ro.boot.chuwi_installato=1` con `mount none /system_ext/etc/chuwi-installa-vuota /system_ext/app/InstallaLive bind`: sopra
+  la cartella dell'app compare una cartella senza APK (`vuota/LEGGIMI.txt`, copiata in `system_ext/etc/chuwi-installa-vuota/`
+  da `frammento-prodotto.mk`), PackageManager non trova nulla e il pacchetto non esiste (`pm list packages`, icona, `am start`).
+  Perche' cosi': lo stadio zero non puo' (`system_ext` lo monta il primo stadio di Android dopo di lui); un tmpfs non va (senza
+  `context=` e' `tmpfs`, che `system_server` non puo' leggere; con `context=` servirebbero un tipo nuovo e regole in piu); il
+  bind di una cartella gia' presente ha etichetta `system_file` come l'APK e non chiede **nessuna regola SELinux nuova**
+  (`allow init system_file:dir mounton` c'e' gia' in `private/init.te`; `system_file` non e' `exec_type`, quindi il neverallow di
+  `domain.te` sul mounton non scatta). Nella live non succede nulla (condizione falsa); se il mount fallisse l'avvio prosegue.
 - **Niente permessi inutili**: app firmata con la chiave di piattaforma (`certificate: "platform"`, `platform_apis: true` per
   `android.os.SystemProperties`), non privilegiata; il solo permesso e' `REBOOT` (signature, dato dalla firma).
 
@@ -116,10 +135,15 @@ La nuova voce deve stare nei cluster che `android.conf` ha gia' (la FAT32 non si
 
 `app/installa/prova-installa-app.sh` (server, in background, `--stato`, `--help`; ultima riga `PROVA INSTALLA APP: SI/NO (motivo)`),
 da lanciare dopo la build dentro `script/coda-build.sh`: live in QEMU con la chiavetta USB e un NVMe vuoto da 20 GiB; icona fra le
-attivita' del launcher subito in live; l'elenco ha SOLO l'NVMe e **mai** la chiavetta; avviso, doppia conferma, avanzamento, "Installation complete";
-il motore gira nel dominio `u:r:chuwi_installa:s0`; dopo `force-stop` l'app riprende l'esito in italiano; Riavvia ferma la VM;
-nessun `avc: denied` di `chuwi_installa`; il disco ha una GPT; poi avvio dal SOLO NVMe: `boot_completed`, riga di comando senza
-parametri di live, `/data` ext4 su userdata; nel sistema installato l'icona c'e' ma l'app mostra l'avviso (verificato sull'APK e, se l'avvio senza live lo consente, a schermo). (`--stub` per provare con uno stub del motore finto, non piu' nell'albero.)
+attivita' del launcher subito in live, con nome "AOSP INSTALLER" e testi inglesi (lingua di sistema en_US); l'elenco ha SOLO l'NVMe e **mai** la chiavetta;
+**cambio della lingua di sistema con l'app aperta** (sull'elenco e a fine installazione): `cmd locale set-device-locale it-IT` (Android 17,
+`LocaleManagerShellCommand`: passa da `LocalePicker.updateLocale`, come la schermata Lingua di Impostazioni; `settings put system system_locales`
+da solo non fa ridisegnare nulla) e i testi diventano italiani senza riaprire e senza perdere lo stato, poi di nuovo `en-US`; avviso, doppia conferma,
+avanzamento, "Installation complete"; il motore gira nel dominio `u:r:chuwi_installa:s0`; dopo `force-stop` l'app riprende l'esito (sistema in italiano);
+Riavvia ferma la VM; nessun `avc: denied` di `chuwi_installa`; il disco ha una GPT; poi avvio dal SOLO NVMe: `boot_completed`, riga di comando
+con `androidboot.chuwi_installato=1` e senza parametri di live, `/data` ext4 su userdata; **l'app e' assente** (`pm list packages` senza
+`org.chuwiandroid.installa`, nessuna attivita' LAUNCHER, `am start` fallisce, la cartella vuota montata sopra `/system_ext/app/InstallaLive`)
+e nessun avc legato all'installer o ai mount. (`--stub` per provare con uno stub del motore finto, non piu' nell'albero.)
 
 ## Limiti
 

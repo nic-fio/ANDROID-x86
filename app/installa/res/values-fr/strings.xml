@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AOSP INSTALLER</string>
+    <string name="intro">Installer AOSP Live sur un disque de cet appareil, pour le démarrer sans la clé USB.</string>
+    <string name="not_live">L\'installation se fait depuis le système live AOSP Live : démarrez l\'appareil depuis la clé USB AOSP Live et ouvrez cette application à partir de là. Rien ne peut être lancé d\'ici.</string>
+    <string name="disks_title">Choisissez le disque sur lequel installer</string>
+    <string name="loading">Recherche des disques…</string>
+    <string name="no_disks_title">Aucun disque disponible</string>
+    <string name="no_disks_text">Aucun disque adapté n\'a été trouvé. L\'installation nécessite un disque interne (eMMC, NVMe ou SATA) ou une autre clé USB assez grande pour le système, différente de celle depuis laquelle AOSP Live a démarré. Les disques trop petits sont listés ci-dessous avec l\'espace nécessaire.</string>
+    <string name="too_small">%1$s : trop petit, au moins %2$s Go nécessaires</string>
+    <string name="search_again">Rechercher à nouveau</string>
+    <string name="disk_info">%1$s Go · %2$s</string>
+    <string name="type_emmc">eMMC</string>
+    <string name="type_nvme">NVMe</string>
+    <string name="type_usb">USB</string>
+    <string name="type_sata">SATA</string>
+    <string name="type_other">Autre</string>
+    <string name="unnamed_disk">Disque sans nom (%1$s)</string>
+    <string name="warn_title">Effacer ce disque ?</string>
+    <string name="warn_erase">Tout le contenu de %1$s sera effacé.</string>
+    <string name="warn_detail">Tout ce qui se trouve sur ce disque (système, fichiers, applications) sera définitivement perdu. Cette opération est irréversible.</string>
+    <string name="back">Retour</string>
+    <string name="continue_">Continuer</string>
+    <string name="confirm_title">Dernière confirmation</string>
+    <string name="confirm_text">%1$s (%2$s Go) sera effacé et AOSP Live sera installé à sa place.</string>
+    <string name="confirm_check">J\'ai compris</string>
+    <string name="confirm_ok">Effacer et installer</string>
+    <string name="cancel">Annuler</string>
+    <string name="installing_title">Installation en cours…</string>
+    <string name="installing_hint">N\'éteignez pas l\'appareil et ne retirez pas la clé USB.</string>
+    <string name="phase_start">Démarrage</string>
+    <string name="phase_prepare">Préparation du disque</string>
+    <string name="phase_partitions">Écriture des partitions</string>
+    <string name="phase_copy">Copie du système</string>
+    <string name="phase_verify">Vérification de la copie</string>
+    <string name="phase_boot">Configuration du démarrage</string>
+    <string name="done_title">Installation terminée</string>
+    <string name="done_text">Installation terminée : retirez la clé USB et redémarrez</string>
+    <string name="restart">Redémarrer</string>
+    <string name="restart_failed">Impossible de redémarrer l\'appareil : éteignez-le avec le bouton d\'alimentation.</string>
+    <string name="error_title">Échec de l\'installation</string>
+    <string name="error_text">Rien d\'autre n\'a été fait. Raison : %1$s</string>
+    <string name="error_no_answer">l\'installateur ne répond pas</string>
+    <string name="error_unknown">erreur inconnue</string>
+    <string name="to_disks">Retour à la liste des disques</string>
+</resources>
