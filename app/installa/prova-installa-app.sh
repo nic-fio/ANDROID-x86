@@ -326,6 +326,8 @@ sh "logcat -d -s ChuwiInstalla:I" | sed 's/^/    /'
 if [ $MOTORE_VERO = 1 ]; then
     ha_nodo "$DUMP" 'NVMe' || problema "con il motore vero manca il disco NVMe da 20 GiB nell'elenco"
     ha_nodo "$DUMP" 'QEMU USB|HARDDRIVE' && problema "la chiavetta della live compare nell'elenco dei dischi"
+    # la chiavetta (sda) non deve comparire nemmeno come riga rossa "troppo piccolo", che mostra solo il nome del disco
+    ha_nodo "$DUMP" '^sda:|sda.*(troppo piccolo|too small)' && problema "la chiavetta della live compare come disco troppo piccolo"
     DISCO_PROVA='NVMe'
 else
     for m in 'QEMU NVMe Ctrl' 'Memoria eMMC di prova' 'Disco SATA di prova' 'Disco guasto di prova'; do

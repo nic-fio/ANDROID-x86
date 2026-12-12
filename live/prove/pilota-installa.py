@@ -68,11 +68,15 @@ if len(voci) != 1 or modello not in voci[0][1]:
     sys.exit("attesa una sola voce con %r, trovate: %r" % (modello, voci))
 if "sda (sorgente)" not in elenco:
     sys.exit("la chiavetta sorgente non e' indicata come non adatta (sorgente): %r" % elenco)
-m = re.search(r"\w+ \(troppo piccolo, servono almeno (\d+) GB\)", elenco)
-if not m:
+# i dischi troppo piccoli, per nome: deve esserci l'altro NVMe (quello da 2 GiB), mai la chiavetta ne' il disco scelto
+piccoli = re.findall(r"(\w+) \(troppo piccolo, servono almeno (\d+) GB\)", elenco)
+if not piccoli:
     sys.exit("il disco piccolo non e' indicato come \"troppo piccolo, servono almeno N GB\": %r" % elenco)
-if not 3 <= int(m.group(1)) <= 20:
-    sys.exit("lo spazio richiesto indicato (%s GB) non e' plausibile per questo sistema" % m.group(1))
+for nome_p, gb in piccoli:
+    if nome_p == "sda" or nome_p == voci[0][4] or not nome_p.startswith("nvme"):
+        sys.exit("disco indicato come troppo piccolo per errore: %s (%r)" % (nome_p, elenco))
+    if not 3 <= int(gb) <= 20:
+        sys.exit("lo spazio richiesto indicato (%s GB) non e' plausibile per questo sistema" % gb)
 numero = voci[0][0]
 
 if scenario == "annulla":

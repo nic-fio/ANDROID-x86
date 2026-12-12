@@ -169,7 +169,7 @@ atteso "ESCLUSO sdf montato"
 grep -q 'nvme0n1p1' "$LAV/elenco.txt" && fail "una partizione compare nell'elenco"
 echo "[ok] elenco"
 
-# La sorgente a 17 GiB e' valida come disco: la regola "sorgente" deve scattare prima di "in uso" ma dopo la dimensione.
+# La regola "sorgente" scatta prima di "in uso" e della dimensione (la chiavetta e' piu' piccola del necessario: mai "troppo-piccolo").
 # Per provarla senza la dimensione, un clone della sorgente da 32 GiB con lo stesso PARTUUID:
 truncate -s 32G "$R/dev/sdi"; dd if="$R/dev/sda" of="$R/dev/sdi" bs=1M count=330 conv=notrunc status=none
 mkdir -p "$R/sys/class/block/sdi"; echo $((32 * 2097152)) >"$R/sys/class/block/sdi/size"; echo 0 >"$R/sys/class/block/sdi/ro"; echo 8:128 >"$R/sys/class/block/sdi/dev"
@@ -177,6 +177,14 @@ mkdir -p "$R/sys/class/block/sdi"; echo $((32 * 2097152)) >"$R/sys/class/block/s
 [ "$(grep -cxF 'ESCLUSO sdi sorgente' "$LAV/elenco2.txt" || true)" -eq 1 ] || fail "il clone da 32 GiB (stesso PARTUUID) non e' escluso come sorgente"
 "$M" --installa sdi --conferma CANCELLA --radice-prova "$R" >"$LAV/sdi.txt" 2>/dev/null && fail "installazione sul clone della sorgente riuscita"
 [ "$(tail -n 1 "$LAV/sdi.txt")" = 'ESITO: NO (disco-escluso-sorgente)' ] || fail "clone: esito inatteso: $(tail -n 1 "$LAV/sdi.txt")"
+# clone della sorgente PIU' PICCOLO del necessario (1 GiB): "sorgente", mai "troppo-piccolo"
+truncate -s 1G "$R/dev/sdl"; dd if="$R/dev/sda" of="$R/dev/sdl" bs=1M count=330 conv=notrunc status=none
+mkdir -p "$R/sys/class/block/sdl"; echo $((1 * 2097152)) >"$R/sys/class/block/sdl/size"; echo 0 >"$R/sys/class/block/sdl/ro"; echo 8:144 >"$R/sys/class/block/sdl/dev"
+"$M" --elenca --radice-prova "$R" >"$LAV/elenco3.txt" || fail "--elenca con il clone piccolo"
+[ "$(grep -cxF 'ESCLUSO sdl sorgente' "$LAV/elenco3.txt" || true)" -eq 1 ] || fail "il clone piccolo non e' escluso come sorgente"
+grep -q 'ESCLUSO sdl troppo-piccolo' "$LAV/elenco3.txt" && fail "il clone piccolo e' uscito come troppo-piccolo"
+"$M" --installa sdl --conferma CANCELLA --radice-prova "$R" >"$LAV/sdl.txt" 2>/dev/null && fail "installazione sul clone piccolo riuscita"
+[ "$(tail -n 1 "$LAV/sdl.txt")" = 'ESITO: NO (disco-escluso-sorgente)' ] || fail "clone piccolo: esito inatteso: $(tail -n 1 "$LAV/sdl.txt")"
 echo "[ok] clone della sorgente rifiutato"
 
 # --- 2. rifiuti ---

@@ -620,14 +620,16 @@ static void valuta_disco(const char *n, const struct sorgente *s, struct disco *
     percorso(p, sizeof p, "/sys/class/block/%s/ro", n);
     if (!leggi_u64(p, &v) && v) { snprintf(d->motivo, sizeof d->motivo, "sola-lettura"); return; }
     if (!d->byte) { snprintf(d->motivo, sizeof d->motivo, "dimensione-sconosciuta"); return; }
-    if (!s->necessario) { snprintf(d->motivo, sizeof d->motivo, "spazio-necessario-sconosciuto"); return; }
-    if (d->byte < s->necessario) { snprintf(d->motivo, sizeof d->motivo, "troppo-piccolo:%llu", s->necessario); return; }
     if (!strcmp(n, s->disco)) { snprintf(d->motivo, sizeof d->motivo, "sorgente"); return; }
     {
         struct gpt g;
         if (!gpt_di_disco(n, &g) && ha_partuuid(&g, s->uuid)) { snprintf(d->motivo, sizeof d->motivo, "sorgente"); return; }
     }
-    if ((m = in_uso(n))) snprintf(d->motivo, sizeof d->motivo, "%s", m);
+    if ((m = in_uso(n))) { snprintf(d->motivo, sizeof d->motivo, "%s", m); return; }
+    /* la dimensione per ultima: la chiavetta della live (e i suoi cloni) e' piu' piccola del necessario (userdata segnaposto)
+     * e deve uscire come "sorgente", mai come "troppo-piccolo" */
+    if (!s->necessario) { snprintf(d->motivo, sizeof d->motivo, "spazio-necessario-sconosciuto"); return; }
+    if (d->byte < s->necessario) snprintf(d->motivo, sizeof d->motivo, "troppo-piccolo:%llu", s->necessario);
 }
 
 /* Trova la sorgente: forzata (--sorgente) o dal PARTUUID della riga di comando. 0 = trovata. */
