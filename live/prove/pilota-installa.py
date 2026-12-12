@@ -40,14 +40,25 @@ def leggi(secondi):
     return False
 
 
+# Le righe del kernel ("[   24.341297] nvme0n1: p1 ...") possono arrivare sulla stessa console in mezzo a una frase del
+# motore: si tolgono (solo le righe complete) prima di cercare. pos e' una posizione nel testo ripulito: le righe tolte
+# stanno sempre dopo pos, quindi il testo ripulito prima di pos non cambia.
+RIGA_KERNEL = re.compile(r"\[ *\d+\.\d+\] [^\n]*\n")
+
+
+def pulito():
+    return RIGA_KERNEL.sub("", buf)
+
+
 def aspetta(testo, timeout):
     global pos
     fine = time.time() + timeout
     while time.time() < fine:
-        i = buf.find(testo, pos)
-        e = buf.find("ERROR:", pos)
+        b = pulito()
+        i = b.find(testo, pos)
+        e = b.find("ERROR:", pos)
         if e >= 0 and (i < 0 or e < i):
-            sys.exit("il motore ha dato un errore: %r" % buf[e : e + 200])
+            sys.exit("il motore ha dato un errore: %r" % b[e : e + 200])
         if i >= 0:
             pos = i + len(testo)
             return True
@@ -60,7 +71,7 @@ def scrivi(t):
 
 
 aspetta("Type the disk number", 420)
-elenco = buf[: pos]
+elenco = pulito()[: pos]
 elenco = elenco[elenco.rfind("Disks you can install on") :]
 voci = re.findall(r"^\s*(\d+)\) (.*?) - ([\d.]+) GB - (\w+) \((\w+)\)$", elenco, re.M)
 print("elenco dei dischi:\n" + elenco.strip())
