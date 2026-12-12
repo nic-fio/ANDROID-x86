@@ -1,0 +1,70 @@
+# AOSP Live - installazione su disco (R-I4, app/installa/). Dominio dedicato del ponte e del motore: e' il solo processo
+# dell'immagine che puo' scrivere sui dischi. Sta nella policy di system_ext (come l'app, lato system/system_ext: niente
+# vendor, Treble rispettato). Non e' "su" ne' permissive: ogni permesso e' elencato qui.
+#
+# Neverallow di AOSP che contano: private/domain.te "neverallow { domain -kernel -init -recovery } block_device:blk_file
+# { open read write }" (percio' i nodi dei dischi interi hanno un tipo proprio, vedi file_contexts) e la limitazione di
+# mknod ai soli kernel/init/ueventd/vold/apexd (percio' il motore usa i nodi di ueventd, non ne crea).
+
+# ---------------------------------------------------------------- tipi
+type chuwi_installa, domain;
+typeattribute chuwi_installa coredomain;
+type chuwi_installa_exec, system_file_type, exec_type, file_type;
+init_daemon_domain(chuwi_installa)
+
+# Nodi dei dischi interi (nvme0n1, mmcblk0, sd?).
+type chuwi_installa_disco_device, dev_type;
+# Cartella dell'uscita del motore (/data/chuwi-installa): scrive il dominio, legge l'app.
+type chuwi_installa_data_file, file_type, data_file_type, core_data_file_type;
+# Punto di montaggio temporaneo della nuova EFI.
+type chuwi_installa_mnt_file, file_type, dev_type;
+allow chuwi_installa_mnt_file chuwi_installa_mnt_file:filesystem associate;
+
+# Proprieta' di richiesta: sistema, internal (le legge init, il trigger sta in /system_ext).
+system_internal_prop(chuwi_installa_prop)
+get_prop(init, chuwi_installa_prop)
+set_prop(platform_app, chuwi_installa_prop)
+
+# ---------------------------------------------------------------- init
+allow init chuwi_installa_data_file:dir { create_dir_perms relabelfrom relabelto setattr };
+allow init chuwi_installa_mnt_file:dir { create_dir_perms relabelfrom relabelto setattr };
+
+# ---------------------------------------------------------------- eseguire ponte e motore (stesso tipo, stesso dominio)
+allow chuwi_installa chuwi_installa_exec:file { rx_file_perms execute_no_trans };
+
+# ---------------------------------------------------------------- dischi
+# /dev/block e i collegamenti by-name (per trovare il disco da cui si e' partiti).
+allow chuwi_installa block_device:dir r_dir_perms;
+allow chuwi_installa block_device:lnk_file r_file_perms;
+# Solo i nodi dei dischi interi, lettura e scrittura; mai block_device (vietato da AOSP).
+allow chuwi_installa chuwi_installa_disco_device:blk_file { getattr open read write ioctl lock };
+allowxperm chuwi_installa chuwi_installa_disco_device:blk_file ioctl {
+    BLKGETSIZE BLKGETSIZE64 BLKSSZGET BLKPBSZGET BLKRRPART BLKFLSBUF BLKDISCARD BLKZEROOUT BLKROGET
+};
+# Rilettura della tabella delle partizioni e mount della nuova EFI.
+allow chuwi_installa self:global_capability_class_set sys_admin;
+
+# Mount vfat temporaneo della nuova EFI su /dev/chuwi-installa, con context=chuwi_installa_mnt_file.
+allow chuwi_installa chuwi_installa_mnt_file:dir { create_dir_perms mounton };
+allow chuwi_installa chuwi_installa_mnt_file:file create_file_perms;
+allow chuwi_installa chuwi_installa_mnt_file:filesystem { mount unmount remount relabelfrom relabelto getattr };
+allow chuwi_installa chuwi_installa_mnt_file:filesystem associate;
+# Allo spegnimento init smonta tutto: se resta montata deve potersi smontare.
+allow init chuwi_installa_mnt_file:filesystem unmount;
+# installd misura le quote dei file system montati: la misura non serve.
+dontaudit installd chuwi_installa_mnt_file:filesystem quotaget;
+
+# ---------------------------------------------------------------- informazioni sui dischi (sysfs, riga di comando)
+# I coredomain non possono leggere i file con l'etichetta generica sysfs (neverallow di coredomain.te): si leggono solo le
+# cartelle e i file dei dischi etichettati in file_contexts.
+allow chuwi_installa sysfs:dir r_dir_perms;
+allow chuwi_installa sysfs:lnk_file r_file_perms;
+r_dir_file(chuwi_installa, sysfs_devices_block)
+allow chuwi_installa proc_cmdline:file r_file_perms;
+allow chuwi_installa proc_mounts:file r_file_perms;
+
+# ---------------------------------------------------------------- uscita verso l'app
+allow chuwi_installa chuwi_installa_data_file:dir { search getattr add_name remove_name write };
+allow chuwi_installa chuwi_installa_data_file:file create_file_perms;
+# L'app (platform_app) legge soltanto.
+r_dir_file(platform_app, chuwi_installa_data_file)

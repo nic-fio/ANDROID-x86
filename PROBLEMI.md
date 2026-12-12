@@ -25,7 +25,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 8 | 2 |
 | Fotocamere | FOT | 42 | 6 |
-| Browser e app | APP | 32 | 3 |
+| Browser e app | APP | 36 | 3 |
 | SELinux | SEL | 47 | 7 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
@@ -3080,6 +3080,50 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Riferimenti**: APP-32; `app/browser/default-permissions-firefox.xml`
 - **Fonti**: prova in QEMU di `prova-browser.sh`
 
+### APP-34 · Installatore grafico: l'app non può scrivere sui dischi, serve un ponte e un dominio SELinux dedicato
+- **Sintomo**: richiesta dell'utente (R-I, 2026-12-11) di un'app a dito che installi il sistema su un disco della macchina, "come nelle live di Linux". Un'app Android (anche firmata con la chiave di piattaforma) non può né aprire i block device né montare: scrive solo nella sua cartella e nelle proprietà che la sepolicy le consente.
+- **Dove**: `app/installa/` (app `InstallaLive`, ponte `chuwi-installa-ponte`, `init.installa.rc`, `sepolicy-system-ext/private/`, stub del motore in `stub/`).
+- **Causa**: il lavoro vero lo fa il motore C `chuwi-installa` (R-I2, ramo `binario-I2-motore`); tra l'app e il motore serve un processo che lo lanci con i permessi giusti e ne riporti l'uscita.
+- **Soluzione**: stesso schema della Diagnostica, ma con un dominio stretto invece di `su`: l'app scrive proprietà di sistema `sys.chuwi.installa.{disco,elenca,installa}` (tipo `chuwi_installa_prop`, `system_internal_prop`, scrivibile solo da `platform_app`); trigger `on property:` in un `.rc` di `/system_ext` (letto da init, quindi non serve `system_restricted_prop`) avviano due servizi oneshot disabled solo se `ro.boot.chuwi_live=1`; il ponte (C, dominio `chuwi_installa`, nessuna shell) valida gli argomenti, rifiuta se non si è in live, lancia il motore con `--elenca` / `--installa <disco> --conferma CANCELLA` e ne copia l'uscita in `/data/chuwi-installa/<azione>.txt` (cartella `chuwi_installa_data_file`, `core_data_file_type`, leggibile dall'app) tra `ID <id>` e `FINE <codice>`; il disco passa come argomento di servizio con espansione `${sys.chuwi.installa.disco}`. Tutto in system_ext (Treble rispettato: nessun tipo vendor).
+- **Stato**: da verificare (QEMU con lo stub: `app/installa/prova-installa-app.sh`; il motore vero e i suoi permessi sui dischi dopo il merge)
+- **Regola per altri dispositivi**: un'azione privilegiata richiesta da un'app si fa con proprietà di sistema + servizio init oneshot in un dominio proprio (tipo dell'eseguibile con `init_daemon_domain`, nessun `seclabel`), non con `su`; l'uscita passa da un file in una cartella di `/data` con tipo `core_data_file_type`, che i `coredomain` possono leggere.
+- **Date**: 2026-12-11
+- **Riferimenti**: `app/installa/LEGGIMI.md`; `PIANO.md` R-I (I2, I4); SEL-07 (il dominio `su` della diagnostica)
+- **Fonti**: `PIANO.md` R-I4, sorgenti AOSP (`system/sepolicy/private/domain.te`)
+
+### APP-35 · Dischi interi e `block_device`: un dominio nuovo non può aprirli (neverallow di AOSP)
+- **Sintomo**: un dominio dedicato che scrive sui dischi non compila: `neverallow { domain -kernel -init -recovery } block_device:blk_file { open read write }` in `system/sepolicy/private/domain.te` (e `mknod` ristretto a kernel/init/ueventd/vold/apexd, quindi il motore non può nemmeno crearsi i nodi come fa vold con `/dev/block/vold/`).
+- **Dove**: `app/installa/sepolicy-system-ext/private/file_contexts` e `chuwi_installa.te`.
+- **Causa**: i nodi `/dev/block/nvme0n1`, `sd?`, `mmcblk0` e le partizioni hanno tutti il tipo generico `block_device`; AOSP vuole che ogni accesso passi da un tipo più specifico.
+- **Soluzione**: si rietichettano **solo i nodi dei dischi interi** (`/dev/block/(nvme[0-9]+n[0-9]+|mmcblk[0-9]+|sd[a-z]+)` → `chuwi_installa_disco_device`) con la `file_contexts` di system_ext; le partizioni restano `block_device` (le usano init, dm, vold, fsck: rietichettarle potrebbe rompere l'avvio). Il motore deve quindi lavorare sui nodi interi, con gli scostamenti (GPT, copie, impronte). Le ioctl concesse (`BLKGETSIZE64`, `BLKRRPART`, `BLKFLSBUF`, `BLKDISCARD`, `BLKZEROOUT`...) sono quelle probabili e si completano con i rifiuti reali del motore vero.
+- **Stato**: limite noto (da completare col motore vero: il mount vfat di un nodo di partizione `block_device` potrebbe richiedere un loop device o la scrittura diretta della FAT)
+- **Regola per altri dispositivi**: un servizio che deve scrivere sui dischi non può usare `block_device`: o rietichetta i nodi che gli servono con un tipo proprio (solo quelli, mai le partizioni di sistema) o, solo se è `vold`/`apexd`, crea i suoi nodi.
+- **Date**: 2026-12-11
+- **Riferimenti**: APP-34; `app/installa/LEGGIMI.md` (sezione SELinux)
+- **Fonti**: `system/sepolicy/private/domain.te` (righe del neverallow su `block_device` e su `mknod`)
+
+### APP-36 · Icona dell'installatore solo in live: attività spenta nel manifesto, accesa da un ricevitore
+- **Sintomo**: l'app deve esserci solo nella live; nel sistema installato un'icona che cancella il disco è un rischio.
+- **Dove**: `app/installa/AndroidManifest.xml`, `LiveReceiver.java`.
+- **Causa**: la differenza fra live e installato sta solo nella riga di comando del kernel (`androidboot.chuwi_live=1`, che diventa `ro.boot.chuwi_live`); non c'è un pacchetto diverso per le due immagini.
+- **Soluzione**: l'attività `InstallaActivity` è `android:enabled="false"` nel manifesto; `LiveReceiver` (`BOOT_COMPLETED`) la accende con `setComponentEnabledSetting(ENABLED)` se `ro.boot.chuwi_live=1` e la tiene spenta altrimenti. In live `/data` sta in RAM: a ogni avvio si riaccende; nel sistema installato non si accende mai (nemmeno per un attimo). In più il trigger init e il ponte rifiutano di agire fuori dalla live, e se l'attività viene aperta lo stesso (`am start`) mostra solo che funziona dalla chiavetta.
+- **Stato**: da verificare (QEMU: icona fra le attività del launcher in live e attività spenta di serie nel manifesto, provato; l'assenza dell'icona a sistema installato va vista nella prova di avvio dal disco installato: l'immagine live senza `androidboot.chuwi_live=1` non finisce l'avvio, perché senza la zram di `device/live/live.rc` `userdata` è il segnaposto minuscolo della chiavetta)
+- **Regola per altri dispositivi**: per una funzione che dipende dal modo di avvio, si fa un'unica app con attività spenta di serie e un ricevitore di boot che la accende secondo una proprietà `ro.boot.*`, invece di due immagini diverse.
+- **Date**: 2026-12-11
+- **Riferimenti**: `app/installa/LEGGIMI.md`; `prova-installa-app.sh` (passo 8)
+- **Fonti**: `PIANO.md` R-I4
+
+### APP-37 · Servizio init in un dominio nuovo: file di uscita illeggibili all'app (umask) e sysfs generico vietato ai coredomain
+- **Sintomo**: (1) la prima prova dell'installatore restava su "Ricerca dei dischi…": il ponte aveva scritto `/data/chuwi-installa/elenca.txt` con modo `rw-------`, e l'app (altro uid) non lo leggeva; (2) la build si fermava con `neverallow on line 145 of system/sepolicy/private/coredomain.te violated by allow chuwi_installa sysfs:file { ioctl read ... }`.
+- **Dove**: `app/installa/ponte/chuwi-installa-ponte.c`, `app/installa/sepolicy-system-ext/private/{chuwi_installa.te,file_contexts}`.
+- **Causa**: (1) init lancia i servizi con umask 077, quindi i file creati dal processo non sono leggibili da altri uid anche se SELinux lo permette; (2) i `coredomain` non possono leggere file con l'etichetta generica `sysfs` (solo tipi etichettati esplicitamente).
+- **Soluzione**: (1) `fchmod(out, 0644)` subito dopo la creazione del file; (2) niente `allow ... sysfs:file`: si leggono dir e collegamenti di `sysfs` e i file dei dischi (`size`, `dev`, `removable`, `ro`, `model`, `name`) con un'etichetta `sysfs_devices_block` data da `file_contexts` di system_ext.
+- **Stato**: risolto (QEMU: elenco, installazione finta e riavvio senza rifiuti `avc` del dominio `chuwi_installa`)
+- **Regola per altri dispositivi**: un file creato da un servizio init per essere letto da un'app va con `fchmod` esplicito (umask 077); un coredomain legge sysfs solo con tipi specifici etichettati in `file_contexts`.
+- **Date**: 2026-12-11
+- **Riferimenti**: APP-34, APP-35
+- **Fonti**: prova `app/installa/prova-installa-app.sh`
+
 ## SELinux
 
 ### SEL-01 · Regole SELinux troppo larghe (binario 6-A / gate 6.1): sysfs generico, dontaudit, relabelfrom, capability
@@ -4984,6 +5028,7 @@ Queste regole sono le lezioni del catalogo che valgono oltre il Chuwi: servono a
 - Usare enforcing come predefinito dell'immagine, permissive solo per la diagnosi. (SEL-33)
 - Le regole scritte dai sorgenti si verificano raccogliendo i rifiuti in permissive e aggiungendoli uno alla volta; un comando lanciato da `adb root` gira in `su` e non vale come prova SELinux. (SEL-02)
 - Una partizione usata da più componenti deve avere un solo montaggio (stesso contesto); su una chiavetta USB vold monta da solo le partizioni vfat: scrivere sul suo montaggio invece di rimontare con un altro contesto, e dare a init il permesso di smontarla allo spegnimento (da verificare). (SEL-13, SEL-14, LIV-19)
+- Un servizio che deve scrivere sui dischi non può usare `block_device` (neverallow di AOSP): si rietichettano con un tipo proprio solo i nodi dei dischi interi che servono, mai le partizioni di sistema, e il dominio si avvia da init con `init_daemon_domain`, non con `su`. (APP-34, APP-35)
 - I rifiuti di app di terzi (Firefox: DMI, `/proc/version`, netlink, cgroup) si annotano, non si coprono con regole: sono proprio ciò che l'isolamento delle app vieta. (SEL-42)
 - Le proprietà che le prove da adb leggono sono `vendor_public_prop`, concesse alla shell solo in `userdebug_or_eng`. (SEL-43)
 - Una partizione formattata dallo strumento di creazione dell'immagine va etichettata (`debugfs ea_set` o `setxattr`) alla creazione. (SEL-45)

@@ -54,6 +54,7 @@ Nient'altro di visibile: nessun telefono, SMS, rubrica, calendario, e-mail, musi
 | `ChuwiSfondi` | sfondi preinstallati, per ora Electric Blue (4-H3, approvato dall'utente il 2026-12-08) | app senza codice, nostra | `ThemePicker` ne legge le risorse |
 | `ChuwiTemiStub` | colori predefiniti del selettore, con Electric Blue (4-H3, approvato dall'utente il 2026-12-08) | app senza codice, nostra | `ThemePicker` ne legge le risorse |
 | `Diagnostica` | app con l'elenco dei componenti, il loro esito e il rapporto in zip (`app/diagnostica/`, binario 4-G) | app, nostra | voce `@opz`: solo build di sviluppo (userdebug/eng), spenta con `CHUWI_DIAGNOSTICA=0`, assente nella variante di consegna (`CHUWI_CONSEGNA=true`, decisione del 2026-12-10); approvata il 2026-12-08 |
+| `InstallaLive` | app "Installa AOSP Live": elenco dei dischi, doppia conferma, avanzamento e riavvio (`app/installa/`, R-I4); il lavoro sui dischi lo fa il motore in un dominio SELinux dedicato, non l'app | app, nostra | voce `@opz`: l'icona c'e' solo in live (un ricevitore accende l'attivita' se `ro.boot.chuwi_live=1`), spenta con `CHUWI_INSTALLA=0`; approvata il 2026-12-11 (R-I) |
 | `StorageManager` | gestione dello spazio | servizio | `Settings`, pagina Memoria |
 | `CredentialManager` | gestione di password e chiavi d'accesso | servizio | il sistema lo dichiara (`android.software.credentials`) |
 | `IntentResolver` | il selettore «apri con» | nucleo | `base_system.mk:143` |
