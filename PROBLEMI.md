@@ -17,7 +17,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Kernel e moduli | KER | 31 | 3 |
 | Immagine live e chiavetta | LIV | 30 | 1 |
 | Grafica | GRA | 28 | 10 |
-| Tocco, schermo e finestre | TOC | 28 | 4 |
+| Tocco, schermo e finestre | TOC | 29 | 5 |
 | Wi-Fi | WIF | 14 | 1 |
 | Bluetooth | BLU | 16 | 1 |
 | Audio | AUD | 21 | 2 |
@@ -33,9 +33,9 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 62 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **454** | **57** |
+| **Totale** | | **455** | **58** |
 
-Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcolati il 2026-12-12 contando le schede reali (AVV 17, LIV 30 con LIV-31, APP 39 con APP-40; somma della tabella 454).
+Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcolati il 2026-12-12 contando le schede reali (AVV 17, LIV 30 con LIV-31, APP 39 con APP-40, TOC-31 aggiunta il 2026-12-12; somma della tabella 455).
 
 ## Avvio
 
@@ -1472,6 +1472,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Date**: 2026-12-08
 - **Riferimenti**: `device/overlay-launcher/`; `script/prove/prova-qsb.sh`; `device/pacchetti/elenco-approvato.txt`; TOC-29
 - **Fonti**: Launcher3 in `packages/apps/Launcher3` (Hotseat.java, DeviceProfile.java, HotseatProfileInitialValues.kt)
+
+### TOC-31 · Firefox (e altre app) fissato di serie nella fila in basso della home
+- **Sintomo**: alla prima accensione la home ha icone fissate nella fila in basso (hotseat), tra cui Firefox; richiesta dell'utente (R-F, F1): nessuna app fissata di serie, né in basso né sulla prima pagina.
+- **Dove**: immagine Android, Launcher3QuickStep (`com.android.launcher3`), tutti i profili (su tablet `6_by_5`, `default_workspace_6x5`).
+- **Causa**: la disposizione iniziale è `res/xml/default_workspace_<colonne>x<righe>.xml` (scelto da `defaultLayoutId` del grid-option in `device_profiles.xml`, letto da `ModelDbController.getDefaultLayoutParser`) e mette nella fila in basso posta, calendario, galleria, negozio, browser (`category.APP_BROWSER`, qui Firefox) e fotocamera, risolti sulle app presenti. Il meccanismo esterno (`createExternalLayoutParser`: restrizioni app, pacchetto del Play Store, `PARTNER_CUSTOMIZATION`) non è usato.
+- **Soluzione**: lo stesso overlay statico `chuwi_overlay_launcher` (`device/overlay-launcher/res/xml/`) sostituisce tutti e sette i file `default_workspace_*.xml` con un `<favorites/>` vuoto (il profilo scelto dipende da dimensioni e densità dello schermo, quindi si coprono tutti). Un layout vuoto dà 0 elementi caricati, ma `ModelDbController.loadDefaultFavoritesIfNecessary` ricade su un altro layout solo se quello caricato era esterno: qui non lo è, quindi non c'è ricaduta. Firefox resta installato e browser predefinito (`config_defaultBrowser` non toccato), si apre dall'elenco delle app.
+- **Stato**: da provare in QEMU (`script/prove/prova-schermata-vuota.sh`, non ancora lanciata)
+- **Regola per altri dispositivi**: per svuotare la home di Launcher3 si sostituiscono con un overlay i `default_workspace_*.xml` di tutti i profili; verificare dal database (`content query` su `com.android.launcher3.settings/favorites`) e non solo dalla foto. Il database si crea solo al primo avvio con dati nuovi: su un `/data` già usato l'overlay non cambia le icone già salvate.
+- **Date**: 2026-12-12
+- **Riferimenti**: `device/overlay-launcher/`; `script/prove/prova-schermata-vuota.sh`; TOC-30
+- **Fonti**: Launcher3 in `packages/apps/Launcher3` (ModelDbController.kt, DefaultLayoutParser.java, device_profiles.xml, default_workspace_6x5.xml); `PIANO.md` (R-F, F1)
 
 ## Wi-Fi
 

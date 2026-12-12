@@ -21,7 +21,7 @@ Categorie: **app visibile** (ha un'icona o è ciò che l'utente usa), **servizio
 | `PackageInstaller` | installa gli APK | app visibile | nucleo di AOSP |
 | `LatinIME` | tastiera a schermo | app visibile | |
 | `Settings` | Impostazioni | app visibile | |
-| `Launcher3QuickStep` | schermata iniziale, con modalità a finestre e schermata dei Recenti | app visibile | è il Launcher3 di AOSP nella variante che gestisce i Recenti: la variante semplice (`Launcher3`) non li ha |
+| `Launcher3QuickStep` | schermata iniziale, con modalità a finestre e schermata dei Recenti | app visibile | è il Launcher3 di AOSP nella variante che gestisce i Recenti: la variante semplice (`Launcher3`) non li ha; disposizione iniziale vuota (nessuna icona fissata di serie, overlay `chuwi_overlay_launcher`, TOC-31) |
 | `PrimoAvvio` | la nostra maschera di primo avvio (lingua, tastiera, fuso) | app visibile | **non ancora in build** (`app/primo-avvio/`): voce `@opz`; prende il posto di `Provision` |
 | `VLC` | riproduttore multimediale VLC per Android 3.7.1 (VideoLAN, GPL), APK ufficiale x86_64 precompilato (cartella `app/vlc/`) | app visibile | in ogni variante (`PRODUCT_PACKAGES`, dal 2026-12-09; prima solo build di sviluppo, deciso dall'utente il 2026-12-04): voce `@opz`; resta, solo nelle build di sviluppo (non nell'immagine amici, `CHUWI_IMMAGINE_AMICI=true`), lo spezzone di Big Buck Bunny (CC BY 3.0) che non è un pacchetto |
 
