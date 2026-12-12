@@ -461,8 +461,16 @@ fase_verifica() {
         for p in "$USCITA_AOSP"/target/product/*/; do
             ls -1 "$p/system/lib64" "$p/vendor/lib64" 2>/dev/null || true
         done
+        # Ricostruzione da zero (out-zero vuoto): l'immagine di riferimento non esiste ancora, Mesa si compila prima di
+        # lei. Si ammettono allora solo le due librerie di piattaforma che Mesa (android-stub) usa oltre agli stub NDK;
+        # il controllo vero contro l'immagine lo rifa' Soong alla build (check_elf_files sui shared_libs dichiarati
+        # nell'Android.bp generato).
+        if ! compgen -G "$USCITA_AOSP/target/product/*/system/lib64" >/dev/null; then
+            echo "verifica: nessuna immagine in $USCITA_AOSP/target/product: ammesse libcutils e libhardware (le ricontrolla Soong alla build)" >&2
+            printf '%s\n' libcutils.so libhardware.so
+        fi
     } | grep '\.so$' | sort -u >"$permesse"
-    [ "$(wc -l <"$permesse")" -gt 20 ] || { echo "verifica: elenco delle librerie di Android troppo corto (manca out/target/product/*?)" >&2; rm -f "$permesse"; return 1; }
+    [ "$(wc -l <"$permesse")" -gt 5 ] || { echo "verifica: elenco delle librerie ammesse troppo corto" >&2; rm -f "$permesse"; return 1; }
     for d in ${DRIVER//,/ }; do
         n=$(nome_android "$d")
         f=$DEST/x86_64/vulkan.$n.so
