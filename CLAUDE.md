@@ -10,6 +10,7 @@ Scopo: distribuzione Android ultraminimale per x86_64, costruita da AOSP puro, s
 - `PIANO.md` — piano della fase in corso (quando c'è)
 - `analisi/storia-piano.md` — storia del piano (punti di ripresa e sessioni passate, spostati da `PIANO.md` il 2026-12-07; testo originale invariato)
 - `PROBLEMI.md` — catalogo di tutti i problemi incontrati con causa e soluzione (codici stabili `GRA-07`) e, in fondo, le regole generali per altri dispositivi: consultarlo prima di indagare un problema nuovo
+- Repository pubblico: https://github.com/nic-fio/ANDROID-x86 (remote `github`, solo ramo main; sul server niente credenziali: il push si fa dal tablet Debian, dove `gh` è autenticato). Versione 1.0 pubblicata il 2026-12-12 (`AOSP-17-V1.0.img`); il progetto riprende al prossimo grosso aggiornamento di Android 17 o con Android 18.
 - `analisi/difetti-di-terzi.md` — difetti trovati in AOSP e in altri progetti, con le nostre correzioni (segnalazione da valutare)
 
 ## Convenzioni
