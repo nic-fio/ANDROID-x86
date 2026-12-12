@@ -70,6 +70,20 @@ Sostituisce la versione a grandi linee dello stesso giorno e il piano della sola
 - Icone (decisione dell'utente del 2026-11-27): set predefinito = tema Kora, quello di YASDE; dettagli in `FATTIBILITA.md`. Da inserire nel piano come fase del capitolo 4 (testo e gate da far approvare all'utente all'apertura del capitolo).
 - Decisioni dell'utente del 2026-11-27: browser = Chromium compilato da noi; fase 4.5 = finestre automatiche (testo nuovo approvato e applicato).
 
+## Rifiniture verso la versione definitiva (R-F, richiesta dell'utente del 2026-12-12, in attesa di OK)
+
+Esito di `amici-14` (utente, 2026-12-12): installazione a testo e grafica su chiavetta USB riuscite, il sistema installato si avvia. Restano cinque rifiniture.
+Decisioni dell'utente (2026-12-12): barra in basso **vuota**; voce del menu di avvio **resta "Installa AOSP Live"**; installatore a testo **in inglese**; diagnostica: tenere gli strumenti ma **nascosti** (proposta della sessione sotto).
+
+- **F1 — Schermata principale pulita**: nessuna app fissata di serie, né nella barra in basso né sulla prima pagina (oggi c'è Firefox). Si sostituisce la disposizione iniziale del launcher di AOSP (Launcher3) con una vuota, con il meccanismo previsto da AOSP (overlay o pacchetto di personalizzazione). Firefox resta installato e predefinito, si apre dall'elenco delle app.
+- **F2 — Nome dell'installer grafico "AOSP INSTALLER"**, uguale in ogni lingua (è un nome). La voce del menu di avvio resta "Installa AOSP Live".
+- **F3 — Lingue dell'installer**: l'app segue la lingua del sistema: inglese di serie; se nella live l'utente cambia lingua, l'app parla la lingua scelta, anche se era già aperta (oggi l'app non ridisegna i testi al cambio di lingua). Traduzioni: inglese e italiano già fatte; si aggiungono francese, tedesco, spagnolo e portoghese (testi brevi); per le altre lingue resta l'inglese. L'installatore a testo del menu di avvio passa all'inglese.
+- **F4 — Nel sistema installato l'installer non c'è**: né l'icona né l'app. Il vecchio metodo (icona accesa da un ricevitore all'avvio) sul tablet non ha funzionato, quindi serve un metodo che non dipenda da eventi di Android: nel sistema installato l'app viene tolta prima che Android la veda (all'avvio, nella modalità "sistema installato" che il primo stadio già riconosce). Il programmatore sceglie il meccanismo più semplice che regga, prova obbligatoria in QEMU: avvio dal disco installato, app assente (`pm list packages`), nessun rifiuto SELinux. Nella live l'app resta sempre visibile come oggi.
+- **F5 — Diagnostica**: nell'immagine definitiva (`aosp-live-1.0.img`) non c'è nulla: niente app Diagnostica, scatola nera, Segnalibro, partizioni chuwi-log e RAPPORTI (variante di consegna, già pronta). Nelle immagini di prova per i tablet (`amici-N`) l'utente non vede nulla: via l'icona della Diagnostica e il riquadro Segnalibro; resta solo la scatola nera, invisibile, che scrive i registri sulla chiavetta e si legge dal server. (Un'app nascosta senza icona non si potrebbe avviare: adb è chiuso. La Diagnostica quindi nelle amici non c'è.)
+- **Prove**: `prova-installa-app.sh` (nome, lingua inglese e cambio a italiano con l'app aperta, assenza nel sistema installato), `prova-installa-testo.sh` (testi in inglese), prova del launcher (schermata principale senza icone, Firefox nell'elenco), `prova-scatola-nera.sh` nella variante amici, `controllo-pacchetti.sh`, LIVE SERIALE; poi rete anti-regressione e `amici-15`.
+- **Rischi**: F4 tocca l'avvio del sistema installato (prova obbligatoria dal disco installato); F1 se il meccanismo di AOSP per la disposizione iniziale non è disponibile in Android 17 si usa un overlay delle risorse del launcher.
+- **Dopo l'esito di `amici-15`**: ricostruzione da zero, collaudo generale, consegna `aosp-live-1.0.img`.
+
 ## Nome neutro, installazione su disco, menu a due voci (R-I, richiesta dell'utente del 2026-12-11, approvato il 2026-12-11)
 
 Esito di `amici-12` sui tablet (utente, 2026-12-11): cuffie USB-C OK, cuffie Bluetooth OK. Mancano tre cose per la versione 1.
