@@ -29,6 +29,8 @@ gcc -static -O2 -Wall -Werror -Wno-format-truncation -o "$LAV/chuwi-installa" "$
 M=$LAV/chuwi-installa
 R=$LAV/radice
 mkdir -p "$R/dev" "$R/proc/self" "$R/sys/class/block" "$R/sys/devices"
+# numeri di dispositivo fissi e distinti (prima casuali: potevano coincidere con quelli "montati" 8:81/8:200 o fissi 8:48/8:128/8:144)
+MINORE=219
 : >"$R/proc/swaps"
 
 # --- dischi finti ---
@@ -38,7 +40,7 @@ disco() { # nome GiB [ro] [modello] [tipo-mmc]
     mkdir -p "$R/sys/class/block/$n/device"
     echo $((g * 2097152)) >"$R/sys/class/block/$n/size"
     echo "$ro" >"$R/sys/class/block/$n/ro"
-    echo "8:$((RANDOM % 200 + 16))" >"$R/sys/class/block/$n/dev"
+    MINORE=$((MINORE + 1)); echo "8:$MINORE" >"$R/sys/class/block/$n/dev"
     [ -z "$mod" ] || echo "$mod" >"$R/sys/class/block/$n/device/model"
     [ -z "$ty" ] || echo "$ty" >"$R/sys/class/block/$n/device/type"
 }
@@ -46,12 +48,12 @@ discosett() { # nome settori: disco dalla misura esatta
     local n=$1 st=$2
     truncate -s "$((st * 512))" "$R/dev/$n"
     mkdir -p "$R/sys/class/block/$n/device"
-    echo "$st" >"$R/sys/class/block/$n/size"; echo 0 >"$R/sys/class/block/$n/ro"; echo "8:$((RANDOM % 200 + 16))" >"$R/sys/class/block/$n/dev"
+    echo "$st" >"$R/sys/class/block/$n/size"; echo 0 >"$R/sys/class/block/$n/ro"; MINORE=$((MINORE + 1)); echo "8:$MINORE" >"$R/sys/class/block/$n/dev"
 }
 piccolo() { # nome MiB
     truncate -s "${2}M" "$R/dev/$1"
     mkdir -p "$R/sys/class/block/$1"
-    echo $(($2 * 2048)) >"$R/sys/class/block/$1/size"; echo 0 >"$R/sys/class/block/$1/ro"; echo "179:$((RANDOM % 200 + 16))" >"$R/sys/class/block/$1/dev"
+    echo $(($2 * 2048)) >"$R/sys/class/block/$1/size"; echo 0 >"$R/sys/class/block/$1/ro"; MINORE=$((MINORE + 1)); echo "179:$MINORE" >"$R/sys/class/block/$1/dev"
 }
 
 # sorgente: GPT come quella della chiavetta (esp, super, 5 partizioni di sistema, userdata, metadata, chuwi-log, chuwi-rapporti)
