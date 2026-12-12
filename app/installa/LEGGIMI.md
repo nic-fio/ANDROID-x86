@@ -20,7 +20,10 @@ app InstallaLive (platform_app)              init                         ponte 
 ```
 
 - **L'app non scrive sui dischi** e non decide quali sono adatti: mostra quello che dice il motore (`DISCO <nome> <byte>
-  <tipo> <modello>`; le righe `ESCLUSO` non si mostrano). Il disco della live e le aree speciali li esclude il motore.
+  <tipo> <modello>`; delle righe `ESCLUSO` si legge solo `ESCLUSO <nome> troppo-piccolo:<byte-necessari>`, mostrato fra i dischi
+  non scegliibili come "troppo piccolo, servono almeno N GB"; gli altri motivi non si mostrano). Il disco della live e le aree
+  speciali li esclude il motore. Lo spazio necessario (niente soglia fissa) lo calcola il motore dalla GPT della sorgente:
+  partizioni copiate a 1 MiB + 2 GiB per i dati + GPT di riserva (`spazio_necessario`, usata da `--elenca`, `--interattivo` e `--installa`).
 - **Doppia conferma**: toccato un disco compare l'avviso rosso "Tutto il contenuto di <modello> verra' cancellato"; poi un
   dialogo con il pulsante "Cancella e installa" **spento finche' non si spunta "Ho capito"**. Solo allora l'app scrive le
   proprieta'. La conferma `--conferma CANCELLA` al motore la mette il ponte (l'utente l'ha gia' data nell'app).
@@ -36,10 +39,11 @@ app InstallaLive (platform_app)              init                         ponte 
   oneshot e disabled, avviati dai trigger `on property:sys.chuwi.installa.{elenca,installa}=* && property:ro.boot.chuwi_live=1`.
   Il dominio viene dall'etichetta dell'eseguibile (`init_daemon_domain`), nessun `seclabel`, nessuna shell; root con la sola
   capacita' `SYS_ADMIN`. Il disco passa come argomento (`${sys.chuwi.installa.disco}`).
-- **Icona solo in live**: l'attivita' e' **spenta nel manifesto** (`android:enabled="false"`); `LiveReceiver` (`BOOT_COMPLETED`)
-  la accende se c'e' `ro.boot.chuwi_live=1` (la proprieta' che nasce da `androidboot.chuwi_live=1`, messa da `crea-immagine-live.sh`)
-  e la tiene spenta altrimenti. In live `/data` sta in RAM, quindi a ogni avvio la accende di nuovo; nel sistema installato non
-  la accende mai. Se qualcuno la apre lo stesso (`am start`), l'app dice che funziona solo dalla chiavetta e non fa nulla.
+- **Icona sempre presente** (I5, APP-39): l'attivita' e' sempre accesa, niente `android:enabled="false"`, niente ricevitore di
+  `BOOT_COMPLETED`: sul tablet vero quel meccanismo non faceva comparire l'icona. Il nome e' "Installa AOSP Live" in ogni lingua.
+  `InstallaActivity.inLive()` guarda `ro.boot.chuwi_live` (nata da `androidboot.chuwi_live=1`, messa da `crea-immagine-live.sh`):
+  fuori dalla live l'app si apre e mostra solo l'avviso "L'installazione si fa dalla live AOSP Live", senza poter avviare nulla;
+  il ponte e il trigger init rifiutano comunque ogni richiesta fuori dalla live (la sicurezza sta li', non nell'icona).
 - **Niente permessi inutili**: app firmata con la chiave di piattaforma (`certificate: "platform"`, `platform_apis: true` per
   `android.os.SystemProperties`), non privilegiata; il solo permesso e' `REBOOT` (signature, dato dalla firma).
 
@@ -112,10 +116,10 @@ La nuova voce deve stare nei cluster che `android.conf` ha gia' (la FAT32 non si
 
 `app/installa/prova-installa-app.sh` (server, in background, `--stato`, `--help`; ultima riga `PROVA INSTALLA APP: SI/NO (motivo)`),
 da lanciare dopo la build dentro `script/coda-build.sh`: live in QEMU con la chiavetta USB e un NVMe vuoto da 20 GiB; icona fra le
-attivita' del launcher; l'elenco ha SOLO l'NVMe e **mai** la chiavetta; avviso, doppia conferma, avanzamento, "Installation complete";
+attivita' del launcher subito in live; l'elenco ha SOLO l'NVMe e **mai** la chiavetta; avviso, doppia conferma, avanzamento, "Installation complete";
 il motore gira nel dominio `u:r:chuwi_installa:s0`; dopo `force-stop` l'app riprende l'esito in italiano; Riavvia ferma la VM;
 nessun `avc: denied` di `chuwi_installa`; il disco ha una GPT; poi avvio dal SOLO NVMe: `boot_completed`, riga di comando senza
-parametri di live, icona assente, `/data` ext4 su userdata. (`--stub` per provare con uno stub del motore finto, non piu' nell'albero.)
+parametri di live, `/data` ext4 su userdata; nel sistema installato l'icona c'e' ma l'app mostra l'avviso (verificato sull'APK e, se l'avvio senza live lo consente, a schermo). (`--stub` per provare con uno stub del motore finto, non piu' nell'albero.)
 
 ## Limiti
 

@@ -3,12 +3,13 @@
     <string name="app_name">Installa AOSP Live</string>
     <string name="intro">Installa AOSP Live su un disco di questo dispositivo, per avviarlo senza la chiavetta.</string>
 
-    <string name="not_live">L\'installazione funziona solo mentre AOSP Live gira dalla chiavetta.</string>
+    <string name="not_live">L\'installazione si fa dalla live AOSP Live: avvia il dispositivo dalla chiavetta AOSP Live e apri questa app da lì. Da qui non si può avviare nulla.</string>
 
     <string name="disks_title">Scegli il disco su cui installare</string>
     <string name="loading">Ricerca dei dischi…</string>
     <string name="no_disks_title">Nessun disco disponibile</string>
-    <string name="no_disks_text">Non è stato trovato nessun disco adatto. Serve un disco interno (eMMC, NVMe o SATA) o un\'altra chiavetta USB da almeno 16 GB, diversa da quella da cui è partito AOSP Live.</string>
+    <string name="no_disks_text">Non è stato trovato nessun disco adatto. Serve un disco interno (eMMC, NVMe o SATA) o un\'altra chiavetta USB abbastanza grande per il sistema, diversa da quella da cui è partito AOSP Live. I dischi troppo piccoli sono elencati qui sotto con lo spazio che servirebbe.</string>
+    <string name="too_small">%1$s: troppo piccolo, servono almeno %2$s GB</string>
     <string name="search_again">Cerca di nuovo</string>
     <string name="disk_info">%1$s GB · %2$s</string>
     <string name="type_emmc">eMMC</string>

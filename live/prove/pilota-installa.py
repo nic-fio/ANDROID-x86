@@ -68,8 +68,11 @@ if len(voci) != 1 or modello not in voci[0][1]:
     sys.exit("attesa una sola voce con %r, trovate: %r" % (modello, voci))
 if "sda (sorgente)" not in elenco:
     sys.exit("la chiavetta sorgente non e' indicata come non adatta (sorgente): %r" % elenco)
-if "troppo-piccolo" not in elenco:
-    sys.exit("il disco piccolo non e' indicato come troppo-piccolo")
+m = re.search(r"\w+ \(troppo piccolo, servono almeno (\d+) GB\)", elenco)
+if not m:
+    sys.exit("il disco piccolo non e' indicato come \"troppo piccolo, servono almeno N GB\": %r" % elenco)
+if not 3 <= int(m.group(1)) <= 20:
+    sys.exit("lo spazio richiesto indicato (%s GB) non e' plausibile per questo sistema" % m.group(1))
 numero = voci[0][0]
 
 if scenario == "annulla":

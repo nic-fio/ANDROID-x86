@@ -6,7 +6,7 @@
 #
 # Interruttore: CHUWI_INSTALLA (ambiente o riga di comando), predefinito 1.
 #   CHUWI_INSTALLA=0 script/compila.sh ...   -> nessun componente nell'immagine
-# Entrano (tutto in system_ext, nessun file vendor): l'app InstallaLive (icona solo in live), il ponte
+# Entrano (tutto in system_ext, nessun file vendor): l'app InstallaLive (icona sempre presente; funziona solo in live), il ponte
 # chuwi-installa-ponte, il motore chuwi-installa (motore/, C statico, /system_ext/bin/chuwi-installa) e la regola init.
 CHUWI_INSTALLA ?= 1
 

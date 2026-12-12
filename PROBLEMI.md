@@ -13,9 +13,9 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 
 | Area | Codice | Schede | Aperte |
 |---|---|:-:|:-:|
-| Avvio | AVV | 16 | 1 |
+| Avvio | AVV | 17 | 1 |
 | Kernel e moduli | KER | 31 | 3 |
-| Immagine live e chiavetta | LIV | 29 | 1 |
+| Immagine live e chiavetta | LIV | 30 | 1 |
 | Grafica | GRA | 28 | 10 |
 | Tocco, schermo e finestre | TOC | 28 | 4 |
 | Wi-Fi | WIF | 14 | 1 |
@@ -25,7 +25,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 8 | 2 |
 | Fotocamere | FOT | 42 | 6 |
-| Browser e app | APP | 37 | 3 |
+| Browser e app | APP | 38 | 3 |
 | SELinux | SEL | 47 | 7 |
 | Sicurezza e aggiornamenti | SIC | 3 | 1 |
 | Compatibilità con altri dispositivi | COM | 2 | 1 |
@@ -33,9 +33,9 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 62 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **450** | **57** |
+| **Totale** | | **453** | **57** |
 
-Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcolati il 2026-12-11 contando le schede reali (R-I: integrazione I1+I2).
+Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcolati il 2026-12-12 contando le schede reali (AVV 17, LIV 30 con LIV-31, APP 38 con APP-39; somma della tabella 453).
 
 ## Avvio
 
@@ -828,7 +828,7 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Sintomo**: nessuno (funzione nuova); il rischio è cancellare il disco sbagliato o lasciare un disco a metà.
 - **Dove**: `app/installa/motore/chuwi-installa.c`, `live/prove/prova-motore-installa.sh`, `live/prove/prova-installa-testo.sh`
 - **Causa**: n/a (progetto R-I, I2).
-- **Soluzione**: `chuwi-installa` (C statico) con `--elenca`, `--installa <disco> --conferma CANCELLA`, `--interattivo`. Esclusioni fisse, rifatte dentro `--installa`: disco sorgente e ogni disco la cui GPT contiene il PARTUUID della ESP di avvio (letta dalla GPT di ogni disco, non da sysfs: copre anche i cloni), `mmcblk*boot*`, `*rpmb`, zram, loop, ram, dm-, md, nbd, sr, mtdblock, dischi di sola lettura, sotto 16 GiB, partizioni, dischi con partizioni montate (`/proc/self/mountinfo` per major:minor), in swap, sotto device-mapper o collegati a un loop; apertura con `O_EXCL`. Ordine delle scritture: pulizia di primo e ultimo MiB, copia a blocchi con CRC32, azzeramento di testa e coda di `userdata`, rilettura senza cache e confronto, e SOLO POI la GPT (riserva, primaria, MBR protettivo): un'interruzione lascia un disco senza tabella, non una tabella a metà. Poi `BLKRRPART`, mount della ESP nuova e riscrittura della voce (una sola, PARTUUID nuovo, senza `chuwi.live=`/`chuwi.installa=`/`androidboot.chuwi_live=`, con `chuwi.installato=1`, `timeout 0`, titolo "AOSP Live"), rilettura e controllo della GPT. Righe per l'app: `FASE`, `AVANZAMENTO 0-100` (una per ogni 1%), `ESITO: SI|NO (motivo)`; la diagnostica va su stderr. Prove: `prova-motore-installa.sh` (senza root, su una radice finta con dischi-file: `--radice-prova`) e `prova-installa-testo.sh` (QEMU end-to-end). Da verificare sul tablet: il firmware Chuwi deve trovare `EFI/BOOT/BOOTX64.EFI` sull'eMMC interno anche con la vecchia voce di avvio ("Windows Boot Manager").
+- **Soluzione**: `chuwi-installa` (C statico) con `--elenca`, `--installa <disco> --conferma CANCELLA`, `--interattivo`. Esclusioni fisse, rifatte dentro `--installa`: disco sorgente e ogni disco la cui GPT contiene il PARTUUID della ESP di avvio (letta dalla GPT di ogni disco, non da sysfs: copre anche i cloni), `mmcblk*boot*`, `*rpmb`, zram, loop, ram, dm-, md, nbd, sr, mtdblock, dischi di sola lettura, sotto lo spazio calcolato dalla sorgente (vedi LIV-31; in origine soglia fissa di 16 GiB), partizioni, dischi con partizioni montate (`/proc/self/mountinfo` per major:minor), in swap, sotto device-mapper o collegati a un loop; apertura con `O_EXCL`. Ordine delle scritture: pulizia di primo e ultimo MiB, copia a blocchi con CRC32, azzeramento di testa e coda di `userdata`, rilettura senza cache e confronto, e SOLO POI la GPT (riserva, primaria, MBR protettivo): un'interruzione lascia un disco senza tabella, non una tabella a metà. Poi `BLKRRPART`, mount della ESP nuova e riscrittura della voce (una sola, PARTUUID nuovo, senza `chuwi.live=`/`chuwi.installa=`/`androidboot.chuwi_live=`, con `chuwi.installato=1`, `timeout 0`, titolo "AOSP Live"), rilettura e controllo della GPT. Righe per l'app: `FASE`, `AVANZAMENTO 0-100` (una per ogni 1%), `ESITO: SI|NO (motivo)`; la diagnostica va su stderr. Prove: `prova-motore-installa.sh` (senza root, su una radice finta con dischi-file: `--radice-prova`) e `prova-installa-testo.sh` (QEMU end-to-end). Da verificare sul tablet: il firmware Chuwi deve trovare `EFI/BOOT/BOOTX64.EFI` sull'eMMC interno anche con la vecchia voce di avvio ("Windows Boot Manager").
 - **Stato**: risolto (installazione sull'eMMC del tablet ancora da provare)
 - **Date**: 2026-12-11
 - **Riferimenti**: ramo `binario-I2-motore`; PIANO.md R-I (I2, I3); LIV-27
@@ -853,6 +853,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Date**: 2026-12-12
 - **Riferimenti**: ramo `integrazione-I`; LIV-28; PIANO.md R-I (I4)
 - **Fonti**: sessione
+
+### LIV-31 · Soglia fissa di 16 GiB per i dischi di installazione: una chiavetta da 14 GB veniva esclusa
+- **Sintomo**: sul tablet, un disco/chiavetta da 14 GB non compariva fra i dischi su cui installare (escluso come "troppo-piccolo"), anche se il sistema occupa circa 5,5 GB.
+- **Dove**: `app/installa/motore/chuwi-installa.c` (`MIN_DISCO`, in `--elenca`, `--installa` e nel testo).
+- **Causa**: soglia fissa scelta senza misurare lo spazio che serve davvero (partizioni copiate + dati minimi).
+- **Soluzione**: tolta la soglia. Lo spazio necessario si calcola dalla GPT della sorgente con una sola funzione (`spazio_necessario`), usata da `--elenca`, `--interattivo` e `--installa`: partizioni copiate (tutte tranne `userdata`, `chuwi-log`, `chuwi-rapporti`) una dopo l'altra a partire da 1 MiB e allineate a 1 MiB, più `MIN_USERDATA` (2 GiB), più 33 settori di GPT di riserva (la primaria sta nel primo MiB). Per `amici-13` sono 5.546.983.936 byte, cioè bastano dischi da 6 GB. Un disco troppo piccolo resta in elenco come `ESCLUSO <nome> troppo-piccolo:<byte-necessari>`; la versione a testo scrive "troppo piccolo, servono almeno N GB" e l'app lo mostra fra i dischi non scegliibili. Se la GPT della sorgente non permette il calcolo, l'elenco fallisce con motivo esplicito (`sorgente-spazio-non-calcolabile`), senza soglie inventate. Tutti gli altri controlli di sicurezza non sono cambiati.
+- **Stato**: risolto (`prova-motore-installa.sh`: un disco di un settore sotto il necessario è escluso con la misura giusta, uno esattamente al limite si installa con userdata di 2 GiB); da verificare sul tablet con `amici-14`
+- **Regola per altri dispositivi**: una soglia di spazio per un'installazione si ricava da ciò che si copia, con la stessa funzione per elenco e installazione (così non divergono), e il rifiuto dice quanto serve.
+- **Date**: 2026-12-12
+- **Riferimenti**: LIV-28; `app/installa/LEGGIMI.md`; `live/prove/prova-motore-installa.sh`
+- **Fonti**: `PIANO.md` (I5)
 
 ## Grafica
 
@@ -3104,12 +3115,12 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Riferimenti**: APP-34; `app/installa/LEGGIMI.md` (sezione SELinux)
 - **Fonti**: `system/sepolicy/private/domain.te` (righe del neverallow su `block_device` e su `mknod`)
 
-### APP-36 · Icona dell'installatore solo in live: attività spenta nel manifesto, accesa da un ricevitore
+### APP-36 · Icona dell'installatore solo in live: attività spenta nel manifesto, accesa da un ricevitore (superata da APP-39)
 - **Sintomo**: l'app deve esserci solo nella live; nel sistema installato un'icona che cancella il disco è un rischio.
 - **Dove**: `app/installa/AndroidManifest.xml`, `LiveReceiver.java`.
 - **Causa**: la differenza fra live e installato sta solo nella riga di comando del kernel (`androidboot.chuwi_live=1`, che diventa `ro.boot.chuwi_live`); non c'è un pacchetto diverso per le due immagini.
 - **Soluzione**: l'attività `InstallaActivity` è `android:enabled="false"` nel manifesto; `LiveReceiver` (`BOOT_COMPLETED`) la accende con `setComponentEnabledSetting(ENABLED)` se `ro.boot.chuwi_live=1` e la tiene spenta altrimenti. In live `/data` sta in RAM: a ogni avvio si riaccende; nel sistema installato non si accende mai (nemmeno per un attimo). In più il trigger init e il ponte rifiutano di agire fuori dalla live, e se l'attività viene aperta lo stesso (`am start`) mostra solo che funziona dalla chiavetta.
-- **Stato**: da verificare (QEMU: icona fra le attività del launcher in live e attività spenta di serie nel manifesto, provato; l'assenza dell'icona a sistema installato va vista nella prova di avvio dal disco installato: l'immagine live senza `androidboot.chuwi_live=1` non finisce l'avvio, perché senza la zram di `device/live/live.rc` `userdata` è il segnaposto minuscolo della chiavetta)
+- **Stato**: superato da APP-39 (l'icona sul tablet vero non compariva: il meccanismo è stato tolto). Stato di allora: da verificare (QEMU: icona fra le attività del launcher in live e attività spenta di serie nel manifesto, provato; l'assenza dell'icona a sistema installato va vista nella prova di avvio dal disco installato: l'immagine live senza `androidboot.chuwi_live=1` non finisce l'avvio, perché senza la zram di `device/live/live.rc` `userdata` è il segnaposto minuscolo della chiavetta)
 - **Regola per altri dispositivi**: per una funzione che dipende dal modo di avvio, si fa un'unica app con attività spenta di serie e un ricevitore di boot che la accende secondo una proprietà `ro.boot.*`, invece di due immagini diverse.
 - **Date**: 2026-12-11
 - **Riferimenti**: `app/installa/LEGGIMI.md`; `prova-installa-app.sh` (passo 8)
@@ -3136,6 +3147,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Date**: 2026-12-12
 - **Riferimenti**: APP-34, APP-35, APP-37; LIV-30; `app/installa/LEGGIMI.md`
 - **Fonti**: `prova-installa-app.sh`
+
+### APP-39 · Icona dell'installatore assente sul tablet vero: attività spenta nel manifesto e mai accesa dal ricevitore di boot
+- **Sintomo**: su `amici-13`, sul tablet, l'app "Installa AOSP Live" non aveva nessuna icona (in QEMU, build di sviluppo, c'era).
+- **Dove**: `app/installa/AndroidManifest.xml`, `LiveReceiver.java` (tolto).
+- **Causa**: l'attività era `android:enabled="false"` e la accendeva un ricevitore di `BOOT_COMPLETED` solo se `ro.boot.chuwi_live=1`. Sul tablet l'accensione non è avvenuta (ricevitore non chiamato, o chiamato prima che il launcher rileggesse le attività: non indagato, perché il meccanismo stesso è fragile e inutile). Un'icona che dipende da un evento di boot è un punto di rottura in più senza alcun vantaggio di sicurezza: a proteggere i dischi sono già il trigger init e il ponte, che rifiutano fuori dalla live.
+- **Soluzione**: niente `android:enabled="false"`, niente ricevitore, niente `RECEIVE_BOOT_COMPLETED`; `LiveReceiver` eliminato (`TAG` e `inLive()` stanno in `InstallaActivity`). L'icona c'è sempre, con lo stesso nome in ogni lingua ("Installa AOSP Live", come la voce del menu di avvio). Nel sistema installato l'app si apre e mostra solo "L'installazione si fa dalla live AOSP Live", senza poter avviare nulla; il ponte rifiuta comunque ogni richiesta fuori dalla live.
+- **Stato**: da verificare (prova in QEMU: icona subito in live; sul tablet con `amici-14`)
+- **Regola per altri dispositivi**: non far dipendere la presenza di un'icona da un evento di boot: l'attività resta sempre accesa e la restrizione sta nell'azione (qui il ponte e init che rifiutano), non nella visibilità; un test in emulatore non garantisce che il ricevitore scatti sull'hardware vero.
+- **Date**: 2026-12-12
+- **Riferimenti**: APP-36 (superata); `app/installa/LEGGIMI.md`; `prova-installa-app.sh`
+- **Fonti**: `PIANO.md` (I5)
 
 ## SELinux
 

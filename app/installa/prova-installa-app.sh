@@ -6,7 +6,7 @@
 #
 # Metodo: l'immagine live (crea-immagine-live.sh sui prodotti, SELinux enforcing) parte in QEMU con UEFI da una chiavetta USB
 # virtuale, piu' un disco NVMe "interno" vuoto da 20 GiB. Si controlla:
-#   1. l'icona dell'app e' fra le attivita' del launcher (la accende LiveReceiver perche' ro.boot.chuwi_live=1);
+#   1. l'icona dell'app e' subito fra le attivita' del launcher (sempre accesa, senza ricevitori: APP-39);
 #   2. l'app (aperta con am start, tocchi con input tap sui nodi trovati da uiautomator dump) mostra l'elenco dei dischi:
 #      con lo STUB quelli finti (nvme0n1, mmcblk0, sda, sdc), con --motore-vero SOLO il disco NVMe da 20 GiB e MAI la chiavetta;
 #   3. (solo stub) la strada dell'errore: disco "guasto", avviso rosso, dialogo con "Cancella e installa" spento finche' non si
@@ -15,12 +15,12 @@
 #      dominio u:r:chuwi_installa:s0, l'app si riapre dopo force-stop riprendendo l'esito (e in italiano: values-it), il
 #      pulsante Riavvia spegne la VM (-no-reboot: PowerManager.reboot con il permesso REBOOT);
 #   5. nessun "avc: denied" legato al dominio nuovo (chuwi_installa) dall'inizio alla fine; con lo stub il disco NVMe resta vuoto;
-#   6. l'attivita' e' spenta di serie nel manifesto dell'APK (aapt2): senza ro.boot.chuwi_live, cioe' nel sistema installato, il
-#      ricevitore non la accende e l'icona non c'e'. L'avvio vero senza androidboot.chuwi_live=1 (opzione --avvio-senza-live) non
+#   6. nel manifesto dell'APK (aapt2) l'attivita' e' accesa (niente android:enabled="false") e non c'e' nessun ricevitore di
+#      BOOT_COMPLETED. Nel sistema installato l'icona c'e', ma l'app mostra solo l'avviso "si fa dalla live" e il ponte rifiuta. L'avvio vero senza androidboot.chuwi_live=1 (opzione --avvio-senza-live) non
 #      riesce con l'immagine live (senza la zram di device/live/live.rc userdata e' il segnaposto minuscolo e Android non finisce
 #      l'avvio): lo si prova nell'avvio dal disco installato (R-I2), dove /data e' un disco vero.
 #   7. (motore vero, predefinito) dopo "Installation complete" il disco NVMe ha una GPT e la VM riparte dal SOLO NVMe (nessuna
-#      chiavetta): sys.boot_completed, riga di comando senza parametri di live, icona dell'installer assente, /data ext4 su
+#      chiavetta): sys.boot_completed, riga di comando senza parametri di live, icona presente con l'avviso al posto dell'elenco, /data ext4 su
 #      userdata, nessun avc di chuwi_installa. Senza il motore vero (--stub, per uno stub fuori dall'albero) i passi 2-5 usano
 #      i dischi finti.
 set -Eeuo pipefail
@@ -49,8 +49,8 @@ uso: prova-installa-app.sh [--prodotti <cartella>] [--immagine <live.img>] [--po
      prova-installa-app.sh --stato
      prova-installa-app.sh --help
 
-Prova in QEMU dell'app "Installa AOSP Live": icona solo in live, elenco dei dischi, doppia conferma, avanzamento, esito,
-riavvio, nessun rifiuto SELinux del dominio chuwi_installa, assenza dell'icona senza chuwi.live.
+Prova in QEMU dell'app "Installa AOSP Live": icona sempre presente, elenco dei dischi, doppia conferma, avanzamento, esito,
+riavvio, nessun rifiuto SELinux del dominio chuwi_installa, avviso "si fa dalla live" senza chuwi.live.
   --prodotti DIR    prodotti della build (predefinito: aosp/out/target/product/chuwiandroid_x86_64)
   --immagine IMG    usa un'immagine live gia' pronta (non si modifica: la prova lavora su una copia)
   --porta N         porta adb locale della VM (predefinita 5598, INSTALLA_PORTA_ADB)
@@ -305,7 +305,8 @@ echo "ro.boot.chuwi_live=$(sh getprop ro.boot.chuwi_live)"
 echo "=== icona in live ==="
 contiene "$(sh "pm list packages $PACCHETTO")" "$PACCHETTO" || fine NO "l'app $PACCHETTO non e' installata"
 icona=0
-for _ in $(seq 1 30); do
+# nessuna attesa dell'accensione: l'attivita' e' sempre accesa (il ciclo copre solo la fine dell'avvio del package manager)
+for _ in 1 2 3; do
     if contiene "$(sh "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")" "$PACCHETTO"; then icona=1; break; fi
     sleep 2
 done
@@ -455,22 +456,39 @@ else
 fi
 chiudi_se_problemi
 
-# --- 8. sistema non live: l'icona non c'e' ----------------------------------------------------------------------------------------
-echo "=== attivita' spenta di serie (vale nel sistema installato) ==="
+# --- 8. manifesto: attivita' accesa e nessun ricevitore di boot --------------------------------------------------------------------
+echo "=== manifesto: attivita' accesa, nessun ricevitore BOOT_COMPLETED ==="
 AAPT2=$LAVORO/aosp/out/host/linux-x86/bin/aapt2
 APK=$PRODOTTI/system_ext/app/InstallaLive/InstallaLive.apk
 if [ -x "$AAPT2" ] && [ -f "$APK" ]; then
     "$AAPT2" dump xmltree --file AndroidManifest.xml "$APK" >"$D/manifesto.txt" 2>&1 || problema "aapt2 non legge il manifesto di $APK"
-    # la riga enabled=false deve stare fra quelle dell'attivita' InstallaActivity (entro 4 righe dopo il suo nome)
-    grep -A4 'name(0x01010003)=".InstallaActivity"' "$D/manifesto.txt" >"$D/attivita.txt" || problema "attivita' InstallaActivity assente dal manifesto"
-    if grep -q 'enabled(0x0101000e)=false' "$D/attivita.txt"; then
-        ok "InstallaActivity e' spenta nel manifesto: senza ro.boot.chuwi_live (sistema installato) l'icona non compare"
+    grep -q 'name(0x01010003)=".InstallaActivity"' "$D/manifesto.txt" || problema "attivita' InstallaActivity assente dal manifesto"
+    if grep -q 'enabled(0x0101000e)=false' "$D/manifesto.txt"; then
+        problema "nel manifesto c'e' un componente android:enabled=false (l'icona deve essere sempre accesa)"
     else
-        problema "InstallaActivity non e' android:enabled=false nel manifesto"
+        ok "InstallaActivity e' accesa nel manifesto (nessun android:enabled=false)"
+    fi
+    if grep -qE 'E: receiver|BOOT_COMPLETED' "$D/manifesto.txt"; then
+        problema "il manifesto ha ancora un ricevitore o BOOT_COMPLETED"
+    else
+        ok "nessun ricevitore e nessun BOOT_COMPLETED nel manifesto"
     fi
 else
     problema "impossibile controllare il manifesto (aapt2 o $APK mancanti)"
 fi
+# fuori dalla live l'icona c'e' e l'app apre solo l'avviso (nessun elenco di dischi, nessun pulsante per installare)
+avviso_non_live() { # <contesto>
+    contiene "$(sh "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")" "$PACCHETTO" \
+        && ok "$1: l'icona dell'installer c'e'" || problema "$1: l'icona dell'installer non compare fra le attivita' del launcher"
+    sh "am start -n $ATTIVITA" >/dev/null
+    if attendi 'Installation is done from' 60; then
+        ok "$1: l'app mostra l'avviso 'si fa dalla live'"
+    else
+        problema "$1: l'app non mostra l'avviso 'si fa dalla live' (vedere $DUMP)"
+    fi
+    ha_nodo "$DUMP" 'Choose the disk|Erase and install|Continue' && problema "$1: l'app fuori dalla live mostra comandi di installazione"
+    return 0
+}
 if [ $SENZA_LIVE = 1 ]; then
     echo "=== avvio senza chuwi.live ==="
     truncate -s 20G "$RUN/interno.raw"
@@ -478,13 +496,7 @@ if [ $SENZA_LIVE = 1 ]; then
     echo "ro.boot.chuwi_live='$(sh getprop ro.boot.chuwi_live)'"
     [ -z "$(sh getprop ro.boot.chuwi_live)" ] || problema "senza chuwi.live la proprieta' ro.boot.chuwi_live c'e' ancora"
     contiene "$(sh "pm list packages $PACCHETTO")" "$PACCHETTO" && ok "il pacchetto e' installato anche nel sistema senza live" || problema "senza live il pacchetto non e' installato"
-    sleep 30 # al ricevitore dell'avvio si lascia il tempo di agire
-    if contiene "$(sh "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")" "$PACCHETTO"; then
-        problema "senza chuwi.live l'icona dell'app compare fra le attivita' del launcher"
-    else
-        ok "senza chuwi.live l'icona dell'app non c'e'"
-    fi
-    contiene "$(sh "logcat -d -s ChuwiInstalla:I")" 'ICONA SPENTA' && ok "il ricevitore ha segnato 'ICONA SPENTA'" || echo "(informativo) nessuna riga 'ICONA SPENTA': l'attivita' era gia' spenta di serie"
+    avviso_non_live "senza chuwi.live"
     # il ponte rifiuta di installare fuori dalla live (cintura e bretelle): proprieta' scritta a mano come l'app
     sh "setprop sys.chuwi.installa.disco nvme0n1; setprop sys.chuwi.installa.installa 1" >/dev/null
     sleep 5
@@ -507,10 +519,15 @@ if [ $MOTORE_VERO = 1 ]; then
     sleep 30
     raccogli_avc installato
     contiene "$(sh "pm list packages $PACCHETTO")" "$PACCHETTO" && ok "il pacchetto e' installato nel sistema installato" || problema "nel sistema installato manca il pacchetto"
-    if contiene "$(sh "cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER")" "$PACCHETTO"; then
-        problema "nel sistema installato l'icona dell'installer compare fra le attivita' del launcher"
+    avviso_non_live "sistema installato"
+    # il ponte rifiuta fuori dalla live: proprieta' scritta a mano come farebbe l'app; non deve nascere nulla
+    sh "setprop sys.chuwi.installa.disco nvme0n1; setprop sys.chuwi.installa.installa 1" >/dev/null
+    sleep 5
+    sh "cat /data/chuwi-installa/installa.txt 2>&1" >"$D/ponte-installato.txt"
+    if ! [ -s "$D/ponte-installato.txt" ] || grep -q 'ESITO: NO\|No such file' "$D/ponte-installato.txt"; then
+        ok "sistema installato: una richiesta di installazione non produce nulla ($(head -c 100 "$D/ponte-installato.txt" | tr '\n' ' '))"
     else
-        ok "nel sistema installato l'icona dell'installer non c'e'"
+        problema "sistema installato: la richiesta di installazione ha lasciato partire qualcosa: $(head -c 200 "$D/ponte-installato.txt" | tr '\n' ' ')"
     fi
     dati=$(sh "grep ' /data ' /proc/mounts")
     echo "/data: $dati"

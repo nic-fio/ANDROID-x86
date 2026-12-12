@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Install AOSP Live</string>
+    <string name="app_name">Installa AOSP Live</string>
     <string name="intro">Install AOSP Live on a disk of this device, so that it starts without the USB stick.</string>
 
-    <string name="not_live">The installer only works while AOSP Live is running from the USB stick.</string>
+    <string name="not_live">Installation is done from the AOSP Live live system: start the device from the AOSP Live USB stick and open this app there. Nothing can be started from here.</string>
 
     <string name="disks_title">Choose the disk to install on</string>
     <string name="loading">Looking for disks…</string>
     <string name="no_disks_title">No disk available</string>
-    <string name="no_disks_text">No suitable disk was found. The installation needs an internal disk (eMMC, NVMe or SATA) or another USB drive of at least 16 GB, different from the one AOSP Live started from.</string>
+    <string name="no_disks_text">No suitable disk was found. The installation needs an internal disk (eMMC, NVMe or SATA) or another USB drive big enough for the system, different from the one AOSP Live started from. Disks that are too small are listed below with the space they would need.</string>
+    <string name="too_small">%1$s: too small, at least %2$s GB needed</string>
     <string name="search_again">Search again</string>
     <string name="disk_info">%1$s GB · %2$s</string>
     <string name="type_emmc">eMMC</string>

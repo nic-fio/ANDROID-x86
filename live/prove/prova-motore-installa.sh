@@ -2,7 +2,8 @@
 # Prova ripetibile del motore di installazione (app/installa/motore/chuwi-installa.c) SENZA root e senza AOSP:
 # compila il motore per il server (gcc -static) e lo fa lavorare su una "radice di prova" (--radice-prova):
 # /sys, /proc e /dev finti, con i dischi come file sparsi. Controlla:
-#   - l'elenco: il disco sorgente (e un suo clone con lo stesso PARTUUID) mai elencati; ESCLUSO per disco piccolo,
+#   - l'elenco: il disco sorgente (e un suo clone con lo stesso PARTUUID) mai elencati; ESCLUSO "troppo-piccolo:<byte>" per un disco
+#     di un settore sotto lo spazio calcolato dalla sorgente (e DISCO per uno esattamente al limite, poi installato davvero),
 #     aree boot/rpmb dell'eMMC, zram, loop, sola lettura, montato (disco e partizione), sotto device-mapper; tipi e modelli;
 #   - i rifiuti di --installa (senza o con CANCELLA sbagliato, dischi esclusi, nomi strani): impronta della destinazione invariata;
 #   - l'installazione su un disco da 20 GiB: GPT valida (sfdisk --verify, fdisk -l senza avvisi, tabella di riserva con CRC corretto),
@@ -40,6 +41,12 @@ disco() { # nome GiB [ro] [modello] [tipo-mmc]
     echo "8:$((RANDOM % 200 + 16))" >"$R/sys/class/block/$n/dev"
     [ -z "$mod" ] || echo "$mod" >"$R/sys/class/block/$n/device/model"
     [ -z "$ty" ] || echo "$ty" >"$R/sys/class/block/$n/device/type"
+}
+discosett() { # nome settori: disco dalla misura esatta
+    local n=$1 st=$2
+    truncate -s "$((st * 512))" "$R/dev/$n"
+    mkdir -p "$R/sys/class/block/$n/device"
+    echo "$st" >"$R/sys/class/block/$n/size"; echo 0 >"$R/sys/class/block/$n/ro"; echo "8:$((RANDOM % 200 + 16))" >"$R/sys/class/block/$n/dev"
 }
 piccolo() { # nome MiB
     truncate -s "${2}M" "$R/dev/$1"
@@ -90,6 +97,14 @@ for p in "${PARTI[@]}"; do
     fi
     inizio=$((inizio + m * 2048))
 done
+# spazio necessario atteso, calcolato qui in modo indipendente: 1 MiB iniziale + partizioni copiate (MiB interi) + 2 GiB + 33 settori
+copiato=0
+for p in "${PARTI[@]}"; do
+    case "${p%%:*}" in userdata|chuwi-log|chuwi-rapporti) ;; *) copiato=$((copiato + ${p##*:})) ;; esac
+done
+NEC_SETT=$(( (1 + copiato) * 2048 + 2 * 1024 * 2048 + 33 ))
+NEC=$((NEC_SETT * 512))
+echo "spazio necessario atteso: $NEC byte ($NEC_SETT settori)"
 echo "androidboot.boot_part_uuid=$UUID_ESP quiet loglevel=3" >"$R/proc/cmdline"
 cp --sparse=always "$R/dev/sda" "$R/dev/sdd" # clone con lo stesso PARTUUID della esp
 mkdir -p "$R/sys/class/block/sdd/device"; cp "$R/sys/devices/pci0000:00/0000:00:14.0/usb1/1-1/block/sda/"{size,ro,dev} "$R/sys/class/block/sdd/"
@@ -110,6 +125,8 @@ disco sdg 32 0 "Chiavetta Esterna"
 mkdir -p "$R/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2/block"
 mv "$R/sys/class/block/sdg" "$R/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2/block/sdg"
 ln -s ../../devices/pci0000:00/0000:00:14.0/usb1/1-2/block/sdg "$R/sys/class/block/sdg"
+discosett sdj $((NEC_SETT - 1)); echo "Appena Sotto" >"$R/sys/class/block/sdj/device/model"
+discosett sdk "$NEC_SETT"; echo "Appena Sopra" >"$R/sys/class/block/sdk/device/model"
 disco sdh 32 0 "Disco SATA"; mkdir -p "$R/sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block"
 mv "$R/sys/class/block/sdh" "$R/sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sdh"
 ln -s "../../devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sdh" "$R/sys/class/block/sdh"
@@ -121,7 +138,7 @@ head -c 4194304 /dev/urandom | dd of="$N" conv=notrunc status=none
 head -c 4194304 /dev/urandom | dd of="$N" bs=1M seek=5120 conv=notrunc status=none
 head -c 4194304 /dev/urandom | dd of="$N" bs=1M seek=$((20 * 1024 - 4)) conv=notrunc status=none
 imp() { { head -c 67108864 "$1"; tail -c 67108864 "$1"; dd if="$1" bs=1M skip=5120 count=8 status=none; } | sha256sum | cut -d' ' -f1; }
-imp_tutti() { for f in block/nvme0n1 sdb sdc sde sdf mmcblk0; do imp "$R/dev/$f"; done | sha256sum | cut -d' ' -f1; }
+imp_tutti() { for f in block/nvme0n1 sdb sdc sde sdf mmcblk0 sdj; do imp "$R/dev/$f"; done | sha256sum | cut -d' ' -f1; }
 IMP0=$(imp_tutti); IMPSDA0=$(head -c 33554432 "$R/dev/sda" | sha256sum | cut -d' ' -f1)
 
 # --- 1. elenco ---
@@ -136,7 +153,10 @@ atteso "ESCLUSO sda sorgente"
 grep -q '^DISCO sda ' "$LAV/elenco.txt" && fail "la sorgente sda e' elencata come disco"
 grep -q '^DISCO sdd ' "$LAV/elenco.txt" && fail "il clone sdd (stesso PARTUUID) e' elencato come disco"
 atteso "ESCLUSO sdd sorgente"
-atteso "ESCLUSO mmcblk0 troppo-piccolo"
+atteso "DISCO mmcblk0 8589934592 emmc DF4064"
+atteso "ESCLUSO sdj troppo-piccolo:$NEC"
+atteso "DISCO sdk $NEC altro Appena Sopra"
+grep -q '^DISCO sdj ' "$LAV/elenco.txt" && fail "il disco appena sotto il necessario e' elencato come adatto"
 atteso "ESCLUSO mmcblk0boot0 area-speciale-mmc"
 atteso "ESCLUSO mmcblk0boot1 area-speciale-mmc"
 atteso "ESCLUSO mmcblk0rpmb area-speciale-mmc"
@@ -173,7 +193,7 @@ rifiuta conferma-mancante --installa nvme0n1 --conferma "CANCELLA "
 rifiuta conferma-mancante --installa nvme0n1 --conferma ""
 rifiuta sorgente --installa sda --conferma CANCELLA
 rifiuta sorgente --installa sdd --conferma CANCELLA
-rifiuta troppo-piccolo --installa mmcblk0 --conferma CANCELLA
+rifiuta "troppo-piccolo:$NEC" --installa sdj --conferma CANCELLA
 rifiuta area-speciale-mmc --installa mmcblk0boot0 --conferma CANCELLA
 rifiuta area-speciale-mmc --installa mmcblk0rpmb --conferma CANCELLA
 rifiuta virtuale --installa zram0 --conferma CANCELLA
@@ -262,6 +282,14 @@ done < <(grep '^/' "$LAV/dst.dump")
 grep -q 'chuwi-log\|chuwi-rapporti' "$LAV/dst.dump" && fail "chuwi-log o chuwi-rapporti copiate"
 echo "[ok] partizioni, tipi e contenuti come la sorgente, GUID nuovi, userdata vuota"
 [ "$(head -c 33554432 "$R/dev/sda" | sha256sum | cut -d' ' -f1)" = "$IMPSDA0" ] || fail "la sorgente e' cambiata dopo l'installazione"
+
+# --- 3b. disco esattamente al limite: l'installazione riesce, userdata e' esattamente 2 GiB ---
+"$M" --installa sdk --conferma CANCELLA --radice-prova "$R" >"$LAV/limite.txt" 2>"$LAV/limite.err" || { tail -n 3 "$LAV/limite.txt"; cat "$LAV/limite.err" >&2; fail "installazione sul disco appena sufficiente fallita"; }
+[ "$(tail -n 1 "$LAV/limite.txt")" = 'ESITO: SI' ] || fail "disco appena sufficiente: ultima riga non e' ESITO: SI"
+sfdisk --verify "$R/dev/sdk" >"$LAV/verify-limite.txt" 2>&1 || { cat "$LAV/verify-limite.txt"; fail "sfdisk --verify non passa sul disco appena sufficiente"; }
+UD_SETT=$(sfdisk -d "$R/dev/sdk" | grep 'name="userdata"' | sed -n 's/.*size=\s*\([0-9]*\),.*/\1/p')
+[ "$UD_SETT" = $((2 * 1024 * 2048)) ] || fail "disco appena sufficiente: userdata di $UD_SETT settori invece di 2 GiB"
+echo "[ok] disco appena sopra il necessario ($NEC byte): installazione riuscita, userdata = 2 GiB; appena sotto: rifiutato"
 
 # --- 4. voce di avvio, riscritta dal motore dentro la FAT32 della ESP (nessun mount) ---
 NUOVO=$(sed -n 's/.*type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=\([0-9A-F-]*\).*/\1/p' "$LAV/dst.dump" | tr 'A-F' 'a-f')

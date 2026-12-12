@@ -86,7 +86,7 @@ apk:chuwi_overlay_impostazioni         # nostro: rotazione automatica accesa di 
 apk:chuwi_overlay_launcher             # nostro: barra di ricerca della home a altezza 0, cioe' tolta (device/overlay-launcher, Launcher3); decisione dell'utente 2026-12-08 (TOC-30)
 apk:chuwi_overlay_cattura              # nostro: barra di cattura di SystemUI (screenshot intero e di una porzione) accesa sul tablet (device/overlay-cattura); R-A6 approvato dall'utente 2026-12-08
 apk:Diagnostica                 @opz   # nostro: app Diagnostica (app/diagnostica/, binario 4-G); solo build di sviluppo (userdebug/eng), spenta con CHUWI_DIAGNOSTICA=0; assente nella variante di consegna CHUWI_CONSEGNA=true (2026-12-10)
-apk:InstallaLive               @opz   # nostro: app "Installa AOSP Live" (app/installa/, R-I4); icona solo in live (accesa all'avvio da un ricevitore), spenta con CHUWI_INSTALLA=0
+apk:InstallaLive               @opz   # nostro: app "Installa AOSP Live" (app/installa/, R-I4); icona sempre presente, funziona solo in live, spenta con CHUWI_INSTALLA=0
 apk:ScatolaNeraSegnalibro       @opz   # nostro: riquadro Segnalibro della scatola nera (spenta con CHUWI_SCATOLA_NERA=0; assente nella variante di consegna CHUWI_CONSEGNA=true, 2026-12-10)
 apk:chuwi_overlay_scatola_nera_qs @opz # nostro: mette il riquadro Segnalibro nelle impostazioni rapide (assente nella consegna, CHUWI_CONSEGNA=true)
 

@@ -46,11 +46,11 @@ import java.util.Locale;
  * (chuwi-installa-ponte, avviato da init in un dominio SELinux dedicato, app/installa/init.installa.rc) scrivendo le proprieta'
  * di sistema sys.chuwi.installa.{disco,elenca,installa}, e legge l'uscita del motore da /data/chuwi-installa/{elenca,installa}.txt
  * ("ID <id>", le righe del motore, "FINE <codice>"). Interfaccia del motore: righe "DISCO <nome> <byte> <tipo> <modello>",
- * "ESCLUSO ...", "ELENCO: SI|NO (motivo)"; "FASE <parola>", "AVANZAMENTO <0-100>", "ESITO: SI|NO (motivo)".
+ * "ESCLUSO <nome> <motivo>" (di questi si legge solo "troppo-piccolo:<byte necessari>", mostrato come disco non scegliibile), "ELENCO: SI|NO (motivo)"; "FASE <parola>", "AVANZAMENTO <0-100>", "ESITO: SI|NO (motivo)".
  * Righe di riscontro nel logcat con l'etichetta ChuwiInstalla (usate da app/installa/prova-installa-app.sh).
  */
 public class InstallaActivity extends Activity {
-    static final String TAG = LiveReceiver.TAG;
+    static final String TAG = "ChuwiInstalla";
     private static final String PROP_DISCO = "sys.chuwi.installa.disco";
     private static final String PROP_ELENCA = "sys.chuwi.installa.elenca";
     private static final String PROP_INSTALLA = "sys.chuwi.installa.installa";
@@ -60,6 +60,11 @@ public class InstallaActivity extends Activity {
     private static final int GRIGIO = 0xFF202124;
     private static final int ROSSO = 0xFFB3261E;
     private static final int VERDE = 0xFF1B6E2B;
+
+    /** True solo se il sistema e' partito dalla live (androidboot.chuwi_live=1 -> ro.boot.chuwi_live, messa dal menu di avvio). */
+    static boolean inLive() {
+        return "1".equals(SystemProperties.get("ro.boot.chuwi_live", ""));
+    }
 
     private enum Fase { ELENCO_ATTESA, ELENCO, AVVISO, INSTALLAZIONE, FINITO, ERRORE, NON_LIVE }
 
@@ -76,6 +81,7 @@ public class InstallaActivity extends Activity {
     private LinearLayout contenuto;
     private Fase fase = Fase.ELENCO_ATTESA;
     private final List<Disco> dischi = new ArrayList<>();
+    private final List<Disco> troppoPiccoli = new ArrayList<>(); // esclusi per dimensione: byteTot = byte necessari
     private Disco scelto;
     private String motivoErrore = "";
     private String faseMotore = "";
@@ -100,7 +106,7 @@ public class InstallaActivity extends Activity {
             else if (fase != Fase.INSTALLAZIONE) finish();
         };
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, indietro);
-        if (!LiveReceiver.inLive()) {
+        if (!inLive()) {
             mostra(Fase.NON_LIVE);
             return;
         }
@@ -189,7 +195,25 @@ public class InstallaActivity extends Activity {
 
     private void elencoPronto(List<String> righe) {
         dischi.clear();
+        troppoPiccoli.clear();
         for (String s : righe) {
+            if (s.startsWith("ESCLUSO ")) {
+                // ESCLUSO <nome> troppo-piccolo:<byte necessari>; gli altri motivi (sorgente, montato, ...) non si mostrano
+                String[] e = s.split(" ");
+                if (e.length >= 3 && e[2].startsWith("troppo-piccolo:")) {
+                    Disco d = new Disco();
+                    d.nome = e[1];
+                    d.tipo = "";
+                    d.modello = "";
+                    try {
+                        d.byteTot = Long.parseLong(e[2].substring("troppo-piccolo:".length()));
+                        troppoPiccoli.add(d);
+                    } catch (NumberFormatException ex) {
+                        Log.e(TAG, "ESCLUSO illeggibile: " + s);
+                    }
+                }
+                continue;
+            }
             if (!s.startsWith("DISCO ")) continue;
             // DISCO <nome> <byte> <tipo> <modello fino a fine riga>
             String[] p = s.split(" ", 5);
@@ -205,7 +229,8 @@ public class InstallaActivity extends Activity {
             }
             dischi.add(d);
         }
-        Log.i(TAG, "ELENCO " + dischi.size() + " dischi");
+        Log.i(TAG, "ELENCO " + dischi.size() + " dischi, " + troppoPiccoli.size() + " troppo piccoli");
+        for (Disco d : troppoPiccoli) Log.i(TAG, "TROPPO PICCOLO " + d.nome + " servono " + gbSu(d.byteTot) + " GB");
         for (Disco d : dischi) Log.i(TAG, "DISCO " + d.nome + " " + d.tipo + " " + d.etichetta());
         mostra(Fase.ELENCO);
     }
@@ -467,6 +492,7 @@ public class InstallaActivity extends Activity {
         if (dischi.isEmpty()) {
             colonna.addView(testo(getString(R.string.no_disks_title), 22, true, GRIGIO));
             colonna.addView(testo(getString(R.string.no_disks_text), 17, false, GRIGIO));
+            aggiungiTroppoPiccoli(colonna);
             colonna.addView(pulsante(getString(R.string.search_again), 0, v -> cercaDischi()), larghezzaTutta());
             return;
         }
@@ -489,7 +515,15 @@ public class InstallaActivity extends Activity {
             p.setMinHeight(dp(80));
             colonna.addView(p, larghezzaTutta());
         }
+        aggiungiTroppoPiccoli(colonna);
         colonna.addView(pulsante(getString(R.string.search_again), 0, v -> cercaDischi()), larghezzaTutta());
+    }
+
+    /** I dischi esclusi solo per la dimensione restano in vista, con lo spazio che servirebbe (non si possono scegliere). */
+    private void aggiungiTroppoPiccoli(LinearLayout colonna) {
+        for (Disco d : troppoPiccoli) {
+            colonna.addView(testo(getString(R.string.too_small, d.nome, gbSu(d.byteTot)), 16, false, ROSSO));
+        }
     }
 
     private void disegnaAvviso(LinearLayout colonna) {
@@ -547,6 +581,11 @@ public class InstallaActivity extends Activity {
     private static String gb(long byteTot) {
         double g = byteTot / 1e9;
         return g < 100 ? String.format(Locale.getDefault(), "%.1f", g) : String.format(Locale.getDefault(), "%.0f", g);
+    }
+
+    /** GB (decimali, come la versione a testo) arrotondati per eccesso: "servono almeno N GB". */
+    private static long gbSu(long byteTot) {
+        return (byteTot + 999999999L) / 1000000000L;
     }
 
     private String nomeTipo(String tipo) {

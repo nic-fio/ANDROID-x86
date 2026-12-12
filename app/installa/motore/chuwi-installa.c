@@ -7,7 +7,7 @@
  *
  *   chuwi-installa --elenca
  *       DISCO <nome-kernel> <byte> <tipo:emmc|nvme|usb|sata|altro> <modello, spazi permessi>
- *       ESCLUSO <nome-kernel> <motivo-senza-spazi>
+ *       ESCLUSO <nome-kernel> <motivo-senza-spazi>   (troppo piccolo: "troppo-piccolo:<byte-necessari>")
  *       ELENCO: SI            (uscita 0)   oppure   ELENCO: NO (<motivo>)   (uscita 1)
  *   chuwi-installa --installa <nome-kernel> --conferma CANCELLA
  *       FASE <parola>, AVANZAMENTO <0-100>, ultima riga ESITO: SI (uscita 0) o ESITO: NO (<motivo>) (uscita 1).
@@ -23,7 +23,8 @@
  *
  * Regole (il codice scrive sui dischi: ogni dubbio = ci si ferma):
  *  - mai il disco sorgente (ne' alcun disco con lo stesso PARTUUID della ESP), mai mmcblk*boot*, *rpmb, zram, loop,
- *    ram, dm-, md, sr, nbd, mtdblock, dischi di sola lettura, dischi sotto 16 GiB, partizioni (solo dischi interi),
+ *    ram, dm-, md, sr, nbd, mtdblock, dischi di sola lettura, dischi piu' piccoli dello spazio necessario (calcolato dalla sorgente: partizioni copiate allineate a 1 MiB + GPT di riserva + MIN_USERDATA,
+ *    vedere spazio_necessario), partizioni (solo dischi interi),
  *    dischi con qualcosa di montato, in swap, sotto device-mapper o loop. Le esclusioni si rifanno dentro --installa.
  *  - tabella GPT nuova (primaria e di riserva, CRC32, MBR protettivo, GUID casuali), stessi nomi e tipi della
  *    sorgente nell'ordine della sorgente (esp, super, ...), poi "userdata" fino a fine disco. Non si copiano
@@ -83,7 +84,6 @@
 
 #define SETTORE 512u
 #define ALLINEA 2048u /* settori in 1 MiB */
-#define MIN_DISCO (16ULL << 30)
 #define MIN_USERDATA (2ULL << 30)
 #define BLK (4u << 20)
 #define TESTA_ZERO_MIB 16
@@ -340,7 +340,31 @@ struct disco {
 struct sorgente {
     char uuid[64];  /* PARTUUID della ESP */
     char disco[64]; /* nome-kernel del disco che la contiene */
+    unsigned long long necessario; /* byte minimi di un disco di destinazione (spazio_necessario); 0 = non calcolato */
 };
+
+/* Spazio minimo di un disco di destinazione, dalla GPT della sorgente: stessa disposizione di installa() (le partizioni
+ * copiate, cioe' tutte tranne userdata, chuwi-log e chuwi-rapporti, una dopo l'altra a partire da 1 MiB e ciascuna
+ * allineata a 1 MiB; la GPT primaria sta nel primo MiB), poi MIN_USERDATA per i dati, poi i 33 settori della GPT di
+ * riserva. E' l'unica definizione: la usano --elenca, --interattivo e --installa. 0 = ok, -1 = sorgente anomala. */
+static int spazio_necessario(const struct gpt *g, unsigned long long *out)
+{
+    uint64_t cursore = ALLINEA;
+    int i, esp = 0, super = 0, meta = 0;
+    for (i = 0; i < g->n; i++) {
+        uint64_t len = g->v[i].ultimo - g->v[i].primo + 1;
+        const char *n = g->v[i].nome;
+        if (!strcmp(n, "userdata") || !strcmp(n, "chuwi-log") || !strcmp(n, "chuwi-rapporti")) continue;
+        if (!n[0]) return -1;
+        if (!strcmp(n, "esp")) esp = 1;
+        if (!strcmp(n, "super")) super = 1;
+        if (!strcmp(n, "metadata")) meta = 1;
+        cursore = (cursore + len + ALLINEA - 1) / ALLINEA * ALLINEA;
+    }
+    if (!esp || !super || !meta) return -1;
+    *out = (cursore + (MIN_USERDATA / SETTORE) + 33) * SETTORE;
+    return 0;
+}
 
 static int nome_valido(const char *n)
 {
@@ -596,7 +620,8 @@ static void valuta_disco(const char *n, const struct sorgente *s, struct disco *
     percorso(p, sizeof p, "/sys/class/block/%s/ro", n);
     if (!leggi_u64(p, &v) && v) { snprintf(d->motivo, sizeof d->motivo, "sola-lettura"); return; }
     if (!d->byte) { snprintf(d->motivo, sizeof d->motivo, "dimensione-sconosciuta"); return; }
-    if (d->byte < MIN_DISCO) { snprintf(d->motivo, sizeof d->motivo, "troppo-piccolo"); return; }
+    if (!s->necessario) { snprintf(d->motivo, sizeof d->motivo, "spazio-necessario-sconosciuto"); return; }
+    if (d->byte < s->necessario) { snprintf(d->motivo, sizeof d->motivo, "troppo-piccolo:%llu", s->necessario); return; }
     if (!strcmp(n, s->disco)) { snprintf(d->motivo, sizeof d->motivo, "sorgente"); return; }
     {
         struct gpt g;
@@ -618,6 +643,7 @@ static int trova_sorgente(const char *forzata, struct sorgente *s, char *err, si
         for (i = 0; i < g.n; i++)
             if (!strcmp(g.v[i].nome, "esp")) { guid_str(g.v[i].guid, s->uuid); break; }
         if (!s->uuid[0]) { err_set(err, en, "sorgente-senza-esp"); return -1; }
+        if (spazio_necessario(&g, &s->necessario)) { err_set(err, en, "sorgente-spazio-non-calcolabile"); return -1; }
         snprintf(s->disco, sizeof s->disco, "%s", forzata);
         return 0;
     }
@@ -639,6 +665,7 @@ static int trova_sorgente(const char *forzata, struct sorgente *s, char *err, si
         struct gpt g;
         if (esclusione_per_nome(nomi[i])) continue;
         if (!gpt_di_disco(nomi[i], &g) && ha_partuuid(&g, s->uuid)) {
+            if (spazio_necessario(&g, &s->necessario)) { err_set(err, en, "sorgente-spazio-non-calcolabile"); return -1; }
             snprintf(s->disco, sizeof s->disco, "%s", nomi[i]);
             return 0;
         }
@@ -1253,7 +1280,11 @@ static int installa(const char *disco, const struct sorgente *s, char *err, size
         if (ioctl(fd, BLKSSZGET, &ss) || ss != 512) { err_set(err, en, "settore-logico-non-512"); goto fine; }
     }
     sz = lseek(fd, 0, SEEK_END);
-    if (sz < 0 || (unsigned long long)sz < MIN_DISCO) { err_set(err, en, "troppo-piccolo"); goto fine; }
+    {
+        unsigned long long necessario = 0;
+        if (spazio_necessario(&g, &necessario)) { err_set(err, en, "sorgente-spazio-non-calcolabile"); goto fine; }
+        if (sz < 0 || (unsigned long long)sz < necessario) { err_set(err, en, "troppo-piccolo:%llu", necessario); goto fine; }
+    }
     tot_sett = (uint64_t)sz / SETTORE;
     /* il controllo "in uso" si rifa' con il disco aperto in esclusiva */
     if (in_uso(disco)) { err_set(err, en, "disco-in-uso"); goto fine; }
@@ -1519,10 +1550,14 @@ static int interattivo(const char *forzata)
                 printf("  %d) %s - %.1f GB - %s (%s)\n", k, v[i].modello, v[i].byte / 1e9, v[i].tipo, v[i].nome);
             } else if (strcmp(v[i].motivo, "partizione") && strcmp(v[i].motivo, "virtuale") && strcmp(v[i].motivo, "area-speciale-mmc")) {
                 size_t l = strlen(non_adatti);
-                snprintf(non_adatti + l, sizeof non_adatti - l, "%s%s (%s)", l ? ", " : "", v[i].nome, v[i].motivo);
+                if (!strncmp(v[i].motivo, "troppo-piccolo:", 15))
+                    snprintf(non_adatti + l, sizeof non_adatti - l, "%s%s (troppo piccolo, servono almeno %llu GB)", l ? ", " : "", v[i].nome,
+                             (s.necessario + 999999999ULL) / 1000000000ULL);
+                else snprintf(non_adatti + l, sizeof non_adatti - l, "%s%s (%s)", l ? ", " : "", v[i].nome, v[i].motivo);
             }
         }
-        if (!k) printf("  nessuno (servono almeno 16 GB, e non la chiavetta da cui sei partito)\n");
+        if (!k) printf("  nessuno (servono almeno %llu GB, e non la chiavetta da cui sei partito)\n",
+                       (s.necessario + 999999999ULL) / 1000000000ULL);
         if (non_adatti[0]) printf("Non adatti: %s\n", non_adatti);
         printf("\nScrivi il numero del disco (0 per annullare, R per rileggere l'elenco): ");
         fflush(stdout);

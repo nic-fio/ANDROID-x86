@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Prova end-to-end (QEMU) dell'installazione a testo (R-I, I2+I3): avvia la live da una chiavetta USB virtuale con
 # chuwi.installa=1 (la voce "Installa" resa predefinita nella copia della chiavetta) e console seriale, e la pilota da
-# seriale (live/prove/pilota-installa.py) su un disco NVMe virtuale vuoto da 20 GiB (piu' un NVMe da 8 GiB che deve
-# risultare "troppo-piccolo"; la chiavetta e' portata a 17 GiB perche' sia riconosciuta come "sorgente").
+# seriale (live/prove/pilota-installa.py) su un disco NVMe virtuale vuoto da 20 GiB (piu' un NVMe da 2 GiB, sotto lo
+# spazio che serve alla sorgente, che deve risultare "troppo piccolo, servono almeno N GB"; la chiavetta ha la misura
+# dell'immagine, senza ingrandimenti: la soglia dipende dalla sorgente, non e' piu' fissa. Il limite esatto e' in prova-motore-installa.sh).
 #   giro 1  si scrive 0 (annulla)                       -> il disco da 20 GiB resta intatto (nessun blocco scritto)
 #   giro 2  si sceglie il disco e si scrive "cancella"  -> idem
 #   giro 3  si scrive CANCELLA                          -> installazione; poi Invio e riavvio
@@ -75,7 +76,7 @@ OVMF=/usr/share/OVMF/OVMF_CODE_4M.fd
 [ -r "$OVMF" ] || { motivo="OVMF non trovato"; exit 1; }
 [ -r /dev/kvm ] && [ -w /dev/kvm ] || { motivo="/dev/kvm non accessibile"; exit 1; }
 
-# --- immagine live (copia propria, portata a 17 GiB) ---
+# --- immagine live (copia propria) ---
 if [ -z "$IMMAGINE" ]; then
     say "creo l'immagine live da $PRODOTTI"
     motivo="crea-immagine-live.sh ha fallito (vedere $REG)"
@@ -86,7 +87,6 @@ else
     motivo="copia dell'immagine non riuscita"
     cp --sparse=always "$IMMAGINE" "$W/chiave.img"
 fi
-truncate -s 17G "$W/chiave.img"
 # voce "Installa" predefinita (la scelta con i tasti dal menu e' provata da avvio/menu/prova-menu.sh)
 motivo="impossibile rendere predefinita la voce Installa"
 printf 'default installa.conf\ntimeout 0\neditor yes\n' >"$W/loader.conf"
@@ -96,7 +96,7 @@ MTOOLS_SKIP_CHECK=1 mcopy -o -i "$W/chiave.img@@1M" "$W/loader.conf" ::/loader/l
 sfdisk -d "$W/chiave.img" >"$W/chiave.dump" 2>/dev/null || true
 IMP_CHIAVE=$(sha256sum "$W/chiave.img" | cut -d' ' -f1)
 truncate -s 20G "$W/nvme.raw"
-truncate -s 8G "$W/piccolo.raw"
+truncate -s 2G "$W/piccolo.raw"
 
 # QEMU con la chiavetta (installazione): giro <n> <scenario>
 giro_installa() {
@@ -130,7 +130,7 @@ motivo="dopo l'annullamento il disco da 20 GiB e' stato scritto ($(sparso "$W/nv
 giro_installa 2 conferma-sbagliata
 motivo="dopo la conferma sbagliata il disco da 20 GiB e' stato scritto ($(sparso "$W/nvme.raw") KiB)"
 [ "$(sparso "$W/nvme.raw")" -eq 0 ] || exit 1
-[ "$(sparso "$W/piccolo.raw")" -eq 0 ] || { motivo="il disco da 8 GiB e' stato scritto"; exit 1; }
+[ "$(sparso "$W/piccolo.raw")" -eq 0 ] || { motivo="il disco da 2 GiB e' stato scritto"; exit 1; }
 say "[ok] annullare e sbagliare la conferma non tocca i dischi (file ancora vuoti)"
 giro_installa 3 installa
 
@@ -145,7 +145,7 @@ motivo="partizioni installate inattese: $nomi"
 sed -n 's/.*name="\([^"]*\)".*/\1/p' "$W/chiave.dump" | grep -v '^userdata$\|^chuwi-log$\|^chuwi-rapporti$' >"$W/attese.txt" || true
 echo userdata >>"$W/attese.txt"
 [ "$(echo "$nomi" | tr ' ' '\n' | sed '/^$/d')" = "$(cat "$W/attese.txt")" ] || exit 1
-[ -z "$(sparso "$W/piccolo.raw" | grep -v '^0$')" ] || { motivo="il disco da 8 GiB e' stato scritto"; exit 1; }
+[ -z "$(sparso "$W/piccolo.raw" | grep -v '^0$')" ] || { motivo="il disco da 2 GiB e' stato scritto"; exit 1; }
 [ "$(sha256sum "$W/chiave.img" | cut -d' ' -f1)" = "$IMP_CHIAVE" ] || { motivo="la chiavetta e' cambiata"; exit 1; }
 say "[ok] GPT valida, partizioni attese, chiavetta identica"
 NUOVO=$(sfdisk --part-uuid "$N" 1 | tr 'A-F' 'a-f')
