@@ -20,7 +20,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Tocco, schermo e finestre | TOC | 29 | 5 |
 | Wi-Fi | WIF | 14 | 1 |
 | Bluetooth | BLU | 16 | 1 |
-| Audio | AUD | 21 | 2 |
+| Audio | AUD | 21 | 0 |
 | Sensori | SEN | 11 | 1 |
 | Batteria e alimentazione | BAT | 9 | 4 |
 | Sospensione | SOS | 8 | 2 |
@@ -33,7 +33,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 62 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **456** | **58** |
+| **Totale** | | **456** | **56** |
 
 Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcolati il 2026-12-12 contando le schede reali (AVV 17, LIV 31 con LIV-32, APP 39 con APP-40, TOC-31 aggiunta il 2026-12-12; somma della tabella 456).
 
@@ -1810,8 +1810,8 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Dove**: Chuwi Hi10 X1 (jack con rilevamento; il passaggio fisico lo fa il kernel col modo "auto-mute"/"auto-mic" del driver HDA generico, per questo non c'è "Input Source").
 - **Causa**: la policy audio non aveva i dispositivi `Wired Headset`/`Wired Headphones`/`Wired Headset Mic` e nessuno segnalava l'inserimento del jack ad Android.
 - **Soluzione** (R-A11, 2026-12-11): (1) `device/primary_audio_policy_configuration.xml`: dispositivi esterni `Wired Headset`, `Wired Headphones` (uscita) e `Wired Headset Mic` (ingresso, stereo 44100/48000 come gli altri ingressi) con le rotte verso gli stessi mixPort; la scheda ALSA resta quella scelta dall'HAL (AUD-02). (2) Overlay `device/overlay-sistema`: `config_useDevInputEventForAudioJack=true`, cioè `WiredAccessoryManager` di AOSP legge gli eventi input `SW_HEADPHONE_INSERT`/`SW_MICROPHONE_INSERT`/`SW_LINEOUT_INSERT` (il driver HDA generico li crea con `CONFIG_SND_JACK_INPUT_DEV=y`, già nel kernel) e collega/scollega i dispositivi nella policy. (3) Patch audio `0006` (`ModulePrimary::populateConnectedDevicePort`): senza, `connectExternalDevice` falliva con -38 ("module implementation must override 'populateConnectedDevicePort'") e la policy non collegava le cuffie; ora accetta i dispositivi esterni analogici (profili statici, stessa scheda ALSA). Nessun servizio nostro, nessuna regola SELinux. Provato in QEMU solo in simulazione (`hal/audio/prova-jack.sh`, dispositivo uinput); il rilevamento vero e il suono sulle cuffie vanno provati sul tablet (istruzioni in `script/prove/collaudo-manuale.md`, gate 3.3). Se sul tablet il jack non arrivasse come evento input ma come controllo ALSA "Headphone Jack", servirebbe un ripiego (da valutare allora). Limite: se la scheda scelta non ha cattura, il microfono delle cuffie (`IN_HEADSET`) non viene tolto da `pruneUnavailablePrimaryPorts` (toglie solo il microfono interno): caso mai visto su un PC con jack.
-- **Stato**: aperto (da confermare sul tablet)
-- **Date**: 2026-12-04 / 2026-12-06 / 2026-12-11
+- **Stato**: risolto (confermato sul tablet dall'utente il 2026-12-12, versione 1.0: le cuffie con filo funzionano)
+- **Date**: 2026-12-04 / 2026-12-06 / 2026-12-11 / 2026-12-12
 - **Riferimenti**: USO.md sezioni 5 e 7; hal/audio/LEGGIMI.md, sezioni "Configurazione audio", "Cuffie con jack" e "Microfono (binario M)"; storia-piano.md ("Dove siamo (2026-12-04, 20:25)"); PIANO.md "Cuffie USB-C e jack (R-A11)"; AUD-22
 - **Fonti**: documenti, leggimi, piano, storia, git
 
@@ -2029,9 +2029,9 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Dove**: `device/audio_policy_configuration.xml`, `device/audio-stub.mk`; HAL AIDL di AOSP `hardware/interfaces/audio/aidl/default/usb/ModuleUsb.cpp`.
 - **Causa**: la policy dichiarava solo primary, r_submix e bluetooth; senza modulo `usb` nel file l'HAL AIDL non crea `IModule/usb` (`main.cpp` istanzia un modulo per ogni `<module>` della configurazione; il VINTF dell'APEX audio lo dichiara già) e `AudioService`/`UsbAlsaManager` non hanno dove collegare il dispositivo.
 - **Soluzione** (R-A11): incluso `usb_audio_policy_configuration.xml` di AOSP (`frameworks/av/services/audiopolicy/config`, copiato in `/vendor/etc` da `audio-stub.mk`, `xi:include` nella nostra policy), senza modifiche. I profili (formati, frequenze, canali) non sono fissi: `ModuleUsb` li legge dalla scheda a ogni collegamento (`alsa::readAlsaDeviceInfo`), quindi 24 bit o 96 kHz di una scheda "Hi-Res" non sono imposti a 16 bit/48 kHz. La scelta della scheda interna (AUD-02) esclude già le USB, quindi gli altoparlanti non cambiano. I tasti del telecomando sono HID consumer control: `usbhid`/`hid-generic` sono nel kernel (`kernel/android.config`) e `Generic.kl` di AOSP mappa KEY_VOLUMEUP/DOWN/PLAYPAUSE; nulla da aggiungere. Altre due cause trovate in QEMU: (a) `IModule/usb` era commentato nel manifest VINTF dell'APEX audio: dichiarato in `hal/audio/manifest/usb.xml` (raccolto da BoardConfig); (b) `UsbAlsaManager` cercava la scheda ALSA una sola volta appena `UsbHostManager` vedeva il dispositivo, ma `snd-usb-audio` viene caricato da ueventd dopo l'arrivo del dispositivo: la scheda nasceva dopo la scansione (`usbDeviceAdded(): cannot find sound card`) e l'audio USB non arrivava ad AudioService; corretto accendendo il flag aconfig di AOSP `wait_for_alsa_scan_results_if_has_audio_interface` (già acceso in trunk_staging) in `device/release`. Prova in QEMU: `hal/audio/prova-usb.sh` (`device_add usb-audio` a caldo, tono sulla scheda USB, ritorno agli altoparlanti con `device_del`). QEMU simula solo uscita UAC1 a 16 bit: microfono USB e profilo a 24 bit restano da provare sul tablet.
-- **Stato**: aperto (da confermare sul tablet con gli auricolari)
+- **Stato**: risolto (confermato sul tablet dall'utente il 2026-12-12, versione 1.0: gli auricolari funzionano)
 - **Regola per altri dispositivi**: per l'audio USB basta il modulo `usb` standard di AOSP nella policy; non scrivere profili fissi.
-- **Date**: 2026-12-11
+- **Date**: 2026-12-11 / 2026-12-12
 - **Riferimenti**: PIANO.md "Cuffie USB-C e jack (R-A11)"; `hal/audio/prova-usb.sh`; `script/prove/collaudo-manuale.md` gate 3.3
 - **Fonti**: git, prove QEMU
 - **Vedi anche**: AUD-01, AUD-02
