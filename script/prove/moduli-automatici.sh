@@ -148,7 +148,10 @@ prova_caso() {
         [ "$dim" = "0" ] && echo "  ok: modules.load vuoto" || manca "modules.load non e' vuoto o manca (dimensione: ${dim:-?})"
         adb_sh "grep -q '^modalias_handling enabled' /vendor/etc/ueventd.rc && echo si" | grep -q si &&
             echo "  ok: ueventd.rc ha modalias_handling enabled" || manca "/vendor/etc/ueventd.rc senza modalias_handling enabled"
-        rc_fissi=$(adb_sh "grep -rEl '(^|[[:space:]])(modprobe|insmod|dlkm_loader)([[:space:]]|\$)' /vendor/etc/init /odm/etc/init 2>/dev/null" | tr '\n' ' ')
+        # le righe di commento non contano (init.moduli.rc spiega a parole il modprobe esplicito dell'ISH, R-A9 P4)
+        rc_fissi=$(adb_sh "grep -rE '(^|[[:space:]])(modprobe|insmod|dlkm_loader)([[:space:]]|\$)' /vendor/etc/init /odm/etc/init 2>/dev/null" |
+            { grep -vE '^[^:]*:[[:space:]]*#' || [ $? -eq 1 ]; } |
+            cut -d: -f1 | sort -u | tr '\n' ' ')
         [ -z "${rc_fissi// /}" ] && echo "  ok: nessun modprobe/insmod/dlkm_loader nelle init di /vendor e /odm" || manca "init con caricamento a mano dei moduli: $rc_fissi"
         caricati=$(adb_sh "dmesg | grep -c 'init: Loaded kernel module'" | tr -d ' ')
         [ "${caricati:-1}" = "0" ] && echo "  ok: il primo stadio di init non ha caricato moduli" || manca "il primo stadio di init ha caricato ${caricati:-?} moduli"

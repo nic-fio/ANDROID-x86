@@ -256,6 +256,12 @@ definisci_passi() {
     PREFISSO[$p]=prepara-tablet
     RIGA[$p]="PREPARA TABLET: SI"
 
+    p=prova-esc-apk
+    passo_def $p "app di prova ProvaEsc (m ProvaEsc) in $USCITA: serve a prova-esc.sh nelle prove del capitolo 1" INLINE
+    MOSTRA[$p]="OUT_DIR=$USCITA $SCRIPT_IN_USO/coda-build.sh provaesc-zero -- bash -c 'source build/envsetup.sh && lunch $BERSAGLIO && m -j$LAVORI_AOSP ProvaEsc'; poi rm -rf della copia in system/app/ProvaEsc"
+    CMD[$p]=inl_prova_esc
+    DOCUM[$p]="m ProvaEsc"
+
     p=prove-capitolo-1
     passo_def $p "prove del capitolo 1 sui prodotti ricostruiti (circa 1 ora e mezza)" SCRIPT
     SCR[$p]=script/prove/check-capitolo-1.sh
@@ -366,6 +372,18 @@ inl_ndk() {
         source build/envsetup.sh || exit 1
         lunch $BERSAGLIO || exit 1
         m -j$LAVORI_AOSP ndk ${crt[*]}"
+}
+
+inl_prova_esc() {
+    # ProvaEsc e' un'app di prova (android_test_helper_app) fuori dall'immagine: si compila a parte, e
+    # "m ProvaEsc" lascia una copia nella cartella di preparazione system/app, che va tolta (app/prova-esc/Android.bp)
+    OUT_DIR=$USCITA "$SCRIPT_IN_USO/coda-build.sh" provaesc-zero -- bash -c "
+        source build/envsetup.sh || exit 1
+        lunch $BERSAGLIO || exit 1
+        m -j$LAVORI_AOSP ProvaEsc" || return 1
+    rm -rf "$AOSP/$USCITA/target/product/$PRODOTTO/system/app/ProvaEsc"
+    find "$AOSP/$USCITA/soong/.intermediates" -name ProvaEsc.apk -path '*prova-esc*' | grep . >/dev/null ||
+        { echo "ProvaEsc.apk non trovato sotto $USCITA/soong dopo m ProvaEsc" >&2; return 1; }
 }
 
 inl_archivio() {
