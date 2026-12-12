@@ -42,6 +42,10 @@ allow chuwi_installa sysfs:dir r_dir_perms;
 allow chuwi_installa sysfs:lnk_file r_file_perms;
 r_dir_file(chuwi_installa, sysfs_block)
 r_dir_file(chuwi_installa, sysfs_devices_block)
+# Controllo "disco in uso" (in_uso del motore): /sys/class/block/loopN/loop/backing_file (sysfs_loop) e le cartelle
+# holders/ che portano ai dm-N (sysfs_dm). Solo lettura; senza, il controllo di sicurezza non vede loop e device-mapper.
+r_dir_file(chuwi_installa, sysfs_loop)
+r_dir_file(chuwi_installa, sysfs_dm)
 allow chuwi_installa proc_cmdline:file r_file_perms;
 allow chuwi_installa proc_swaps:file r_file_perms;
 # /proc/self/mountinfo ha l'etichetta del processo stesso: la regola di AOSP per "self" basta.
