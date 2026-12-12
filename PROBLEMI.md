@@ -15,7 +15,7 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 |---|---|:-:|:-:|
 | Avvio | AVV | 17 | 1 |
 | Kernel e moduli | KER | 31 | 3 |
-| Immagine live e chiavetta | LIV | 30 | 1 |
+| Immagine live e chiavetta | LIV | 31 | 1 |
 | Grafica | GRA | 28 | 10 |
 | Tocco, schermo e finestre | TOC | 28 | 4 |
 | Wi-Fi | WIF | 14 | 1 |
@@ -33,9 +33,9 @@ Tutti i problemi incontrati nello sviluppo di CHUWI-ANDROID, con la causa e la s
 | Server | SRV | 13 | 0 |
 | Strumenti e prove | STR | 62 | 5 |
 | Altro | ALT | 2 | 2 |
-| **Totale** | | **453** | **57** |
+| **Totale** | | **454** | **57** |
 
-Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcolati il 2026-12-12 contando le schede reali (AVV 17, LIV 30 con LIV-31, APP 38 con APP-39; somma della tabella 453).
+Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcolati il 2026-12-12 contando le schede reali (AVV 17, LIV 31 con LIV-32, APP 38 con APP-39; somma della tabella 454).
 
 ## Avvio
 
@@ -864,6 +864,17 @@ Le schede ridotte a "Unita a" (doppioni fusi) non sono contate. Totali ricalcola
 - **Date**: 2026-12-12
 - **Riferimenti**: LIV-28; `app/installa/LEGGIMI.md`; `live/prove/prova-motore-installa.sh`
 - **Fonti**: `PIANO.md` (I5)
+
+### LIV-32 · Immagini amici: niente strumenti di diagnosi visibili (Diagnostica, Segnalibro, partizione RAPPORTI); consegna senza canale di diagnosi; RAM della scatola nera
+- **Sintomo**: le immagini `amici-N` mostravano all'utente l'icona della Diagnostica e il riquadro Segnalibro nelle impostazioni rapide, e portavano la partizione `RAPPORTI` (serviva solo alla Diagnostica). La variante di consegna conservava il canale di diagnosi (`live/diagnosi`: servizio `chuwi_diag`, tipo `chuwi_diag_file`, regola init, cartella `/dev/chuwi-diag`). Dubbio dell'utente (2026-12-12): quanto spazio usa la scatola nera senza la sua partizione.
+- **Dove**: `device/raccolta.mk`, `app/scatola-nera/frammento-prodotto.mk`, `app/scatola-nera/chuwi-scatola-nera.sh`, `live/crea-immagine-live.sh`, `script/prepara-tablet.sh`, `script/prove/collaudo.sh`, `live/prove/prova-live-seriale.sh`, `device/pacchetti/`
+- **Causa**: la variante amici non escludeva nulla (solo la consegna escludeva componenti); il canale di diagnosi non era nell'elenco dei componenti esclusi della consegna; senza partizione il registro degli eventi `nera.txt` della scatola nera non aveva tetto in RAM (gli altri flussi sì).
+- **Soluzione**: con `CHUWI_IMMAGINE_AMICI=true` il componente `diagnostica` è escluso intero (app, raccoglitore, regola init, regole SELinux, proprietà di richiesta); il frammento della scatola nera non porta `ScatolaNeraSegnalibro`, l'overlay del riquadro e il permesso del microfono, ma lascia servizio, script, regola init e regole SELinux (la scatola nera resta, invisibile, e scrive su `chuwi-log`). `crea-immagine-live.sh --amici` toglie `chuwi-rapporti` e tiene `chuwi-log`. `CHUWI_CONSEGNA=true` esclude anche `diagnosi`. `prepara-tablet.sh` controlla l'elenco dei file installati (amici: niente Diagnostica/Segnalibro, scatola nera presente; consegna: anche niente `diagnosi`), scrive il file `AMICI` nei prodotti (`collaudo.sh` salta `prova-diagnostica` e `prova-scatola-nera`) e lancia `prova-live-seriale.sh --amici`. RAM senza partizione: kmsg e logcat al massimo 32 pezzi da 1 MiB ciascuno (64 MiB), `foto.txt` 32 MiB, `wifi.txt` 4 MiB e ora anche `nera.txt` 4 MiB (prima senza tetto): circa 104 MiB in tutto, mai `/data` né il disco interno. Lo sviluppo non cambia.
+- **Stato**: risolto nel codice (controlli di sintassi e dell'elenco pacchetti, `controllo-pacchetti.sh --autoprova` SI); da verificare con una build amici e una di consegna (`prepara-tablet.sh --amici` e `--consegna`)
+- **Regola per altri dispositivi**: chi consegna un'immagine a terzi toglie dalla vista ogni strumento di diagnosi ma può lasciare un registratore silenzioso; ogni buffer in RAM del registratore ha un tetto anche quando manca la partizione.
+- **Date**: 2026-12-12
+- **Riferimenti**: LIV-26; `PIANO.md` (R-F, F5); `USO.md` sezione 8; `app/scatola-nera/LEGGIMI.md`
+- **Fonti**: sessione
 
 ## Grafica
 

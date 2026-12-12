@@ -61,7 +61,9 @@ i precedenti: agli avvii vecchi resta sempre almeno meta' tetto.
 
 Sicurezza: la scatola nera scrive solo in RAM (`/dev/chuwi-nera`) e sulla partizione `chuwi-log` del **disco di
 avvio** (quello con la ESP, `androidboot.boot_part_uuid`). Non cerca e non monta nient'altro, mai il disco interno.
-Senza la partizione (chiavetta senza `chuwi-log`) resta in RAM, con una quantita' limitata di dati.
+Senza la partizione (chiavetta senza `chuwi-log`) resta in RAM, con una quantita' limitata di dati: al massimo circa 104 MiB (ultimi 32 pezzi da 1 MiB per ciascuno dei due flussi kmsg e logcat = 64 MiB, `foto.txt` fino a 32 MiB, `wifi.txt` e `nera.txt` fino a 4 MiB ciascuno; `limita_ram`, ogni 5 s). Non scrive mai su `/data`.
+
+**Immagini amici** (`CHUWI_IMMAGINE_AMICI=true`, F5 di R-F): la scatola nera resta, invisibile (servizio, script, regola init, regole SELinux, partizione `chuwi-log`), ma senza riquadro Segnalibro: il frammento non porta `ScatolaNeraSegnalibro`, l'overlay del riquadro e il permesso del microfono (nessun WAV dell'app; lo script cerca le righe `ChuwiSegnalibro` nel logcat e senza l'app non ne arrivano, quindi nessuna cartella `segnalibro-N`). Nella **consegna** il componente non c'e' affatto.
 
 ## Accensione
 - Variabile di prodotto `CHUWI_SCATOLA_NERA` (frammento-prodotto.mk): **predefinita 1** nelle build di sviluppo

@@ -120,13 +120,13 @@ Serve una tastiera (quella agganciata o una USB). Dal menu di avvio scegli **Ins
 
 ## 6. Quando qualcosa non va
 
-**Nota sull'immagine di consegna** (`aosp-live-1.0.img`, vedi sezione 8): non ha la scatola nera, il riquadro Segnalibro, l'app Diagnostica né le partizioni `chuwi-log` e `RAPPORTI`. Le tre sottosezioni seguenti valgono solo per le chiavette di sviluppo e per le immagini `amici-N`.
+**Nota sull'immagine di consegna** (`aosp-live-1.0.img`, vedi sezione 8): non ha la scatola nera, il riquadro Segnalibro, l'app Diagnostica né le partizioni `chuwi-log` e `RAPPORTI`. Le tre sottosezioni seguenti valgono per le chiavette di sviluppo; le immagini `amici-N` hanno la scatola nera ma invisibile (niente riquadro Segnalibro, niente app Diagnostica, niente partizione `RAPPORTI`): i registri si leggono dal server con `script/leggi-scatola-nera.sh`, vedi "Leggerla da Linux".
 
 ### Scatola nera e segnalibro
 
 Le chiavette di oggi (build di sviluppo) hanno una **scatola nera**: registra di continuo, sulla partizione `chuwi-log` della chiavetta di avvio, i messaggi del kernel, il logcat e una fotografia ogni 60 secondi (Wi-Fi, rete, audio, batteria, memoria). Non scrive mai sul disco interno.
 
-**Segnalibro**: quando il difetto accade sotto i tuoi occhi (per esempio il microfono che gracchia), apri le impostazioni rapide (scorri dall'alto) e tocca il riquadro **Segnalibro**. Segui gli avvisi: parla quando lo dice (tre volte per circa 10 secondi). L'app salva il momento e le registrazioni accanto ai registri.
+**Segnalibro** (solo chiavette di sviluppo; nelle `amici-N` non c'è): quando il difetto accade sotto i tuoi occhi (per esempio il microfono che gracchia), apri le impostazioni rapide (scorri dall'alto) e tocca il riquadro **Segnalibro**. Segui gli avvisi: parla quando lo dice (tre volte per circa 10 secondi). L'app salva il momento e le registrazioni accanto ai registri.
 
 ### Leggerla da Linux
 
@@ -136,7 +136,7 @@ Per spegnerla: aggiungi `chuwi.scatola_nera=0` alla riga di comando dal menu di 
 
 ### Diagnostica
 
-L'app **Diagnostica** prepara un rapporto zip: riepilogo per componente (funziona, driver con errori, nessun driver, non trovato), dati grezzi e registri senza numeri di serie, nomi delle reti Wi-Fi e indirizzi MAC. Lo salva in Download, sulla partizione `RAPPORTI` della chiavetta (si legge anche da Windows) o dove scegli tu. È il modo normale per mandare a chi ti ha consegnato il sistema le informazioni su un problema.
+Solo nelle chiavette di sviluppo (nelle `amici-N` e nella consegna non c'è). L'app **Diagnostica** prepara un rapporto zip: riepilogo per componente (funziona, driver con errori, nessun driver, non trovato), dati grezzi e registri senza numeri di serie, nomi delle reti Wi-Fi e indirizzi MAC. Lo salva in Download, sulla partizione `RAPPORTI` della chiavetta (si legge anche da Windows) o dove scegli tu. È il modo normale per mandare a chi ti ha consegnato il sistema le informazioni su un problema.
 
 ### adb
 
@@ -163,10 +163,10 @@ Da `FATTIBILITA.md` (tabella dei limiti) e dal registro dei gate in `PIANO.md`.
 
 ## 8. Come si ottiene l'immagine di consegna (per chi costruisce)
 
-L'immagine di consegna è la variante amici (userdebug con adb chiuso e `ro.adb.secure=1`, niente spezzone video di prova) **senza** l'app Diagnostica, **senza** tutta la scatola nera (registratore, riquadro Segnalibro, partizione `chuwi-log`) e **senza** la partizione `RAPPORTI`. Restano VLC e Firefox. La si chiede con la variabile di build `CHUWI_CONSEGNA=true`, che implica `CHUWI_IMMAGINE_AMICI=true`. Sul server, dalla coda di build:
+L'immagine di consegna è la variante amici (userdebug con adb chiuso e `ro.adb.secure=1`, niente spezzone video di prova) **senza** l'app Diagnostica, **senza** tutta la scatola nera (registratore, riquadro Segnalibro, partizione `chuwi-log`) e **senza** la partizione `RAPPORTI` e senza il canale di diagnosi. Restano VLC e Firefox. La si chiede con la variabile di build `CHUWI_CONSEGNA=true`, che implica `CHUWI_IMMAGINE_AMICI=true`. Sul server, dalla coda di build:
 
 1. `script/sincronizza.sh` e `vendor/chuwiandroid/patch-aosp/applica-patch.sh`;
 2. `CHUWI_CONSEGNA=true script/compila.sh chuwiandroid_x86_64-aosp_current-userdebug $(nproc)` (la variabile va nell'ambiente di `compila.sh`; con `OUT_DIR=out-consegna` davanti la build sta in una cartella a parte);
-3. `CHUWI_CONSEGNA=true script/prepara-tablet.sh --consegna <nome>` (anche dentro `script/coda-build.sh`). Controlla che nei prodotti non ci sia nulla di ciò che deve mancare, crea `lavoro/<nome>/aosp-live-1.0.img` (con la sua impronta sha256, senza `chuwi-log` e senza `chuwi-rapporti`) e `live-seriale.img`, e lancia la prova d'avvio dalla console seriale (`live/prove/prova-live-seriale.sh`: con adb chiuso le altre prove, che entrano con adb, darebbero sempre NO; la prova controlla `sys.boot_completed`, l'assenza di rifiuti SELinux nostri e di riferimenti a `chuwi-log`, scatola nera e Diagnostica, e che il disco interno resti intatto). Nella cartella dei prodotti copiata mette il file `CONSEGNA`: `script/prove/collaudo.sh` ne tiene conto e non esegue `prova-scatola-nera`, `prova-diagnostica` e `prova-live-tablet` ("NON APPLICABILE"). Per un'immagine amici normale c'è `prepara-tablet.sh --amici <nome>` con la stessa prova. Il numero di versione si cambia con `CHUWI_VERSIONE`.
+3. `CHUWI_CONSEGNA=true script/prepara-tablet.sh --consegna <nome>` (anche dentro `script/coda-build.sh`). Controlla che nei prodotti non ci sia nulla di ciò che deve mancare, crea `lavoro/<nome>/aosp-live-1.0.img` (con la sua impronta sha256, senza `chuwi-log` e senza `chuwi-rapporti`) e `live-seriale.img`, e lancia la prova d'avvio dalla console seriale (`live/prove/prova-live-seriale.sh`: con adb chiuso le altre prove, che entrano con adb, darebbero sempre NO; la prova controlla `sys.boot_completed`, l'assenza di rifiuti SELinux nostri e di riferimenti a `chuwi-log`, scatola nera e Diagnostica, e che il disco interno resti intatto). Nella cartella dei prodotti copiata mette il file `CONSEGNA`: `script/prove/collaudo.sh` ne tiene conto e non esegue `prova-scatola-nera`, `prova-diagnostica` e `prova-live-tablet` ("NON APPLICABILE"). Per un'immagine amici normale c'è `prepara-tablet.sh --amici <nome>` (build con `CHUWI_IMMAGINE_AMICI=true`): senza app Diagnostica, riquadro Segnalibro e partizione `chuwi-rapporti`, ma con la scatola nera invisibile e la sua partizione `chuwi-log`; controlla l'elenco dei file installati, scrive il file `AMICI` nei prodotti (`collaudo.sh` non esegue `prova-diagnostica` e `prova-scatola-nera`) e lancia `prova-live-seriale.sh --amici`. Senza la partizione `chuwi-log` (sistema installato da un'amici) la scatola nera tiene in RAM al massimo circa 104 MiB (ultimi 32 pezzi da 1 MiB per kmsg e logcat, fotografie e cronache con tetto); mai `/data` né il disco interno. Il numero di versione si cambia con `CHUWI_VERSIONE`.
 
 Le partizioni attese sulla chiavetta sono: ESP, le cinque di sistema (`system`, `vendor`, `product`, `system_ext`, `system_dlkm`), `metadata`, `super` e `userdata` segnaposto.

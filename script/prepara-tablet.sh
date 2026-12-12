@@ -13,7 +13,7 @@ LUCCHETTO=$LOG/$NOME.lock
 PORTA=5588
 CONSEGNA=${CHUWI_CONSEGNA:-false}
 VERSIONE=${CHUWI_VERSIONE:-1.0}
-AMICI=${CHUWI_IMMAGINE_AMICI:-false} # immagine amici: adb chiuso come nella consegna (ma con Diagnostica e scatola nera)
+AMICI=${CHUWI_IMMAGINE_AMICI:-false} # immagine amici: adb chiuso come nella consegna (con la scatola nera invisibile; senza Diagnostica, Segnalibro e partizione RAPPORTI)
 PRODOTTO=chuwiandroid_x86_64
 FILE_PRODOTTI="kernel kernel_cmdline.txt product.img ramdisk.img super_empty.img system_dlkm.img system_ext.img system.img vendor.img vendor_ramdisk.img"
 FILE_FACOLTATIVI="super.img" # copiati se ci sono (senza super.img il collaudo e avvio-qemu.sh sulla copia non partono)
@@ -37,13 +37,15 @@ Lavora in /media/CHUWI-ANDROID/lavoro/<nome> (il nome non deve esistere già):
   3. lancia in sequenza, mai in parallelo, tutte sulla porta adb 5588 salvo la bluetooth:
      prova-live (live-seriale.img), prova-live-schermo (live-seriale.img: legge il menu dalla
      console seriale), prova-softdep e prova-bluetooth (sulla cartella out, che ha super.img) e
-     prova-diagnostica (live-seriale.img: app Diagnostica, rapporto in Download e sulla partizione chuwi-rapporti);
+     prova-diagnostica (live-seriale.img: app Diagnostica, rapporto in Download e sulla partizione chuwi-rapporti; solo nello sviluppo);
   4. riepilogo: una riga per prova, sha256 dell'immagine, e ultima riga
      "PREPARA TABLET: SI" oppure "PREPARA TABLET: NO (<prove fallite>)".
---amici (oppure CHUWI_IMMAGINE_AMICI=true): immagine amici con adb chiuso, solo il controllo d'avvio dalla console seriale.
+--amici (oppure CHUWI_IMMAGINE_AMICI=true): immagine amici con adb chiuso, solo il controllo d'avvio dalla console seriale (F5 di R-F: niente app
+Diagnostica, niente riquadro Segnalibro, niente partizione chuwi-rapporti; la scatola nera resta, invisibile, con la sua partizione chuwi-log;
+lo script controlla l'elenco dei file installati: crea-immagine-live.sh --amici).
 --consegna (oppure CHUWI_CONSEGNA=true nell'ambiente): prepara l'immagine di CONSEGNA, da una build fatta con
-CHUWI_CONSEGNA=true (amici, senza Diagnostica e senza scatola nera). Differenze: controlla che nei prodotti non ci siano
-Diagnostica, ScatolaNera*, overlay del riquadro Segnalibro e servizio della scatola nera; l'immagine si chiama
+CHUWI_CONSEGNA=true (amici, senza Diagnostica, senza scatola nera e senza canale di diagnosi). Differenze: controlla che nei prodotti non ci siano
+Diagnostica, ScatolaNera*, overlay del riquadro Segnalibro, servizio della scatola nera e canale di diagnosi; l'immagine si chiama
 aosp-live-<versione>.img (versione 1.0, oppure CHUWI_VERSIONE) e non ha le partizioni chuwi-log e chuwi-rapporti
 (live/crea-immagine-live.sh --consegna); la prova-diagnostica non gira (l'app non c'e'), e con adb chiuso (consegna e amici) al posto di prova-live, live-schermo, softdep e bluetooth (che entrano con adb e darebbero NO) gira prova-live-seriale (console seriale: sys.boot_completed, nessun avc nostro, disco interno intatto; in consegna anche nessun riferimento a chuwi-log, scatola nera e Diagnostica). L'immagine
 con console seriale per le prove resta live-seriale.img, nella stessa variante.
@@ -103,9 +105,24 @@ controlla_consegna() { # $1 = cartella dei prodotti copiati
     local f trovati="" elenchi=()
     for f in "$CARTELLA_OUT"/installed-files*.txt; do [ -f "$f" ] && elenchi+=("$f"); done
     [ "${#elenchi[@]}" -gt 0 ] || fallisci "nessun installed-files*.txt in $CARTELLA_OUT: non posso controllare la consegna"
-    trovati=$(grep -hiE 'Diagnostica|ScatolaNera|scatola-nera|scatola_nera|init\.diagnostica' "${elenchi[@]}" || true)
+    trovati=$(grep -hiE 'Diagnostica|ScatolaNera|scatola-nera|scatola_nera|diagnosi' "${elenchi[@]}" || true)
     [ -z "$trovati" ] || { echo "$trovati" | head -n 20; fallisci "i prodotti non sono di consegna (restano Diagnostica o scatola nera): ricompilare con CHUWI_CONSEGNA=true"; }
     echo "[$(date +%T)] consegna: nei prodotti nessuna Diagnostica ne' scatola nera (${#elenchi[@]} elenchi controllati)"
+}
+
+# Variante amici (F5 di R-F): l'utente non vede strumenti di diagnosi. Nei prodotti non devono esserci l'app Diagnostica
+# (ne' il suo raccoglitore) ne' il riquadro Segnalibro (app, overlay, permesso); la scatola nera invece deve esserci
+# (servizio e script), invisibile.
+controlla_amici() {
+    local f trovati="" elenchi=()
+    for f in "$CARTELLA_OUT"/installed-files*.txt; do [ -f "$f" ] && elenchi+=("$f"); done
+    [ "${#elenchi[@]}" -gt 0 ] || fallisci "nessun installed-files*.txt in $CARTELLA_OUT: non posso controllare le amici"
+    trovati=$(grep -hiE 'Diagnostica|Segnalibro|overlay_scatola_nera|scatolanera' "${elenchi[@]}" || true)
+    [ -z "$trovati" ] || { echo "$trovati" | head -n 20; fallisci "i prodotti non sono amici (restano Diagnostica o Segnalibro): ricompilare con CHUWI_IMMAGINE_AMICI=true"; }
+    # grep senza -q e senza head in fondo alla pipe: con pipefail un grep -q che esce presto darebbe un falso errore
+    trovati=$(grep -hE 'chuwi-scatola-nera\.sh' "${elenchi[@]}" || true)
+    [ -n "$trovati" ] || fallisci "nei prodotti manca la scatola nera (chuwi-scatola-nera.sh): in un'immagine amici deve esserci"
+    echo "[$(date +%T)] amici: nei prodotti nessuna Diagnostica ne' Segnalibro, scatola nera presente (${#elenchi[@]} elenchi controllati)"
 }
 
 # --- Lavoratore (parte staccato in background) ---
@@ -145,6 +162,11 @@ lavoratore() {
         echo "variante di consegna (CHUWI_CONSEGNA=true), prodotti senza scatola nera ne' Diagnostica: collaudo.sh salta le prove che non si applicano" >"$prod/CONSEGNA"
         immagine=aosp-live-$VERSIONE.img
         opz_live=(--consegna)
+    elif [ "$AMICI" = true ]; then
+        passo="controllo della variante amici"
+        controlla_amici "$prod"
+        echo "variante amici (CHUWI_IMMAGINE_AMICI=true), prodotti senza Diagnostica ne' Segnalibro (scatola nera presente): collaudo.sh salta prova-diagnostica e prova-scatola-nera" >"$prod/AMICI"
+        opz_live=(--amici)
     fi
     passo="creazione di $immagine"
     bash "$PROGETTO/live/crea-immagine-live.sh" "$prod" "$D/$immagine" "${opz_live[@]}" >"$D/prove/crea-live.out" 2>&1
@@ -173,7 +195,7 @@ lavoratore() {
         # adb chiuso (ro.adb.secure=1): le prove che entrano con adb darebbero sempre NO; si legge la console seriale
         # (sys.boot_completed entro il tempo limite, nessun rifiuto avc nostro, disco interno intatto)
         local opz_seriale=()
-        [ "$CONSEGNA" != true ] || opz_seriale=(--consegna)
+        if [ "$CONSEGNA" = true ]; then opz_seriale=(--consegna); else opz_seriale=(--amici); fi
         prova prova-live-seriale bash "$PROGETTO/live/prove/prova-live-seriale.sh" "$D/live-seriale.img" "${opz_seriale[@]}"
     else
         prova prova-live bash "$PROGETTO/live/prove/prova-live.sh" "$D/live-seriale.img"
