@@ -15,7 +15,9 @@ MACCHINA_VIRTUALE=(
 COMODITA=(tmux htop less pciutils shellcheck)
 KERNEL=(bc libelf-dev libssl-dev dwarves cpio kmod zstd xz-utils)
 # ffmpeg: serve a scarica-vlc.sh quando lo spezzone di prova non e' in cache; python3-numpy: prove del microfono.
-FACOLTATIVI=(ffmpeg python3-numpy)
+# python3-venv, python3-dev, libdbus-glib-1-2, jq: installati a mano sul server il 2026-12-08 (apt history), uso non
+# documentato in nessuno script del progetto; messi qui perche' un server rifatto da zero abbia lo stesso stato.
+FACOLTATIVI=(ffmpeg python3-numpy python3-venv python3-dev libdbus-glib-1-2 jq)
 REPO_URL=https://storage.googleapis.com/git-repo-downloads/repo
 LAVORO=/media/CHUWI-ANDROID
 CHROMIUM_PACCHETTI=$LAVORO/app/browser/pacchetti.txt # gruppo facoltativo CHROMIUM
