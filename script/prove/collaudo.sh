@@ -91,7 +91,8 @@ Opzioni:
   --salta a,b,...     non esegue queste prove
                       (con prodotti di consegna, cioe' con il file CONSEGNA nella cartella, prova-scatola-nera, prova-diagnostica e
                       prova-live-tablet non si eseguono da sole: NON APPLICABILE, il collaudo resta completo; con prodotti amici, file AMICI,
-                      non si eseguono prova-scatola-nera e prova-diagnostica: senza app Diagnostica ne' riquadro Segnalibro)
+                      non si eseguono prova-scatola-nera, prova-diagnostica e prova-schermata-vuota; al posto della prima gira prova-scatola-nera-amici,
+                      parti B,C,D,E,F senza il riquadro Segnalibro)
   --hardware          include la sezione hardware: banco Intel (grafica integrata del server passata a una VM)
                       e RX 6800; richiede --rx6800 <BDF> e le schede GIA' preparate con sudo
                       (script/prove/scheda-vera-prepara.sh <BDF>, poi una NUOVA sessione ssh); controllare che
@@ -166,6 +167,7 @@ disco-intatto-4gb|auto|fg|-|-|3600|^DISCO INTATTO: SI|2.1,2.6|impronta del disco
 prova-diagnosi|auto|fg|-|-|5400|^DIAGNOSI: SI|2.2|canale di diagnosi: avvio guasto, sano, senza parametro, rete USB tardiva|-|@P@/live/diagnosi/prova-diagnosi.sh
 prova-live-tablet|auto|fg|-|-|3600|^LIVE DIAGNOSI: SI|2.2|live vera come sul tablet: registri al ricevitore e sulla chiavetta|-|@P@/live/diagnosi/prova/prova-live-tablet.sh @LIVE@
 prova-scatola-nera|auto|fg|-|-|5400|^PROVA SCATOLA NERA: SI|2.2|scatola nera accesa e spenta, registri sulla chiavetta|-|@P@/script/prove/prova-scatola-nera.sh --prodotti @PRODOTTI@
+prova-scatola-nera-amici|auto|fg|-|-|3600|^PROVA SCATOLA NERA: SI|2.2|scatola nera delle immagini amici (senza riquadro Segnalibro): spenta da riga di comando, filtro, potatura e limite della RAM, Wi-Fi|-|@P@/script/prove/prova-scatola-nera.sh --prodotti @PRODOTTI@ --solo B,C,D,E,F
 prova-scrivi-chiavetta|auto|fg|-|-|900|^PROVA SCRIVI CHIAVETTA: SI|2.3|script che scrive la chiavetta: controlli di sicurezza e verifica|-|@P@/script/prove/prova-scrivi-chiavetta.sh
 prova-schermo|auto|fg|-|-|7200|^SCHERMO: SI|2.5|densita', orientamento e tocco con schermi diversi in QEMU|-|@P@/hal/schermo/prova-schermo.sh --prodotti @PRODOTTI@ --cartella @LAV@/schermo
 prova-live-schermo|auto|fg|-|-|3600|^LIVE SCHERMO: SI|2.1,2.5|ogni voce del menu live arriva alla home con lo schermo|-|@P@/live/prove/prova-live-schermo.sh @LIVES@
@@ -194,6 +196,7 @@ giro-app|auto|bg|giro-app|giro-app|10800|^GIRO APP: SI|4.3,4.7|app di base, APK 
 prova-primo-avvio|auto|fg|-|-|5400|^PRIMO AVVIO: SI|4.4|maschera di primo avvio: tocco, mouse e tastiera, salta|-|@P@/app/primo-avvio/prova-primo-avvio.sh --prodotti @PRODOTTI@
 prova-finestre|auto|bg|prova-finestre|prova-finestre|7200|^FINESTRE: SI|4.5|finestre automatiche con tastiera e mouse a caldo|-|@P@/script/prove/prova-finestre.sh @PRODOTTI@
 prova-diagnostica|auto|fg|-|-|5400|^PROVA DIAGNOSTICA: SI|4.6|app Diagnostica: rapporto zip, partizione chuwi-rapporti FAT, niente serial ne' MAC|-|@P@/script/prove/prova-diagnostica.sh --immagine @LIVES@
+prova-schermata-vuota|auto|bg|prova-schermata-vuota|prova-schermata-vuota|1800|^PROVA SCHERMATA VUOTA: SI|4.7|home senza icone di serie: overlay del launcher attivo, preferiti vuoti, Firefox browser predefinito|-|@P@/script/prove/prova-schermata-vuota.sh @PRODOTTI@
 # --- capitolo 5
 prova-libcamera|auto|bg|prova-libcamera|-|3600|^LIBCAMERA: SI|5.2|libcamera: cam elenca e salva fotogrammi dalla fotocamera virtuale vimc, anche nel dominio proprio|-|@P@/script/prove/prova-libcamera.sh --prodotti @PRODOTTI@
 prova-fotocamera-hal|auto|bg|prova-fotocamera-hal|-|3600|^FOTOCAMERA HAL: SI|5.3|HAL fotocamera: una fotocamera di tipo libcamera con vimc, anteprima da cameraserver, tre aperture|-|@P@/script/prove/prova-fotocamera-hal.sh --prodotti @PRODOTTI@
@@ -321,10 +324,14 @@ SEL=()  # indici delle prove da eseguire, nell'ordine del catalogo
 # Prodotti di CONSEGNA (CHUWI_CONSEGNA=true: prepara-tablet.sh --consegna scrive il file CONSEGNA nella cartella dei prodotti):
 # scatola nera, app Diagnostica e partizione chuwi-log non ci sono, quindi queste prove fallirebbero per costruzione e non si
 # eseguono ("NON APPLICABILE" nel riepilogo, senza rendere il collaudo parziale).
-PROVE_NON_DI_CONSEGNA=" prova-scatola-nera prova-diagnostica prova-live-tablet "
+PROVE_NON_DI_CONSEGNA=" prova-scatola-nera prova-scatola-nera-amici prova-diagnostica prova-live-tablet "
 # Prodotti AMICI (file AMICI nella cartella, scritto da prepara-tablet.sh --amici; F5 di R-F): non hanno l'app Diagnostica ne' il
 # riquadro Segnalibro (la scatola nera c'e', invisibile): prova-diagnostica e prova-scatola-nera (che tocca il riquadro) non si applicano.
-PROVE_NON_AMICI=" prova-scatola-nera prova-diagnostica "
+# prova-scatola-nera (con la parte A, riquadro Segnalibro) e prova-diagnostica non si applicano; al posto della prima gira
+# prova-scatola-nera-amici (parti B,C,D,E,F, che non toccano il Segnalibro). prova-schermata-vuota usa adb, chiuso nelle amici.
+PROVE_NON_AMICI=" prova-scatola-nera prova-diagnostica prova-schermata-vuota "
+# Prove che girano solo con prodotti amici (altrove sono NON APPLICABILI)
+PROVE_SOLO_AMICI=" prova-scatola-nera-amici "
 NON_APPLICABILI=()
 PARZIALE=0
 seleziona() {
@@ -366,6 +373,10 @@ seleziona() {
             continue
         fi
         if [ -n "$PRODOTTI" ] && [ -f "$PRODOTTI/AMICI" ] && [[ "$PROVE_NON_AMICI" == *" $n "* ]]; then
+            NON_APPLICABILI+=("$n")
+            continue
+        fi
+        if [ -n "$PRODOTTI" ] && [ ! -f "$PRODOTTI/AMICI" ] && [[ "$PROVE_SOLO_AMICI" == *" $n "* ]]; then
             NON_APPLICABILI+=("$n")
             continue
         fi
@@ -868,7 +879,7 @@ FALLITE=(); NON_ESEGUITE=()
         elif [ "${P_SEZ[$i]}" = hw ] && [ "$HARDWARE" -eq 0 ]; then
             printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON ESEGUITA" - "sezione hardware: serve --hardware" -
         elif [[ " ${NON_APPLICABILI[*]:-} " == *" $id "* ]]; then
-            printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON APPLICABILE" - "prodotti di consegna o amici: senza Diagnostica/Segnalibro (consegna: senza scatola nera)" -
+            printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON APPLICABILE" - "non si applica a questa variante dei prodotti (consegna, amici o sviluppo)" -
         elif [ "${P_SEZ[$i]}" = chromium ]; then
             printf '%-30s | %-14s | %5s | %-60s | %s\n' "$id" "NON ESEGUITA" - "richiede Chromium installato a mano (non automatica)" -
         else

@@ -21,6 +21,8 @@
 #      finestre, kmsg, riga subito in uscita.
 #   D  (come C) potatura (tra "# >>> potatura" e "# <<< potatura") su una cartella finta: l'avvio in corso e'
 #      limitato a meta' tetto e gli avvii vecchi si salvano; si tolgono solo se il totale supera il tetto.
+#      Poi limita_ram (tra "# >>> limita_ram" e "# <<< limita_ram"): senza partizione nera.txt si azzera a 4 MiB, i pezzi
+#      di kmsg e logcat restano gli ultimi 32; con la partizione nera.txt non si tocca.
 #   E  (SN-5, QEMU) Wi-Fi simulato (mac80211_hwsim, un punto d'accesso aperto con hostapd e dnsmasq, come prova-wifi.sh):
 #      Android si collega; poi una disconnessione locale (Wi-Fi spento da Android) e una dall'AP (hostapd fermato): la cronaca Wi-Fi della scatola nera (wifi-NNN.txt sulla partizione, e "chuwi-nera: WIFI" in kmsg)
 #      deve avere l'evento con il motivo, chi l'ha causata, BSSID e frequenza, e la riga di stato al risveglio.
@@ -59,7 +61,7 @@ B = spenta con chuwi.scatola_nera=0 sulla riga di comando (nulla parte); C = fil
 (solo shell e awk sul server, senza VM, pochi secondi); E = Wi-Fi simulato con disconnessione provocata (SN-5);
 F = funzioni Wi-Fi con un iw finto (senza VM). Vedere l'intestazione dello script.
   --prodotti DIR  prodotti della build (predefinito: aosp/out/target/product/chuwiandroid_x86_64), in sola lettura
-  --solo A|B|C|D|E|F  una sola parte (C, D e F non servono ne' prodotti ne' adb)
+  --solo A|B|C|D|E|F  una o piu' parti separate da virgola, es. B,C,D,E,F (C, D e F non servono ne' prodotti ne' adb)
 Porta adb della VM: 5594 (QEMU_PORTA_ADB). Registro e dati letti dalla partizione:
 /media/CHUWI-ANDROID/log/prova-scatola-nera-<data>/. Stato: log/prova-scatola-nera.stato.
 Ultima riga: "PROVA SCATOLA NERA: SI" oppure "PROVA SCATOLA NERA: NO (<motivo>)".
@@ -72,11 +74,20 @@ while [ $# -gt 0 ]; do
         -h | --help) usage; exit 0 ;;
         --stato) cat "$STATO" 2>/dev/null || echo "mai eseguita"; exit 0 ;;
         --prodotti) [ $# -ge 2 ] || { echo "prova-scatola-nera.sh: manca il valore di --prodotti" >&2; exit 2; }; PRODOTTI=$2; shift 2 ;;
-        --solo) [ $# -ge 2 ] || { echo "prova-scatola-nera.sh: --solo richiede A, B, C, D, E o F" >&2; exit 2; }; SOLO=$2; shift 2 ;;
+        --solo) [ $# -ge 2 ] || { echo "prova-scatola-nera.sh: --solo richiede A, B, C, D, E o F (anche piu' parti separate da virgola, es. B,C,D,E,F)" >&2; exit 2; }; SOLO=$2; shift 2 ;;
         *) echo "prova-scatola-nera.sh: argomento sconosciuto: $1 (vedere --help)" >&2; exit 2 ;;
     esac
 done
-case "$SOLO" in '' | A | B | C | D | E | F) ;; *) echo "prova-scatola-nera.sh: --solo richiede A, B, C, D, E o F" >&2; exit 2 ;; esac
+# --solo accetta una o piu' parti separate da virgola (es. B,C,D,E,F: tutte tranne A, che tocca il riquadro Segnalibro)
+if [ -n "$SOLO" ]; then
+    IFS=, read -r -a parti_solo <<<"$SOLO"
+    for x in "${parti_solo[@]}"; do
+        case "$x" in A | B | C | D | E | F) ;; *) echo "prova-scatola-nera.sh: --solo richiede A, B, C, D, E o F (anche piu' parti separate da virgola)" >&2; exit 2 ;; esac
+    done
+fi
+voglio() { # $1 = parte: vera se --solo non c'e' o la include
+    [ -z "$SOLO" ] || case ",$SOLO," in *",$1,"*) return 0 ;; *) return 1 ;; esac
+}
 
 mkdir -p "$LOG"
 TS=$(date +%Y-%m-%d-%H%M%S)
@@ -95,7 +106,7 @@ fine() { # $1 = SI | NO, $2 = motivo
     exit 1
 }
 USA_VM=0
-case "$SOLO" in '' | A | B | E) USA_VM=1 ;; esac
+if voglio A || voglio B || voglio E; then USA_VM=1; fi
 if [ $USA_VM = 1 ]; then
     [ -n "$ADB" ] || fine NO "adb non trovato"
     [ -f "$PRODOTTI/super.img" ] || [ -f "$PRODOTTI/system.img" ] || fine NO "mancano i prodotti in $PRODOTTI"
@@ -269,7 +280,7 @@ raccogli_avc() { # $1 = nome
 }
 
 # --- B: spenta ------------------------------------------------------------------------------------------------
-if [ -z "$SOLO" ] || [ "$SOLO" = B ]; then
+if voglio B; then
     echo "=== B: scatola nera spenta da riga di comando ==="
     PROBLEMI=()
     avvia B "chuwi.scatola_nera=0"
@@ -300,7 +311,7 @@ if [ -z "$SOLO" ] || [ "$SOLO" = B ]; then
 fi
 
 # --- A: accesa ------------------------------------------------------------------------------------------------
-if [ -z "$SOLO" ] || [ "$SOLO" = A ]; then
+if voglio A; then
     echo "=== A: scatola nera accesa, tetto ${TETTO} MiB ==="
     PROBLEMI=()
     avvia A "chuwi.scatola_nera.tetto=$TETTO"
@@ -470,7 +481,7 @@ riga_lc() { # $1 = secondo, $2 = indice, $3 = priorita', $4 = etichetta, $5 = te
 }
 conta() { grep -cF -- "$1" "$2" || true; } # righe di $2 che contengono la stringa fissa $1
 
-if [ -z "$SOLO" ] || [ "$SOLO" = C ]; then
+if voglio C; then
     echo "=== C: filtro delle ripetizioni (nessuna VM) ==="
     PROBLEMI=()
     C=$D/C
@@ -586,7 +597,7 @@ if [ -z "$SOLO" ] || [ "$SOLO" = C ]; then
     chiudi_parte C
 fi
 
-if [ -z "$SOLO" ] || [ "$SOLO" = D ]; then
+if voglio D; then
     echo "=== D: potatura (nessuna VM) ==="
     PROBLEMI=()
     DD=$D/D
@@ -650,11 +661,39 @@ if [ -z "$SOLO" ] || [ "$SOLO" = D ]; then
         [ -d "$R/mnt/avvio-0001-20200101-120000" ] && [ -f "$cur/logcat-001.log" ] && [ -f "$cur/logcat-002.log" ] || problema "D/$sh_/3: tolto qualcosa sotto il tetto"
         [ ! -s "$R/ram/nera.txt" ] || problema "D/$sh_/3: eventi di potatura inattesi"
     done
+    # --- limita_ram (RAM senza partizione, LIV-32): nera.txt oltre 4 MiB si azzera solo se non c'e' la partizione; pezzi: ultimi 32
+    estrai limita_ram >"$DD/limita_ram.sh"
+    [ -s "$DD/limita_ram.sh" ] || problema "D: blocco 'limita_ram' non trovato in $SCRIPT_NERA"
+    for sh_ in bash dash; do
+        for con in senza con; do
+            R=$DD/ram-$con-$sh_
+            rm -rf "${R:?}"
+            mkdir -p "$R/kmsg" "$R/logcat"
+            mb "$R/nera.txt" 5
+            mb "$R/wifi.txt" 5
+            echo 40 >"$R/kmsg.seq"; echo 40 >"$R/logcat.seq"
+            for i in $(seq 1 40); do echo x >"$R/kmsg/$i"; echo x >"$R/logcat/$i"; done
+            [ "$con" = senza ] || echo "$R/mnt" >"$R/dest"
+            env RAM="$R" "$sh_" -c '. "$1"; dest() { cat "$RAM/dest" 2>/dev/null; }; limita_ram' x "$DD/limita_ram.sh" || problema "D/$sh_/limita_ram-$con: fallita"
+            n=$(find "$R/kmsg" -type f | wc -l)
+            [ "$n" -eq 32 ] || problema "D/$sh_/limita_ram-$con: restano $n pezzi di kmsg invece di 32"
+            [ ! -f "$R/kmsg/8" ] || problema "D/$sh_/limita_ram-$con: il pezzo 8 di kmsg doveva sparire"
+            [ -f "$R/kmsg/9" ] && [ -f "$R/kmsg/40" ] || problema "D/$sh_/limita_ram-$con: i pezzi 9..40 di kmsg dovevano restare"
+            [ ! -s "$R/wifi.txt" ] || problema "D/$sh_/limita_ram-$con: wifi.txt oltre 4 MiB non azzerato"
+            dim=$(stat -c %s "$R/nera.txt")
+            if [ "$con" = senza ]; then
+                [ "$dim" -eq 0 ] || problema "D/$sh_/limita_ram-senza: nera.txt ($dim byte) oltre 4 MiB non azzerato senza partizione"
+            else
+                [ "$dim" -eq 5242880 ] || problema "D/$sh_/limita_ram-con: nera.txt toccato con la partizione ($dim byte)"
+            fi
+        done
+        echo "$sh_/limita_ram: nera.txt 4 MiB solo senza partizione, 32 pezzi per flusso"
+    done
     chiudi_parte D
 fi
 
 # --- E: Wi-Fi simulato, disconnessione provocata (SN-5) ----------------------------------------------------------
-if [ -z "$SOLO" ] || [ "$SOLO" = E ]; then
+if voglio E; then
     echo "=== E: Wi-Fi simulato (mac80211_hwsim), disconnessione provocata ==="
     PROBLEMI=()
     SSID_E=ChuwiNeraProva
@@ -808,7 +847,7 @@ EOS
 fi
 
 # --- F: funzioni Wi-Fi con un iw finto (nessuna VM) -----------------------------------------------------------------
-if [ -z "$SOLO" ] || [ "$SOLO" = F ]; then
+if voglio F; then
     echo "=== F: cronaca Wi-Fi con un iw finto (nessuna VM) ==="
     PROBLEMI=()
     FF=$D/F

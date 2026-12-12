@@ -26,7 +26,7 @@ La tabella e' prodotta dal catalogo di `collaudo.sh`: dopo ogni modifica si rige
 | 1.5 | Grafica | `check-capitolo-1` | `prova-scheda-vera` | si (voce Gate 1.5) |
 | 1.6 | Scrematura | `check-capitolo-1` | - | si (voce Gate 1.6) |
 | 2.1 | Immagine live | `prova-menu`, `prova-live`, `disco-intatto-8gb`, `disco-intatto-4gb`, `prova-live-schermo` | - | no, tutto automatico |
-| 2.2 | Canale di diagnosi | `prova-diagnosi`, `prova-live-tablet`, `prova-scatola-nera` | - | si (voce Gate 2.2) |
+| 2.2 | Canale di diagnosi | `prova-diagnosi`, `prova-live-tablet`, `prova-scatola-nera`, `prova-scatola-nera-amici` | - | si (voce Gate 2.2) |
 | 2.3 | Primo avvio sul Chuwi | `prova-scrivi-chiavetta` | - | si (voce Gate 2.3) |
 | 2.4 | Grafica sul Chuwi | - | `prova-banco-intel` | si (voce Gate 2.4) |
 | 2.5 | Tocco e schermo | `prova-schermo`, `prova-live-schermo` | - | si (voce Gate 2.5) |
@@ -44,7 +44,7 @@ La tabella e' prodotta dal catalogo di `collaudo.sh`: dopo ogni modifica si rige
 | 4.4 | Maschera di primo avvio | `prova-primo-avvio` | - | si (voce Gate 4.4) |
 | 4.5 | Finestre automatiche | `prova-finestre` | - | si (voce Gate 4.5) |
 | 4.6 | Altre app ad hoc | `prova-diagnostica` | - | si (voce Gate 4.6) |
-| 4.7 | Aspetto e personalizzazione | `giro-app` | - | si (voce Gate 4.7) |
+| 4.7 | Aspetto e personalizzazione | `giro-app`, `prova-schermata-vuota` | - | si (voce Gate 4.7) |
 | 5.1 | Driver nel kernel | `check-capitolo-1` | - | si (voce Gate 5.1) |
 | 5.2 | Acquisizione con libcamera | `prova-libcamera` | - | si (voce Gate 5.2) |
 | 5.3 | HAL fotocamera | `prova-fotocamera-hal` | - | si (voce Gate 5.3) |

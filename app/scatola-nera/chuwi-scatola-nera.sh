@@ -520,6 +520,7 @@ copia_file() { # $1 = nome (senza estensione), $2 = estensione
 }
 # Senza partizione la RAM e' limitata: ultimi 32 pezzi da 1 MiB per ciascuno dei due flussi (kmsg, logcat: 64 MiB),
 # foto.txt al piu' 32 MiB (azzerato in fotografia), wifi.txt e nera.txt al piu' 4 MiB ciascuno: in tutto circa 104 MiB.
+# >>> limita_ram
 limita_ram() {
     for lr_n in kmsg logcat; do
         lr_s=0
@@ -535,6 +536,7 @@ limita_ram() {
     # anche il registro degli eventi del servizio: senza partizione (nessuno lo copia) non cresce oltre 4 MiB
     if [ -z "$(dest)" ] && [ "$(stat -c %s $RAM/nera.txt 2>/dev/null || echo 0)" -ge 4194304 ]; then : >$RAM/nera.txt; fi
 }
+# <<< limita_ram
 # Spazio, in due passi. 1) L'avvio in corso non puo' usare piu' di meta' tetto: oltre, si tolgono i suoi pezzi piu'
 # vecchi (mai i segnalibri). 2) Poi, se gli avvii in totale superano il tetto (o c'e' poco spazio libero), si
 # cancella l'avvio vecchio piu' vecchio, uno alla volta (mai quello in corso). Cosi' un avvio che scrive troppo

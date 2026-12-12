@@ -79,7 +79,10 @@ mkdir -p "$D"
 trap 'rc=$?; [ "$rc" -eq 0 ] || echo "FALLITO: interrotto (codice $rc)" >"$STATO"' EXIT
 export QEMU_PORTA_ADB=$PORTA
 SERIALE=127.0.0.1:$PORTA
-ADB=${ADB:-$LAVORO/aosp/out/host/linux-x86/bin/adb}
+# adb della stessa build dei prodotti (<out>/target/product/<nome> -> <out>/host/linux-x86/bin/adb: vale anche con OUT_DIR
+# diverso da out, come in grafica/prove/prova-grafica-qemu.sh, CMP-25); poi quello di aosp/out e infine quello del PATH.
+ADB=${ADB:-$(readlink -f "$PRODOTTI/../../..")/host/linux-x86/bin/adb}
+[ -x "$ADB" ] || ADB=$LAVORO/aosp/out/host/linux-x86/bin/adb
 [ -x "$ADB" ] || ADB=$(command -v adb || true)
 [ -n "$ADB" ] || { echo "PROVA SCHERMATA VUOTA: NO (adb non trovato)"; echo "FALLITO: adb non trovato" >"$STATO"; exit 1; }
 A() { timeout 60 "$ADB" -s "$SERIALE" "$@"; }
