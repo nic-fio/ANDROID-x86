@@ -33,19 +33,34 @@ S_SHORT = p("The stick is made by writing the image file <b>as it is</b>, byte f
     warn("writing the image <b>erases everything on the stick</b>, and a wrong device name erases another disk. Take "
          "your time at the step where the device is chosen.", "The stick is erased.")
 
-S_GET = p("The image is one file, " + c("AOSP-17-V1.0.img") + ", about 3.4 GB (3,401,580,544 bytes). It is not an archive: "
-          "do not unzip it. Beside it you are given a one-line file, " + c("AOSP-17-V1.0.img.sha256") + ", that holds its "
-          "<b>SHA-256 fingerprint</b>, a 64-character code that identifies the file's content exactly.", lead=True) + \
-    p("<b>Who gives you the files.</b> The image is not part of the project's Git repository. Whoever gives you the "
-      "system gives you both the file and its fingerprint. A fingerprint that comes from the same place as the file "
-      "protects you from a damaged download, not from a place that has been tampered with.") + \
-    p("<b>Check the file.</b> The fingerprint of the 1.0 image is <code class=\"sys\" style=\"word-break:break-all\">b549bad1b79e3e3aa60a09635aa5bdfb88cb742c4ae6ba9788ca2b852b7d6f1f</code>. "
-      "Compute the fingerprint of the file you downloaded and compare "
-      "the whole of it with this one, not only the first characters:") + \
-    term("$ sha256sum AOSP-17-V1.0.img\n"
-         "b549bad1b79e3e3aa60a09635aa5bdfb88cb742c4ae6ba9788ca2b852b7d6f1f  AOSP-17-V1.0.img", "Linux: compute the fingerprint") + \
+S_GET = p("The image is published on the <b>Releases</b> page of the project's GitHub repository, "
+          "<code class=\"sys\">https://github.com/nic-fio/ANDROID-x86/releases</code>, under release <b>v1.0</b>. "
+          "It comes compressed, because GitHub does not accept files as large as the image itself.", lead=True) + \
+    table(["File", "Size", "What it is"], [
+        ["<code class=\"sys\">AOSP-17-V1.0.img.xz</code>", "about 1.9 GB (1,893,558,460 bytes)",
+         "The image, compressed with xz. This is what you download."],
+        ["<code class=\"sys\">AOSP-17-V1.0.img.xz.sha256</code>", "one line",
+         "The <b>SHA-256 fingerprint</b> of the compressed file: a 64-character code that identifies its content exactly."],
+        ["<code class=\"sys\">AOSP-17-V1.0.img.sha256</code>", "one line",
+         "The fingerprint of the image once decompressed."],
+    ], "«TAB» — The files of release v1.0") + \
+    p("<b>Step 1 — check the download.</b> The fingerprint of " + "<code class=\"sys\">AOSP-17-V1.0.img.xz</code>" + " is "
+      "<code class=\"sys\" style=\"word-break:break-all\">69ac3aa7ca1862e3d86f0a70f41c2e11ffa08b82df595ddad0ce04fba5b70927</code>. Compute the fingerprint of the file "
+      "you downloaded and compare the whole of it, not only the first characters:") + \
+    term("$ sha256sum -c AOSP-17-V1.0.img.xz.sha256\n"
+         "AOSP-17-V1.0.img.xz: OK", "Linux: check the compressed file") + \
+    p("<b>Step 2 — decompress it.</b> The result is " + c("AOSP-17-V1.0.img") + ", about 3.4 GB (3,401,580,544 bytes): "
+      "a whole disk image, not an archive to open further. Keep at least 6 GB free for the two files.") + \
+    term("$ xz -d -k -v AOSP-17-V1.0.img.xz", "Linux: decompress, keeping the .xz file (-k)") + \
+    ul([
+        "<b>Linux</b>: " + c("xz") + " is installed on almost every distribution (package " + c("xz-utils") + " on Debian and Ubuntu).",
+        "<b>Windows</b>: 7-Zip opens " + c(".xz") + " files (<i>Extract here</i>). Not tried by the project.",
+        "<b>macOS</b>: the Archive Utility that comes with the system, or " + c("xz") + " from a package manager. Not tried by the project.",
+    ]) + \
+    p("<b>Step 3 — check the image.</b> The fingerprint of the decompressed image is "
+      "<code class=\"sys\" style=\"word-break:break-all\">b549bad1b79e3e3aa60a09635aa5bdfb88cb742c4ae6ba9788ca2b852b7d6f1f</code>:") + \
     term("$ sha256sum -c AOSP-17-V1.0.img.sha256\n"
-         "AOSP-17-V1.0.img: OK", "Linux: compare it with the file that came with the image") + \
+         "AOSP-17-V1.0.img: OK", "Linux: check the decompressed image") + \
     table(["System", "Command", "Notes"], [
         ["Linux", c("sha256sum AOSP-17-V1.0.img"), "Prints the fingerprint. With " + c("-c") + " and the "
          + c(".sha256") + " file it compares by itself and prints OK."],
@@ -53,6 +68,8 @@ S_GET = p("The image is one file, " + c("AOSP-17-V1.0.img") + ", about 3.4 GB (3
         ["Windows (PowerShell)", c("Get-FileHash AOSP-17-V1.0.img -Algorithm SHA256"), "Prints the fingerprint in capital "
          "letters; compare ignoring the case. Not tried by the project."],
     ], "«TAB» — Computing the SHA-256 fingerprint on each system") + \
+    note("a fingerprint published in the same place as the file protects you from a damaged download, not from a "
+         "place that has been tampered with. The fingerprints are also printed in this manual.", "What a fingerprint proves.") + \
     p("If the two do not match, the file is damaged or incomplete: download it again, and do not write it to a stick. "
       "A stick written from a bad file will not start, or will start and then fail in odd ways.") + \
     note("on Linux the script described in " + rif("Writing from Linux with the project's script") + " computes the "
@@ -169,7 +186,7 @@ S_OTHER = p("<b>Not verified.</b> The project has never written the stick from W
         "<b>Compute the fingerprint of the file first</b> (see " + rif("Getting the image and its fingerprint") + ").",
     ]) + \
     p("A computer with Linux, even a live Linux session started from another stick, is the way the project knows works. "
-      "If you have no Linux and no way of trying one, ask whoever gave you the image to write the stick for you.")
+      "If you have no Linux and no way of trying one, ask someone who has one to write the stick for you.")
 
 S_CHECK = p("Because a stick can fail without a message, reading it back and comparing is worth the minute it takes. The "
             "script does it for you; with " + c("dd") + ", or when a stick does not start, do it by hand.", lead=True) + \

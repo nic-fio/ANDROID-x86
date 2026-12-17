@@ -49,8 +49,8 @@ S_SHORT = p("<b>AOSP Live</b> is Android 17 built from the plain AOSP source cod
       "apps and files, install it on a disk (" + rif("Installing on a disk") + "). When something does not work, "
       "read " + rif("When something does not work") + ".") + \
     note("the source code and the scripts that build the image are in the public repository "
-         "<code class=\"sys\">https://github.com/nic-fio/ANDROID-x86</code>. The image file itself is not part of the "
-         "repository: it is given to you by whoever distributes the system (see " + rif("Getting the image and its fingerprint")
+         "<code class=\"sys\">https://github.com/nic-fio/ANDROID-x86</code>. The image file is not in the "
+         "repository itself: it is published, compressed, on the repository's Releases page (see " + rif("Getting the image and its fingerprint")
          + ").", "Where the files are.")
 
 S_REQ = p("AOSP Live needs a computer, a stick and a few settings. Read this table <b>before you write the stick</b>.",
@@ -74,7 +74,7 @@ S_REQ = p("AOSP Live needs a computer, a stick and a few settings. Read this tab
         ["5", "<b>A USB stick of 8 GB or more.</b>",
          "The image is about 3.4 GB. <b>Writing it erases everything on the stick.</b> See " + rif("Choosing the stick and the USB port") + "."],
         ["6", "<b>The image file and its fingerprint.</b>",
-         "The file " + c("AOSP-17-V1.0.img") + " and its SHA-256 fingerprint, from whoever gives you the system (see "
+         "The file " + c("AOSP-17-V1.0.img") + " and its SHA-256 fingerprint, from the Releases page of the GitHub repository (see "
          + rif("Getting the image and its fingerprint") + ")."],
         ["7", "<b>A keyboard, only to change something at the boot screen.</b>",
          "The boot screen starts Android by itself after 5 seconds, so a normal start needs no keyboard. The boot "
